@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -29,7 +30,7 @@ import {
 } from "../resultset/types.ts";
 import { newEvidence, newFinding, newLocation } from "../resultset/zero.ts";
 import { report, validate } from "../schema/schema.ts";
-import { InvalidReportError, write } from "./writer.ts";
+import { InvalidReportError, JSONFile, MarkdownFile, write } from "./writer.ts";
 
 const temps: string[] = [];
 afterEach(() => {
@@ -332,4 +333,43 @@ test("a file that cannot be written names the file", () => {
         /^cannot write report\.schema\.json: open .*\/\.report\.schema\.json\.tmp-[0-9]+: permission denied$/,
     },
   );
+});
+
+test("a temporary file that cannot be created leaves nothing in the folder", () => {
+  const dir = join(tempDir(), "run");
+  mkdirSync(dir);
+  chmodSync(dir, 0o555);
+  temps.push(dir);
+  assert.throws(
+    () => {
+      write(dir, minimal(), { json: true, markdown: true });
+    },
+    {
+      message:
+        /^cannot write report\.schema\.json: open .*\/\.report\.schema\.json\.tmp-[0-9]+: permission denied$/,
+    },
+  );
+  assert.deepEqual(names(dir), []);
+});
+
+test("a finished file that cannot be moved into place is reported and its temporary file is removed", () => {
+  const dir = join(tempDir(), "run");
+  // A folder where report.json belongs: rename cannot replace it.
+  mkdirSync(join(dir, JSONFile), { recursive: true });
+  assert.throws(
+    () => {
+      write(dir, minimal(), { json: true, markdown: true });
+    },
+    {
+      message:
+        /^cannot write report\.json: rename .*\/\.report\.json\.tmp-[0-9]+ .*\/report\.json: is a directory$/,
+    },
+  );
+  assert.ok(statSync(join(dir, JSONFile)).isDirectory());
+  assert.deepEqual(readdirSync(join(dir, JSONFile)), []);
+  assert.deepEqual(
+    names(dir).filter((n) => n.includes(".tmp-")),
+    [],
+  );
+  assert.ok(!names(dir).includes(MarkdownFile), "report.md was written");
 });
