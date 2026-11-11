@@ -195,13 +195,23 @@ function announceEnd() {
 
 // hookTypeOf turns the title of a hook, `"before each" hook: name`, into its
 // type, `before each`: the title without a leading quote and without what
-// follows the first `" hook`. It looks for that text with indexOf and not with
-// /^"|" hook.*$/: on a title of many `" hook` and a line break that pattern
-// scans to the line break from each of them, which is quadratic.
+// follows the first `" hook` that has no line break after it. That is what
+// title.replace(/^"|" hook.*$/g, "") did, where `.` does not match a line
+// terminator and `$` is the end of the title: a title with a line break after
+// its last `" hook` keeps everything. The regular expression is quadratic on a
+// title of many `" hook` and a line break, because each one scans to the line
+// break and fails there. So the position of the last line terminator is found
+// once, and the search for `" hook` starts where no terminator can follow it.
 function hookTypeOf(title) {
   const text = String(title);
   const unquoted = text[0] === '"' ? text.slice(1) : text;
-  const at = unquoted.indexOf('" hook');
+  let lastBreak = -1;
+  for (const terminator of ["\n", "\r", "\u2028", "\u2029"]) {
+    lastBreak = Math.max(lastBreak, unquoted.lastIndexOf(terminator));
+  }
+  // `" hook` holds no line terminator, so a match with none after it starts
+  // after the last one.
+  const at = unquoted.indexOf('" hook', lastBreak + 1);
   return at === -1 ? unquoted : unquoted.slice(0, at);
 }
 
