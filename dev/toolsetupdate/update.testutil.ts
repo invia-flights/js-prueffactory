@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
-import type { Sources } from "./update.ts";
+import { type Sources, update } from "./update.ts";
 
 /** FakeSources answers from maps and records what was asked. */
 export class FakeSources implements Sources {
@@ -112,5 +112,44 @@ export function allNew(): FakeSources {
   f.checksums = new Map([
     ["https://example.test/bin-v3.1.0-linux-amd64.tar.gz", newSum],
   ]);
+  return f;
+}
+
+/**
+ * stillPinned answers, for every pin of the table in dir, the value the table
+ * holds now: what the registries and release servers say on a day when
+ * nothing upstream has moved. It first asks with a value no pin has, to learn
+ * which pins the table has and what they hold. It stands for a clean tree
+ * without the tests naming a single pinned value, so a bump of a tag does not
+ * fail them.
+ */
+export async function stillPinned(dir: string): Promise<FakeSources> {
+  const kinds = new Map<string, "image" | "checksum" | "file">();
+  const probe: Sources = {
+    imageDigest(_signal, repo, tag) {
+      kinds.set(`${repo}:${tag}`, "image");
+      return Promise.resolve("sha256:" + "0".repeat(64));
+    },
+    checksum(_signal, url) {
+      kinds.set(url, "checksum");
+      return Promise.resolve("0".repeat(64));
+    },
+    fileChecksum(_signal, url) {
+      kinds.set(url, "file");
+      return Promise.resolve("0".repeat(64));
+    },
+  };
+  const changes = await update(new AbortController().signal, dir, probe, false);
+  const f = new FakeSources();
+  for (const c of changes) {
+    const kind = kinds.get(c.what);
+    const into =
+      kind === "image"
+        ? f.digests
+        : kind === "checksum"
+          ? f.checksums
+          : f.fileSums;
+    into.set(c.what, c.old);
+  }
   return f;
 }
