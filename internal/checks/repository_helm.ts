@@ -55,6 +55,9 @@ import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
 
 export const helmID = "repository.helm";
 
+/** ruleHelmTemplate is the rule of a chart that does not render; the Benchmark counts its errors. */
+export const ruleHelmTemplate = "helm.template";
+
 const reasonDependenciesNotVendored = "chart_dependencies_not_vendored";
 
 export const helmCheck: Check = {
@@ -529,7 +532,7 @@ export function helmRenderFailure(
   // reach the trusted message and title only when they look like paths.
   // Hardening beyond Go, which wrote them raw; the location keeps the path.
   const chart = d === "." ? "the project root" : shownPath(d);
-  const rule = "helm.template";
+  const rule = ruleHelmTemplate;
   const shown = text.startsWith("Error: ")
     ? text.slice("Error: ".length)
     : text;

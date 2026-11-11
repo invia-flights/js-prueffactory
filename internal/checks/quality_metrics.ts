@@ -19,6 +19,13 @@ import { eslintHitsResult } from "./lint_correctness.ts";
 
 export const qualityMetricsID = "quality.metrics";
 
+/**
+ * metricFunctionsAbovePrefix starts the name of the Metric that counts the
+ * functions above a threshold: the prefix, the kind, "_" and the threshold.
+ * The Benchmark turns each such Metric into an indicator.
+ */
+export const metricFunctionsAbovePrefix = "functions_above_";
+
 // The measures of the Check.
 const measureCyclomatic = "cyclomatic";
 const measureCognitive = "cognitive";
@@ -318,7 +325,11 @@ function measureMetrics(
     pick(kind + "_p50", percentile(sorted, 50), unit),
     pick(kind + "_p90", percentile(sorted, 90), unit),
     pick(kind + "_max", max, unit),
-    pick(`functions_above_${kind}_${String(threshold)}`, above, "functions"),
+    pick(
+      `${metricFunctionsAbovePrefix}${kind}_${String(threshold)}`,
+      above,
+      "functions",
+    ),
   ];
 }
 

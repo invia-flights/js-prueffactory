@@ -50,6 +50,7 @@ import {
   oneLine,
   projectFrames,
   relativeStack,
+  ruleTestFileLoadFailed,
   runnerName,
 } from "./test_report.ts";
 import { suiteCount } from "./test_suites.ts";
@@ -63,6 +64,12 @@ import {
 import { runNodeTest } from "./tests_existing_nodetest.ts";
 
 export const testsExistingID = "tests.existing";
+
+/**
+ * ruleRunnerNotInstalled is the rule of the Finding for a suite whose runner
+ * is not installed. The Benchmark reads it as the project's fault.
+ */
+export const ruleRunnerNotInstalled = "test-runner-not-installed";
 
 /**
  * mochaReporterScript is js/mocha-reporter.js, byte for byte as Go embeds
@@ -515,7 +522,7 @@ export async function readEvents(
 // --- Findings of a suite that did not get going ---
 
 function runnerMissingFinding(input: Input, why: string): Finding {
-  const rule = "test-runner-not-installed";
+  const rule = ruleRunnerNotInstalled;
   const manifest = input.manifestPath();
   const tc = input.suite();
   let where = "the test script";
@@ -571,7 +578,7 @@ export function loadFailure(
   c: ContainerResult,
 ): [Finding, Limitation] {
   const text = containerText(c);
-  let rule = "test-file-load-failed";
+  let rule = ruleTestFileLoadFailed;
   let title = "A test file fails to load";
   let what =
     "Mocha stopped before it ran any test, and the usual cause is a test file that throws while it loads, such as a syntax error, a missing module or failing top-level code.";
