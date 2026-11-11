@@ -1,8 +1,9 @@
 // The Mocha reporter runs inside the project's test process and reads titles
-// that the project chose. These tests drive it with a stand-in for Mocha's
-// runner, so they need neither Mocha nor Docker; the Docker tests run it in a
-// real Mocha. The reporter's own tests with a pinned Mocha are ticket 05 of
-// spec 23.
+// that the project chose. This test drives it with a stand-in for Mocha's
+// runner, because a title of 60,000 hook words is not one to hand to a real
+// Mocha. What the reporter writes for a real run is read back in
+// test_events_mocha.test.ts, with the pinned Mocha of the repository; the
+// Docker tests run it in the other Mocha majors.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -35,16 +36,19 @@ const Reporter = require(${JSON.stringify(reporter)});
 const runner = new EventEmitter();
 runner.suite = { tests: [], suites: [] };
 new Reporter(runner);
-const hook = { type: 'hook', title: process.env.HOOK_TITLE, parent: { root: true } };
+const hook = { type: 'hook', title: require('fs').readFileSync(process.env.HOOK_TITLE_FILE, 'utf8'), parent: { root: true } };
 runner.emit('fail', hook, new Error('boom'));
 `,
   );
+  const titleFile = join(dir, "title.txt");
+  writeFileSync(titleFile, title);
   const started = performance.now();
   execFileSync(process.execPath, [driver], {
+    timeout: 60_000,
     env: {
       PATH: process.env.PATH ?? "",
       JSPF_EVENTS: events,
-      HOOK_TITLE: title,
+      HOOK_TITLE_FILE: titleFile,
     },
   });
   const ms = performance.now() - started;
@@ -52,18 +56,13 @@ runner.emit('fail', hook, new Error('boom'));
   return { event: JSON.parse(line) as Record<string, unknown>, ms };
 }
 
-test('the type of a failed hook is the title without its quotes and the word "hook"', (t) => {
-  const { event } = hookFailEvent(t, '"before each" hook: setup for "adds"');
-
-  assert.equal(event.ev, "hook_fail");
-  assert.equal(event.hookType, "before each");
-});
-
 test("a hook title of many hook words and a line break is read in linear time", (t) => {
   // Each '" hook' used to start a scan to the line break that then failed at
-  // the end of the title: seconds for this title.
-  const { event, ms } = hookFailEvent(t, '" hook'.repeat(60_000) + "\nx");
+  // the end of the title: a minute for this title. The bound is far above what
+  // a loaded machine needs for the linear scan.
+  const { event, ms } = hookFailEvent(t, '" hook'.repeat(200_000) + "\nx");
 
   assert.equal(event.ev, "hook_fail");
-  assert.ok(ms < 2000, `the title took ${String(ms)} ms`);
+  assert.equal(event.hookType, " hook");
+  assert.ok(ms < 15_000, `the title took ${String(ms)} ms`);
 });
