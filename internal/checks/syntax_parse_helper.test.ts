@@ -65,6 +65,18 @@ cp.spawnSync = function (file, args, options) {
 };
 `;
 
+/**
+ * withoutCoverage keeps V8 coverage out of the helper and so out of its
+ * `node --check` children. Node hands NODE_V8_COVERAGE on to a child Node
+ * even when the environment of the spawn leaves it out; an empty value is
+ * the one that switches it off. A child that the helper kills for a limit
+ * would otherwise leave a zero-byte coverage file, which makes
+ * `npm run test:coverage` exit 1 with "coverage file is empty".
+ */
+function withoutCoverage(env: Record<string, string>): void {
+  env.NODE_V8_COVERAGE = "";
+}
+
 interface Prepared {
   /** run runs the helper over the files (paths relative to the root). */
   run(
@@ -102,6 +114,8 @@ function prepare(
         env.JSPF_TEST_TIMEOUT = String(limits.timeout);
       if (limits.maxBuffer !== undefined)
         env.JSPF_TEST_MAXBUFFER = String(limits.maxBuffer);
+      if (limits.timeout !== undefined || limits.maxBuffer !== undefined)
+        withoutCoverage(env);
       const ran = runNode(
         root,
         [
@@ -368,8 +382,10 @@ function helperDriver(
       const env: Record<string, string> = {
         JSPF_TEST_RECORD: join(dir, "record.jsonl"),
       };
-      if (limits.timeout !== undefined)
+      if (limits.timeout !== undefined) {
         env.JSPF_TEST_TIMEOUT = String(limits.timeout);
+        withoutCoverage(env);
+      }
       const ran = runNode(
         root,
         [
