@@ -28,7 +28,12 @@
     "forceConsistentCasingInFileNames": true
   },
   "include": ["bin", "cmd", "dev", "internal", "*.js", "*.ts"],
-  // Test projects and the in-container helpers are not the tool's own code.
+  // Test projects are not the tool's own code. The in-container helpers
+  // (internal/checks/js) are checked by ESLint (recommended rules and the
+  // regexp/no-super-linear-* rules, at the language level of the oldest Node
+  // major a project may run) and formatted by Prettier, but not type-checked:
+  // they are plain scripts without type comments, so checkJs would first need
+  // those. Their behaviour is tested by running them.
   "exclude": [
     "node_modules",
     "**/testdata",
