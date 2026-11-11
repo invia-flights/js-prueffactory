@@ -43,15 +43,9 @@ import {
   UnreadableOutput,
   unreadableResult,
 } from "./tool_output.ts";
+import { metricDuplicationPercentPrefix } from "./names.ts";
 
 export const clonesID = "quality.clones";
-
-/**
- * metricDuplicationPercentPrefix starts the name of the Metric of the
- * duplicated share of a group of files, which the Benchmark turns into an
- * indicator.
- */
-export const metricDuplicationPercentPrefix = "duplication_percent_";
 
 const clonesScript = readFileSync(new URL("js/clones.js", import.meta.url));
 

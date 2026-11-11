@@ -1,20 +1,16 @@
-import { ruleHelmTemplate } from "../checks/repository_helm.ts";
-import {
-  ruleGitlabSchema,
-  ruleGitlabYAML,
-} from "../checks/repository_gitlab_ci.ts";
-import { ruleKubernetesInvalid } from "../checks/kubernetes_results.ts";
-import { ruleLockfileMissing } from "../checks/package_manifest.ts";
 import {
   evidenceAdvisorySeverity,
   evidenceDependencyScope,
-} from "../checks/security_dependencies.ts";
-import { ruleTestFileLoadFailed } from "../checks/test_report.ts";
-import { ruleRunnerNotInstalled } from "../checks/tests_existing.ts";
-import {
   metricTypeCoverageIdentifiers,
   metricTypeCoveragePercent,
-} from "../checks/types_strictness.ts";
+  ruleGitlabSchema,
+  ruleGitlabYAML,
+  ruleHelmTemplate,
+  ruleKubernetesInvalid,
+  ruleLockfileMissing,
+  ruleRunnerNotInstalled,
+  ruleTestFileLoadFailed,
+} from "../checks/names.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import {
   type Finding,

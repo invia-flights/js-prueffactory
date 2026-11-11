@@ -1,9 +1,11 @@
-// Seam B without Docker: the names the scorer selects on come from the Check
-// that emits them. The scorer picks Findings by rule ID and Evidence kind and
-// Metrics by name. When each is a string literal on both sides, renaming one
-// in a Check leaves the scorer selecting nothing, and the part scores 100
-// until a Docker test happens to notice. So each name is an exported constant
-// of the Check module that emits it, and the scorer imports it.
+// Seam B without Docker: the names the scorer selects on are defined once, in
+// internal/checks/names.ts, and both the Check that emits a name and the
+// scorer use that constant. The scorer picks Findings by rule ID and Evidence
+// kind and Metrics by name. When each is a string literal on both sides,
+// renaming one in a Check leaves the scorer selecting nothing, and the part
+// scores 100 until a Docker test happens to notice. names.ts imports nothing,
+// so the scorer needs no Check module (a Check module registers itself and
+// reads its helper files when it is loaded) to know a string.
 //
 // The list below is the contract: every name the scorer selects on, which
 // are also what a Report shows. Changing one is a deliberate act that edits
@@ -164,7 +166,7 @@ function isIndicatorID(n: ts.Node): boolean {
   );
 }
 
-/** importedFromChecks lists the identifiers the scorer imports from Check modules, by module. */
+/** importedFromChecks lists the identifiers the scorer imports from the modules of internal/checks, by module. */
 function importedFromChecks(): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   for (const src of scorerSources) {
@@ -190,7 +192,42 @@ function importedFromChecks(): Map<string, Set<string>> {
   return out;
 }
 
-describe("the names the scorer selects on come from the Check that emits them", () => {
+const namesModule = "names.ts";
+
+describe("names.ts defines the names the scorer selects on and depends on nothing", () => {
+  const names = checkSources.find((s) => s.file === namesModule);
+
+  test("it exists, imports and re-exports nothing, and holds only exported string constants", () => {
+    assert.ok(names !== undefined, `internal/checks/${namesModule} is missing`);
+    for (const st of names.sf.statements) {
+      assert.ok(
+        !ts.isImportDeclaration(st) && !ts.isExportDeclaration(st),
+        `names.ts must not import or re-export: ${st.getText(names.sf)}`,
+      );
+      assert.ok(
+        ts.isVariableStatement(st) &&
+          st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ===
+            true &&
+          (st.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
+          st.declarationList.declarations.every(
+            (d) =>
+              d.initializer !== undefined && ts.isStringLiteral(d.initializer),
+          ),
+        `names.ts holds only exported string constants: ${st.getText(names.sf)}`,
+      );
+    }
+  });
+
+  test("the scorer imports nothing from internal/checks but names.ts", () => {
+    assert.deepEqual(
+      [...importedFromChecks().keys()],
+      [namesModule],
+      "a scorer module imports a Check module",
+    );
+  });
+});
+
+describe("the names the scorer selects on come from names.ts, and the Check that emits them uses the constant", () => {
   const imports = importedFromChecks();
 
   for (const [use, name] of selected) {
@@ -199,11 +236,11 @@ describe("the names the scorer selects on come from the Check that emits them", 
         declarationsOf(src, name).map((d) => ({ src, d })),
       );
 
-      test("is an exported constant of exactly one Check module", () => {
-        assert.equal(
-          owners.length,
-          1,
-          `${String(owners.length)} Check modules export a constant with this value; want one`,
+      test("is an exported constant of names.ts and of no other module of internal/checks", () => {
+        assert.deepEqual(
+          owners.map((o) => o.src.file),
+          [namesModule],
+          "the modules of internal/checks that export a constant with this value; want names.ts only",
         );
       });
 
@@ -215,8 +252,8 @@ describe("the names the scorer selects on come from the Check that emits them", 
 
       test("is imported by the scorer, which holds no literal of it", () => {
         assert.ok(
-          imports.get(owner.src.file)?.has(ident) === true,
-          `no scorer module imports ${ident} from ${owner.src.file}`,
+          imports.get(namesModule)?.has(ident) === true,
+          `no scorer module imports ${ident} from ${namesModule}`,
         );
         for (const s of scorerSources) {
           assert.deepEqual(
@@ -230,10 +267,12 @@ describe("the names the scorer selects on come from the Check that emits them", 
       });
 
       test("is emitted by its Check through the constant, never through a second literal", () => {
-        const uses = checkSources.reduce((n, s) => n + usesOf(s, ident), 0);
+        const uses = checkSources
+          .filter((s) => s.file !== namesModule)
+          .reduce((n, s) => n + usesOf(s, ident), 0);
         assert.ok(
           uses > 0,
-          `${ident} is exported by ${owner.src.file} and no Check module uses it, so no code path emits it`,
+          `${ident} is defined in ${owner.src.file} and no Check module uses it, so no code path emits it`,
         );
         for (const s of checkSources) {
           const lits: ts.Node[] = literalsOf(s, name).filter(

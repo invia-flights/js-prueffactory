@@ -73,11 +73,9 @@ import {
   UnreadableOutput,
   unreadableResult,
 } from "./tool_output.ts";
+import { ruleCircularImport } from "./names.ts";
 
 export const cyclesID = "modules.cycles";
-
-/** ruleCircularImport is the rule of a cycle; the Import cycles indicator counts it. */
-export const ruleCircularImport = "circular-import";
 
 const cruiseScript = readFileSync(new URL("js/depcruise.js", import.meta.url));
 const cruiseRules = readFileSync(

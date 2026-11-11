@@ -3,6 +3,7 @@
 // prepares, and the Check's own reader reads what it printed. The helper needs
 // nothing but Node. Its output shape and each of its limits are pinned here;
 // the Docker tests run it in the package's own Node image.
+import { ruleDriftChanged } from "./names.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -22,7 +23,7 @@ import { packageContext, runCheck, tree } from "./checks.testutil.ts";
 import { Input, type Result } from "./input.ts";
 import { runNode } from "./mocha.testutil.ts";
 import { useDriftDocker } from "./schema_drift.ts";
-import { ruleDriftChanged, ruleDriftCreated } from "./schema_drift_results.ts";
+import { ruleDriftCreated } from "./schema_drift_results.ts";
 
 const helperPath = new URL("js/schema-drift.js", import.meta.url).pathname;
 const helperSource = readFileSync(helperPath);

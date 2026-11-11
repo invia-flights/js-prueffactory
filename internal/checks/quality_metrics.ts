@@ -16,15 +16,9 @@ import {
 import { eslintSourceApplicability } from "./eslint_run.ts";
 import type { Input, Result } from "./input.ts";
 import { eslintHitsResult } from "./lint_correctness.ts";
+import { metricFunctionsAbovePrefix } from "./names.ts";
 
 export const qualityMetricsID = "quality.metrics";
-
-/**
- * metricFunctionsAbovePrefix starts the name of the Metric that counts the
- * functions above a threshold: the prefix, the kind, "_" and the threshold.
- * The Benchmark turns each such Metric into an indicator.
- */
-export const metricFunctionsAbovePrefix = "functions_above_";
 
 // The measures of the Check.
 const measureCyclomatic = "cyclomatic";

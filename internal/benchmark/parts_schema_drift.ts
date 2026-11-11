@@ -1,4 +1,4 @@
-import { ruleDriftChanged } from "../checks/schema_drift_results.ts";
+import { ruleDriftChanged } from "../checks/names.ts";
 import {
   measurement,
   type Measurement,

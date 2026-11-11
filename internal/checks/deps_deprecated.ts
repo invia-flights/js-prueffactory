@@ -1,4 +1,9 @@
 // deps.deprecated (Go: deps_deprecated.go).
+import {
+  evidenceDependencyScope,
+  metricDeprecatedDev,
+  metricDeprecatedProd,
+} from "./names.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -11,7 +16,6 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { type Input, untrusted } from "./input.ts";
-import { evidenceDependencyScope } from "./security_dependencies.ts";
 import type { LockedVersion } from "./registry_data.ts";
 import {
   answered,
@@ -27,10 +31,6 @@ import {
 } from "./registry_fetch.ts";
 
 export const depsDeprecatedID = "deps.deprecated";
-
-// The Metrics the Benchmark shows as indicators.
-export const metricDeprecatedProd = "deprecated_prod";
-export const metricDeprecatedDev = "deprecated_dev";
 
 /**
  * depsDeprecated reports every locked package version, direct or

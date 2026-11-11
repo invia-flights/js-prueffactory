@@ -48,14 +48,13 @@ import {
 import { unreadableResult } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  metricTypeCoveragePercent,
+  metricTypeCoverageIdentifiers,
+  metricStrictGapErrors,
+} from "./names.ts";
 
 export const typesStrictnessID = "types.strictness";
-
-// The Metrics the Benchmark reads: the Type coverage part scores the first
-// two, an indicator shows the third.
-export const metricTypeCoveragePercent = "type_coverage_percent";
-export const metricTypeCoverageIdentifiers = "type_coverage_identifiers";
-export const metricStrictGapErrors = "strict_gap_errors";
 
 const typesStrictConfigPath = "/jspf/tsconfig.strict.json";
 const typesTestsConfigPath = "/jspf/tsconfig.tests.json";

@@ -1,4 +1,4 @@
-import { ruleFlakyTest } from "../checks/tests_flaky.ts";
+import { ruleFlakyTest } from "../checks/names.ts";
 import {
   measurement,
   type Measurement,

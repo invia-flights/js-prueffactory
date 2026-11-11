@@ -6,13 +6,9 @@ import {
   lockfileApplicability,
   loadPackageLockfile,
 } from "./lockfile_support.ts";
+import { metricLicensePrefix, licenseNoneInLockfile } from "./names.ts";
 
 export const securityLicensesID = "security.licenses";
-
-/** metricLicensePrefix starts the name of each Metric: the number of packages with one license expression. */
-export const metricLicensePrefix = "license:";
-/** licenseNoneInLockfile is the license of an entry whose lockfile holds none. */
-export const licenseNoneInLockfile = "none_in_lockfile";
 
 /**
  * securityLicenses is a license inventory of the locked dependencies,

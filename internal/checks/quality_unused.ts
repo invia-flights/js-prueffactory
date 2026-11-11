@@ -65,6 +65,14 @@ import {
   UnreadableOutput,
   unreadableResult,
 } from "./tool_output.ts";
+import {
+  ruleUnusedFile,
+  ruleUnusedExport,
+  ruleUnusedType,
+  ruleUnusedDependency,
+  ruleUnusedDevDependency,
+  ruleUnusedOptionalPeerDependency,
+} from "./names.ts";
 
 export const unusedID = "quality.unused";
 
@@ -329,16 +337,6 @@ interface KnipKind {
   /** shown says how the item's name may appear in trusted text. */
   shown: (name: string) => string;
 }
-
-// The rules of the unused-code Findings, which the indicators of the
-// Benchmark count.
-export const ruleUnusedFile = "unused-file";
-export const ruleUnusedExport = "unused-export";
-export const ruleUnusedType = "unused-type";
-export const ruleUnusedDependency = "unused-dependency";
-export const ruleUnusedDevDependency = "unused-dev-dependency";
-export const ruleUnusedOptionalPeerDependency =
-  "unused-optional-peer-dependency";
 
 const knipUnlisted: KnipKind = {
   rule: "unlisted-dependency",

@@ -52,11 +52,9 @@ import {
   toolInfo,
 } from "./repo_tools.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
+import { ruleHelmTemplate } from "./names.ts";
 
 export const helmID = "repository.helm";
-
-/** ruleHelmTemplate is the rule of a chart that does not render; the Benchmark counts its errors. */
-export const ruleHelmTemplate = "helm.template";
 
 const reasonDependenciesNotVendored = "chart_dependencies_not_vendored";
 

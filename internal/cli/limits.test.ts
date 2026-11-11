@@ -206,7 +206,7 @@ test(
     await standInRun(t, ["test", original], scenario, {
       signal: first.signal,
       onStderrLine: (line) => {
-        if (toHangMs === 0 && /running syntax\.parse/.test(line)) {
+        if (toHangMs === 0 && line.includes("running syntax.parse")) {
           toHangMs = Date.now() - began;
           first.abort();
         }

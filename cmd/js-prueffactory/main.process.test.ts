@@ -160,7 +160,7 @@ test("a second SIGINT while the first is being handled is the hard stop: exit 13
 // earlier than the end of the create: the container then stays. The stand-in
 // creates a container in one step, so that a test cannot show this; it needs a
 // stand-in create that lands after its client was killed.
-test.todo(
+void test.todo(
   "no spec yet (spec 16, clean-end-on-every-path): a container that the daemon creates after the cancel killed its docker create is removed too",
 );
 
