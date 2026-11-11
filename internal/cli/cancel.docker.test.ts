@@ -20,7 +20,11 @@ import {
 
 // Ctrl-C and the Budget through the entry point with a real Docker daemon
 // (Go: cancel_docker_test.go, budget_docker_test.go). The Runs use the default
-// Selection; the interrupt comes the moment the first Check starts.
+// Selection; the interrupt comes the moment the first Check starts. One test
+// per behaviour: the fast tests of interrupts.test.ts and cleanup_paths.test.ts
+// drive the same Runs against the stand-in docker and pin the details (the
+// states of the Checks, the cleanup calls of every exit path); the tests here
+// show that the real daemon agrees.
 
 function interruptAt(n: number) {
   const i = withInterrupts();
@@ -60,21 +64,6 @@ test("Ctrl-C cancels, cleans up and still writes a cancelled Report", async (t) 
   assertNothingLeft(r);
   assert.equal(treeFingerprint(original), before, "the Original changed");
   assert.ok(r.report.source.original_unchanged);
-});
-
-test("a cancelled signal at the entry point is the same as Ctrl-C", async (t) => {
-  // Go: TestACancelledContextAtTheEntryPointIsTheSameAsCtrlC
-  const original = copyProject(t, "clean-mocha");
-  const ctl = new AbortController();
-  const r = await realRun(t, ["test", original], {
-    signal: ctl.signal,
-    onStderrLine: (line) => {
-      if (line.includes("running syntax.parse")) ctl.abort();
-    },
-  });
-  assert.equal(r.code, 130, r.stderr);
-  assert.equal(r.report.run.status, "cancelled");
-  assertNothingLeft(r);
 });
 
 test("a second Ctrl-C skips the Report, cleans up and still exits 130", async (t) => {

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import {
-  sharedCacheVolume,
-  type Scenario,
-} from "../testkit/docker.testutil.ts";
+import { type Scenario } from "../testkit/docker.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
-import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
+import {
+  assertCleanedUp,
+  standInRun,
+  type StandInRun,
+} from "./standin_run.testutil.ts";
 
 // Seam A with the stand-in docker of the test kit: every way the Preparation
 // phase can fail, each with one failing answer in the scenario. The tests say
@@ -59,35 +60,6 @@ function reasonOf(r: StandInRun, checkID: string): string {
 
 function isolationOf(r: StandInRun): string {
   return rawReport(r).summary.network_isolation;
-}
-
-// assertCleanedUp: the Run asked the daemon for what it owned and removed it,
-// and the Snapshot copy on the host went too.
-function assertCleanedUp(r: StandInRun): void {
-  r.docker.assertNothingLeft();
-  assert.deepEqual(readdirSync(r.tmp), [], "the Snapshot copy is left");
-  const lines = r.docker.lines();
-  assert.ok(
-    lines.some((l) => l.startsWith("network ls --quiet --filter label=")),
-    "the cleanup did not look for networks",
-  );
-  assert.ok(
-    lines.some((l) =>
-      l.startsWith("volume ls --quiet --filter label=js-prueffactory.run-id="),
-    ),
-    "the cleanup did not look for volumes",
-  );
-  // The shared cache volumes outlive the Run by design.
-  const ownVolumes = (names: string[]): string[] =>
-    names.filter((v) => !sharedCacheVolume.test(v));
-  assert.deepEqual(
-    ownVolumes(r.docker.removed().volumes),
-    ownVolumes(r.docker.created().volumes),
-  );
-  assert.deepEqual(
-    r.docker.removed().containers,
-    r.docker.created().containers,
-  );
 }
 
 // A Preparation that fails for the whole Run (the Working copy, the copy of the
