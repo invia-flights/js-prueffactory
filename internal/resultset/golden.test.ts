@@ -3,13 +3,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { sep } from "node:path";
 import { describe, test } from "node:test";
 
-import { marshal } from "../gocompat/json.ts";
 import { golden } from "./resultsettest/golden.testutil.ts";
-import { ReportShape, type Set } from "./types.ts";
 
 // The golden report folders of the writer were written by the Go build from
 // the same fixtures. Finalized here, the fixtures must give the same Finding
-// order and IDs, the same report.json fields and the same artifact bytes.
+// order and IDs and the same artifact bytes. The bytes of report.json are
+// compared once, by the golden test of the writer.
 const goldenDir = new URL("../writer/testdata/golden/", import.meta.url);
 
 function goldenFile(name: string, rel: string): Buffer {
@@ -25,15 +24,6 @@ function artifactFiles(name: string): string[] {
     .map((rel) => `artifacts/${rel.split(sep).join("/")}`)
     .filter((rel) => statSync(new URL(rel, root)).isFile())
     .sort();
-}
-
-// reportJSON writes the set as Go's report encoder does: two-space indent, no
-// HTML escaping, a trailing newline.
-function reportJSON(s: Set): Buffer {
-  return Buffer.from(
-    marshal(s, ReportShape, { indent: "  ", escapeHTML: false }) + "\n",
-    "utf8",
-  );
 }
 
 interface GoldenFinding {
@@ -58,13 +48,6 @@ describe("the test mode fixtures reproduce the golden reports", () => {
       assert.deepEqual(
         got,
         want.map((f) => [f.id, f.title, f.locations[0]?.path]),
-      );
-    });
-
-    test(`${name}: report.json byte for byte`, () => {
-      assert.equal(
-        reportJSON(set).toString("utf8"),
-        goldenFile(name, "report.json").toString("utf8"),
       );
     });
 
