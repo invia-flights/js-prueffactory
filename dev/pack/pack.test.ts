@@ -356,6 +356,12 @@ describe("a packed tarball", () => {
       .filter((k) => k !== "" && lock.packages[k]?.dev !== true)
       .sort();
     assert.ok(runtime.includes("node_modules/ajv"));
+    // Mocha is a development dependency of the helper tests (spec 23).
+    assert.equal(runtime.includes("node_modules/mocha"), false);
+    assert.equal(
+      Object.keys(shrinkwrap.packages).includes("node_modules/mocha"),
+      false,
+    );
     assert.deepEqual(
       Object.keys(shrinkwrap.packages)
         .filter((k) => k !== "")
