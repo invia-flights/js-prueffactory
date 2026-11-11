@@ -41,6 +41,7 @@ export async function prepareAdvisoryDB(
     const db = await ensureAdvisoryDB(signal, {
       docker,
       cacheDir: r.cfg.cacheDir,
+      limits: r.limits,
       scanner: imageRef(OSVScanner.image),
       helper: imageRef(Alpine),
       logf: (message) => {

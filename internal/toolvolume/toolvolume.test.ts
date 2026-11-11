@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { Driver } from "../docker/driver.ts";
+import { limitsOf } from "../limits/limits.ts";
 import { Helm } from "../toolset/helm.ts";
 import { version } from "../toolset/all.ts";
 import { helmInstallScript } from "./helm.ts";
@@ -263,9 +264,11 @@ test("the cleanup at start leaves everything while another Run holds the toolset
     cacheDir: cache,
     version: "v-now",
     logf: (s) => logs.push(s),
+    // The wait is 5 s by default; the table shortens it.
+    limits: limitsOf({ cleanupLockWaitMs: 100 }),
   });
 
-  assert.ok(Date.now() - started < 15_000, "the cleanup waited for the lock");
+  assert.ok(Date.now() - started < 4_000, "the cleanup waited for the lock");
   assert.deepEqual(removals(), []);
   assert.deepEqual(logs, [
     "not cleaning up old toolset volumes now: the toolset lock is busy",
