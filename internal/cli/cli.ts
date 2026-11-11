@@ -28,6 +28,7 @@ import { newRunID, randomSuffix } from "../runid/runid.ts";
 import { cleanOtherVersions } from "../toolvolume/toolvolume.ts";
 import { resolveBudget } from "./budget.ts";
 import { cacheDir } from "./cachedir.ts";
+import { checkNodeVersion } from "./node_guard.js";
 import { hardStop } from "./interrupt.ts";
 import { ErrHelp, type Formats, type Options, parse } from "./options.ts";
 import { type OutputPlan, resolveOriginal, resolveOutput } from "./paths.ts";
@@ -60,10 +61,6 @@ exit codes: 0 all selected applicable Checks completed, no Gate fired;
 Docker unreachable or internal error; 130 interrupted.
 `;
 
-// The oldest Node major the tool runs on. bin/js-prueffactory.js repeats the
-// check for a Node too old to load these sources at all.
-const requiredNodeMajor = 24;
-
 // main runs js-prueffactory and returns the exit code. args do not include
 // the program name. getenv returns "" for an unset name, like Go's os.Getenv.
 // nodeVersion is the running Node's version; tests pass another one.
@@ -75,11 +72,10 @@ export function main(
   signal: AbortSignal,
   nodeVersion: string = process.versions.node,
 ): Promise<number> {
-  if (Number(nodeVersion.split(".")[0]) < requiredNodeMajor) {
-    stderr.write(
-      `js-prueffactory: needs Node ${String(requiredNodeMajor)} or newer, this is Node ${nodeVersion}\n`,
-    );
-    return Promise.resolve(ExitInternalError);
+  // The guard of bin/js-prueffactory.js, which has already run in production.
+  const refused = checkNodeVersion(nodeVersion, stderr);
+  if (refused !== 0) {
+    return Promise.resolve(refused);
   }
 
   const [command, ...rest] = args;

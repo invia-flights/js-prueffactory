@@ -299,6 +299,17 @@ test("a call answer fails or delays one call and a pull of one image can fail", 
   assert.equal(call(d, ["volume", "rm", "jspf-busy"]).status, 1);
 });
 
+test("a slowed call waits and is then answered as it would be without the answer", (t) => {
+  const d = standInDocker(t, {
+    calls: [{ match: "network rm *", delayMs: 300, slow: true }],
+  });
+  assert.equal(call(d, ["network", "create", "n1"]).status, 0);
+  const started = Date.now();
+  assert.equal(call(d, ["network", "rm", "n1"]).status, 0);
+  assert.ok(Date.now() - started >= 250, "the call did not wait");
+  assert.deepEqual(d.left().networks, [], "the network was not removed");
+});
+
 test("the stand-in never talks to a daemon", (t) => {
   const d = standInDocker(t);
   const env = {
