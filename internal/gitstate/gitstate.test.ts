@@ -265,7 +265,7 @@ test(
     const bin = join(tempDir(t), "git");
     writeFileSync(
       bin,
-      `#!/bin/sh\n{ echo "$*"; env | sort | grep -v '^_=\\|^PWD=\\|^SHLVL='; echo; } >> ${log}\nexec ${gitExe} "$@"\n`,
+      `#!/bin/sh\n{ echo "$*"; env | sort | grep -v '^_=\\|^PWD=\\|^SHLVL=\\|^NODE_V8_COVERAGE='; echo; } >> ${log}\nexec ${gitExe} "$@"\n`,
     );
     chmodSync(bin, 0o755);
     await read(new Reader(bin, ["PATH=/usr/bin:/bin", "HOME=/home/x"]), dir);
