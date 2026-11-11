@@ -104,20 +104,11 @@ test("a package below the root gets project paths with its folder", (t) => {
   );
 });
 
-test("a Mocha probe that could not answer says why", () => {
+// What the probe itself writes when it cannot answer (no loader files, a config
+// that throws) is read back in test_files_probe_mocha.test.ts. These are the
+// outputs it cannot write: nothing, and a line that was cut off.
+test("a Mocha probe that gave no readable answer says so", () => {
   const cases: [string, string, string][] = [
-    [
-      "no loader files",
-      probeMarker +
-        `{"ok":false,"code":"no_loader","error":"Mocha has no lib/cli/options.js"}`,
-      "none of the loader files",
-    ],
-    [
-      "a config that throws",
-      probeMarker +
-        `{"ok":false,"code":"load_failed","error":"Unable to read/parse .mocharc.js: boom"}`,
-      "boom",
-    ],
     ["no answer at all", "some output\n", "no answer"],
     ["an answer that is not JSON", probeMarker + "{nope", "not readable"],
   ];
