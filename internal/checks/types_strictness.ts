@@ -51,6 +51,12 @@ import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 export const typesStrictnessID = "types.strictness";
 
+// The Metrics the Benchmark reads: the Type coverage part scores the first
+// two, an indicator shows the third.
+export const metricTypeCoveragePercent = "type_coverage_percent";
+export const metricTypeCoverageIdentifiers = "type_coverage_identifiers";
+export const metricStrictGapErrors = "strict_gap_errors";
+
 const typesStrictConfigPath = "/jspf/tsconfig.strict.json";
 const typesTestsConfigPath = "/jspf/tsconfig.tests.json";
 // typeCoverageDir is where type-coverage runs. It holds no package.json, so
@@ -331,8 +337,8 @@ export function interpretStrictness(
   const metric = (name: string, unit: string, v: number): void => {
     metrics.push(newMetric({ name, unit, value: v }));
   };
-  metric("type_coverage_percent", "percent", typeCoveragePercent(source));
-  metric("type_coverage_identifiers", "identifiers", Number(source.total));
+  metric(metricTypeCoveragePercent, "percent", typeCoveragePercent(source));
+  metric(metricTypeCoverageIdentifiers, "identifiers", Number(source.total));
   if (tests !== null) {
     metric(
       "type_coverage_test_code_percent",
@@ -340,7 +346,7 @@ export function interpretStrictness(
       typeCoveragePercent(tests),
     );
   }
-  metric("strict_gap_errors", "errors", gap.length);
+  metric(metricStrictGapErrors, "errors", gap.length);
   metric("resolution_errors", "errors", resolution);
 
   // Errors that only exist because the generated config cannot see the

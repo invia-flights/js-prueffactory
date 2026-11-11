@@ -11,6 +11,7 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { type Input, untrusted } from "./input.ts";
+import { evidenceDependencyScope } from "./security_dependencies.ts";
 import type { LockedVersion } from "./registry_data.ts";
 import {
   answered,
@@ -26,6 +27,10 @@ import {
 } from "./registry_fetch.ts";
 
 export const depsDeprecatedID = "deps.deprecated";
+
+// The Metrics the Benchmark shows as indicators.
+export const metricDeprecatedProd = "deprecated_prod";
+export const metricDeprecatedDev = "deprecated_dev";
 
 /**
  * depsDeprecated reports every locked package version, direct or
@@ -67,8 +72,8 @@ export const depsDeprecated: Check = {
     );
     const [prod, dev] = deprecatedCounts(data.versions, data.answers);
     res.metrics = [
-      metric("deprecated_prod", prod, "versions"),
-      metric("deprecated_dev", dev, "versions"),
+      metric(metricDeprecatedProd, prod, "versions"),
+      metric(metricDeprecatedDev, dev, "versions"),
       data.unknownMetric(),
     ];
     res.limitations = data.unknownLimitations(depsDeprecatedID);
@@ -155,7 +160,7 @@ export function deprecatedFindings(
       actual,
       evidence: [
         untrusted("deprecation_text", texts[i] ?? "", "npm registry"),
-        untrusted("dependency_scope", v.scope, "package-lock"),
+        untrusted(evidenceDependencyScope, v.scope, "package-lock"),
         untrusted("dependency_kind", directness, "package-lock"),
         untrusted("registry_data_date", date, "npm registry"),
       ],

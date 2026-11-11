@@ -330,6 +330,16 @@ interface KnipKind {
   shown: (name: string) => string;
 }
 
+// The rules of the unused-code Findings, which the indicators of the
+// Benchmark count.
+export const ruleUnusedFile = "unused-file";
+export const ruleUnusedExport = "unused-export";
+export const ruleUnusedType = "unused-type";
+export const ruleUnusedDependency = "unused-dependency";
+export const ruleUnusedDevDependency = "unused-dev-dependency";
+export const ruleUnusedOptionalPeerDependency =
+  "unused-optional-peer-dependency";
+
 const knipUnlisted: KnipKind = {
   rule: "unlisted-dependency",
   title: "An import names a package that package.json does not declare",
@@ -345,28 +355,28 @@ const knipUnresolved: KnipKind = {
   shown: shownSpecifier,
 };
 const knipFile: KnipKind = {
-  rule: "unused-file",
+  rule: ruleUnusedFile,
   title: "A file is not used by anything",
   severity: SeverityNote,
   message: (n) => `${n} is not reachable from any entry file.`,
   shown: shownPath,
 };
 const knipExport: KnipKind = {
-  rule: "unused-export",
+  rule: ruleUnusedExport,
   title: "An export is not used",
   severity: SeverityNote,
   message: (n) => `The export \`${n}\` is not imported anywhere.`,
   shown: shownIdentifier,
 };
 const knipType: KnipKind = {
-  rule: "unused-type",
+  rule: ruleUnusedType,
   title: "An exported type is not used",
   severity: SeverityNote,
   message: (n) => `The exported type \`${n}\` is not used anywhere.`,
   shown: shownIdentifier,
 };
 const knipDep: KnipKind = {
-  rule: "unused-dependency",
+  rule: ruleUnusedDependency,
   title: "A dependency is not used",
   severity: SeverityNote,
   message: (n) =>
@@ -374,7 +384,7 @@ const knipDep: KnipKind = {
   shown: shownSpecifier,
 };
 const knipDevDep: KnipKind = {
-  rule: "unused-dev-dependency",
+  rule: ruleUnusedDevDependency,
   title: "A devDependency is not used",
   severity: SeverityNote,
   message: (n) =>
@@ -382,7 +392,7 @@ const knipDevDep: KnipKind = {
   shown: shownSpecifier,
 };
 const knipOptPeer: KnipKind = {
-  rule: "unused-optional-peer-dependency",
+  rule: ruleUnusedOptionalPeerDependency,
   title: "An optional peer dependency is not used",
   severity: SeverityNote,
   message: (n) =>

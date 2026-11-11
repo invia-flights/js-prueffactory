@@ -46,6 +46,13 @@ import {
 
 export const clonesID = "quality.clones";
 
+/**
+ * metricDuplicationPercentPrefix starts the name of the Metric of the
+ * duplicated share of a group of files, which the Benchmark turns into an
+ * indicator.
+ */
+export const metricDuplicationPercentPrefix = "duplication_percent_";
+
 const clonesScript = readFileSync(new URL("js/clones.js", import.meta.url));
 
 export const clones: Check = {
@@ -387,7 +394,7 @@ export function interpretClones(input: Input, out: CloneOutput): Result {
   for (const g of out.groups) {
     const label = g.name === "test" ? "Test code" : "Source code";
     const metric = newMetric({
-      name: "duplication_percent_" + g.name,
+      name: metricDuplicationPercentPrefix + g.name,
       unit: "percent",
     });
     if (g.error !== "") {
