@@ -2,50 +2,53 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { standInDocker } from "../testkit/docker.testutil.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
-
-import { envOf, fakeCLI, never, recordingDriver } from "./docker.testutil.ts";
+import { envOf, never, standInDriver } from "./docker.testutil.ts";
 import { apiAtLeast, Driver, env, locate, rfc3339 } from "./driver.ts";
 
 test("locate finds the docker CLI on PATH", (t) => {
-  const dir = fakeCLI(t, "exit 0\n");
+  const docker = standInDocker(t);
   assert.equal(
-    locate(envOf({ PATH: "/nonexistent:" + dir })),
-    join(dir, "docker"),
+    locate(envOf({ PATH: "/nonexistent:" + docker.dir })),
+    join(docker.dir, "docker"),
   );
 });
 
 test("locate reports a missing CLI", (t) => {
-  const empty = tempDir(t, "jspf-empty-");
+  const empty = tempDir(t);
   assert.throws(() => locate(envOf({ PATH: empty })), /docker CLI/);
 });
 
 test("preflight reports an unreachable daemon", async (t) => {
-  const dir = fakeCLI(
-    t,
-    "echo 'Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?' >&2\nexit 1\n",
-  );
-  await assert.rejects(
-    new Driver(join(dir, "docker"), undefined).preflight(never),
-    {
-      message:
-        "the Docker daemon is not reachable: Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?",
-    },
-  );
+  const docker = standInDocker(t, {
+    calls: [
+      {
+        match: "info*",
+        exit: 1,
+        stderr:
+          "Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?\n",
+      },
+    ],
+  });
+  await assert.rejects(new Driver(docker.exe, undefined).preflight(never), {
+    message:
+      "the Docker daemon is not reachable: Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?",
+  });
 });
 
 test("preflight reads the daemon facts", async (t) => {
-  const dir = fakeCLI(
-    t,
-    `case "$1" in
-  info) echo '{"ServerVersion":"29.4.0","NCPU":8,"MemTotal":17179869184,"OSType":"linux","Architecture":"aarch64"}' ;;
-  version) echo '{"Version":"29.4.0","ApiVersion":"1.56","MinAPIVersion":"1.44"}' ;;
-esac
-`,
-  );
-  const info = await new Driver(join(dir, "docker"), undefined).preflight(
-    never,
-  );
+  const docker = standInDocker(t, {
+    daemon: {
+      serverVersion: "29.4.0",
+      apiVersion: "1.56",
+      cpus: 8,
+      memoryBytes: 17179869184,
+      os: "linux",
+      arch: "aarch64",
+    },
+  });
+  const info = await new Driver(docker.exe, undefined).preflight(never);
   assert.deepEqual(info, {
     serverVersion: "29.4.0",
     apiVersion: "1.56",
@@ -67,10 +70,7 @@ test("API versions compare by major and minor; an unreadable one is too old", ()
 });
 
 test("containers can only mount run-owned volumes, never host paths", async (t) => {
-  const { d, rec } = recordingDriver(
-    t,
-    "echo should-not-be-called >&2\nexit 9\n",
-  );
+  const { d, rec } = standInDriver(t);
   for (const bad of [
     "/Users/me/project",
     "./relative",
@@ -124,10 +124,15 @@ test("labels carry the deadline as RFC 3339 in UTC without fractions", () => {
 });
 
 test("a failing call names the subcommand, the exit code and the last stderr line", async (t) => {
-  const { d } = recordingDriver(
-    t,
-    `[ "$1" = volume ] && { printf 'warning\\nError response from daemon: boom\\n' >&2; exit 4; }\n`,
-  );
+  const { d } = standInDriver(t, {
+    calls: [
+      {
+        match: "volume*",
+        exit: 4,
+        stderr: "warning\nError response from daemon: boom\n",
+      },
+    ],
+  });
   await assert.rejects(d.createVolume(never, "data"), {
     message:
       "docker volume create failed (exit 4): Error response from daemon: boom",
@@ -135,7 +140,7 @@ test("a failing call names the subcommand, the exit code and the last stderr lin
 });
 
 test("a call on an ended signal fails as a cancelled Go context", async (t) => {
-  const { d, rec } = recordingDriver(t);
+  const { d, rec } = standInDriver(t);
   await assert.rejects(d.createVolume(AbortSignal.abort(), "data"), {
     message: "docker volume: context canceled",
   });
@@ -148,7 +153,7 @@ test("a call on an ended signal fails as a cancelled Go context", async (t) => {
 });
 
 test("a cancelled container run removes its container", async (t) => {
-  const { d, rec } = recordingDriver(t, `[ "$1" = start ] && exec sleep 30\n`);
+  const { d, rec } = standInDriver(t, { fallback: { hang: true } });
   const ac = new AbortController();
   // Cancel once the container runs.
   const poll = setInterval(() => {
