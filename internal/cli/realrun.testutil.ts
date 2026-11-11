@@ -107,7 +107,7 @@ export function forceRemoveRun(runID: string): void {
 
 // LineHook calls fn for every complete line written to it, before the Run
 // goes on. Tests use it to act at a known point of a Run.
-class LineHook extends Writable {
+export class LineHook extends Writable {
   text = "";
   #rest = "";
   readonly #fn: ((line: string) => void) | undefined;
