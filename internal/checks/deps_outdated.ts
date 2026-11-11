@@ -16,6 +16,7 @@ import {
 import { newArtifact, newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { type Input, untrusted } from "./input.ts";
+import { evidenceDependencyScope } from "./security_dependencies.ts";
 import { type LockedVersion, validVersion } from "./registry_data.ts";
 import {
   answered,
@@ -32,6 +33,10 @@ import {
 import { compareVersions, splitVersion } from "./security_dependencies_osv.ts";
 
 export const depsOutdatedID = "deps.outdated";
+
+// The Metrics the Benchmark shows as indicators.
+export const metricLibyearsTotal = "libyears_total";
+export const metricMajorsBehind = "majors_behind";
 
 /**
  * depsOutdated compares every direct dependency of a package, at its locked
@@ -73,8 +78,8 @@ export const depsOutdated: Check = {
     const [libyears, majors] = outdatedTotals(rows);
     const unknown = outdatedUnknownNames(rows, data.rejectedDirect);
     res.metrics = [
-      metric("libyears_total", libyears, "years"),
-      metric("majors_behind", majors, "dependencies"),
+      metric(metricLibyearsTotal, libyears, "years"),
+      metric(metricMajorsBehind, majors, "dependencies"),
       data.unknownMetricOf(unknown),
     ];
     res.limitations = data.unknownLimitationsOf(
@@ -320,7 +325,7 @@ export function outdatedFindings(
     const evidence: Evidence[] = [
       untrusted("latest_version", r.latest, "npm registry"),
       untrusted("libyears", formatFloatFixed(r.libyears, 3), "npm registry"),
-      untrusted("dependency_scope", r.scope, "package-lock"),
+      untrusted(evidenceDependencyScope, r.scope, "package-lock"),
       untrusted("registry_data_date", date, "npm registry"),
     ];
     if (r.latestDeprecated) {

@@ -14,9 +14,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { sortStrings } from "../gocompat/strings.ts";
-import { goldenScored } from "../resultset/helpers.testutil.ts";
-import { golden } from "../resultset/resultsettest/golden.testutil.ts";
-import type { Set } from "../resultset/types.ts";
+import { goldenSets } from "../resultset/helpers.testutil.ts";
 import { FileName } from "../schema/schema.ts";
 import { write } from "./writer.ts";
 
@@ -49,15 +47,6 @@ function files(dir: string): string[] {
     }
   }
   return sortStrings(out);
-}
-
-function goldenSets(): Record<string, Set> {
-  return {
-    ...golden(),
-    "benchmark-pass": goldenScored("benchmark-pass"),
-    "benchmark-fail": goldenScored("benchmark-fail"),
-    "benchmark-incomplete": goldenScored("benchmark-incomplete"),
-  };
 }
 
 describe("golden report folders", () => {

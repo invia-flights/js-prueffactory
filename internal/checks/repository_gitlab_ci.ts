@@ -39,7 +39,7 @@ export const gitlabCIID = "repository.gitlab-ci";
 
 export const gitlabCIFile = ".gitlab-ci.yml";
 
-const ruleGitlabSchema = "gitlab-ci.schema";
+export const ruleGitlabSchema = "gitlab-ci.schema";
 export const ruleGitlabYAML = "gitlab-ci.yaml";
 
 /**

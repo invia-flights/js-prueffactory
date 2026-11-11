@@ -76,6 +76,9 @@ import {
 
 export const cyclesID = "modules.cycles";
 
+/** ruleCircularImport is the rule of a cycle; the Import cycles indicator counts it. */
+export const ruleCircularImport = "circular-import";
+
 const cruiseScript = readFileSync(new URL("js/depcruise.js", import.meta.url));
 const cruiseRules = readFileSync(
   new URL("config/depcruise.json", import.meta.url),
@@ -652,7 +655,7 @@ function cycleFinding(
   shown = [...shown.slice(start), ...shown.slice(0, start)];
   shown.push(shown[0] ?? "");
 
-  const rule = "circular-import";
+  const rule = ruleCircularImport;
   const first = sorted[0] ?? "";
   const locations = [
     input.location("primary", first, 0, 0),

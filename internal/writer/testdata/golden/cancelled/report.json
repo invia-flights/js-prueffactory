@@ -1,0 +1,258 @@
+{
+  "format": "js-prueffactory.report",
+  "schema_version": "0.5.0",
+  "producer": {
+    "name": "js-prueffactory",
+    "version": "test",
+    "vcs_revision": null
+  },
+  "run": {
+    "id": "20261025T101500Z-demo-aaaa",
+    "command": "test",
+    "started_at": "2026-10-25T10:15:00Z",
+    "finished_at": "2026-10-25T10:15:01Z",
+    "duration_ms": 1000,
+    "budget_seconds": 1800,
+    "budget_source": "default",
+    "status": "cancelled",
+    "registry_data_date": null,
+    "exit_code": 130,
+    "host": {
+      "os": "linux",
+      "arch": "amd64"
+    },
+    "docker": {
+      "server_version": "29.4.0",
+      "api_version": "1.56",
+      "cpus": 4,
+      "memory_bytes": 8589934592
+    }
+  },
+  "source": {
+    "original_path": "/work/demo",
+    "snapshot_algorithm": "sorted-path-sha256-v1",
+    "snapshot_hash": "abababababababababababababababababababababababababababababababab",
+    "file_count": 2,
+    "git": null,
+    "original_unchanged": true,
+    "changed_paths": [],
+    "excluded_paths": []
+  },
+  "profiles": {
+    "catalog_version": "1",
+    "execution_profile": "execution-v0",
+    "benchmark_profile": null,
+    "toolset_version": "abc"
+  },
+  "selection": {
+    "only": [],
+    "exclude": [],
+    "effective_checks": [
+      "lint.correctness",
+      "syntax.parse",
+      "tests.existing"
+    ],
+    "deselected_checks": [],
+    "prerequisites_run": [],
+    "is_standard_scope": true,
+    "fast": false
+  },
+  "contexts": [
+    {
+      "id": "C-0001",
+      "kind": "project",
+      "path": ".",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    },
+    {
+      "id": "C-0002",
+      "kind": "package",
+      "path": ".",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    }
+  ],
+  "services": [],
+  "summary": {
+    "findings_by_severity": {
+      "error": 1,
+      "warning": 0,
+      "note": 0
+    },
+    "gates": 1,
+    "test_cases": {
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0,
+      "never_run": 0
+    },
+    "scope_completeness": {
+      "required": 3,
+      "completed": 1,
+      "ratio": 0.3333333333333333
+    },
+    "standard_completeness": {
+      "required": 3,
+      "completed": 1,
+      "ratio": 0.3333333333333333
+    },
+    "network_isolation": "not_probed"
+  },
+  "benchmark": {
+    "status": "not_requested",
+    "profile_id": null,
+    "score": null,
+    "range": null,
+    "verdict": null
+  },
+  "checks": [
+    {
+      "id": "E-0001",
+      "check_id": "lint.correctness",
+      "family": "lint",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "cancelled",
+      "outcome": "unknown",
+      "reason_code": "cancelled",
+      "reason": "the Run was cancelled before this Check started",
+      "gate": 0,
+      "finding_ids": [],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    },
+    {
+      "id": "E-0002",
+      "check_id": "syntax.parse",
+      "family": "syntax",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "completed",
+      "outcome": "failed",
+      "reason_code": null,
+      "reason": null,
+      "gate": 1,
+      "finding_ids": [
+        "F-0001"
+      ],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    },
+    {
+      "id": "E-0003",
+      "check_id": "tests.existing",
+      "family": "tests",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "cancelled",
+      "outcome": "unknown",
+      "reason_code": "cancelled",
+      "reason": "the Run was cancelled",
+      "gate": 0,
+      "finding_ids": [],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    }
+  ],
+  "test_cases": [],
+  "findings": [
+    {
+      "id": "F-0001",
+      "check_id": "syntax.parse",
+      "execution_id": "E-0002",
+      "context_id": "C-0002",
+      "rule_id": "SyntaxError",
+      "fingerprint": {
+        "algorithm": "v1",
+        "value": "5f6f2b006b6bd23ce006816348b0c9a54e9179556291c81a30ec142ac6293437"
+      },
+      "kind": "defect",
+      "severity": "error",
+      "confidence": "confirmed",
+      "gate": true,
+      "in_test_data": false,
+      "in_test_code": false,
+      "in_documentation": false,
+      "title": "Syntax error in src/broken.js",
+      "message": "node --check reports a syntax error in this file.",
+      "locations": [
+        {
+          "role": "primary",
+          "path_base": "project_root",
+          "path": "src/broken.js",
+          "start": {
+            "line": 1,
+            "column": null
+          },
+          "end": null,
+          "file_sha256": "abababababababababababababababababababababababababababababababab",
+          "snippet": null
+        }
+      ],
+      "expected": null,
+      "actual": null,
+      "evidence": [],
+      "reproduction": {
+        "rerun_command": [
+          "js-prueffactory",
+          "test",
+          "/work/demo",
+          "--only",
+          "syntax.parse"
+        ],
+        "test": null,
+        "verified_by": [
+          "syntax.parse"
+        ]
+      },
+      "limitations": [],
+      "suite": null
+    }
+  ],
+  "metrics": [],
+  "inventory": {
+    "tests": [],
+    "test_suites": [],
+    "test_files": [],
+    "suppressions": [],
+    "file_hashes": [],
+    "size": [],
+    "moved_test_files": []
+  },
+  "limitations": [],
+  "artifacts": [],
+  "report_completeness": {
+    "all_findings_included": true,
+    "truncated_evidence_items": 0,
+    "missing_artifacts": [],
+    "redaction": {
+      "applied": false,
+      "count": 0,
+      "reason": "secrets scan not available"
+    }
+  }
+}

@@ -505,7 +505,7 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
 
 ```
 .github/workflows/
-  ci.yml            pre-commit hooks, npm test on Node 24 and 26, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
+  ci.yml            pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
   main-build.yml    tests main, packs the tarball, replaces the main-latest prerelease
 .pre-commit-config.yaml   the hooks that ci.yml runs too
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings
@@ -542,7 +542,7 @@ dev/
 testdata/projects/  made-up projects with deliberate defects
 ```
 
-The tool was ported from Go to TypeScript without a change of behaviour. The Go answers the tests compare with are kept as JSON next to the tests (`go-*.json`, `*-oracle.json`), and the Go programs that recorded them as plain text (`*.go.txt`). Source comments of the form "Go: `name.go`" name a file of the last Go build, commit `238e07f66d8cafab24ef363cb79e207bd48babd8`. Recording an oracle again needs that commit's Go sources; see [ADR-0005](docs/adr/0005-typescript-on-node.md).
+The tool was ported from Go to TypeScript without a change of behaviour. The Go answers the tests compare with are kept as JSON next to the tests (`go-*.json`, `*-oracle.json`), and the Go programs that recorded them as plain text (`*.go.txt`). Source comments of the form "Go: `name.go`" name a file of the last Go build, commit `238e07f66d8cafab24ef363cb79e207bd48babd8`. Recording an oracle again needs that commit's Go sources; see [ADR-0005](docs/adr/0005-typescript-on-node.md), which also has the rule for changing what an oracle records.
 
 `dev/ci-readiness.sh` tests the CI setup locally without GitLab. It packs the npm tarball, starts `docker:dind` and a Node container with the Docker CLI, installs the tarball there with `npm install --global`, runs the tool against a testdata project with `DOCKER_HOST=tcp://docker:2375` and no TTY, and checks the exit code, the Report and that nothing was left behind. It needs `npm ci` first.
 
