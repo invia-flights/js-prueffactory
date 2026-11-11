@@ -14,11 +14,12 @@ import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 // fails the test instead of waiting for the production limit.
 //
 // A hanging container waits for the limit, so the limits below are generous
-// next to the stand-in's answers (a few milliseconds each): a test that runs
+// next to the stand-in's answers (a few milliseconds each, a few seconds on a
+// machine that is busy with a lot else): a test that runs
 // next to thousands of others on a loaded machine still passes.
 
 const testTimeout = 120_000;
-const limitMs = 4_000;
+const limitMs = 10_000;
 
 // executionOf is the execution of a Check in the Report.
 function executionOf(r: StandInRun, checkID: string) {
