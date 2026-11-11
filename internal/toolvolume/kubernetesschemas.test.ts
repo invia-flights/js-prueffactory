@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  KubernetesSchemaFolder,
   KubernetesSchemas,
   type KubernetesSchemaFile,
+  KubernetesVersion,
   schemaFileName,
 } from "../toolset/kubeconform.ts";
 import {
@@ -33,20 +35,28 @@ test("the fetch script checks every file before it moves the folder into place",
   );
 });
 
-test("the fetch script and checksum list are the Go build's, byte for byte", () => {
+// The files, the version and the commit are pinned values that a bump moves, so
+// the test states them from the table (spec 23, finding D13) and keeps
+// comparing the shape of the script and of the checksum list byte for byte
+// with the Go build's.
+test("the fetch script and checksum list have the Go build's shape, byte for byte", () => {
   const [first] = KubernetesSchemas;
   assert.ok(first);
-  const [sums, script] = kubernetesScripts([first]);
-  assert.equal(
-    sums,
-    "92b7a333a49124f5300095d3e7786ca2038b7d6e602c309f73e90631377e4b0a  deployment-apps-v1.json\n",
+  const name = schemaFileName(first);
+  assert.match(name, /^[a-z0-9-]+\.json$/);
+  assert.match(first.sha256, /^[0-9a-f]{64}$/);
+  assert.ok(
+    first.raw.includes(`/${KubernetesSchemaFolder}/${name}`),
+    "the first file is not in the folder of the pinned version",
   );
+  const [sums, script] = kubernetesScripts([first]);
+  assert.equal(sums, `${first.sha256}  ${name}\n`);
   assert.equal(
     script,
     "set -e; rm -rf /k8s-schemas/.staging && mkdir -p /k8s-schemas/.staging && cd /k8s-schemas/.staging && " +
-      `wget -q -O 'deployment-apps-v1.json' '${first.raw}' && ` +
+      `wget -q -O '${name}' '${first.raw}' && ` +
       '{ sha256sum -c /jspf/schemas.sha256 >/dev/null 2>&1 || { echo "JSPF_SCHEMA_CHECKSUM_MISMATCH: a downloaded schema does not match its pinned checksum" >&2; exit 1; }; } && ' +
-      "rm -rf /k8s-schemas/v1.34.1-standalone-strict && mv /k8s-schemas/.staging /k8s-schemas/v1.34.1-standalone-strict",
+      `rm -rf /k8s-schemas/${KubernetesSchemaFolder} && mv /k8s-schemas/.staging /k8s-schemas/${KubernetesSchemaFolder}`,
   );
 });
 
@@ -81,7 +91,11 @@ test("an unusable schema entry never reaches the script", () => {
   });
 });
 
-test("the schema volume keeps the Go build's cache kind, so either build reuses it", () => {
-  assert.equal(kubernetesKind(), "kubernetes-schemas-1-34-1");
+test("the schema volume is kept per Kubernetes version, in the Go build's mount path", () => {
+  assert.equal(
+    kubernetesKind(),
+    "kubernetes-schemas-" + KubernetesVersion.replaceAll(".", "-"),
+  );
+  assert.match(kubernetesKind(), /^kubernetes-schemas-\d+-\d+-\d+$/);
   assert.equal(KubernetesSchemaMountPath, "/k8s-schemas");
 });
