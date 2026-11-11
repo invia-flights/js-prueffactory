@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import type {
@@ -474,5 +474,97 @@ test("the Check reads the helper's error of one file as a partial result", async
   assert.match(
     res.reason ?? "",
     /could not be run on 1 of 2 files, for example src\/stuck\.js: .*ETIMEDOUT/,
+  );
+});
+
+// --- the file kinds the Check meets: testdata/projects/syntax-file-kinds ---
+
+const kindsProject = resolve(
+  import.meta.dirname,
+  "..",
+  "..",
+  "testdata",
+  "projects",
+  "syntax-file-kinds",
+);
+
+/** runCheckOnKinds runs the Check in the package at path of the project, with the real helper. */
+async function runCheckOnKinds(t: TestContext, path: string): Promise<Result> {
+  const proj = discover(kindsProject);
+  return runCheck(
+    "syntax.parse",
+    new Input({
+      project: proj,
+      context: packageContext(proj, path),
+      originalPath: proj.root,
+      snapshotDir: proj.root,
+      snapshotVolume: "jspf-run-snapshot",
+      network: "jspf-run-net",
+      docker: helperDriver(t, proj.root),
+    }),
+  );
+}
+
+function positions(res: Result) {
+  return (res.findings ?? []).map((f) => ({
+    path: f.locations[0]?.path,
+    line: f.locations[0]?.start?.line,
+    column: f.locations[0]?.start?.column,
+    rule: f.rule_id,
+    gate: f.gate,
+    severity: f.severity,
+  }));
+}
+
+test("syntax-file-kinds: a .mjs file, a .cjs file and a file with a shebang line each give one Finding at their line, and the valid file of each kind gives none", async (t) => {
+  const res = await runCheckOnKinds(t, ".");
+
+  assert.equal(res.status, "completed", res.reason);
+  assert.equal(res.tool?.version, process.version);
+  assert.deepEqual(positions(res), [
+    {
+      path: "bin/broken-tool.js",
+      line: 4,
+      column: 13,
+      rule: "SyntaxError",
+      gate: true,
+      severity: "error",
+    },
+    {
+      path: "src/broken.cjs",
+      line: 5,
+      column: 28,
+      rule: "SyntaxError",
+      gate: true,
+      severity: "error",
+    },
+    {
+      path: "src/broken.mjs",
+      line: 3,
+      column: 26,
+      rule: "SyntaxError",
+      gate: true,
+      severity: "error",
+    },
+  ]);
+});
+
+test("syntax-file-kinds: a .js file of a sub-package with type module is parsed as a module: its import is valid, its syntax error is a Finding, and a with statement, which only a module refuses, is one too", async (t) => {
+  const res = await runCheckOnKinds(t, "packages/esm");
+
+  assert.equal(res.status, "completed", res.reason);
+  assert.deepEqual(
+    positions(res).map((f) => [f.path, f.line, f.column, f.gate]),
+    [
+      ["packages/esm/src/broken.js", 3, 31, true],
+      ["packages/esm/src/sloppy.js", 3, 1, true],
+    ],
+  );
+  const sloppy = (res.findings ?? []).find(
+    (f) => f.locations[0]?.path === "packages/esm/src/sloppy.js",
+  );
+  assert.match(
+    sloppy?.evidence[0]?.text ?? "",
+    /Strict mode code may not include a with statement/,
   );
 });
