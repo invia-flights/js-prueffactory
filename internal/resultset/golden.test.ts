@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { sep } from "node:path";
 import { describe, test } from "node:test";
 
-import { marshal } from "../gocompat/json.ts";
 import { golden } from "./resultsettest/golden.testutil.ts";
-import { ReportShape, type Set } from "./types.ts";
 
-// The golden report folders of the writer were written by the Go build from
-// the same fixtures. Finalized here, the fixtures must give the same Finding
-// order and IDs, the same report.json fields and the same artifact bytes.
+// The golden report folders of the writer were written from these fixtures.
+// Finalized here, the fixtures must give the same Finding order and IDs and
+// the same artifact bytes. The writer's golden test (internal/writer) compares
+// report.json byte for byte, once.
 const goldenDir = new URL("../writer/testdata/golden/", import.meta.url);
 
 function goldenFile(name: string, rel: string): Buffer {
@@ -25,15 +24,6 @@ function artifactFiles(name: string): string[] {
     .map((rel) => `artifacts/${rel.split(sep).join("/")}`)
     .filter((rel) => statSync(new URL(rel, root)).isFile())
     .sort();
-}
-
-// reportJSON writes the set as Go's report encoder does: two-space indent, no
-// HTML escaping, a trailing newline.
-function reportJSON(s: Set): Buffer {
-  return Buffer.from(
-    marshal(s, ReportShape, { indent: "  ", escapeHTML: false }) + "\n",
-    "utf8",
-  );
 }
 
 interface GoldenFinding {
@@ -61,14 +51,7 @@ describe("the test mode fixtures reproduce the golden reports", () => {
       );
     });
 
-    test(`${name}: report.json byte for byte`, () => {
-      assert.equal(
-        reportJSON(set).toString("utf8"),
-        goldenFile(name, "report.json").toString("utf8"),
-      );
-    });
-
-    if (name === "hostile") {
+    if (existsSync(new URL(`${name}/artifacts/`, goldenDir))) {
       test(`${name}: artifact files byte for byte`, () => {
         const files = artifactFiles(name);
         assert.deepEqual(

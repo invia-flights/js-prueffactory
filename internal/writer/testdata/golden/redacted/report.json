@@ -1,0 +1,332 @@
+{
+  "format": "js-prueffactory.report",
+  "schema_version": "0.5.0",
+  "producer": {
+    "name": "js-prueffactory",
+    "version": "test",
+    "vcs_revision": null
+  },
+  "run": {
+    "id": "20261025T101500Z-demo-aaaa",
+    "command": "test",
+    "started_at": "2026-10-25T10:15:00Z",
+    "finished_at": "2026-10-25T10:15:01Z",
+    "duration_ms": 1000,
+    "budget_seconds": 1800,
+    "budget_source": "default",
+    "status": "completed",
+    "registry_data_date": null,
+    "exit_code": 1,
+    "host": {
+      "os": "linux",
+      "arch": "amd64"
+    },
+    "docker": {
+      "server_version": "29.4.0",
+      "api_version": "1.56",
+      "cpus": 4,
+      "memory_bytes": 8589934592
+    }
+  },
+  "source": {
+    "original_path": "/work/demo",
+    "snapshot_algorithm": "sorted-path-sha256-v1",
+    "snapshot_hash": "abababababababababababababababababababababababababababababababab",
+    "file_count": 2,
+    "git": null,
+    "original_unchanged": true,
+    "changed_paths": [],
+    "excluded_paths": []
+  },
+  "profiles": {
+    "catalog_version": "1",
+    "execution_profile": "execution-v0",
+    "benchmark_profile": null,
+    "toolset_version": "abc"
+  },
+  "selection": {
+    "only": [],
+    "exclude": [],
+    "effective_checks": [
+      "security.secrets",
+      "syntax.parse",
+      "tests.existing"
+    ],
+    "deselected_checks": [],
+    "prerequisites_run": [],
+    "is_standard_scope": true,
+    "fast": false
+  },
+  "contexts": [
+    {
+      "id": "C-0001",
+      "kind": "project",
+      "path": ".",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    },
+    {
+      "id": "C-0002",
+      "kind": "package",
+      "path": ".",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    }
+  ],
+  "services": [],
+  "summary": {
+    "findings_by_severity": {
+      "error": 1,
+      "warning": 1,
+      "note": 0
+    },
+    "gates": 1,
+    "test_cases": {
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0,
+      "never_run": 0
+    },
+    "scope_completeness": {
+      "required": 3,
+      "completed": 3,
+      "ratio": 1
+    },
+    "standard_completeness": {
+      "required": 3,
+      "completed": 3,
+      "ratio": 1
+    },
+    "network_isolation": "not_probed"
+  },
+  "benchmark": {
+    "status": "not_requested",
+    "profile_id": null,
+    "score": null,
+    "range": null,
+    "verdict": null
+  },
+  "checks": [
+    {
+      "id": "E-0001",
+      "check_id": "security.secrets",
+      "family": "security",
+      "context_id": "C-0001",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "completed",
+      "outcome": "observations_only",
+      "reason_code": null,
+      "reason": null,
+      "gate": 0,
+      "finding_ids": [
+        "F-0002"
+      ],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    },
+    {
+      "id": "E-0002",
+      "check_id": "syntax.parse",
+      "family": "syntax",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "completed",
+      "outcome": "passed",
+      "reason_code": null,
+      "reason": null,
+      "gate": 0,
+      "finding_ids": [],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    },
+    {
+      "id": "E-0003",
+      "check_id": "tests.existing",
+      "family": "tests",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "completed",
+      "outcome": "failed",
+      "reason_code": null,
+      "reason": null,
+      "gate": 1,
+      "finding_ids": [
+        "F-0001"
+      ],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    }
+  ],
+  "test_cases": [],
+  "findings": [
+    {
+      "id": "F-0001",
+      "check_id": "tests.existing",
+      "execution_id": "E-0003",
+      "context_id": "C-0002",
+      "rule_id": "test-failed",
+      "fingerprint": {
+        "algorithm": "v1",
+        "value": "e4ae6afebb86217a176b67fe17468e99c01ab06637bc340ddd76ceb00af20c70"
+      },
+      "kind": "defect",
+      "severity": "error",
+      "confidence": "confirmed",
+      "gate": true,
+      "in_test_data": false,
+      "in_test_code": false,
+      "in_documentation": false,
+      "title": "Test fails: charges the card",
+      "message": "The test \"charges the card\" fails: 401 for key [REDACTED]",
+      "locations": [
+        {
+          "role": "primary",
+          "path_base": "project_root",
+          "path": "test/pay.test.js",
+          "start": {
+            "line": 1,
+            "column": null
+          },
+          "end": null,
+          "file_sha256": "abababababababababababababababababababababababababababababababab",
+          "snippet": null
+        }
+      ],
+      "expected": null,
+      "actual": null,
+      "evidence": [
+        {
+          "kind": "tool_output",
+          "text": "POST https://pay.example.invalid/v1/charges\nAuthorization: Bearer [REDACTED]\n401 Unauthorized",
+          "origin": "mocha",
+          "trust": "untrusted_data",
+          "original_size": null,
+          "artifact_id": null
+        }
+      ],
+      "reproduction": {
+        "rerun_command": [
+          "js-prueffactory",
+          "test",
+          "/work/demo",
+          "--only",
+          "tests.existing"
+        ],
+        "test": null,
+        "verified_by": [
+          "tests.existing"
+        ]
+      },
+      "limitations": [],
+      "suite": null
+    },
+    {
+      "id": "F-0002",
+      "check_id": "security.secrets",
+      "execution_id": "E-0001",
+      "context_id": "C-0001",
+      "rule_id": "stripe-access-token",
+      "fingerprint": {
+        "algorithm": "v1",
+        "value": "3024ff98265bd89693db3a90d60a8f67b5b6913ebe8d06e408ccb65f3f416db3"
+      },
+      "kind": "suspicion",
+      "severity": "warning",
+      "confidence": "suspected",
+      "gate": false,
+      "in_test_data": false,
+      "in_test_code": false,
+      "in_documentation": false,
+      "title": "A secret in .env.example",
+      "message": "node --check reports a syntax error in this file.",
+      "locations": [
+        {
+          "role": "primary",
+          "path_base": "project_root",
+          "path": ".env.example",
+          "start": {
+            "line": 1,
+            "column": null
+          },
+          "end": null,
+          "file_sha256": "abababababababababababababababababababababababababababababababab",
+          "snippet": null
+        }
+      ],
+      "expected": null,
+      "actual": null,
+      "evidence": [],
+      "reproduction": {
+        "rerun_command": [
+          "js-prueffactory",
+          "test",
+          "/work/demo",
+          "--only",
+          "security.secrets"
+        ],
+        "test": null,
+        "verified_by": [
+          "security.secrets"
+        ]
+      },
+      "limitations": [],
+      "suite": null
+    }
+  ],
+  "metrics": [],
+  "inventory": {
+    "tests": [],
+    "test_suites": [],
+    "test_files": [],
+    "suppressions": [],
+    "file_hashes": [],
+    "size": [],
+    "moved_test_files": []
+  },
+  "limitations": [],
+  "artifacts": [
+    {
+      "id": "A-0001",
+      "path": "artifacts/tests.existing/C-0002/npm-test.log",
+      "media_type": "text/plain; charset=utf-8",
+      "sha256": "d9444e79e1e6f162a33c74c3395f6a23295ff57ec16eebaeb8452dda89d10639",
+      "size": 61,
+      "check_id": "tests.existing",
+      "redacted": true,
+      "truncated": false
+    }
+  ],
+  "report_completeness": {
+    "all_findings_included": true,
+    "truncated_evidence_items": 0,
+    "missing_artifacts": [],
+    "redaction": {
+      "applied": true,
+      "count": 3,
+      "reason": null
+    }
+  }
+}
