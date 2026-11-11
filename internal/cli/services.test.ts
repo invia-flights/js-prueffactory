@@ -109,9 +109,9 @@ function serviceContainers(r: StandInRun): string[] {
 
 /**
  * assertServiceGone: the Service container (unless container is false, for a
- * Run in which the daemon refused to create it) and the
- * network of the Suite's Services are removed, by the Suite itself when it
- * ends and not only by the sweep at the end of the Run, which removes
+ * Run in which the daemon refused to create it) and the network of the
+ * Suite's Services are removed by the Suite itself when it ends, the container
+ * first, and not only by the sweep at the end of the Run, which removes
  * whatever carries the Run's label.
  */
 function assertServiceGone(r: StandInRun, container = true): void {
