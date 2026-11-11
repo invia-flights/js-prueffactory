@@ -13,7 +13,7 @@ import { OSVScanner } from "./osvscanner.ts";
 import type { PinnedTool } from "./pinnedtool.ts";
 import { Redocly } from "./redocly.ts";
 import { ShellCheck } from "./shellcheck.ts";
-import { tableLines } from "./toolset.ts";
+import { imageRef, imageString, Table, tableLines } from "./toolset.ts";
 import { Zizmor } from "./zizmor.ts";
 
 // The table is asserted by its shape, never by its values: a bump of a pinned
@@ -143,29 +143,24 @@ test("every file of the table is loaded by all.ts", () => {
   }
 });
 
-// A query string on the import gives each call its own copy of the module, so
-// each copy holds only the entries the test records.
-async function tableOf(
-  name: string,
-  rows: [string, string][],
-): Promise<{ version: () => string; lines: () => string[] }> {
-  const m = (await import(
-    `./toolset.ts?${name}`
-  )) as typeof import("./toolset.ts");
-  for (const [k, v] of rows) m.record(k, v);
-  return { version: m.version, lines: m.tableLines };
+// Each call makes a table of its own that holds only the entries the test
+// records.
+function tableOf(rows: [string, string][]): Table {
+  const t = new Table();
+  for (const [k, v] of rows) t.record(k, v);
+  return t;
 }
 
-test("the toolset version is a short hash that changes with an entry and with nothing else", async () => {
+test("the toolset version is a short hash that changes with an entry and with nothing else", () => {
   const rows: [string, string][] = [
     ["a", "alpine:3@sha256:" + "1".repeat(64)],
     ["b", "node:24@sha256:" + "2".repeat(64)],
   ];
-  const first = await tableOf("first", rows);
+  const first = tableOf(rows);
   assert.match(first.version(), /^[0-9a-f]{12}$/);
   assert.equal(first.version(), first.version(), "reading changed it");
 
-  const same = await tableOf("same", [...rows].reverse());
+  const same = tableOf([...rows].reverse());
   assert.equal(
     same.version(),
     first.version(),
@@ -174,18 +169,49 @@ test("the toolset version is a short hash that changes with an entry and with no
 
   const [a, b] = rows;
   assert.ok(a && b);
-  const changedValue = await tableOf("value", [
-    a,
-    [b[0], "node:24@sha256:" + "3".repeat(64)],
-  ]);
+  const changedValue = tableOf([a, [b[0], "node:24@sha256:" + "3".repeat(64)]]);
   assert.notEqual(changedValue.version(), first.version(), "a new digest");
-  const changedKey = await tableOf("key", [a, ["c", b[1]]]);
+  const changedKey = tableOf([a, ["c", b[1]]]);
   assert.notEqual(changedKey.version(), first.version(), "a new key");
-  const extra = await tableOf("extra", [...rows, ["c", "one more"]]);
+  const extra = tableOf([...rows, ["c", "one more"]]);
   assert.notEqual(extra.version(), first.version(), "an added entry");
 
   // And the real table has one version, which the Report carries.
   assert.match(version(), /^[0-9a-f]{12}$/);
   assert.equal(version(), version());
   assert.ok(extra.lines().includes("c=one more"));
+});
+
+test("an entry recorded twice is refused and names its key", () => {
+  const t = tableOf([["node/24/debian", "node:24@sha256:" + "1".repeat(64)]]);
+  assert.throws(
+    () => {
+      t.record("node/24/debian", "node:25@sha256:" + "2".repeat(64));
+    },
+    { message: "toolset: duplicate entry node/24/debian" },
+  );
+  assert.deepEqual(t.lines(), [
+    "node/24/debian=node:24@sha256:" + "1".repeat(64),
+  ]);
+});
+
+test("the lines are sorted byte-wise, as the Go build sorted them", () => {
+  // U+FF5E (3 bytes in UTF-8, one UTF-16 unit) sorts before U+1F600 (4 bytes,
+  // a surrogate pair) byte-wise, and after it in UTF-16 order.
+  const t = tableOf([
+    ["\u{1F600}", "emoji"],
+    ["\uFF5E", "tilde"],
+    ["a", "plain"],
+  ]);
+  assert.deepEqual(t.lines(), ["a=plain", "\uFF5E=tilde", "\u{1F600}=emoji"]);
+});
+
+test("an image is pulled by its digest and shown with its tag and digest", () => {
+  const image = {
+    repo: "node",
+    tag: "24.1.0",
+    digest: "sha256:" + "4".repeat(64),
+  };
+  assert.equal(imageRef(image), "node@sha256:" + "4".repeat(64));
+  assert.equal(imageString(image), "node:24.1.0@sha256:" + "4".repeat(64));
 });

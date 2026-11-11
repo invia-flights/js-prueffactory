@@ -34,15 +34,42 @@ export function imageString(i: Image): string {
 export const ContainerCPUs = 2.0;
 export const ContainerMemoryMB = 4096;
 
-const entries = new Map<string, string>();
+// Table is a set of recorded entries and the version hashed from them. The
+// module records into one Table (the toolset table); a test makes its own to
+// check how the version follows the entries.
+export class Table {
+  readonly #entries = new Map<string, string>();
 
-// record adds one entry to the table that version hashes. The key must be
-// unique, for example "node/24/debian".
-export function record(key: string, value: string): void {
-  if (entries.has(key)) {
-    throw new Error("toolset: duplicate entry " + key);
+  // record adds one entry. The key must be unique, for example
+  // "node/24/debian".
+  record(key: string, value: string): void {
+    if (this.#entries.has(key)) {
+      throw new Error("toolset: duplicate entry " + key);
+    }
+    this.#entries.set(key, value);
   }
-  entries.set(key, value);
+
+  // lines returns the "key=value" lines recorded so far, sorted byte-wise as
+  // whole lines, as version hashes them.
+  lines(): string[] {
+    // Go sorts strings byte-wise; UTF-16 order differs outside the BMP.
+    return sortStrings([...this.#entries].map(([k, v]) => k + "=" + v));
+  }
+
+  // version is a short hash of the whole table: the first six bytes of the
+  // SHA-256 over the sorted "key=value" lines, as hex.
+  version(): string {
+    const sum = createHash("sha256").update(this.lines().join("\n")).digest();
+    return sum.subarray(0, 6).toString("hex");
+  }
+}
+
+const table = new Table();
+
+// record adds one entry to the toolset table that version hashes. The key must
+// be unique, for example "node/24/debian".
+export function record(key: string, value: string): void {
+  table.record(key, value);
 }
 
 record(
@@ -50,17 +77,14 @@ record(
   `${String(ContainerCPUs)} cpus, ${String(ContainerMemoryMB)} MB`,
 );
 
-// tableLines returns the "key=value" lines of the table recorded so far,
-// sorted byte-wise as whole lines, as version hashes them.
+// tableLines returns the "key=value" lines of the toolset table recorded so
+// far, sorted byte-wise as whole lines, as version hashes them.
 export function tableLines(): string[] {
-  // Go sorts strings byte-wise; UTF-16 order differs outside the BMP.
-  return sortStrings([...entries].map(([k, v]) => k + "=" + v));
+  return table.lines();
 }
 
-// version is a short hash of the whole table: the first six bytes of the
-// SHA-256 over the sorted "key=value" lines, as hex. It hashes only the files
-// that have been imported: import it from all.ts.
+// version is the toolset version: a short hash of the whole table. It hashes
+// only the files that have been imported: import it from all.ts.
 export function version(): string {
-  const sum = createHash("sha256").update(tableLines().join("\n")).digest();
-  return sum.subarray(0, 6).toString("hex");
+  return table.version();
 }

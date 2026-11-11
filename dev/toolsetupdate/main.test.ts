@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { cpSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -13,6 +14,7 @@ import {
   allNew,
   newDigest,
   oldDigest,
+  oldSum,
   stillPinned,
   tableSource,
   writeTable,
@@ -130,6 +132,36 @@ describe("on a clean tree the command finds no difference", () => {
       `toolsetupdate: nothing was written:\n${key}: has no linux/arm64 entry in its index\n`,
     );
   });
+});
+
+// The command's own sources, liveSources, ask a registry and a release server
+// over HTTP. The fake server stands in for both: the index for an image,
+// "archive <path>" for a checksum file, "content of <path>" for a plain file.
+// Every kind of pin must be asked for in its own way and written.
+test("the command fetches the digest of an image and the checksums of an archive and of a plain file", async (t) => {
+  const plain = "https://example.test/v1.0.0/pod-v1.json";
+  const table = `${tableSource}
+export const schemas = [{ raw: "${plain}", sha256: "${oldSum}" }];
+`;
+  const sha = (s: string | Buffer): string =>
+    createHash("sha256").update(s).digest("hex");
+  const dir = writeTable(t, "tool.ts", table);
+  const r = await call(["-dir", dir], liveSources(await fakeServer(t)));
+  assert.equal(r.code, 0, r.stderr);
+  const written = readFileSync(join(dir, "tool.ts"), "utf8");
+  // The registry's answer is the digest of the index body.
+  const index = readFileSync(join(here, "testdata/index-alpine.json"));
+  assert.ok(written.includes(`sha256:${sha(index)}`), "image digest");
+  assert.ok(!written.includes(oldDigest), "an old image digest is left");
+  // The release server publishes <archive>.sha256sum.
+  assert.ok(
+    written.includes(sha("archive /bin-v3.1.0-linux-amd64.tar.gz.sha256sum")),
+    "archive checksum",
+  );
+  // A plain file is hashed from its content.
+  assert.ok(written.includes(sha("content of /v1.0.0/pod-v1.json")), "file");
+  assert.ok(!written.includes(oldSum), "an old checksum is left");
+  assert.match(r.stdout, /values rewritten; review the diff/);
 });
 
 // The Go oracle ran the Go command with recorded registry answers; the
