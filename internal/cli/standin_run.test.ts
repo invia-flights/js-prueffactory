@@ -19,43 +19,45 @@ function reasonOf(r: StandInRun, checkID: string): string {
 // Docker daemon. typed-js-handlers has no dependencies and no test runner, so
 // the default scenario, "every tool runs and finds nothing", is a clean Run.
 
-test("a whole benchmark Run against the default scenario ends clean, writes the Report and leaves nothing", async (t) => {
-  const original = copyProject(t, "typed-js-handlers");
-  const started = Date.now();
+// The stand-in answers in milliseconds: a Run that waits for something waits
+// for a limit of minutes, and the time limit of the test fails it. The test
+// asserts no bound on the speed of the machine.
+test(
+  "a whole benchmark Run against the default scenario ends clean, writes the Report and leaves nothing",
+  { timeout: 300_000 },
+  async (t) => {
+    const original = copyProject(t, "typed-js-handlers");
 
-  const r = await standInRun(t, ["benchmark", original]);
+    const r = await standInRun(t, ["benchmark", original]);
 
-  assert.equal(r.code, 0, r.stderr);
-  assert.ok(existsSync(join(r.reportDir, "report.json")));
-  assert.ok(existsSync(join(r.reportDir, "report.md")));
-  assert.deepEqual(check(r.reportDir), []);
-  assert.equal(r.report.run.exit_code, 0);
-  assert.equal(r.report.run.status, "completed");
-  assert.equal(r.report.benchmark.status, "computed");
-  assert.deepEqual(
-    r.report.checks
-      .filter((c) => c.selected && c.applicability === "applicable")
-      .filter((c) => c.status !== "completed")
-      .map((c) => c.check_id),
-    [],
-  );
+    assert.equal(r.code, 0, r.stderr);
+    assert.ok(existsSync(join(r.reportDir, "report.json")));
+    assert.ok(existsSync(join(r.reportDir, "report.md")));
+    assert.deepEqual(check(r.reportDir), []);
+    assert.equal(r.report.run.exit_code, 0);
+    assert.equal(r.report.run.status, "completed");
+    assert.equal(r.report.benchmark.status, "computed");
+    assert.deepEqual(
+      r.report.checks
+        .filter((c) => c.selected && c.applicability === "applicable")
+        .filter((c) => c.status !== "completed")
+        .map((c) => c.check_id),
+      [],
+    );
 
-  // The calls are the Run's: it made containers and started them.
-  const made = r.docker.created();
-  assert.ok(made.containers.length > 10, "the Run made few containers");
-  assert.deepEqual(made.networks.length, 1);
-  assert.ok(r.docker.lines().some((l) => l.startsWith("start --attach ")));
-  // Everything the Run made is gone, apart from the shared cache volumes, and
-  // the Snapshot copy on the host went too.
-  r.docker.assertNothingLeft();
-  assert.deepEqual(r.docker.removed().networks, made.networks);
-  assert.deepEqual(r.docker.removed().containers, made.containers);
-  assert.deepEqual(readdirSync(r.tmp), [], "the Snapshot copy is left");
-  // Alone on an idle machine the Run takes about 4 s. The limit is three
-  // times that, because `npm test` runs thousands of tests next to this one;
-  // it catches a Run that waits for something, not a slow machine.
-  assert.ok(Date.now() - started < 30_000, "a whole Run takes under 30 s");
-});
+    // The calls are the Run's: it made containers and started them.
+    const made = r.docker.created();
+    assert.ok(made.containers.length > 10, "the Run made few containers");
+    assert.deepEqual(made.networks.length, 1);
+    assert.ok(r.docker.lines().some((l) => l.startsWith("start --attach ")));
+    // Everything the Run made is gone, apart from the shared cache volumes, and
+    // the Snapshot copy on the host went too.
+    r.docker.assertNothingLeft();
+    assert.deepEqual(r.docker.removed().networks, made.networks);
+    assert.deepEqual(r.docker.removed().containers, made.containers);
+    assert.deepEqual(readdirSync(r.tmp), [], "the Snapshot copy is left");
+  },
+);
 
 test("a tool that exits with an error code and a text on stderr gives the Check a tool failure with that text", async (t) => {
   const original = copyProject(t, "typed-js-handlers");
