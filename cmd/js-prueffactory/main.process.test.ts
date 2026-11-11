@@ -154,6 +154,16 @@ test("a second SIGINT while the first is being handled is the hard stop: exit 13
   assertCleanedUp(s);
 });
 
+// The cancel kills the `docker create` of a Check that is still being created.
+// A real daemon can finish that create after the client is gone, and the
+// listing of the cleanup, which comes after every execution ended, may be
+// earlier than the end of the create: the container then stays. The stand-in
+// creates a container in one step, so that a test cannot show this; it needs a
+// stand-in create that lands after its client was killed.
+test.todo(
+  "no spec yet (spec 16, clean-end-on-every-path): a container that the daemon creates after the cancel killed its docker create is removed too",
+);
+
 // ---- the Node version guard ----
 
 // preload makes the program believe that it runs on another Node, and records

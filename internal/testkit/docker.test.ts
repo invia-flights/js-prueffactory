@@ -376,3 +376,36 @@ test("the stand-in never talks to a daemon", (t) => {
   assert.equal(json(r.stdout).NCPU, 8);
   assert.equal(call(d, ["network", "create", "n"], { env }).status, 0);
 });
+
+test("a create that is killed in the middle leaves nothing or a whole container, so that a cleanup finds everything that exists", async (t) => {
+  // A real daemon makes a container in one step, and a test that cancels a Run
+  // kills the docker client at any moment. A half-made container, one that
+  // exists without its labels, would be one that no cleanup can find.
+  const d = standInDocker(t);
+  for (let batch = 0; batch < 40; batch++) {
+    await Promise.all(
+      Array.from({ length: 10 }, (_, k) => {
+        const i = batch * 10 + k;
+        const child = spawn(
+          d.exe,
+          create(`jspf-RUN-killed-${String(i)}`, "true"),
+          { stdio: "ignore" },
+        );
+        const ended = new Promise((resolve) => child.on("close", resolve));
+        setTimeout(() => child.kill("SIGKILL"), 1 + (i % 15));
+        return ended;
+      }),
+    );
+  }
+  const found = call(d, [
+    "ps",
+    "--all",
+    "--quiet",
+    "--filter",
+    "label=js-prueffactory.run-id=RUN",
+  ])
+    .stdout.split("\n")
+    .filter((l) => l !== "")
+    .sort();
+  assert.deepEqual(found, d.left().containers);
+});

@@ -190,20 +190,40 @@ test(
   { timeout: testTimeout },
   async (t) => {
     const original = copyProject(t, "typed-js-handlers");
-    const budgetMs = 16_000;
+    const scenario = {
+      daemon: { cpus: 2 },
+      containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }],
+    };
+
+    // How long this machine, in this minute, takes to bring a Run to the
+    // container that hangs: a first Run goes that far and is cancelled. The
+    // Budget of the Run under test is a multiple of it, so that the Run
+    // reaches the container however slow the machine is, and the time between
+    // the end of the work and the end of the Budget is a multiple of it too.
+    const began = Date.now();
+    let toHangMs = 0;
+    const first = new AbortController();
+    await standInRun(t, ["test", original], scenario, {
+      signal: first.signal,
+      onStderrLine: (line) => {
+        if (toHangMs === 0 && /running syntax\.parse/.test(line)) {
+          toHangMs = Date.now() - began;
+          first.abort();
+        }
+      },
+    });
+    assert.ok(toHangMs > 0, "the first Run never reached syntax.parse");
+    const reserveMs = Math.max(3_000, 2 * toHangMs);
+    const budgetMs = reserveMs + Math.max(13_000, 4 * toHangMs);
 
     // One worker and a container that never ends: the first Check that needs a
-    // container holds the Run until the work ends, three seconds before the
-    // Budget. The Preparation phase of a Run takes a few seconds on a busy
-    // machine; the native Checks finish before it.
+    // container holds the Run until the work ends, one reserve before the end
+    // of the Budget.
     const r = await standInRun(
       t,
-      ["test", original, "--budget", "16s"],
-      {
-        daemon: { cpus: 2 },
-        containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }],
-      },
-      { limits: { reserveMs: 3_000 } },
+      ["test", original, "--budget", `${String(budgetMs)}ms`],
+      scenario,
+      { limits: { reserveMs } },
     );
 
     const selected = r.report.checks.filter(
