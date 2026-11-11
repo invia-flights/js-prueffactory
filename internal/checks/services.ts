@@ -12,7 +12,6 @@ import {
   type Duration,
   durationString,
   millisecond,
-  milliseconds,
   second,
 } from "../gocompat/time.ts";
 import {
@@ -42,18 +41,6 @@ import { failedToRun } from "./helper_result.ts";
 import { shownService } from "./service_not_started.ts";
 import { shownEnvName } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";
-
-/**
- * timing holds how long a Service has to pass its family's probe and how
- * often the probe runs. Tests shorten them.
- */
-export const timing: {
-  serviceReadyTimeout: Duration;
-  servicePollInterval: Duration;
-} = {
-  serviceReadyTimeout: 60n * second,
-  servicePollInterval: 250n * millisecond,
-};
 
 /**
  * testServices returns the test Services the Run starts for every test
@@ -299,14 +286,14 @@ export async function startServices(
   return ss;
 }
 
-function sleep(signal: AbortSignal, d: Duration): Promise<void> {
+function sleep(signal: AbortSignal, ms: number): Promise<void> {
   return new Promise((resolve) => {
     const done = (): void => {
       clearTimeout(timer);
       signal.removeEventListener("abort", done);
       resolve();
     };
-    const timer = setTimeout(done, milliseconds(d));
+    const timer = setTimeout(done, ms);
     signal.addEventListener("abort", done, { once: true });
   });
 }
@@ -324,7 +311,8 @@ async function waitForService(
 ): Promise<string> {
   const drv = input.docker;
   const probe = f?.probe ?? [];
-  const deadline = Date.now() + milliseconds(timing.serviceReadyTimeout);
+  const { serviceReadyMs, servicePollMs } = input.limits;
+  const deadline = Date.now() + serviceReadyMs;
   for (;;) {
     if (aborted(signal) || drv === null) {
       return "was cancelled";
@@ -343,9 +331,9 @@ async function waitForService(
       // the probe did not pass yet
     }
     if (Date.now() > deadline) {
-      return `did not pass its probe (${probe.join(" ")}) within ${durationString(timing.serviceReadyTimeout)}: ${await serviceLogs(input, container)}`;
+      return `did not pass its probe (${probe.join(" ")}) within ${durationString(BigInt(serviceReadyMs) * millisecond)}: ${await serviceLogs(input, container)}`;
     }
-    await sleep(signal, timing.servicePollInterval);
+    await sleep(signal, servicePollMs);
   }
 }
 

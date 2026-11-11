@@ -17,6 +17,9 @@ test("the defaults are the limits the README documents", () => {
   assert.equal(limits.checkMs, 10 * 60_000);
   assert.equal(limits.registryMs, 5 * 60_000);
   assert.equal(limits.reserveMs, 60_000);
+  // A test Service has a minute to pass its probe, which runs four times a second.
+  assert.equal(limits.serviceReadyMs, 60_000);
+  assert.equal(limits.servicePollMs, 250);
   // The engine reads the same numbers.
   assert.equal(timeLimit("package.install"), 15n * minute);
   assert.equal(timeLimit("tests.existing"), 30n * minute);
