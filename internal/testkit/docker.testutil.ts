@@ -33,6 +33,13 @@ export interface Answer {
   readonly stderr?: string | Uint8Array;
   /** delayMs waits before the answer, in milliseconds. */
   readonly delayMs?: number;
+  /**
+   * gate is the path of a file: the call or the container waits for that file
+   * to exist (after its delay) and goes on when the test creates it. It lets
+   * a test hold a container until another Run has reached a point, without a
+   * guess of how long that takes.
+   */
+  readonly gate?: string;
   /** hang never answers: a container runs until the Run stops or removes it. */
   readonly hang?: boolean;
   /** oomKilled sets OOMKilled in the container's state. */
@@ -218,6 +225,9 @@ function writeAnswer(dir: string, a: Answer, pattern: string): void {
   }
   if (a.delayMs !== undefined) {
     writeFileSync(join(dir, "delay"), String(a.delayMs / 1000) + "\n");
+  }
+  if (a.gate !== undefined) {
+    writeFileSync(join(dir, "gate"), a.gate + "\n");
   }
   if (a.hang === true) {
     writeFileSync(join(dir, "hang"), "");
