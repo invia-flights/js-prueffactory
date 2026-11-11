@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { apply } from "../benchmark/score.ts";
+import { golden } from "./resultsettest/golden.testutil.ts";
 import {
   evidence as scoredEvidence,
   scoredProject,
@@ -281,6 +282,20 @@ export function goldenScored(
   const s = p.done();
   apply(s);
   return s;
+}
+
+/**
+ * goldenSets returns the result sets behind the golden report folders of the
+ * writer, by folder name: the test mode fixtures and the scored benchmark
+ * mode ones.
+ */
+export function goldenSets(): Record<string, Set> {
+  return {
+    ...golden(),
+    "benchmark-pass": goldenScored("benchmark-pass"),
+    "benchmark-fail": goldenScored("benchmark-fail"),
+    "benchmark-incomplete": goldenScored("benchmark-incomplete"),
+  };
 }
 
 /**

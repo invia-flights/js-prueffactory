@@ -39,6 +39,13 @@ const hostileTexts: Record<string, string> = {
   fence: "```\nclosed early\n```\n## after",
   "blank lines": "a\n\n\n\nb",
   trailing: "ends with backtick`",
+  // Characters of the Unicode format class (Cf): a right-to-left override and
+  // its end, a zero-width joiner and space, a byte order mark, a left-to-right
+  // mark, an isolate and a soft hyphen.
+  "format characters":
+    "rtl \u202Eevil\u202C zero\u200Dwidth\u200Bjoin bom\uFEFF lrm\u200E isolate \u2066x\u2069 soft\u00ADhyphen",
+  "bare URL":
+    "see https://evil.example/path?q=1#frag, www.evil.example and mail@evil.example for details",
 };
 
 function hostileSet(text: string): Set {
@@ -147,6 +154,42 @@ describe("hostile text becomes inert text", () => {
       assert.equal(checkFences(out), undefined);
     });
   }
+});
+
+// Spec "secrets-and-containment" (stories 43 to 45) makes report.md drop format
+// characters and break autolinks. Until its ticket lands, these cases are
+// todo: they say what report.md must do and fail today. That ticket removes
+// the todo option.
+describe("format characters and bare URLs", () => {
+  const todo = (what: string): { todo: string } => ({
+    todo: `secrets-and-containment: ${what}`,
+  });
+
+  test(
+    "format characters are dropped from every text",
+    todo("report.md drops characters of category Cf"),
+    () => {
+      const out = md(hostileSet(hostileTexts["format characters"] ?? ""));
+      const found = out.match(/\p{Cf}/gu) ?? [];
+      assert.deepEqual(
+        found.map((ch) => "U+" + (ch.codePointAt(0) ?? 0).toString(16)),
+        [],
+        "report.md still has format characters",
+      );
+    },
+  );
+
+  test(
+    "a bare URL or mail address outside code cannot become a link",
+    todo("report.md breaks autolinks in quoted text"),
+    () => {
+      const out = md(hostileSet(hostileTexts["bare URL"] ?? ""));
+      const outside = stripCodeSpans(outsideCodeFences(out));
+      assert.doesNotMatch(outside, /:\/\//, "a scheme URL");
+      assert.doesNotMatch(outside, /\bwww\./i, "a www address");
+      assert.doesNotMatch(outside, /@[a-z]/i, "a mail address");
+    },
+  );
 });
 
 // Go: TestMarkdownFenceIsLongerThanAnyBacktickRunInsideIt.

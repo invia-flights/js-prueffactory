@@ -1,0 +1,24 @@
+Dockerfile:1 DL3008 warning, pin versions
+Dockerfile:2 DL3008 warning, pin versions
+Dockerfile:3 DL3008 warning, pin versions
+Dockerfile:4 DL3008 warning, pin versions
+Dockerfile:5 DL3008 warning, pin versions
+Dockerfile:6 DL3008 warning, pin versions
+Dockerfile:7 DL3008 warning, pin versions
+Dockerfile:8 DL3008 warning, pin versions
+Dockerfile:9 DL3008 warning, pin versions
+Dockerfile:10 DL3008 warning, pin versions
+Dockerfile:11 DL3008 warning, pin versions
+Dockerfile:12 DL3008 warning, pin versions
+Dockerfile:13 DL3008 warning, pin versions
+Dockerfile:14 DL3008 warning, pin versions
+Dockerfile:15 DL3008 warning, pin versions
+Dockerfile:16 DL3008 warning, pin versions
+Dockerfile:17 DL3008 warning, pin versions
+Dockerfile:18 DL3008 warning, pin versions
+Dockerfile:19 DL3008 warning, pin versions
+Dockerfile:20 DL3008 warning, pin versions
+Dockerfile:21 DL3008 warning, pin versions
+Dockerfile:22 DL3008 warning, pin versions
+Do
+[js-prueffactory cut this text: the tool wrote 5172 bytes, the first 939 are kept]
