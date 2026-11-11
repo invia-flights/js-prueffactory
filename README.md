@@ -505,7 +505,7 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
 
 ```
 .github/workflows/
-  ci.yml            pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
+  ci.yml            pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
   main-build.yml    tests main, packs the tarball, replaces the main-latest prerelease
 .pre-commit-config.yaml   the hooks that ci.yml runs too
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings
@@ -519,7 +519,7 @@ internal/
   snapshot/     copying and hashing the Original, the unchanged-check
   discovery/    packages, Node versions, test commands, compose Services, file classes
   checks/       the Catalog and one implementation per Check
-  checks/js/    small JavaScript helpers that run inside the containers: test reporters, ESLint runner …
+  checks/js/    small JavaScript helpers that run inside the containers: test reporters, ESLint runner … Those that need the pinned toolset packages are tested without Docker by the `*.toolset.test.ts` files next to the Checks (`npm run test:toolset`)
   checks/config/, checks/data/   pinned tool configurations and data files, read from the package folder
   docker/       thin wrapper over the docker CLI, labels, leftover sweep
   toolset/      the pinned table of images and npm tools
@@ -539,6 +539,7 @@ dev/
   ci-readiness.sh   the local GitLab CI check
   pack/             builds js-prueffactory.tgz, stamped with the commit
   reportcheck/      validates a report folder against schema and rules
+  toolsettest/      npm run test:toolset: installs the toolset's lockfile into toolset-install/ (git ignores it) and runs the *.toolset.test.ts files
   toolsetupdate/    refreshes pinned digests and checksums
 testdata/projects/  made-up projects with deliberate defects
 ```
