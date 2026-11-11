@@ -32,6 +32,7 @@ import { hostname } from "node:os";
 import { contextError } from "../docker/common.ts";
 import { errnoCode, errnoText, mkdirAll, pathError } from "../gocompat/os.ts";
 import { dir } from "../gocompat/path.ts";
+import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 /** Lock is a held lock; release gives it up. */
@@ -52,8 +53,12 @@ export function defaultLockKind(): LockKind {
  * returns when the lock is held and throws when the signal ends ("context
  * canceled" or "context deadline exceeded").
  */
-export function acquire(signal: AbortSignal, path: string): Promise<Lock> {
-  return acquireWith(defaultLockKind(), signal, path);
+export function acquire(
+  signal: AbortSignal,
+  path: string,
+  limits: Readonly<Limits> = defaultLimits,
+): Promise<Lock> {
+  return acquireWith(defaultLockKind(), signal, path, limits);
 }
 
 /** acquireWith is acquire with a given kind of lock, for tests. */
@@ -61,6 +66,7 @@ export async function acquireWith(
   kind: LockKind,
   signal: AbortSignal,
   path: string,
+  limits: Readonly<Limits> = defaultLimits,
 ): Promise<Lock> {
   try {
     mkdirAll(dir(path), 0o755);
@@ -69,7 +75,7 @@ export async function acquireWith(
       cause: err,
     });
   }
-  const attempt = kind === "flock" ? flock(path) : ownerFileLock(path);
+  const attempt = kind === "flock" ? flock(path) : ownerFileLock(path, limits);
   try {
     for (;;) {
       const l = attempt.try();
@@ -79,15 +85,12 @@ export async function acquireWith(
       if (signal.aborted) {
         throw contextError(signal);
       }
-      await wait(signal, pollMs);
+      await wait(signal, limits.lockPollMs);
     }
   } finally {
     attempt.close();
   }
 }
-
-/** pollMs is how often a waiter tries again, as in Go. */
-const pollMs = 100;
 
 interface Attempt {
   /** try returns the lock when it could be taken now, or null. */
@@ -160,14 +163,12 @@ export function ownerFile(path: string): string {
   return path + ".owner";
 }
 
-/** heartbeatMs is how often a holder touches its owner file. */
-const heartbeatMs = 10_000;
-/** staleAfterMs is how old an untouched owner file may get before it counts as abandoned. */
-const staleAfterMs = 120_000;
-/** breakerStaleAfterMs: the breaker is held for a few system calls only. */
-const breakerStaleAfterMs = 10_000;
+// How often a holder touches its owner file, how old an untouched owner file
+// may get before it counts as abandoned, and the same for the breaker, which
+// is held for a few system calls only, are lockHeartbeatMs, lockStaleAfterMs
+// and lockBreakerStaleAfterMs of the table of limits.
 
-function ownerFileLock(path: string): Attempt {
+function ownerFileLock(path: string, limits: Readonly<Limits>): Attempt {
   const owner = ownerFile(path);
   const token = `${String(process.pid)} ${hostname()} ${randomBytes(8).toString("hex")}\n`;
   // The token is written to a file of its own first and then linked to the
@@ -195,10 +196,10 @@ function ownerFileLock(path: string): Attempt {
             cause: err,
           });
         }
-        breakIfStale(owner);
+        breakIfStale(owner, limits);
         return null;
       }
-      return heldOwnerFile(owner, token);
+      return heldOwnerFile(owner, token, limits);
     },
     close() {
       if (written) {
@@ -208,7 +209,11 @@ function ownerFileLock(path: string): Attempt {
   };
 }
 
-function heldOwnerFile(owner: string, token: string): Lock {
+function heldOwnerFile(
+  owner: string,
+  token: string,
+  limits: Readonly<Limits>,
+): Lock {
   const beat = setInterval(() => {
     if (readQuietly(owner) === token) {
       const now = new Date();
@@ -218,7 +223,7 @@ function heldOwnerFile(owner: string, token: string): Lock {
         // gone; the next waiter will take over
       }
     }
-  }, heartbeatMs);
+  }, limits.lockHeartbeatMs);
   beat.unref();
   return {
     release() {
@@ -236,9 +241,9 @@ function heldOwnerFile(owner: string, token: string): Lock {
  * O_EXCL, lets only one of them check again and remove it, so a lock that a
  * waiter has just taken over is never removed by another.
  */
-function breakIfStale(owner: string): void {
+function breakIfStale(owner: string, limits: Readonly<Limits>): void {
   const seen = readQuietly(owner);
-  if (seen === null || !isStale(owner, seen)) {
+  if (seen === null || !isStale(owner, seen, limits)) {
     return;
   }
   const breaker = owner + ".break";
@@ -246,14 +251,17 @@ function breakIfStale(owner: string): void {
   try {
     fd = openSync(breaker, "wx", 0o644);
   } catch (err) {
-    if (errnoCode(err) === "EEXIST" && ageMs(breaker) > breakerStaleAfterMs) {
+    if (
+      errnoCode(err) === "EEXIST" &&
+      ageMs(breaker) > limits.lockBreakerStaleAfterMs
+    ) {
       removeQuietly(breaker);
     }
     return;
   }
   closeSync(fd);
   try {
-    if (readQuietly(owner) === seen && isStale(owner, seen)) {
+    if (readQuietly(owner) === seen && isStale(owner, seen, limits)) {
       removeQuietly(owner);
     }
   } finally {
@@ -261,14 +269,18 @@ function breakIfStale(owner: string): void {
   }
 }
 
-function isStale(owner: string, content: string): boolean {
+function isStale(
+  owner: string,
+  content: string,
+  limits: Readonly<Limits>,
+): boolean {
   const [pid, host] = content.split(" ");
   if (host === hostname() && pid !== undefined && /^[0-9]+$/.test(pid)) {
     if (!alive(Number(pid))) {
       return true;
     }
   }
-  return ageMs(owner) > staleAfterMs;
+  return ageMs(owner) > limits.lockStaleAfterMs;
 }
 
 function alive(pid: number): boolean {

@@ -14,8 +14,8 @@ import { trimSpace } from "../gocompat/strings.ts";
 import {
   type Duration,
   durationString,
+  millisecond,
   minute,
-  second,
 } from "../gocompat/time.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { Helm, type HelmBinary } from "../toolset/helm.ts";
@@ -26,6 +26,7 @@ import {
 } from "../toolset/npmtools.ts";
 import { version as toolsetVersion } from "../toolset/all.ts";
 import { helmChecksumMarker, helmInstallScript, MountPath } from "./helm.ts";
+import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { acquire } from "./lock.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -58,6 +59,8 @@ export interface Config {
   helm?: HelmBinary;
   /** logf receives progress lines. */
   logf?: (line: string) => void;
+  /** limits is the table of time limits; the default is defaultLimits. */
+  limits?: Readonly<Limits>;
 }
 
 /** Volume is the toolset volume a Run uses. */
@@ -110,7 +113,7 @@ export async function ensure(
   logf(`waiting for the toolset lock in ${cfg.cacheDir}`);
   let l;
   try {
-    l = await acquire(signal, lockFile(cfg));
+    l = await acquire(signal, lockFile(cfg), cfg.limits);
   } catch (err) {
     throw new Error(`toolset lock: ${errorMessage(err)}`, { cause: err });
   }
@@ -276,12 +279,6 @@ async function install(
 }
 
 /**
- * cleanupLockWait is how long the cleanup at the start of a Run waits for
- * the toolset lock before it gives up for this Run.
- */
-const cleanupLockWait: Duration = 5n * second;
-
-/**
  * cleanOtherVersions removes the toolset volumes of other toolset versions
  * at the start of a Run, whether or not the Run needs the toolset at all. It
  * never removes the current version's volume, and `docker volume rm` leaves
@@ -300,10 +297,13 @@ export async function cleanOtherVersions(
     cfg.version === undefined || cfg.version === ""
       ? toolsetVersion()
       : cfg.version;
-  const wait = withTimeout(signal, cleanupLockWait);
+  const wait = withTimeout(
+    signal,
+    BigInt((cfg.limits ?? defaultLimits).cleanupLockWaitMs) * millisecond,
+  );
   let l;
   try {
-    l = await acquire(wait.signal, lockFile(cfg));
+    l = await acquire(wait.signal, lockFile(cfg), cfg.limits);
   } catch {
     if (!signal.aborted) {
       logf("not cleaning up old toolset volumes now: the toolset lock is busy");
