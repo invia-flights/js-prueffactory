@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
+
+import { tempDir } from "../testkit/fs.testutil.ts";
 
 import { Bun, Deno, detect, NPM, PNPM, Yarn } from "./detect.ts";
 import type { Manager } from "./detect.ts";
@@ -12,10 +13,7 @@ import { Manifest } from "./manifest.ts";
 // Ports of internal/lockfile/detect_test.go.
 
 function dirWith(t: TestContext, ...names: string[]): string {
-  const dir = mkdtempSync(join(tmpdir(), "lockfile-"));
-  t.after(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const dir = tempDir(t, "lockfile-");
   for (const n of names) writeFileSync(join(dir, n), "x");
   return dir;
 }

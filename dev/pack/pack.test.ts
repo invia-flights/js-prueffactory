@@ -3,14 +3,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -180,10 +177,7 @@ describe("a packed tarball", () => {
     encoding: "utf8",
   }).trim();
 
-  const dir = mkdtempSync(join(tmpdir(), "jspf-pack-"));
-  after(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const dir = tempDir({ after }, "jspf-pack-");
 
   before(async () => {
     tarball = join(dir, "js-prueffactory.tgz");
