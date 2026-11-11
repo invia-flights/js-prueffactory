@@ -1,0 +1,11 @@
+{
+  "name": "lockfile-compatible-specifier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: package.json changed after package-lock.json was written, in a way npm ci accepts. is-odd was raised from ^3.0.0 to ^3.0.1, which the locked 3.0.1 satisfies, and is-number, which is-odd already needs and the lockfile installs at the top, became a direct dependency. The lockfile was written by npm 11.17.0 with `npm install --package-lock-only --ignore-scripts` before these two edits.",
+  "main": "src/index.js",
+  "dependencies": {
+    "is-number": "^6.0.0",
+    "is-odd": "^3.0.1"
+  }
+}
