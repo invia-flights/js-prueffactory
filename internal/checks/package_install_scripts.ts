@@ -14,11 +14,9 @@ import {
   lowerByteString,
   readNpmrc,
 } from "./lockfile_support.ts";
+import { metricInstallScripts } from "./names.ts";
 
 export const packageInstallScriptsID = "package.install-scripts";
-
-/** metricInstallScripts is the number of packages with install scripts, an indicator of the Benchmark. */
-export const metricInstallScripts = "install_scripts";
 
 /**
  * packageInstallScripts lists the lockfile entries that have

@@ -39,15 +39,9 @@ import {
   type TestRecord,
 } from "./test_events.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
+import { ruleTestFileLoadFailed } from "./names.ts";
 
 const testsExistingID = "tests.existing";
-
-/**
- * ruleTestFileLoadFailed is the rule of the Finding for a test file that
- * fails to load. tests.existing emits it, here and in tests_existing.ts, and
- * the Benchmark counts it as a pair of the Pass rate part.
- */
-export const ruleTestFileLoadFailed = "test-file-load-failed";
 
 /** oneLine is s on one line, its runs of white space as one space, cut to about n bytes. */
 export function oneLine(s: string, n: number): string {

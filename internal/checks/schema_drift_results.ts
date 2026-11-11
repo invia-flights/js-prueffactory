@@ -29,10 +29,10 @@ import { unifiedDiff } from "./schema_drift_diff.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { errTooLarge, maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
+import { ruleDriftChanged } from "./names.ts";
 
 export const schemaDriftID = "schema.drift";
 
-export const ruleDriftChanged = "schema-drift.changed";
 export const ruleDriftCreated = "schema-drift.created";
 export const ruleDriftFailed = "schema-drift.generator-failed";
 

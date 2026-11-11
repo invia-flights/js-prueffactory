@@ -2,6 +2,7 @@
 // gitlab_ci_includes.go). Only entries of type local are followed,
 // recursively. The others need the network or GitLab's own files, so each is
 // a Limitation.
+import { ruleGitlabYAML } from "./names.ts";
 import { type FileClass, Source, TestData } from "../discovery/discovery.ts";
 import { GoError } from "../gocompat/os.ts";
 import { clean } from "../gocompat/path.ts";
@@ -17,7 +18,6 @@ import {
   gitlabCIFile,
   gitlabCIID,
   gitlabFinding,
-  ruleGitlabYAML,
   schemaFindings,
 } from "./repository_gitlab_ci.ts";
 import { shownGlob, shownPath, shownURL } from "./shown_text.ts";

@@ -7,6 +7,7 @@ import { maxProjectFileBytes } from "../checks/readcap.ts";
 import { tempDir } from "./cli.testutil.ts";
 import { findingsOf, lintReport, oneExecution } from "./lint.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
+import { standInDocker } from "../testkit/docker.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
 
 // Seam A with the stand-in docker: a tool that ends a Check only in part, and
@@ -179,21 +180,30 @@ test("a helper that ends with a context error because the Run was cancelled is c
   const original = copyProject(t, "typed-js-handlers");
   const ctl = new AbortController();
 
+  // The helper never answers; the Run is cancelled once its container runs,
+  // not after a guess of how long that takes.
+  const docker = standInDocker(t, {
+    containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }],
+  });
+  const waiting = setInterval(() => {
+    if (
+      docker
+        .lines()
+        .some((l) => l.startsWith("start --attach ") && l.includes("-syntax-"))
+    ) {
+      clearInterval(waiting);
+      ctl.abort();
+    }
+  }, 20);
+  t.after(() => {
+    clearInterval(waiting);
+  });
+
   const r = await standInRun(
     t,
     ["test", original, "--only", "syntax.parse"],
-    // The helper never answers; the Run is cancelled while it waits.
-    { containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }] },
-    {
-      signal: ctl.signal,
-      onStderrLine: (line) => {
-        if (line.includes("running syntax.parse")) {
-          setTimeout(() => {
-            ctl.abort();
-          }, 300);
-        }
-      },
-    },
+    {},
+    { signal: ctl.signal, docker },
   );
 
   const s = lintReport(r);

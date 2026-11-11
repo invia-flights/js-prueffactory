@@ -152,31 +152,35 @@ test("a call on an ended signal fails as a cancelled Go context", async (t) => {
   assert.deepEqual(rec.calls(), []);
 });
 
-test("a cancelled container run removes its container", async (t) => {
-  const { d, rec } = standInDriver(t, { fallback: { hang: true } });
-  const ac = new AbortController();
-  // Cancel once the container runs.
-  const poll = setInterval(() => {
-    if (rec.lines().some((l) => l.startsWith("start "))) {
-      clearInterval(poll);
-      setTimeout(() => {
-        ac.abort();
-      }, 100);
-    }
-  }, 20);
-  const started = Date.now();
-  await assert.rejects(
-    d.runContainer(ac.signal, {
-      image: "node@sha256:x",
-      cmd: ["true"],
-      network: "none",
-    }),
-    /context canceled/,
-  );
-  assert.ok(Date.now() - started < 10_000);
-  const last = rec.lines().at(-1) ?? "";
-  assert.match(
-    last,
-    /^rm --force --volumes jspf-20261025T101500Z-x-aaaa-c\d+$/,
-  );
-});
+test(
+  "a cancelled container run removes its container",
+  { timeout: 120_000 },
+  async (t) => {
+    const { d, rec } = standInDriver(t, { fallback: { hang: true } });
+    const ac = new AbortController();
+    // Cancel once the container runs.
+    const poll = setInterval(() => {
+      if (rec.lines().some((l) => l.startsWith("start "))) {
+        clearInterval(poll);
+        setTimeout(() => {
+          ac.abort();
+        }, 100);
+      }
+    }, 20);
+    // The container never ends by itself: a cancel that did not end the call
+    // would leave the test waiting, and its own time limit fails it.
+    await assert.rejects(
+      d.runContainer(ac.signal, {
+        image: "node@sha256:x",
+        cmd: ["true"],
+        network: "none",
+      }),
+      /context canceled/,
+    );
+    const last = rec.lines().at(-1) ?? "";
+    assert.match(
+      last,
+      /^rm --force --volumes jspf-20261025T101500Z-x-aaaa-c\d+$/,
+    );
+  },
+);

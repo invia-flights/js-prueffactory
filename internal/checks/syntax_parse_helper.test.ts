@@ -43,7 +43,8 @@ interface Document {
 /**
  * Limits shortens the limits of the helper's `node --check` calls for a test:
  * a preload wraps spawnSync, records the options the helper passed and then
- * replaces the time limit or the buffer limit by the given one. The record
+ * replaces the time limit (of a file named stuck.js only) or the buffer limit
+ * by the given one. The record
  * is how a test pins the real limits without waiting a minute or writing
  * 16 MiB.
  */
@@ -59,7 +60,9 @@ const real = cp.spawnSync;
 cp.spawnSync = function (file, args, options) {
   fs.appendFileSync(process.env.JSPF_TEST_RECORD, JSON.stringify({ args: args.slice(0, -1), options }) + "\\n");
   const o = { ...options };
-  if (process.env.JSPF_TEST_TIMEOUT) o.timeout = Number(process.env.JSPF_TEST_TIMEOUT);
+  // The shorter time limit is for the file that never ends only: the others
+  // keep the helper's own limit, whatever the speed of the machine.
+  if (process.env.JSPF_TEST_TIMEOUT && /[\\\\/]stuck\\.js$/.test(String(args[args.length - 1]))) o.timeout = Number(process.env.JSPF_TEST_TIMEOUT);
   if (process.env.JSPF_TEST_MAXBUFFER) o.maxBuffer = Number(process.env.JSPF_TEST_MAXBUFFER);
   return real.call(this, file, args, o);
 };

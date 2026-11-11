@@ -66,7 +66,9 @@ Docker unreachable or internal error; 130 interrupted.
 // the program name. getenv returns "" for an unset name, like Go's os.Getenv.
 // nodeVersion is the running Node's version; tests pass another one. limits
 // is a table of time limits that replaces the defaults one by one; only tests
-// pass it, the entry script and the environment never shorten a limit.
+// pass it, the entry script and the environment never shorten a limit. A bad
+// table is a mistake of the test: the returned Promise rejects with it, and
+// main itself never throws.
 export function main(
   args: readonly string[],
   getenv: (name: string) => string,
@@ -80,6 +82,13 @@ export function main(
   const refused = checkNodeVersion(nodeVersion, stderr);
   if (refused !== 0) {
     return Promise.resolve(refused);
+  }
+
+  let table: Readonly<Limits>;
+  try {
+    table = limitsOf(limits);
+  } catch (err) {
+    return Promise.reject(err instanceof Error ? err : new Error(String(err)));
   }
 
   const [command, ...rest] = args;
@@ -97,15 +106,7 @@ export function main(
     case "benchmark":
       // benchmark runs exactly the Checks test runs, with the same flags and
       // the same exit codes, and adds the score to the Report.
-      return runTest(
-        command,
-        rest,
-        getenv,
-        stdout,
-        stderr,
-        signal,
-        limitsOf(limits),
-      );
+      return runTest(command, rest, getenv, stdout, stderr, signal, table);
     case "list-checks":
       return Promise.resolve(
         runListChecksCommand(command, rest, stdout, stderr),

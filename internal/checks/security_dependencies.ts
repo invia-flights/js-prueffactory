@@ -70,14 +70,9 @@ import {
   UnreadableOutput,
   unreadableResult,
 } from "./tool_output.ts";
+import { evidenceAdvisorySeverity, evidenceDependencyScope } from "./names.ts";
 
 export const depsSecurityID = "security.dependencies";
-
-// The Evidence kinds the Benchmark reads from the advisories: the severity
-// and the scope of the dependency. Other Checks give their Findings the scope
-// the same way.
-export const evidenceAdvisorySeverity = "advisory_severity";
-export const evidenceDependencyScope = "dependency_scope";
 
 /** scannable says whether the Check has a lockfile to scan in a Context, or can get one by installing. */
 function scannable(c: Context): boolean {

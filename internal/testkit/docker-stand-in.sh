@@ -370,11 +370,16 @@ create)
     esac
   done
   [ -n "$ans" ] || uncovered
-  mkdir -p "$S/c/$name"
-  printf '%s' "$labels" >"$S/c/$name/labels"
-  printf '%s' "$mounts" >"$S/c/$name/mounts"
-  echo "$net" >"$S/c/$name/net"
-  echo "$ans" >"$S/c/$name/answer"
+  # The container appears in one step, as in a daemon: a client that is killed
+  # in the middle leaves no container or a whole one, never one without labels
+  # that no cleanup can find.
+  mk="$S/mk.$$"
+  mkdir -p "$mk"
+  printf '%s' "$labels" >"$mk/labels"
+  printf '%s' "$mounts" >"$mk/mounts"
+  echo "$net" >"$mk/net"
+  echo "$ans" >"$mk/answer"
+  mv "$mk" "$S/c/$name"
   echo "$name"
   ;;
 cp)

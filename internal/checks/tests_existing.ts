@@ -1,5 +1,6 @@
 // tests.existing (Go: tests_existing.go): the project's own test suites,
 // run the way the project runs them.
+import { ruleRunnerNotInstalled, ruleTestFileLoadFailed } from "./names.ts";
 import { readFileSync } from "node:fs";
 
 import type {
@@ -50,7 +51,6 @@ import {
   oneLine,
   projectFrames,
   relativeStack,
-  ruleTestFileLoadFailed,
   runnerName,
 } from "./test_report.ts";
 import { suiteCount } from "./test_suites.ts";
@@ -64,12 +64,6 @@ import {
 import { runNodeTest } from "./tests_existing_nodetest.ts";
 
 export const testsExistingID = "tests.existing";
-
-/**
- * ruleRunnerNotInstalled is the rule of the Finding for a suite whose runner
- * is not installed. The Benchmark reads it as the project's fault.
- */
-export const ruleRunnerNotInstalled = "test-runner-not-installed";
 
 /**
  * mochaReporterScript is js/mocha-reporter.js, as it is in the repository.

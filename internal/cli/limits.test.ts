@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { check } from "../../dev/reportcheck/main.ts";
-import { copyProject } from "./realrun.testutil.ts";
+import { main } from "./cli.ts";
+import { copyProject, LineHook } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 
 // Seam A with the stand-in docker and a table of limits: the time limits of a
@@ -13,11 +14,12 @@ import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 // fails the test instead of waiting for the production limit.
 //
 // A hanging container waits for the limit, so the limits below are generous
-// next to the stand-in's answers (a few milliseconds each): a test that runs
+// next to the stand-in's answers (a few milliseconds each, a few seconds on a
+// machine that is busy with a lot else): a test that runs
 // next to thousands of others on a loaded machine still passes.
 
 const testTimeout = 120_000;
-const limitMs = 4_000;
+const limitMs = 10_000;
 
 // executionOf is the execution of a Check in the Report.
 function executionOf(r: StandInRun, checkID: string) {
@@ -190,20 +192,40 @@ test(
   { timeout: testTimeout },
   async (t) => {
     const original = copyProject(t, "typed-js-handlers");
-    const budgetMs = 16_000;
+    const scenario = {
+      daemon: { cpus: 2 },
+      containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }],
+    };
+
+    // How long this machine, in this minute, takes to bring a Run to the
+    // container that hangs: a first Run goes that far and is cancelled. The
+    // Budget of the Run under test is a multiple of it, so that the Run
+    // reaches the container however slow the machine is, and the time between
+    // the end of the work and the end of the Budget is a multiple of it too.
+    const began = Date.now();
+    let toHangMs = 0;
+    const first = new AbortController();
+    await standInRun(t, ["test", original], scenario, {
+      signal: first.signal,
+      onStderrLine: (line) => {
+        if (toHangMs === 0 && line.includes("running syntax.parse")) {
+          toHangMs = Date.now() - began;
+          first.abort();
+        }
+      },
+    });
+    assert.ok(toHangMs > 0, "the first Run never reached syntax.parse");
+    const reserveMs = Math.max(3_000, 2 * toHangMs);
+    const budgetMs = reserveMs + Math.max(13_000, 4 * toHangMs);
 
     // One worker and a container that never ends: the first Check that needs a
-    // container holds the Run until the work ends, three seconds before the
-    // Budget. The Preparation phase of a Run takes a few seconds on a busy
-    // machine; the native Checks finish before it.
+    // container holds the Run until the work ends, one reserve before the end
+    // of the Budget.
     const r = await standInRun(
       t,
-      ["test", original, "--budget", "16s"],
-      {
-        daemon: { cpus: 2 },
-        containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }],
-      },
-      { limits: { reserveMs: 3_000 } },
+      ["test", original, "--budget", `${String(budgetMs)}ms`],
+      scenario,
+      { limits: { reserveMs } },
     );
 
     const selected = r.report.checks.filter(
@@ -262,3 +284,29 @@ test(
     r.docker.assertNothingLeft();
   },
 );
+
+test("a bad table of limits makes main return a rejected Promise, never throw, and write nothing", async () => {
+  for (const [args, table, message] of [
+    [["test", "."], { checkMs: 0.5 }, /checkMs must be a positive whole/],
+    [["benchmark", "."], { checkMs: -1 }, /checkMs must be a positive whole/],
+    [["list-checks"], { toString: 5 }, /unknown limit toString/],
+    [["help"], { checkTimeout: 5 }, /unknown limit checkTimeout/],
+  ] as const) {
+    const out = new LineHook();
+    const err = new LineHook();
+    let promise: Promise<number> = Promise.resolve(0);
+    assert.doesNotThrow(() => {
+      promise = main(
+        args,
+        () => "",
+        out,
+        err,
+        new AbortController().signal,
+        undefined,
+        table as never,
+      );
+    }, args.join(" "));
+    await assert.rejects(promise, message);
+    assert.equal(out.text + err.text, "", "nothing was written");
+  }
+});

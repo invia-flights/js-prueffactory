@@ -1,4 +1,9 @@
 // deps.outdated (Go: deps_outdated.go).
+import {
+  evidenceDependencyScope,
+  metricLibyearsTotal,
+  metricMajorsBehind,
+} from "./names.ts";
 import { formatFloatFixed } from "../gocompat/fmt.ts";
 import * as gojson from "../gocompat/json.ts";
 import { round } from "../gocompat/math.ts";
@@ -16,7 +21,6 @@ import {
 import { newArtifact, newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { type Input, untrusted } from "./input.ts";
-import { evidenceDependencyScope } from "./security_dependencies.ts";
 import { type LockedVersion, validVersion } from "./registry_data.ts";
 import {
   answered,
@@ -33,10 +37,6 @@ import {
 import { compareVersions, splitVersion } from "./security_dependencies_osv.ts";
 
 export const depsOutdatedID = "deps.outdated";
-
-// The Metrics the Benchmark shows as indicators.
-export const metricLibyearsTotal = "libyears_total";
-export const metricMajorsBehind = "majors_behind";
 
 /**
  * depsOutdated compares every direct dependency of a package, at its locked

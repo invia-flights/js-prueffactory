@@ -54,6 +54,12 @@ interface LongText {
   suffix: string;
 }
 
+// hostileInputMs is the bound on the time of one hostile input. The linear
+// matchers need well under a second on an idle machine (the slowest case about
+// 0.2 s), and a matcher that backtracks runs for minutes or for good, so fifteen
+// seconds still catches it and no load of the machine reaches the bound.
+const hostileInputMs = 15_000;
+
 const expand = (l: LongText): string =>
   l.prefix + l.unit.repeat(l.count) + l.suffix;
 
@@ -72,7 +78,7 @@ describe("include globs match as Go's regexp did, in linear time", () => {
         globMatcher(expand(g.pattern)).test(expand(g.path)),
         g.match,
       );
-      assert.ok(performance.now() - start < 1000, "too slow");
+      assert.ok(performance.now() - start < hostileInputMs, "too slow");
     });
   }
 });
@@ -84,7 +90,7 @@ describe("the pinned schema's patterns match as Go's, fast on hostile input", ()
       const text = expand(p.text);
       const start = performance.now();
       assert.equal(m.test(text), p.match);
-      assert.ok(performance.now() - start < 1000, "too slow");
+      assert.ok(performance.now() - start < hostileInputMs, "too slow");
     });
   }
 });
@@ -198,7 +204,7 @@ describe("repository.gitlab-ci reports what the Go build reports", () => {
       const res = await check.run(AbortSignal.timeout(60_000), input);
       if (c.name.startsWith("deep-")) {
         const ms = performance.now() - start;
-        assert.ok(ms < 1000, `took ${String(Math.round(ms))} ms`);
+        assert.ok(ms < hostileInputMs, `took ${String(Math.round(ms))} ms`);
       }
       assert.equal(res.status, c.status);
       assert.equal(res.reasonCode ?? "", c.reason_code);

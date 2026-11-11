@@ -61,25 +61,34 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
 
 /**
  * limitsOf is the table a Run uses: the defaults with the given limits laid
- * over them. A limit that is not a positive number of milliseconds is a
- * mistake of the test that passes it, so it throws.
+ * over them. A name that is not a limit of its own (`toString` is not one) and
+ * a value that is not a positive whole number of milliseconds is a mistake of
+ * the test that passes it, so it throws: a fraction would break the
+ * conversion to the Duration of the engine in the middle of a Run.
  */
 export function limitsOf(overrides?: Partial<Limits>): Readonly<Limits> {
   if (overrides === undefined) {
     return defaultLimits;
   }
+  // Tests pass `never` where they mean to break the table.
+  const given: unknown = overrides;
+  if (typeof given !== "object" || given === null) {
+    throw new Error(
+      `a table of limits is an object of limits, got ${String(given)}`,
+    );
+  }
   const out: Limits = { ...defaultLimits };
   for (const name of Object.keys(overrides)) {
-    if (!(name in defaultLimits)) {
+    if (!Object.hasOwn(defaultLimits, name)) {
       throw new Error(`unknown limit ${name}`);
     }
     const value = overrides[name as keyof Limits];
     if (value === undefined) {
       continue;
     }
-    if (!Number.isFinite(value) || value <= 0) {
+    if (!Number.isSafeInteger(value) || value <= 0) {
       throw new Error(
-        `limit ${name} must be a positive number of milliseconds, got ${String(value)}`,
+        `limit ${name} must be a positive whole number of milliseconds, got ${String(value)}`,
       );
     }
     out[name as keyof Limits] = value;

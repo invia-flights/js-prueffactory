@@ -7,32 +7,26 @@
 // which is how Coverage and the complexity thresholds appear without the
 // scorer knowing their names in advance.
 
-import { metricDuplicationPercentPrefix } from "../checks/clones.ts";
 import {
+  licenseNoneInLockfile,
   metricDeprecatedDev,
   metricDeprecatedProd,
-} from "../checks/deps_deprecated.ts";
-import {
+  metricDuplicationPercentPrefix,
+  metricFunctionsAbovePrefix,
+  metricInstallScripts,
   metricLibyearsTotal,
+  metricLicensePrefix,
   metricMajorsBehind,
-} from "../checks/deps_outdated.ts";
-import { ruleCircularImport } from "../checks/modules_cycles.ts";
-import { metricInstallScripts } from "../checks/package_install_scripts.ts";
-import { metricFunctionsAbovePrefix } from "../checks/quality_metrics.ts";
-import { sourceCodeLinesMetric } from "../checks/quality_size.ts";
-import {
+  metricStrictGapErrors,
+  ruleCircularImport,
   ruleUnusedDependency,
   ruleUnusedDevDependency,
   ruleUnusedExport,
   ruleUnusedFile,
   ruleUnusedOptionalPeerDependency,
   ruleUnusedType,
-} from "../checks/quality_unused.ts";
-import {
-  licenseNoneInLockfile,
-  metricLicensePrefix,
-} from "../checks/security_licenses.ts";
-import { metricStrictGapErrors } from "../checks/types_strictness.ts";
+  sourceCodeLinesMetric,
+} from "../checks/names.ts";
 import { sortStrings, toUpper } from "../gocompat/strings.ts";
 import {
   type Execution,

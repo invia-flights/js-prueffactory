@@ -27,6 +27,7 @@ import {
 } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { sourceCodeLinesMetric } from "./names.ts";
 
 export const qualitySizeID = "quality.size";
 
@@ -186,12 +187,6 @@ function runSize(input: Input): Result {
   }
   return res;
 }
-
-/**
- * sourceCodeLinesMetric is the Metric that the Benchmark's "Lines of
- * JavaScript and TypeScript in Source code" side indicator reads.
- */
-export const sourceCodeLinesMetric = "lines.source_code:javascript_typescript";
 
 /** codeExtensions are the extensions of JavaScript and TypeScript files. */
 const codeExtensions = new Set([

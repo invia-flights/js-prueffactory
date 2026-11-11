@@ -240,14 +240,16 @@ async function twoRuns(
 
 for (const kind of kinds) {
   test(`${kind}: an install that takes longer than the stale limit keeps its lock, and a Run that starts meanwhile waits for it`, async (t) => {
-    // The second Run waits for 2.5 times as long as the lock may stay
+    // The second Run waits for a third longer than the lock may stay
     // untouched. A holder that stopped showing that it is alive would lose
-    // the lock to it after 2 s.
+    // the lock to it after 6 s. The limit is long next to the pauses of the
+    // test process on a loaded machine: both Runs and the heartbeat share its
+    // event loop, and a pause longer than the limit looks like a dead holder.
     const { timeline, cache, first, second } = await twoRuns(
       t,
       kind,
-      { lockHeartbeatMs: 50, lockStaleAfterMs: 2_000, lockPollMs: 20 },
-      5_000,
+      { lockHeartbeatMs: 50, lockStaleAfterMs: 6_000, lockPollMs: 20 },
+      8_000,
     );
 
     assert.equal(first.code, 0, first.stderr);
@@ -383,7 +385,7 @@ test("owner-file: a lock that its live holder keeps touching is not taken over",
   const touch = setInterval(() => {
     const now = new Date();
     utimesSync(ownerFile(cache.dir), now, now);
-  }, 50);
+  }, 20);
   t.after(() => {
     clearInterval(touch);
   });
@@ -395,12 +397,18 @@ test("owner-file: a lock that its live holder keeps touching is not taken over",
     {},
     {
       env: cache.env,
-      limits: { lockStaleAfterMs: 400, lockPollMs: 20, cleanupLockWaitMs: 100 },
+      limits: {
+        lockStaleAfterMs: 3_000,
+        lockPollMs: 20,
+        cleanupLockWaitMs: 100,
+      },
       signal: abort.signal,
     },
   );
-  // Several stale limits later the Run still waits.
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  // Longer than the stale limit later the Run still waits. The limit is long
+  // next to the pauses of the test process on a loaded machine, which touches
+  // the file from the same event loop that the Run polls it from.
+  await new Promise((resolve) => setTimeout(resolve, 4_500));
   assert.equal(existsSync(ownerFile(cache.dir)), true);
   abort.abort();
   const r = await run;

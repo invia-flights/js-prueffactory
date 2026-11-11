@@ -22,6 +22,7 @@
 // runtime.warnings, runtime.unhandled-rejections and tests.flaky from a
 // marked suite carry the note too and are suspected (see
 // noteServicesNotStarted).
+import { ruleTestFileLoadFailed } from "./names.ts";
 import {
   type InitService,
   type InitServiceRef,
@@ -39,7 +40,7 @@ import {
 } from "../resultset/types.ts";
 import type { Input, Result } from "./input.ts";
 import { shownName } from "./shown_text.ts";
-import { oneLine, ruleTestFileLoadFailed } from "./test_report.ts";
+import { oneLine } from "./test_report.ts";
 
 export const serviceNotStarted = "service_not_started";
 
