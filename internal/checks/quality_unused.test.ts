@@ -112,6 +112,7 @@ void test("unused files, exports and dependencies are notes", () => {
 
 void test("unused files in Build output and Test data are not reported", () => {
   const [res] = knipFindings();
+  assert.ok((res.findings ?? []).length > 0, "no Finding to look at");
   for (const f of res.findings ?? []) {
     for (const l of f.locations) {
       assert.ok(
@@ -124,7 +125,9 @@ void test("unused files in Build output and Test data are not reported", () => {
 
 void test("Knip findings are only dependency declarations in the package manifest", () => {
   const [res] = knipFindings();
-  for (const f of findingsByRule(res).get("unused-dependency") ?? []) {
+  const unused = findingsByRule(res).get("unused-dependency") ?? [];
+  assert.ok(unused.length > 0, "no unused-dependency Finding to look at");
+  for (const f of unused) {
     assert.equal(f.locations[0]?.path, "package.json");
   }
 });
@@ -138,13 +141,25 @@ void test("Knip records its pinned version and Context tool", () => {
   assert.notEqual(res.contextTools[0].digest, null);
 });
 
-void test("Knip findings are stable across runs", () => {
-  const [a] = knipFindings();
-  const [b] = knipFindings();
-  assert.deepEqual(
-    (a.findings ?? []).map((f) => f.fingerprint),
-    (b.findings ?? []).map((f) => f.fingerprint),
+void test("a Finding keeps its fingerprint when its code moves to another line", () => {
+  const [proj, c, dir] = qualitySignalsPackageContext();
+  const input = packageInput(proj, c, dir);
+  const prints = (output: string): string[] =>
+    (interpretKnip(input, Buffer.from(output)).findings ?? []).map(
+      (f) => f.fingerprint.value,
+    );
+  // The same output with every position moved by an edit above it.
+  const moved = knipOutput.replace(
+    /"line":(\d+),"col":(\d+),"pos":(\d+)/g,
+    (_, line: string, col: string, pos: string) =>
+      `"line":${String(Number(line) + 40)},"col":${String(Number(col) + 2)},"pos":${String(Number(pos) + 900)}`,
   );
+  assert.notEqual(moved, knipOutput, "no position was moved");
+
+  const before = prints(knipOutput);
+  assert.equal(before.length, 6);
+  assert.equal(new Set(before).size, before.length, "fingerprints differ");
+  assert.deepEqual(prints(moved), before);
 });
 
 void test("Knip output that is not JSON is a tool error", () => {

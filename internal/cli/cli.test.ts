@@ -50,8 +50,12 @@ test("--format accepts the three documented spellings", async (t) => {
   for (const f of ["json", "markdown", "json,markdown"]) {
     // Without Docker the Run stops at the Docker lookup, which is exit 3 too,
     // so the message tells a rejected format from an accepted one.
-    const r = await call({ PATH: tempDir(t) }, "test", dir, "--format", f);
-    assert.ok(!r.stderr.includes("--format"), r.stderr);
+    const env = { PATH: tempDir(t), XDG_STATE_HOME: tempDir(t) };
+    const r = await call(env, "test", dir, "--format", f);
+    assert.equal(r.code, 3, `${f}: ${r.stderr}`);
+    assert.equal(r.stdout, "", f);
+    assert.ok(r.stderr.includes("docker CLI"), `${f}: ${r.stderr}`);
+    assert.ok(!r.stderr.includes("--format"), `${f}: ${r.stderr}`);
   }
 });
 
