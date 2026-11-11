@@ -1,8 +1,9 @@
 # Checks every pull request and every push to main: the pre-commit hooks (file
 # hygiene, actionlint, zizmor, ESLint, Prettier, the type check and the
 # lockfile check), the fast tests on every supported Node major (on Node 24
-# with the coverage thresholds), the Docker tests and a vulnerability scan of
-# the package lockfile.
+# with the coverage thresholds), the toolset tests (helpers that need the
+# pinned toolset packages, no Docker), the Docker tests and a vulnerability
+# scan of the package lockfile.
 name: ci
 
 on:
@@ -69,6 +70,26 @@ jobs:
           path: coverage/lcov.info
           if-no-files-found: error
           retention-days: 14
+
+  toolset-test:
+    name: npm run test:toolset
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # check out the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      # Installs the toolset's lockfile (internal/toolset/npm) with npm ci
+      # --ignore-scripts into toolset-install/ and runs the *.toolset.test.ts
+      # files against it: the helpers that need ESLint, Ajv,
+      # dependency-cruiser and jscpd at the pinned versions, without Docker.
+      - run: npm run test:toolset
 
   docker-test:
     name: npm run test:docker
