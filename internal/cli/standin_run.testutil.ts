@@ -68,6 +68,18 @@ export function standInEnv(
   };
 }
 
+/**
+ * reasonOf is the reason text of a Check's execution in report.json: the
+ * Report type of the helpers leaves it out, and a test that asserts on what
+ * the user reads needs it.
+ */
+export function reasonOf(r: StandInRun, checkID: string): string {
+  const raw = JSON.parse(
+    readFileSync(join(r.reportDir, "report.json"), "utf8"),
+  ) as { checks: { check_id: string; reason: string | null }[] };
+  return raw.checks.find((c) => c.check_id === checkID)?.reason ?? "";
+}
+
 /** standInRun calls main with the stand-in docker as the only program on PATH. */
 export async function standInRun(
   t: TestContext,
