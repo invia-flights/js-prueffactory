@@ -505,7 +505,7 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
 
 ```
 .github/workflows/
-  ci.yml            pre-commit hooks, npm test on Node 24 and 26, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
+  ci.yml            pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
   main-build.yml    tests main, packs the tarball, replaces the main-latest prerelease
 .pre-commit-config.yaml   the hooks that ci.yml runs too
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings

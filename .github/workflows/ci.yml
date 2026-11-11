@@ -1,7 +1,8 @@
 # Checks every pull request and every push to main: the pre-commit hooks (file
 # hygiene, actionlint, zizmor, ESLint, Prettier, the type check and the
-# lockfile check), the fast tests on every supported Node major, the Docker
-# tests and a vulnerability scan of the package lockfile.
+# lockfile check), the fast tests on every supported Node major (on Node 24
+# with the coverage thresholds), the Docker tests and a vulnerability scan of
+# the package lockfile.
 name: ci
 
 on:
@@ -52,7 +53,22 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts
-      - run: npm test
+      # Node 24 measures coverage and fails below the thresholds in the
+      # script; Node 26 only runs the tests.
+      - name: Run the fast tests with coverage
+        if: matrix.node == 24
+        run: npm run test:coverage
+      - name: Run the fast tests
+        if: matrix.node != 24
+        run: npm test
+      - name: Keep the coverage report
+        if: ${{ !cancelled() && matrix.node == 24 }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 14
 
   docker-test:
     name: npm run test:docker

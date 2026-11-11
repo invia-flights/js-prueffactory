@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -43,6 +44,53 @@ describe("usage errors exit 3 before touching anything", () => {
       assert.ok(!r.stderr.includes("docker CLI"), r.stderr);
     });
   }
+});
+
+test("--output-dir below a file cannot be examined and is a usage error", async (t) => {
+  const dir = project(t);
+  const parent = tempDir(t);
+  const file = join(parent, "file");
+  writeFileSync(file, "x");
+  const target = join(file, "run");
+  const r = await call(
+    { PATH: tempDir(t) },
+    "test",
+    dir,
+    "--output-dir",
+    target,
+  );
+  assert.equal(r.code, 3, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.ok(
+    r.stderr.includes(
+      `cannot use --output-dir "${target}": stat ${target}: not a directory`,
+    ),
+    r.stderr,
+  );
+  assert.ok(!r.stderr.includes("docker CLI"), r.stderr);
+  assert.deepEqual(readdirSync(parent), ["file"]);
+  assert.equal(readFileSync(file, "utf8"), "x");
+});
+
+test("--output-dir naming a folder that cannot be listed is a usage error", async (t) => {
+  const dir = project(t);
+  const folder = tempDir(t);
+  chmodSync(folder, 0o000);
+  let r;
+  try {
+    r = await call({ PATH: tempDir(t) }, "test", dir, "--output-dir", folder);
+  } finally {
+    chmodSync(folder, 0o755);
+  }
+  assert.equal(r.code, 3, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.ok(
+    r.stderr.includes(`cannot read --output-dir "${folder}": `) &&
+      r.stderr.includes("permission denied"),
+    r.stderr,
+  );
+  assert.ok(!r.stderr.includes("docker CLI"), r.stderr);
+  assert.deepEqual(readdirSync(folder), []);
 });
 
 test("--format accepts the three documented spellings", async (t) => {

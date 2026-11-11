@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -27,7 +28,7 @@ import {
 } from "../resultset/types.ts";
 import { newEvidence, newFinding, newLocation } from "../resultset/zero.ts";
 import { report, validate } from "../schema/schema.ts";
-import { InvalidReportError, write } from "./writer.ts";
+import { InvalidReportError, JSONFile, MarkdownFile, write } from "./writer.ts";
 
 function names(dir: string): string[] {
   return sortStrings(readdirSync(dir));
@@ -320,4 +321,47 @@ test("a file that cannot be written names the file", (t) => {
     // So that the test kit can remove the folder.
     chmodSync(dir, 0o755);
   }
+});
+
+test("a temporary file that cannot be created leaves nothing in the folder", (t) => {
+  const dir = join(tempDir(t), "run");
+  mkdirSync(dir);
+  chmodSync(dir, 0o555);
+  try {
+    assert.throws(
+      () => {
+        write(dir, minimal(), { json: true, markdown: true });
+      },
+      {
+        message:
+          /^cannot write report\.schema\.json: open .*\/\.report\.schema\.json\.tmp-[0-9]+: permission denied$/,
+      },
+    );
+    assert.deepEqual(names(dir), []);
+  } finally {
+    // So that the test kit can remove the folder.
+    chmodSync(dir, 0o755);
+  }
+});
+
+test("a finished file that cannot be moved into place is reported and its temporary file is removed", (t) => {
+  const dir = join(tempDir(t), "run");
+  // A folder where report.json belongs: rename cannot replace it.
+  mkdirSync(join(dir, JSONFile), { recursive: true });
+  assert.throws(
+    () => {
+      write(dir, minimal(), { json: true, markdown: true });
+    },
+    {
+      message:
+        /^cannot write report\.json: rename .*\/\.report\.json\.tmp-[0-9]+ .*\/report\.json: is a directory$/,
+    },
+  );
+  assert.ok(statSync(join(dir, JSONFile)).isDirectory());
+  assert.deepEqual(readdirSync(join(dir, JSONFile)), []);
+  assert.deepEqual(
+    names(dir).filter((n) => n.includes(".tmp-")),
+    [],
+  );
+  assert.ok(!names(dir).includes(MarkdownFile), "report.md was written");
 });

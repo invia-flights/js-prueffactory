@@ -39,7 +39,7 @@ import {
 } from "../resultset/types.ts";
 import type { Input, Result } from "./input.ts";
 import { shownName } from "./shown_text.ts";
-import { oneLine } from "./test_report.ts";
+import { oneLine, ruleTestFileLoadFailed } from "./test_report.ts";
 
 export const serviceNotStarted = "service_not_started";
 
@@ -200,7 +200,7 @@ function isTestFailure(f: Finding): boolean {
  */
 function isStopFailure(f: Finding): boolean {
   return (
-    f.rule_id === "test-file-load-failed" || f.rule_id === "test-run-aborted"
+    f.rule_id === ruleTestFileLoadFailed || f.rule_id === "test-run-aborted"
   );
 }
 

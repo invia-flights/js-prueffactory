@@ -17,6 +17,9 @@ import {
 
 export const packageInstallScriptsID = "package.install-scripts";
 
+/** metricInstallScripts is the number of packages with install scripts, an indicator of the Benchmark. */
+export const metricInstallScripts = "install_scripts";
+
 /**
  * packageInstallScripts lists the lockfile entries that have
  * `hasInstallScript`, the dependencies that run code when they are
@@ -59,7 +62,7 @@ export const packageInstallScripts: Check = {
       status: StatusCompleted,
       metrics: [
         newMetric({
-          name: "install_scripts",
+          name: metricInstallScripts,
           value: scripts.length,
           unit: "packages",
         }),
