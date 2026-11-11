@@ -2,16 +2,15 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join as nodeJoin } from "node:path";
 import { after, before, describe, test } from "node:test";
+
+import { tempDir } from "../testkit/fs.testutil.ts";
 
 import {
   abs,
@@ -35,10 +34,7 @@ test("rel is Go's filepath.Rel", () => {
 });
 
 test("evalSymlinks walks links one element at a time", (t) => {
-  const dir = realpathSync(mkdtempSync(nodeJoin(tmpdir(), "gocompat-")));
-  t.after(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const dir = tempDir(t, "gocompat-");
   writeFileSync(nodeJoin(dir, "file"), "x");
   symlinkSync("file", nodeJoin(dir, "link"));
   symlinkSync("loop", nodeJoin(dir, "loop"));
@@ -62,10 +58,7 @@ test("evalSymlinks walks links one element at a time", (t) => {
 });
 
 test("evalSymlinksText takes and gives text, also for names beyond ASCII", (t) => {
-  const root = realpathSync(mkdtempSync(nodeJoin(tmpdir(), "gocompat-")));
-  t.after(() => {
-    rmSync(root, { recursive: true, force: true });
-  });
+  const root = tempDir(t, "gocompat-");
   mkdirSync(nodeJoin(root, "déjà"));
   symlinkSync("déjà", nodeJoin(root, "日本"));
   assert.equal(evalSymlinksText(`${root}/日本`), `${root}/déjà`);
@@ -94,7 +87,12 @@ const oracle = JSON.parse(
 const asRoot = process.getuid?.() === 0;
 
 describe("on the oracle's tree", () => {
-  let root = "";
+  // The hook that opens the folder up again is registered before the one of
+  // the test kit that removes it; node:test runs hooks first in, first out.
+  after(() => {
+    chmodSync(nodeJoin(root, "noperm"), 0o755);
+  });
+  const root = tempDir({ after }, "filepath-");
   const hide = (s: string) => s.replaceAll(root, "<root>");
   const errText = (fn: () => unknown): string => {
     try {
@@ -106,7 +104,6 @@ describe("on the oracle's tree", () => {
   };
 
   before(() => {
-    root = realpathSync(mkdtempSync(nodeJoin(tmpdir(), "filepath-")));
     mkdirSync(nodeJoin(root, "dir", "sub"), { recursive: true });
     writeFileSync(nodeJoin(root, "file"), "x");
     symlinkSync(nodeJoin(root, "dir"), nodeJoin(root, "link-dir"));
@@ -118,10 +115,6 @@ describe("on the oracle's tree", () => {
     symlinkSync("/", nodeJoin(root, "link-root"));
     mkdirSync(nodeJoin(root, "noperm", "inner"), { recursive: true });
     chmodSync(nodeJoin(root, "noperm"), 0o000);
-  });
-  after(() => {
-    chmodSync(nodeJoin(root, "noperm"), 0o755);
-    rmSync(root, { recursive: true, force: true });
   });
 
   for (const c of oracle.evalSymlinks) {
@@ -196,10 +189,10 @@ describe("Abs", () => {
     assert.equal(abs("/a/./b/../c/"), "/a/c");
   });
 
-  test("a relative path is joined to the working folder, through $PWD as Go's Getwd", () => {
+  test("a relative path is joined to the working folder, through $PWD as Go's Getwd", (t) => {
     // Go's os.Getwd returns $PWD when it names the working folder, so a
     // folder reached through a symlink keeps the symlink's name.
-    const real = realpathSync(mkdtempSync(nodeJoin(tmpdir(), "abs-")));
+    const real = tempDir(t, "abs-");
     const link = `${real}-link`;
     symlinkSync(real, link);
     const cwd = process.cwd();
@@ -220,7 +213,6 @@ describe("Abs", () => {
         process.env.PWD = pwd;
       }
       rmSync(link);
-      rmSync(real, { recursive: true });
     }
   });
 });

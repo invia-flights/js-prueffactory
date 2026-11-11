@@ -1,14 +1,9 @@
 import assert from "node:assert/strict";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
+
+import { tempDir } from "../testkit/fs.testutil.ts";
 
 import { decodeStdBase64, npmrcValues, snapshotNpmrcValues } from "./npmrc.ts";
 import { fromBase64, goOracle } from "./oracle.testutil.ts";
@@ -100,10 +95,7 @@ describe("decodeStdBase64", () => {
 describe("snapshotNpmrcValues", () => {
   // Go: TestSnapshotNpmrcValuesFindsEveryNpmrcButNotInNodeModules
   test("finds every .npmrc but not in node_modules", (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "redact-npmrc-"));
-    t.after(() => {
-      rmSync(dir, { recursive: true, force: true });
-    });
+    const dir = tempDir(t, "redact-npmrc-");
     const write = (rel: string, content: string) => {
       const p = join(dir, rel);
       mkdirSync(dirname(p), { recursive: true });

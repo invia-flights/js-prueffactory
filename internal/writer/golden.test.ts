@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import {
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { sortStrings } from "../gocompat/strings.ts";
 import { goldenSets } from "../resultset/helpers.testutil.ts";
 import { FileName } from "../schema/schema.ts";
+import { tempDir } from "../testkit/fs.testutil.ts";
 import { write } from "./writer.ts";
 
 // The golden report folders: what the writer makes of fixed result sets. They
@@ -51,38 +50,34 @@ function files(dir: string): string[] {
 
 describe("golden report folders", () => {
   for (const [name, set] of Object.entries(goldenSets())) {
-    test(name, () => {
-      const tmp = mkdtempSync(join(tmpdir(), "golden-"));
-      try {
-        const got = join(tmp, "run");
-        write(got, set, { json: true, markdown: true });
-        const want = join(goldenRoot, name);
-        if (update) {
-          rmSync(want, { recursive: true, force: true });
-          for (const rel of files(got)) {
-            const dst = join(want, ...rel.split("/"));
-            mkdirSync(dirname(dst), { recursive: true });
-            writeFileSync(dst, readFileSync(join(got, ...rel.split("/"))), {
-              mode: 0o644,
-            });
-          }
+    test(name, (t) => {
+      const tmp = tempDir(t, "golden-");
+      const got = join(tmp, "run");
+      write(got, set, { json: true, markdown: true });
+      const want = join(goldenRoot, name);
+      if (update) {
+        rmSync(want, { recursive: true, force: true });
+        for (const rel of files(got)) {
+          const dst = join(want, ...rel.split("/"));
+          mkdirSync(dirname(dst), { recursive: true });
+          writeFileSync(dst, readFileSync(join(got, ...rel.split("/"))), {
+            mode: 0o644,
+          });
         }
-        const have = files(got);
-        assert.deepEqual(
-          have,
-          files(want),
-          "files differ from the golden folder (UPDATE_GOLDEN=1 regenerates it)",
+      }
+      const have = files(got);
+      assert.deepEqual(
+        have,
+        files(want),
+        "files differ from the golden folder (UPDATE_GOLDEN=1 regenerates it)",
+      );
+      for (const rel of have) {
+        const a = readFileSync(join(want, ...rel.split("/")));
+        const b = readFileSync(join(got, ...rel.split("/")));
+        assert.ok(
+          a.equals(b),
+          `${rel} differs from testdata/golden/${name}/${rel} (UPDATE_GOLDEN=1 regenerates it; review the diff)`,
         );
-        for (const rel of have) {
-          const a = readFileSync(join(want, ...rel.split("/")));
-          const b = readFileSync(join(got, ...rel.split("/")));
-          assert.ok(
-            a.equals(b),
-            `${rel} differs from testdata/golden/${name}/${rel} (UPDATE_GOLDEN=1 regenerates it; review the diff)`,
-          );
-        }
-      } finally {
-        rmSync(tmp, { recursive: true, force: true });
       }
     });
   }
