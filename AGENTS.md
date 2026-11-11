@@ -7,7 +7,7 @@ TypeScript CLI (Node 24 or newer) that benchmarks a JavaScript project by runnin
 ```sh
 npm ci --ignore-scripts                    # once per clone, and after a change of package-lock.json
 npm test                                   # fast tests, no Docker, about half a minute
-npm run test:coverage                      # the fast tests with Node's coverage of the tool's sources: prints the table, writes coverage/lcov.info (git ignores it), fails below 94 % lines, 89 % branches, 94 % functions; CI runs it on Node 24
+npm run test:coverage                      # the fast tests with Node's coverage of the tool's sources: prints the table, writes coverage/lcov.info (git ignores it), fails below 97 % lines, 91 % branches, 97 % functions; CI runs it on Node 24
 npm run test:toolset                       # the helpers that need the pinned toolset packages (ESLint, Ajv, dependency-cruiser, jscpd), no Docker: installs internal/toolset/npm's lockfile with `npm ci --ignore-scripts` into toolset-install/ (git ignores it; the install is reused until the lockfile changes; the first run needs network), then runs the `*.toolset.test.ts` files; CI runs it on Node 24
 npm run test:docker                        # Docker tests, need a Docker daemon; the internal/cli ones alone take ~15 min; `*.serial.docker.test.ts` run afterwards, one at a time
 npm run lint                               # ESLint, strict type-checked rules and regexp/no-super-linear-* (a regex that can backtrack badly on project text fails; fix it or justify it on its line), no warnings allowed
