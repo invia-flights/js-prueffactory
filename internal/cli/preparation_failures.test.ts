@@ -308,6 +308,56 @@ test("an isolation probe that reaches the internet adds the Limitation network_n
   assert.equal(checkOf(r, "syntax.parse").status, "completed");
 });
 
+test("an isolation probe that is blocked confirms the isolation: the line on stderr, no warning, no Limitation", async (t) => {
+  const r = await run(
+    t,
+    {
+      containers: [{ match: { name: "isolation-probe" }, stdout: "BLOCKED\n" }],
+    },
+    "syntax.parse,security.secrets",
+  );
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /network isolation confirmed: an outbound/);
+  assert.doesNotMatch(r.stderr, /isolation is NOT in effect|gave no answer/);
+  assert.equal(isolationOf(r), "confirmed");
+  assert.deepEqual(r.report.limitations, []);
+});
+
+// A probe that prints both words, or CONNECTED with a failing exit code, is
+// not one clear answer: neither the confirmed nor the not-isolated branch may
+// take it.
+for (const answer of [
+  { what: "BLOCKED and CONNECTED", exit: 0, stdout: "BLOCKED\nCONNECTED\n" },
+  { what: "CONNECTED and BLOCKED", exit: 0, stdout: "CONNECTED\nBLOCKED\n" },
+  { what: "CONNECTED with an error exit", exit: 1, stdout: "CONNECTED\n" },
+]) {
+  test(`a probe that prints ${answer.what} leaves the isolation not probed and no Limitation`, async (t) => {
+    const r = await run(
+      t,
+      {
+        containers: [
+          {
+            match: { name: "isolation-probe" },
+            exit: answer.exit,
+            stdout: answer.stdout,
+          },
+        ],
+      },
+      "syntax.parse,security.secrets",
+    );
+
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(isolationOf(r), "not_probed");
+    assert.deepEqual(r.report.limitations, []);
+    assert.match(r.stderr, /the network isolation probe gave no answer/);
+    assert.doesNotMatch(
+      r.stderr,
+      /isolation confirmed|isolation is NOT in effect/,
+    );
+  });
+}
+
 // The advisory database. Only security.dependencies uses it.
 const dependencies = "security.dependencies,security.secrets";
 
