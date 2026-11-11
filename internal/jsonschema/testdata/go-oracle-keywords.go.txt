@@ -1,0 +1,236 @@
+// Standalone generator of go-oracle-keywords.json: what santhosh-tekuri/jsonschema
+// v6.0.3 says about small draft-07 schemas and instances: the leaves of the
+// error tree, as the port's tests compare them. It imports only the standard
+// library and the pinned library plus golang.org/x/text v0.43.0, which words
+// its messages (an older x/text spaces the exponent of a large number
+// differently), so it needs no Go sources of the freeze commit (ADR-0005,
+// "The oracle rule"). It was run with Go 1.27.1.
+//
+// Kept as text. Build it in a module of its own, outside the repository tree:
+//
+//	mkdir /tmp/schemagen && cp internal/jsonschema/testdata/go-oracle-keywords.go.txt /tmp/schemagen/main.go
+//	cd /tmp/schemagen && go mod init schemagen
+//	go get github.com/santhosh-tekuri/jsonschema/v6@v6.0.3 golang.org/x/text@v0.43.0
+//
+// Commands, run in that folder with the repository root as <root>:
+//
+//	go run . record <root>/internal/jsonschema/testdata/go-oracle-keywords.json > new.json
+//	    Judges the inputs of the file again and writes the file with Go's
+//	    answers. To add a case, append {"schema": ..., "instance": ...} to
+//	    "schemas", run record, and replace the file with new.json.
+//	go run . check <root>/internal/jsonschema/testdata/go-oracle-keywords.json
+//	    Judges the inputs and compares with the answers in the file. It exits
+//	    1 and names the cases that differ.
+//	go run . check <root>/internal/jsonschema/testdata/go-oracle.json
+//	    The same for the older oracle: its 351 "formats" and 43 "schemas".
+//	    This shows that this program gives the answers the older generator
+//	    recorded.
+//
+// A schema case is judged as the Go build judged: the schema is read as
+// draft-07 (a "$schema" of draft-07 is put in front of the first brace, and
+// formats are asserted), and the instance is read by the library's own
+// jsonschema.UnmarshalJSON, so numbers are json.Number. JSON has no spelling
+// for the numbers Go can hold but JSON cannot, so an instance may use three
+// markers in place of a number: {"$f": "NaN"}, {"$f": "+Inf"} and
+// {"$f": "-Inf"} (or any text strconv.ParseFloat reads) for a float64,
+// {"$i": "5"} for an int and {"$u": "5"} for a uint64. These are the values a
+// YAML document gives the validator.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
+)
+
+const recordedFrom = "santhosh-tekuri/jsonschema v6.0.3 with Go 1.27.1, from the standalone program go-oracle-keywords.go.txt"
+
+const draft07 = "http://json-schema.org/draft-07/schema#"
+
+var printer = message.NewPrinter(language.English)
+
+type leaf struct {
+	Instance string `json:"instance"`
+	Keyword  string `json:"keyword"`
+	Message  string `json:"message"`
+}
+
+type formatCase struct {
+	Format string `json:"format"`
+	Value  string `json:"value"`
+	Error  string `json:"error"` // the leaf message, "" when valid
+}
+
+type schemaCase struct {
+	Schema   json.RawMessage `json:"schema"`
+	Instance json.RawMessage `json:"instance"`
+	Leaves   []leaf          `json:"leaves"`
+}
+
+type file struct {
+	RecordedFrom string          `json:"recordedFrom,omitempty"`
+	Formats      []formatCase    `json:"formats,omitempty"`
+	Schemas      []schemaCase    `json:"schemas"`
+	UnicodeNames json.RawMessage `json:"unicodeNames,omitempty"` // of the older file; ignored
+}
+
+func main() {
+	if len(os.Args) != 3 {
+		fmt.Fprintln(os.Stderr, "usage: go run . record|check <oracle.json>")
+		os.Exit(2)
+	}
+	raw, err := os.ReadFile(os.Args[2])
+	must(err)
+	var f file
+	must(json.Unmarshal(raw, &f))
+	switch os.Args[1] {
+	case "record":
+		out := file{RecordedFrom: recordedFrom}
+		for _, c := range f.Formats {
+			c.Error = judgeFormat(c.Format, c.Value)
+			out.Formats = append(out.Formats, c)
+		}
+		for _, c := range f.Schemas {
+			c.Leaves = judgeSchema(c.Schema, c.Instance)
+			out.Schemas = append(out.Schemas, c)
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", " ")
+		must(enc.Encode(out))
+	case "check":
+		bad := 0
+		for _, c := range f.Formats {
+			if got := judgeFormat(c.Format, c.Value); got != c.Error {
+				bad++
+				fmt.Printf("differs: format %s %q\n", c.Format, c.Value)
+			}
+		}
+		for _, c := range f.Schemas {
+			want, _ := json.Marshal(c.Leaves)
+			got, _ := json.Marshal(judgeSchema(c.Schema, c.Instance))
+			if !bytes.Equal(want, got) {
+				bad++
+				fmt.Printf("differs: schema %s with %s\n", c.Schema, c.Instance)
+			}
+		}
+		fmt.Printf("%d formats and %d schemas checked, %d differ\n", len(f.Formats), len(f.Schemas), bad)
+		if bad > 0 {
+			os.Exit(1)
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1])
+		os.Exit(2)
+	}
+}
+
+func must(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func leaves(e *jsonschema.ValidationError, out *[]leaf) {
+	if len(e.Causes) == 0 {
+		*out = append(*out, leaf{
+			Instance: "/" + strings.Join(e.InstanceLocation, "/"),
+			Keyword:  strings.Join(e.ErrorKind.KeywordPath(), "/"),
+			Message:  e.ErrorKind.LocalizedString(printer),
+		})
+		return
+	}
+	for _, c := range e.Causes {
+		leaves(c, out)
+	}
+}
+
+func compile(schema string) *jsonschema.Schema {
+	doc, err := jsonschema.UnmarshalJSON(strings.NewReader(schema))
+	must(err)
+	c := jsonschema.NewCompiler()
+	c.AssertFormat()
+	must(c.AddResource("https://example.test/s.json", doc))
+	s, err := c.Compile("https://example.test/s.json")
+	must(err)
+	return s
+}
+
+func validate(s *jsonschema.Schema, instance any) []leaf {
+	out := []leaf{}
+	err := s.Validate(instance)
+	if err == nil {
+		return out
+	}
+	var verr *jsonschema.ValidationError
+	if !errors.As(err, &verr) {
+		must(err)
+	}
+	leaves(verr, &out)
+	return out
+}
+
+func judgeFormat(format, value string) string {
+	b, err := json.Marshal(format)
+	must(err)
+	s := compile(`{"$schema": "` + draft07 + `", "format": ` + string(b) + `}`)
+	if l := validate(s, value); len(l) > 0 {
+		return l[0].Message
+	}
+	return ""
+}
+
+func judgeSchema(schema, instance json.RawMessage) []leaf {
+	text := string(schema)
+	// Without $schema the library assumes 2020-12; the GitLab schema is draft-07.
+	if text != "false" && text != "true" {
+		text = strings.Replace(text, "{", `{"$schema": "`+draft07+`", `, 1)
+	}
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(instance))
+	must(err)
+	return validate(compile(text), markers(inst))
+}
+
+// markers replaces {"$f": ..}, {"$i": ..} and {"$u": ..} by the Go number.
+func markers(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		if len(x) == 1 {
+			if s, ok := x["$f"].(string); ok {
+				n, err := strconv.ParseFloat(s, 64)
+				must(err)
+				return n
+			}
+			if s, ok := x["$i"].(string); ok {
+				n, err := strconv.ParseInt(s, 10, 64)
+				must(err)
+				return int(n)
+			}
+			if s, ok := x["$u"].(string); ok {
+				n, err := strconv.ParseUint(s, 10, 64)
+				must(err)
+				return n
+			}
+		}
+		out := map[string]any{}
+		for k, e := range x {
+			out[k] = markers(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = markers(e)
+		}
+		return out
+	}
+	return v
+}

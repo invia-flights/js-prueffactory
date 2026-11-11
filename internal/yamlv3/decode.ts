@@ -553,6 +553,34 @@ const monthNames = [
   "December",
 ];
 
+// compareKeys orders two map keys as fmt prints them (internal/fmtsort): nil
+// first, strings by bytes, numbers by value with NaN before every number,
+// false before true. Keys of different kinds return 0: Go orders them by the
+// address of their types, which no one can reproduce, and the caller falls
+// back to the text.
+function compareKeys(a: unknown, b: unknown): number {
+  if (a === null) return b === null ? 0 : -1;
+  if (b === null) return 1;
+  if (typeof a === "string" && typeof b === "string") {
+    return compareBytes(a, b);
+  }
+  if (typeof a === "bigint" && typeof b === "bigint") {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  if (a instanceof GoUint64 && b instanceof GoUint64) {
+    return a.value < b.value ? -1 : a.value > b.value ? 1 : 0;
+  }
+  if (typeof a === "number" && typeof b === "number") {
+    if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : -1;
+    if (Number.isNaN(b)) return 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  if (typeof a === "boolean" && typeof b === "boolean") {
+    return a === b ? 0 : a ? 1 : -1;
+  }
+  return 0;
+}
+
 // goSyntax is fmt's %#v of a decoded value, as yaml.v3 prints an invalid
 // map key.
 export function goSyntax(v: Value, inInterface = false): string {
@@ -574,9 +602,9 @@ export function goSyntax(v: Value, inInterface = false): string {
   if (v instanceof Map) {
     const general = v instanceof AnyMap;
     const entries = [...(v as Map<unknown, unknown>)].map(
-      ([k, e]) => [goSyntax(k, general), goSyntax(e, true)] as const,
+      ([k, e]) => [goSyntax(k, general), goSyntax(e, true), k] as const,
     );
-    entries.sort((a, b) => compareBytes(a[0], b[0]));
+    entries.sort((a, b) => compareKeys(a[2], b[2]) || compareBytes(a[0], b[0]));
     const type = general
       ? "map[interface {}]interface {}"
       : "map[string]interface {}";
