@@ -42,6 +42,13 @@ import { atoiOrZero } from "../gocompat/strconv.ts";
 
 const testsExistingID = "tests.existing";
 
+/**
+ * ruleTestFileLoadFailed is the rule of the Finding for a test file that
+ * fails to load. tests.existing emits it, here and in tests_existing.ts, and
+ * the Benchmark counts it as a pair of the Pass rate part.
+ */
+export const ruleTestFileLoadFailed = "test-file-load-failed";
+
 /** oneLine is s on one line, its runs of white space as one space, cut to about n bytes. */
 export function oneLine(s: string, n: number): string {
   return shorten(fields(s).join(" "), n);
@@ -625,7 +632,7 @@ function fileFailureFinding(
   f: FileFailure,
   reportedTests: boolean,
 ): Finding {
-  let rule = "test-file-load-failed";
+  let rule = ruleTestFileLoadFailed;
   let title = "A test file fails to load";
   let what = (file: string): string =>
     `The test file ${file} fails before any of its tests report. The usual cause is that it throws while it loads, such as a syntax error, a missing module or failing top-level code, and its tests are not counted.`;

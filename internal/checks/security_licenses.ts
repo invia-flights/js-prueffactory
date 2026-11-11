@@ -9,7 +9,10 @@ import {
 
 export const securityLicensesID = "security.licenses";
 
-const noLicense = "none_in_lockfile";
+/** metricLicensePrefix starts the name of each Metric: the number of packages with one license expression. */
+export const metricLicensePrefix = "license:";
+/** licenseNoneInLockfile is the license of an entry whose lockfile holds none. */
+export const licenseNoneInLockfile = "none_in_lockfile";
 
 /**
  * securityLicenses is a license inventory of the locked dependencies,
@@ -41,7 +44,7 @@ export const securityLicenses: Check = {
       }
       let license = e.license();
       if (license === "") {
-        license = noLicense;
+        license = licenseNoneInLockfile;
       }
       counts.set(license, (counts.get(license) ?? 0) + 1);
     }
@@ -55,7 +58,7 @@ export const securityLicenses: Check = {
       status: StatusCompleted,
       metrics: names.map((name) =>
         newMetric({
-          name: "license:" + name,
+          name: metricLicensePrefix + name,
           value: counts.get(name) ?? 0,
           unit: "packages",
         }),

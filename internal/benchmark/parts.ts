@@ -1,3 +1,20 @@
+import { ruleHelmTemplate } from "../checks/repository_helm.ts";
+import {
+  ruleGitlabSchema,
+  ruleGitlabYAML,
+} from "../checks/repository_gitlab_ci.ts";
+import { ruleKubernetesInvalid } from "../checks/kubernetes_results.ts";
+import { ruleLockfileMissing } from "../checks/package_manifest.ts";
+import {
+  evidenceAdvisorySeverity,
+  evidenceDependencyScope,
+} from "../checks/security_dependencies.ts";
+import { ruleTestFileLoadFailed } from "../checks/test_report.ts";
+import { ruleRunnerNotInstalled } from "../checks/tests_existing.ts";
+import {
+  metricTypeCoverageIdentifiers,
+  metricTypeCoveragePercent,
+} from "../checks/types_strictness.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import {
   type Finding,
@@ -46,21 +63,9 @@ export function measurement(m: Partial<Measurement>): Measurement {
   return { raw: 0, nEff: null, score: null, fault: "", ...m };
 }
 
-// --- the rules the scorer reads from other Checks ---
-//
-// These names are part of what those Checks report. A change there shows up
-// in the Docker-backed tests of seam A, which score real projects.
-
-const ruleRunnerMissing = "test-runner-not-installed";
-const ruleFileLoadFailed = "test-file-load-failed";
-const ruleLockfileAbsent = "lockfile-missing";
-const ruleHelmTemplate = "helm.template";
-const ruleKubernetesInvalid = "kubernetes.invalid";
-const ruleGitlabSchema = "gitlab-ci.schema";
-const ruleGitlabYAML = "gitlab-ci.yaml";
-
-const evidenceAdvisorySeverity = "advisory_severity";
-const evidenceDependencyScope = "dependency_scope";
+// The rule IDs, Evidence kinds and Metric names the scorer selects on are
+// exported constants of the Checks that emit them, imported above. The scorer
+// holds no literal of them; scorer_names.test.ts keeps it so.
 
 export function ruleOf(f: Finding): string {
   return f.rule_id ?? "";
@@ -143,7 +148,7 @@ export function measurePassRate(input: PartInput): Measurement {
     JSON.stringify([ctx, suite, file]);
 
   for (const f of input.findings) {
-    if (ruleOf(f) === ruleRunnerMissing) {
+    if (ruleOf(f) === ruleRunnerNotInstalled) {
       return measurement({ fault: "test_runner_not_installed" });
     }
   }
@@ -156,7 +161,7 @@ export function measurePassRate(input: PartInput): Measurement {
     }
   }
   for (const f of input.findings) {
-    if (ruleOf(f) !== ruleFileLoadFailed) {
+    if (ruleOf(f) !== ruleTestFileLoadFailed) {
       continue;
     }
     const k = key(f.context_id, f.suite ?? "", primaryPath(f));
@@ -187,7 +192,7 @@ export function measureManifest(input: PartInput): Measurement {
   for (const f of input.findings) {
     if (f.gate) {
       broken++;
-    } else if (ruleOf(f) === ruleLockfileAbsent) {
+    } else if (ruleOf(f) === ruleLockfileMissing) {
       missing++;
     }
   }
@@ -409,9 +414,9 @@ export function measureTypeCoverage(input: PartInput): Measurement {
       p = { percent: null, identifiers: null };
       byContext.set(m.context_id, p);
     }
-    if (m.name === "type_coverage_percent") {
+    if (m.name === metricTypeCoveragePercent) {
       p.percent = m.value;
-    } else if (m.name === "type_coverage_identifiers") {
+    } else if (m.name === metricTypeCoverageIdentifiers) {
       p.identifiers = m.value;
     }
   }
