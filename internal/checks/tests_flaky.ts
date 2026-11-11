@@ -78,7 +78,7 @@ export const testsFlakyID = "tests.flaky";
 export const flakyRepeats = 2;
 
 // The rules of the Findings of tests.flaky. The Benchmark counts the first.
-const ruleFlakyTest = "flaky-test";
+export const ruleFlakyTest = "flaky-test";
 const ruleTestInSomeRuns = "test-in-some-runs";
 
 /**

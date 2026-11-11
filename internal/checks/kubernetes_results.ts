@@ -26,7 +26,7 @@ import { requireShape, shape, UnreadableOutput } from "./tool_output.ts";
 
 export const kubernetesID = "repository.kubernetes";
 
-const ruleKubernetesInvalid = "kubernetes.invalid";
+export const ruleKubernetesInvalid = "kubernetes.invalid";
 const ruleKubernetesError = "kubernetes.error";
 const reasonKindsNotValidated = "kinds_not_validated";
 

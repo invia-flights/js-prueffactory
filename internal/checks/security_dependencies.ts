@@ -73,6 +73,12 @@ import {
 
 export const depsSecurityID = "security.dependencies";
 
+// The Evidence kinds the Benchmark reads from the advisories: the severity
+// and the scope of the dependency. Other Checks give their Findings the scope
+// the same way.
+export const evidenceAdvisorySeverity = "advisory_severity";
+export const evidenceDependencyScope = "dependency_scope";
+
 /** scannable says whether the Check has a lockfile to scan in a Context, or can get one by installing. */
 function scannable(c: Context): boolean {
   if (c.package === null) {
@@ -697,11 +703,11 @@ export function dependencyFinding(
     evidence.push(untrusted(kind, text, "osv-scanner"));
   };
   add("advisory_ids", a.ids.join(", "));
-  add("advisory_severity", a.severity);
+  add(evidenceAdvisorySeverity, a.severity);
   if (a.severityNote !== "") {
     add("advisory_severity_note", a.severityNote);
   }
-  add("dependency_scope", a.scope);
+  add(evidenceDependencyScope, a.scope);
   if (a.fixed !== "") {
     add("fixed_version", a.fixed);
   }
