@@ -1,13 +1,15 @@
 // Seam A with the stand-in docker of the test kit: a whole Run in a fast test,
 // without a Docker daemon. The test states a scenario, calls standInRun and
 // asserts on the Report, the exit code and the calls the Run made.
-import { existsSync, readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { TestContext } from "node:test";
 
 import type { Limits } from "../limits/limits.ts";
 import {
   type Scenario,
+  sharedCacheVolume,
   type StandInDocker,
   standInDocker,
 } from "../testkit/docker.testutil.ts";
@@ -107,4 +109,34 @@ export async function standInRun(
     }
   }
   return r;
+}
+
+/**
+ * assertCleanedUp checks the end of every exit path: the Run asked the daemon
+ * for what it owned and removed every container, network and volume it
+ * created, apart from the shared cache volumes, and the Snapshot copy on the
+ * host went too.
+ */
+export function assertCleanedUp(r: StandInRun): void {
+  const created = r.docker.created();
+  r.docker.assertNothingLeft();
+  assert.deepEqual(readdirSync(r.tmp), [], "the Snapshot copy is left");
+  const lines = r.docker.lines();
+  assert.ok(
+    lines.some((l) => l.startsWith("network ls --quiet --filter label=")),
+    "the cleanup did not look for networks",
+  );
+  assert.ok(
+    lines.some((l) =>
+      l.startsWith("volume ls --quiet --filter label=js-prueffactory.run-id="),
+    ),
+    "the cleanup did not look for volumes",
+  );
+  // The shared cache volumes outlive the Run by design.
+  const ownVolumes = (names: string[]): string[] =>
+    names.filter((v) => !sharedCacheVolume.test(v));
+  const removed = r.docker.removed();
+  assert.deepEqual(ownVolumes(removed.volumes), ownVolumes(created.volumes));
+  assert.deepEqual(removed.containers, created.containers);
+  assert.deepEqual(removed.networks, created.networks);
 }

@@ -1,20 +1,16 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { call, project, runMain, tempDir } from "./cli.testutil.ts";
+import { type Scenario } from "../testkit/docker.testutil.ts";
+import { call, project, tempDir } from "./cli.testutil.ts";
 import { hardStop, withInterrupts } from "./interrupt.ts";
+import { standInRun, type StandInRunOptions } from "./standin_run.testutil.ts";
 
-// Seam A without a real daemon: nothing is copied before Docker answers, and
-// an interrupt before anything started exits 130 (Go: cancel_test.go and the
-// "before any file is copied" tests of cli_test.go).
-
-function fakeDocker(t: TestContext, script: string): string {
-  const bin = tempDir(t);
-  writeFileSync(join(bin, "docker"), script, { mode: 0o755 });
-  return bin;
-}
+// Seam A with the stand-in docker of the test kit: nothing is copied before
+// Docker answers, and an interrupt before anything started exits 130 (Go:
+// cancel_test.go and the "before any file is copied" tests of cli_test.go).
 
 // assertUntouched checks that nothing was copied into tmp or written under state.
 function assertUntouched(tmp: string, state: string): void {
@@ -32,6 +28,22 @@ function env(t: TestContext, path: string) {
   };
 }
 
+// run drives main against the stand-in docker of the test kit, with a folder of
+// its own for the copy of the Snapshot and for the report folder tree.
+async function run(
+  t: TestContext,
+  scenario: Scenario,
+  options: StandInRunOptions = {},
+) {
+  const tmp = tempDir(t);
+  const state = join(tempDir(t), "state");
+  const r = await standInRun(t, ["test", project(t)], scenario, {
+    ...options,
+    env: { TMPDIR: tmp, XDG_STATE_HOME: state },
+  });
+  return { r, tmp, state };
+}
+
 test("a missing docker CLI exits 3 before any file is copied", async (t) => {
   // Go: TestMissingDockerCLIExitsThreeBeforeAnyFileIsCopied
   const dir = project(t);
@@ -44,54 +56,53 @@ test("a missing docker CLI exits 3 before any file is copied", async (t) => {
 
 test("an unreachable daemon exits 3 before any file is copied", async (t) => {
   // Go: TestUnreachableDaemonExitsThreeBeforeAnyFileIsCopied
-  const dir = project(t);
-  const bin = fakeDocker(
-    t,
-    "#!/bin/sh\necho 'Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?' >&2\nexit 1\n",
-  );
-  const e = env(t, bin);
-  const r = await call(e.env, "test", dir);
+  const { r, tmp, state } = await run(t, {
+    calls: [
+      {
+        match: "*",
+        exit: 1,
+        stderr:
+          "Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?\n",
+      },
+    ],
+  });
   assert.equal(r.code, 3);
   assert.match(r.stderr, /Docker daemon/);
   assert.equal(r.stdout, "");
-  assertUntouched(e.tmp, e.state);
+  assertUntouched(tmp, state);
 });
 
 test("a daemon with a too old API exits 3 before any file is copied", async (t) => {
   // Go: TestADaemonWithATooOldAPIExitsThreeBeforeAnyFileIsCopied
-  const dir = project(t);
-  const bin = fakeDocker(
-    t,
-    `#!/bin/sh
-case "$1" in
-  info) echo '{"ServerVersion":"19.03.0","NCPU":2,"MemTotal":1073741824,"OSType":"linux","Architecture":"x86_64"}' ;;
-  version) echo '{"Version":"19.03.0","ApiVersion":"1.40","MinAPIVersion":"1.12"}' ;;
-esac
-`,
-  );
-  const e = env(t, bin);
-  const r = await call(e.env, "test", dir);
+  const { r, tmp, state } = await run(t, {
+    daemon: {
+      serverVersion: "19.03.0",
+      apiVersion: "1.40",
+      minApiVersion: "1.12",
+    },
+  });
   assert.equal(r.code, 3);
   assert.match(r.stderr, /API/);
   assert.match(r.stderr, /1\.40/);
   assert.equal(r.stdout, "");
-  assertUntouched(e.tmp, e.state);
+  assertUntouched(tmp, state);
 });
 
 test("an interrupt before anything started exits 130 without leaving files", async (t) => {
   // Go: TestAnInterruptBeforeAnythingStartedExitsOneThirtyWithoutLeavingFiles
-  const dir = project(t);
-  const bin = fakeDocker(t, "#!/bin/sh\nsleep 30\n");
-  const e = env(t, bin);
   const ctl = new AbortController();
   ctl.abort();
-  const r = await runMain(["test", dir], { env: e.env, signal: ctl.signal });
-  assert.equal(r.exitCode, 130);
-  assert.equal(
-    r.stderr.toString().endsWith("js-prueffactory: interrupted\n"),
-    true,
-  );
-  assertUntouched(e.tmp, e.state);
+  const { r, tmp, state } = await run(t, {}, { signal: ctl.signal });
+  assert.equal(r.code, 130);
+  assert.equal(r.stdout, "");
+  assert.equal(r.stderr.endsWith("js-prueffactory: interrupted\n"), true);
+  // Not one container, network or volume was made.
+  assert.deepEqual(r.docker.created(), {
+    containers: [],
+    networks: [],
+    volumes: [],
+  });
+  assertUntouched(tmp, state);
 });
 
 // isAborted reads the flag through a call, so that TypeScript does not keep
