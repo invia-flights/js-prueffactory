@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { withTimeout } from "../gocompat/context.ts";
 import { millisecond } from "../gocompat/time.ts";
+import { limitsOf } from "../limits/limits.ts";
 import {
   acquire,
   acquireWith,
@@ -173,6 +174,57 @@ test("owner-file: a lock of a live process on another host is broken only when i
     new RegExp(`^${String(process.pid)} `),
   );
   l.release();
+});
+
+// The table of limits shortens the lock's own times. Every bound is generous
+// next to the limit it tests, because the machine may be busy.
+test("owner-file: the stale limit of the table decides when a lock of another host is abandoned", async (t) => {
+  const path = join(tempDir(t), "toolset.lock");
+  writeFileSync(ownerFile(path), "1 some-other-host abc\n");
+  const ctx = withTimeout(new AbortController().signal, 20_000n * millisecond);
+  t.after(() => {
+    ctx.cancel();
+  });
+
+  // The default is two minutes, so without the table this waits for 20 s and
+  // fails.
+  const l = await acquireWith(
+    "owner-file",
+    ctx.signal,
+    path,
+    limitsOf({ lockStaleAfterMs: 200, lockPollMs: 10 }),
+  );
+
+  assert.match(
+    readFileSync(ownerFile(path), "utf8"),
+    new RegExp(`^${String(process.pid)} `),
+  );
+  l.release();
+});
+
+test("owner-file: the holder touches its owner file at the heartbeat of the table", async (t) => {
+  const path = join(tempDir(t), "toolset.lock");
+  const l = await acquireWith(
+    "owner-file",
+    new AbortController().signal,
+    path,
+    limitsOf({ lockHeartbeatMs: 20 }),
+  );
+  t.after(() => {
+    l.release();
+  });
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(ownerFile(path), old, old);
+
+  // The default heartbeat is 10 s, so without the table the file is not
+  // touched within the 8 s that this waits.
+  const until = Date.now() + 8_000;
+  const age = (): number => Date.now() - statSync(ownerFile(path)).mtimeMs;
+  while (age() > 30_000 && Date.now() < until) {
+    await sleep(20);
+  }
+
+  assert.ok(age() < 30_000, "the owner file was not touched");
 });
 
 test("owner-file: releasing never removes a lock another holder took over", async (t) => {

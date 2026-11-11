@@ -532,6 +532,7 @@ internal/
   render/       JSON and Markdown rendering, escaping
   schema/       report.schema.json and its validator
   writer/       validating and writing the report folder
+  limits/       the time limits of a Run in one table; only tests shorten it (via main's last parameter)
   runid/, progress/
   gocompat/, yamlv3/, jsonschema/, tarwriter/   exact ports of the Go behaviour the Report depends on: encoding, durations, YAML errors and positions, tar bytes (see docs/adr/0005-typescript-on-node.md)
 dev/

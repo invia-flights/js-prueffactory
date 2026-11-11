@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { TestContext } from "node:test";
 
+import type { Limits } from "../limits/limits.ts";
 import {
   type Scenario,
   type StandInDocker,
@@ -39,6 +40,8 @@ export interface StandInRunOptions {
   onStderrLine?: (line: string) => void;
   /** env replaces variables of the Run's environment. */
   env?: Record<string, string>;
+  /** limits shortens the time limits of the Run, as main's last parameter. */
+  limits?: Partial<Limits>;
 }
 
 /**
@@ -81,6 +84,8 @@ export async function standInRun(
     out,
     err,
     options.signal ?? new AbortController().signal,
+    undefined,
+    options.limits,
   );
   const r: StandInRun = {
     code,

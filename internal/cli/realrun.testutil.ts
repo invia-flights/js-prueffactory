@@ -159,6 +159,7 @@ export interface Report {
     exit_code: number;
     budget_seconds: number;
     budget_source: string;
+    duration_ms: number;
     command: string;
   };
   source: {
