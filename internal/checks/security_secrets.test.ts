@@ -322,3 +322,16 @@ test("security.secrets metadata", () => {
   const impl = implementation("security.secrets");
   assert.ok(impl?.images !== undefined && impl.testCodeNote !== undefined);
 });
+
+test("a Run that offers no Snapshot to scan ends security.secrets as an infrastructure error with the reason code no_snapshot", async (t) => {
+  const impl = implementation("security.secrets");
+  assert.ok(impl);
+
+  // inputAt has neither a Snapshot to stream nor a Docker driver.
+  const res = await impl.run(new AbortController().signal, inputAt(tempDir(t)));
+
+  assert.equal(res.status, "infrastructure_error");
+  assert.equal(res.reasonCode, "no_snapshot");
+  assert.equal(res.reason, "the Run offered no Snapshot to scan");
+  assert.equal(res.findings, undefined);
+});
