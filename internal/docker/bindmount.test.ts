@@ -42,8 +42,8 @@ function assertNoBindMount(calls: string[][]): void {
   }
 }
 
-test("no docker run argument list ever contains a bind mount of a host folder", async () => {
-  const { d, rec } = recordingDriver();
+test("no docker run argument list ever contains a bind mount of a host folder", async (t) => {
+  const { d, rec } = recordingDriver(t);
 
   // Everything the driver can create, used as the Run uses it.
   const vol = await d.createVolume(never, "snap");

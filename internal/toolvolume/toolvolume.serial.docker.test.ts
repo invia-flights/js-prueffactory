@@ -13,8 +13,7 @@
 // of internal/cli.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, type TestContext, test } from "node:test";
 
@@ -38,9 +37,8 @@ const getenv = (k: string): string => process.env[k] ?? "";
 // only those.
 const nonce = "t13" + randomBytes(5).toString("hex");
 
-const wrapperDir = realpathSync(
-  mkdtempSync(join(tmpdir(), "jspf-toolvolume-cli-")),
-);
+// The file-level after hook removes the folder when the file ends.
+const wrapperDir = tempDir({ after }, "jspf-toolvolume-cli-");
 const real = locate(getenv);
 writeFileSync(
   join(wrapperDir, "docker"),
@@ -94,7 +92,6 @@ after(() => {
       removeVolume(name.trim());
     }
   }
-  rmSync(wrapperDir, { recursive: true, force: true });
 });
 
 // removeVolume is the test's own cleanup; it does not use the code under test.

@@ -12,8 +12,9 @@ const fixture = JSON.parse(
 // A Run of either build finds the cache volumes of the other only if both
 // name and label them alike: the argument lists are the Go build's, recorded
 // in testdata/go-cache-args.json.
-test("cache volumes get the Go build's names, labels and arguments", async () => {
+test("cache volumes get the Go build's names, labels and arguments", async (t) => {
   const rec = recordingCLI(
+    t,
     `[ "$1 $2" = "volume rm" ] && { echo 'Error response from daemon: remove x: volume is in use' >&2; exit 1; }\n`,
   );
   const d = new Driver(rec.exe, undefined).withScope({
@@ -48,13 +49,16 @@ test("cache volumes get the Go build's names, labels and arguments", async () =>
   );
 });
 
-test("removing a cache volume tells in use, already gone and failed apart", async () => {
-  const rec = recordingCLI(`case "$3" in
+test("removing a cache volume tells in use, already gone and failed apart", async (t) => {
+  const rec = recordingCLI(
+    t,
+    `case "$3" in
   jspf-busy) echo 'Error response from daemon: remove jspf-busy: volume is in use - [abc]' >&2; exit 1 ;;
   jspf-gone) echo 'Error response from daemon: get jspf-gone: No such volume' >&2; exit 1 ;;
   jspf-bad) printf 'x\\nError response from daemon: disk on fire\\n' >&2; exit 2 ;;
 esac
-`);
+`,
+  );
   const d = new Driver(rec.exe, undefined);
   assert.equal(await d.removeVolumeIfUnused(never, "jspf-free"), true);
   assert.equal(await d.removeVolumeIfUnused(never, "jspf-busy"), false);
@@ -65,12 +69,15 @@ esac
   });
 });
 
-test("a volume label is read trimmed, and volumes are listed by name", async () => {
-  const rec = recordingCLI(`case "$1 $2" in
+test("a volume label is read trimmed, and volumes are listed by name", async (t) => {
+  const rec = recordingCLI(
+    t,
+    `case "$1 $2" in
   "volume inspect") echo '  toolset  ' ;;
   "volume ls") printf 'jspf-toolset-a\\njspf-toolset-b\\n\\n' ;;
 esac
-`);
+`,
+  );
   const d = new Driver(rec.exe, undefined);
   assert.equal(
     await d.volumeLabel(never, "jspf-toolset-a", LabelCache),

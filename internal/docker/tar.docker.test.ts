@@ -4,10 +4,10 @@
 // unpacked from Go's Snapshot.WriteTar for each tree, listed by the same
 // script in the pinned Node image.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { test, type TestContext } from "node:test";
+
+import { tempDir } from "../testkit/fs.testutil.ts";
 
 import { NetworkNone } from "./driver.ts";
 import { never, realDriver } from "./realdocker.testutil.ts";
@@ -22,9 +22,9 @@ const fixture = JSON.parse(
 
 const projects = new URL("../../testdata/projects/", import.meta.url);
 
-function treeOf(name: string): string {
+function treeOf(t: TestContext, name: string): string {
   if (name === "synthetic") {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "jspf-synthetic-")));
+    const dir = tempDir(t, "jspf-synthetic-");
     buildSyntheticTree(dir);
     return dir;
   }
@@ -38,7 +38,7 @@ for (const name of ["symlinks", "sub-package", "synthetic"]) {
     const { d, image } = await realDriver(t, "tar-" + name.slice(0, 4));
 
     const vol = await d.createVolume(never, "snap");
-    await d.putTar(never, vol, image, (w) => writeTreeTar(treeOf(name), w));
+    await d.putTar(never, vol, image, (w) => writeTreeTar(treeOf(t, name), w));
     const res = await d.runContainer(never, {
       network: NetworkNone,
       image,

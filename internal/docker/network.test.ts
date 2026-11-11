@@ -9,8 +9,8 @@ const base = { image: "node@sha256:x", cmd: ["true"] };
 // Only the Preparation phase has outbound access. A container that
 // names neither a network nor the Preparation phase would silently get the
 // default bridge, so it is refused.
-test("a container must choose its network explicitly", async () => {
-  const { d, rec } = recordingDriver();
+test("a container must choose its network explicitly", async (t) => {
+  const { d, rec } = recordingDriver(t);
   await assert.rejects(d.runContainer(never, base), /network/);
   assert.deepEqual(rec.calls(), [], "docker was called anyway");
 });
@@ -43,7 +43,7 @@ test("only a Preparation container gets the default bridge", async (t) => {
   };
   for (const [name, tc] of Object.entries(cases)) {
     await t.test(name, async () => {
-      const { d, rec } = recordingDriver();
+      const { d, rec } = recordingDriver(t);
       const run = d.runContainer(never, { ...base, ...tc.spec });
       if (tc.wantErr !== undefined) {
         await assert.rejects(run, tc.wantErr);
@@ -61,8 +61,8 @@ test("only a Preparation container gets the default bridge", async (t) => {
   }
 });
 
-test("the refusal of a foreign network quotes it as Go does", async () => {
-  const { d } = recordingDriver();
+test("the refusal of a foreign network quotes it as Go does", async (t) => {
+  const { d } = recordingDriver(t);
   await assert.rejects(d.runContainer(never, { ...base, network: "host" }), {
     message:
       'refusing to join the network "host": a container may only join a run-owned network or none',
@@ -89,7 +89,7 @@ test("every container on the Run network gets fast-failing resolver options", as
     };
   for (const [name, tc] of Object.entries(cases)) {
     await t.test(name, async () => {
-      const { d, rec } = recordingDriver();
+      const { d, rec } = recordingDriver(t);
       await d.runContainer(never, { ...base, ...tc.spec });
       const create = rec.createCall();
       for (const opt of dnsOpts) {
@@ -99,8 +99,8 @@ test("every container on the Run network gets fast-failing resolver options", as
   }
 });
 
-test("every Service on the Run network gets fast-failing resolver options", async () => {
-  const { d, rec } = recordingDriver();
+test("every Service on the Run network gets fast-failing resolver options", async (t) => {
+  const { d, rec } = recordingDriver(t);
   await d.startService(never, {
     name: "pg",
     alias: "postgres",
@@ -113,8 +113,8 @@ test("every Service on the Run network gets fast-failing resolver options", asyn
   }
 });
 
-test("every container is hardened", async () => {
-  const { d, rec } = recordingDriver();
+test("every container is hardened", async (t) => {
+  const { d, rec } = recordingDriver(t);
   await d.runContainer(never, { ...base, network: NetworkNone });
   const create = rec.createCall();
   for (const want of [
@@ -127,8 +127,8 @@ test("every container is hardened", async () => {
   }
 });
 
-test("an environment variable name that could be an option is refused", async () => {
-  const { d, rec } = recordingDriver();
+test("an environment variable name that could be an option is refused", async (t) => {
+  const { d, rec } = recordingDriver(t);
   await assert.rejects(
     d.runContainer(never, {
       ...base,

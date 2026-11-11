@@ -35,7 +35,7 @@ test("every container is limited to two CPUs and four gigabytes", async (t) => {
   ];
   for (const tc of cases) {
     await t.test(tc.name, async () => {
-      const { d, rec } = recordingDriver();
+      const { d, rec } = recordingDriver(t);
       await d.runContainer(never, {
         ...tc.spec,
         image: "node@sha256:x",
