@@ -119,7 +119,7 @@ export const testFilesNotResolved = "test_files_not_resolved";
 const probeTimeout: Duration = 30n * second;
 const mochaProbePath = "/jspf/mocha-probe.js";
 
-/** mochaProbeScript is js/mocha-probe.js, byte for byte as Go embeds it. */
+/** mochaProbeScript is js/mocha-probe.js, as it is in the repository. */
 const mochaProbeScript = readFileSync(
   new URL("js/mocha-probe.js", import.meta.url),
 );

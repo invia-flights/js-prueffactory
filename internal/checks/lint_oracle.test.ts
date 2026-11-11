@@ -312,11 +312,31 @@ test("tsc's text output is read as Go reads it", () => {
   });
 });
 
+// The generated config module of lint.typed holds the text of the helper
+// js/typed-lint-rules.js, which Prettier formatted (spec 23, T15) after Go
+// recorded the module. The test states the helper's text itself, in place of
+// the recorded one, and compares the rest of the module with Go's. The
+// recorded file is not edited.
+function withCurrentHelper(recordedModule: string): string {
+  const start = recordedModule.indexOf("// js-prueffactory's changes");
+  // The helper ends with the function whose closing brace is at column 0.
+  const end = recordedModule.indexOf("\n}\n", start) + "\n}\n".length;
+  assert.ok(start >= 0 && end > start, "the recorded module holds the helper");
+  const helper = readFileSync(
+    new URL("js/typed-lint-rules.js", import.meta.url),
+    "utf8",
+  );
+  return recordedModule.slice(0, start) + helper + recordedModule.slice(end);
+}
+
 test("the typed lint config, rule list and command are Go's", (t) => {
   cases.typedConfigs.forEach((c, i) => {
     const input = inputOf(t, undefined, c.files);
     const want = oracle.typedConfigs?.[i] as Record<string, unknown>;
-    assert.equal(typedLintConfigModule(input), want.module);
+    assert.equal(
+      typedLintConfigModule(input),
+      withCurrentHelper(want.module as string),
+    );
     assert.equal(typedLintRulesHash(), want.hash);
     assert.deepEqual(typedLintCommand(["src/a.js", "-x.js"]), want.command);
     const res = interpretTypedLint(input, newTypedLintRun());

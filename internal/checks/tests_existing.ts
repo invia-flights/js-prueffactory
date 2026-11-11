@@ -72,8 +72,7 @@ export const testsExistingID = "tests.existing";
 export const ruleRunnerNotInstalled = "test-runner-not-installed";
 
 /**
- * mochaReporterScript is js/mocha-reporter.js, byte for byte as Go embeds
- * it.
+ * mochaReporterScript is js/mocha-reporter.js, as it is in the repository.
  */
 export const mochaReporterScript = readFileSync(
   new URL("js/mocha-reporter.js", import.meta.url),
