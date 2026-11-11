@@ -65,7 +65,7 @@ export interface Finding {
     file_sha256: string;
     start: { line: number; column: number | null } | null;
   }[];
-  evidence: { kind: string; text: string; trust: string }[];
+  evidence: { kind: string; text: string; origin: string; trust: string }[];
   reproduction: {
     rerun_command: string[];
     test: {
