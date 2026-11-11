@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 // js-prueffactory's test file probe for Mocha. It asks the project's own
 // installed Mocha which files a suite loads, so that they can be treated as
@@ -24,19 +24,26 @@
 // Paths are absolute. Without a usable Mocha the answer is ok:false, with the
 // code "no_loader" when Mocha has none of the expected loader files.
 
-const fs = require('fs');
-const path = require('path');
+const fs = require("fs");
+const path = require("path");
 
-const MARKER = '@@JSPF-PROBE@@';
+const MARKER = "@@JSPF-PROBE@@";
 const realExit = process.exit.bind(process);
 
 function answer(result) {
-  fs.writeSync(1, '\n' + MARKER + JSON.stringify(result) + '\n');
+  fs.writeSync(1, "\n" + MARKER + JSON.stringify(result) + "\n");
   realExit(0);
 }
 
 function fail(code, error) {
-  answer({ ok: false, code, error: String(error && error.message ? error.message : error).slice(0, 2000) });
+  answer({
+    ok: false,
+    code,
+    error: String(error && error.message ? error.message : error).slice(
+      0,
+      2000,
+    ),
+  });
 }
 
 function firstExisting(dir, names) {
@@ -44,7 +51,7 @@ function firstExisting(dir, names) {
     const file = path.join(dir, name);
     if (fs.existsSync(file)) return file;
   }
-  return '';
+  return "";
 }
 
 function list(value) {
@@ -56,18 +63,18 @@ function list(value) {
 // working folder (with or without .js), else a module name.
 function resolveRequire(name) {
   const cwd = process.cwd();
-  if (fs.existsSync(name) || fs.existsSync(name + '.js')) {
+  if (fs.existsSync(name) || fs.existsSync(name + ".js")) {
     const abs = path.resolve(name);
     try {
       return require.resolve(abs);
-    } catch (e) {
+    } catch {
       return abs;
     }
   }
   try {
     return require.resolve(name, { paths: [cwd] });
-  } catch (e) {
-    return '';
+  } catch {
+    return "";
   }
 }
 
@@ -80,45 +87,59 @@ function resolveImport(name) {
 function main() {
   const mochaDir = process.argv[2];
   const args = process.argv.slice(3);
-  if (!mochaDir) return fail('no_loader', 'no Mocha folder was given');
-  const cli = path.join(mochaDir, 'lib', 'cli');
+  if (!mochaDir) return fail("no_loader", "no Mocha folder was given");
+  const cli = path.join(mochaDir, "lib", "cli");
 
-  const optionsFile = firstExisting(cli, ['options.js', 'options.cjs']);
-  const collectFile = firstExisting(cli, ['collect-files.js', 'collect-files.cjs']);
+  const optionsFile = firstExisting(cli, ["options.js", "options.cjs"]);
+  const collectFile = firstExisting(cli, [
+    "collect-files.js",
+    "collect-files.cjs",
+  ]);
   if (!optionsFile || !collectFile) {
-    return fail('no_loader', 'Mocha has no lib/cli/options.js or options.cjs, or no lib/cli/collect-files.js or collect-files.cjs');
+    return fail(
+      "no_loader",
+      "Mocha has no lib/cli/options.js or options.cjs, or no lib/cli/collect-files.js or collect-files.cjs",
+    );
   }
 
   // Mocha ends the process when its files are missing. The probe wants the
   // answer anyway.
   process.exit = (code) => {
-    throw Object.assign(new Error('Mocha stopped the process with exit code ' + code), { jspfExit: true });
+    throw Object.assign(
+      new Error("Mocha stopped the process with exit code " + code),
+      { jspfExit: true },
+    );
   };
 
   let opts;
   try {
     opts = require(optionsFile).loadOptions(args);
   } catch (e) {
-    return fail('load_failed', e);
+    return fail("load_failed", e);
   }
 
-  const spec = list(opts._).length > 0 ? list(opts._) : ['test'];
+  const spec = list(opts._).length > 0 ? list(opts._) : ["test"];
   const fileArgs = list(opts.file);
   let files = [];
   let noFiles = false;
   try {
     const collected = require(collectFile)({
       ignore: list(opts.ignore),
-      extension: opts.extension === undefined ? ['js', 'cjs', 'mjs'] : list(opts.extension),
+      extension:
+        opts.extension === undefined
+          ? ["js", "cjs", "mjs"]
+          : list(opts.extension),
       file: fileArgs,
       recursive: !!opts.recursive,
       sort: !!opts.sort,
       spec,
     });
     // Mocha 9 returns the list itself, later versions an object with it.
-    files = (Array.isArray(collected) ? collected : collected.files).slice(fileArgs.length);
+    files = (Array.isArray(collected) ? collected : collected.files).slice(
+      fileArgs.length,
+    );
   } catch (e) {
-    if (!e.jspfExit) return fail('collect_failed', e);
+    if (!e.jspfExit) return fail("collect_failed", e);
     noFiles = true;
   }
 
@@ -136,5 +157,5 @@ function main() {
 try {
   main();
 } catch (e) {
-  fail('probe_failed', e);
+  fail("probe_failed", e);
 }

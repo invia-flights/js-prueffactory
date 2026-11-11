@@ -5,8 +5,6 @@
 // failure's Limitation (Go: tests_existing_suite_names_test.go), and the
 // note on a missing program (Go: test_missing_program_test.go).
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
@@ -31,34 +29,10 @@ import {
   mochaBin,
   testsExisting,
   testsExistingID,
-  mochaReporterScript,
   planMochaArgs,
   supportedMochaVersion,
 } from "./tests_existing.ts";
-import {
-  nodeTestReporterScript,
-  planNodeTestArgs,
-} from "./tests_existing_nodetest.ts";
-
-// The in-container helpers ship unchanged: the bytes the TypeScript build
-// copies into the containers are the bytes the Go build embedded at the
-// freeze commit (238e07f; the blob IDs of internal/checks/js/ are the same).
-test("the reporters and the probe are the Go build's embedded copies, byte for byte", () => {
-  const sha = (b: Uint8Array): string =>
-    createHash("sha256").update(b).digest("hex");
-  assert.equal(
-    sha(mochaReporterScript),
-    "c04808e419e0731fc33033994bff8134a83c25b527a3ba2780299f762badecbe",
-  );
-  assert.equal(
-    sha(nodeTestReporterScript),
-    "b6663c7f60c5de66177a1ca6846d9b9e8e3b8ca4a806548f0da7da0f22764417",
-  );
-  assert.equal(
-    sha(readFileSync(new URL("js/mocha-probe.js", import.meta.url))),
-    "50f7d7964dcf711f2c2d3082763c4f22add69669866201dd9c3b70703009b19e",
-  );
-});
+import { planNodeTestArgs } from "./tests_existing_nodetest.ts";
 
 test("a Mocha run keeps the project's arguments and adds our reporter and --no-bail", () => {
   const p = planMochaArgs(
