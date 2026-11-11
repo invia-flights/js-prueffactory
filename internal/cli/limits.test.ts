@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { check } from "../../dev/reportcheck/main.ts";
-import { copyProject } from "./realrun.testutil.ts";
+import { main } from "./cli.ts";
+import { copyProject, LineHook } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 
 // Seam A with the stand-in docker and a table of limits: the time limits of a
@@ -282,3 +283,29 @@ test(
     r.docker.assertNothingLeft();
   },
 );
+
+test("a bad table of limits makes main return a rejected Promise, never throw, and write nothing", async () => {
+  for (const [args, table, message] of [
+    [["test", "."], { checkMs: 0.5 }, /checkMs must be a positive whole/],
+    [["benchmark", "."], { checkMs: -1 }, /checkMs must be a positive whole/],
+    [["list-checks"], { toString: 5 }, /unknown limit toString/],
+    [["help"], { checkTimeout: 5 }, /unknown limit checkTimeout/],
+  ] as const) {
+    const out = new LineHook();
+    const err = new LineHook();
+    let promise: Promise<number> = Promise.resolve(0);
+    assert.doesNotThrow(() => {
+      promise = main(
+        args,
+        () => "",
+        out,
+        err,
+        new AbortController().signal,
+        undefined,
+        table as never,
+      );
+    }, args.join(" "));
+    await assert.rejects(promise, message);
+    assert.equal(out.text + err.text, "", "nothing was written");
+  }
+});

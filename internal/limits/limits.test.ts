@@ -63,6 +63,43 @@ test("a limit that is not a positive number of milliseconds, or that no limit ha
   );
 });
 
+test("a limit that is a fraction or beyond the safe integers is refused, as the engine needs whole milliseconds", () => {
+  for (const bad of [0.5, 1.5, 250.25, 2 ** 53, Number.MAX_VALUE, -0.5]) {
+    assert.throws(
+      () => limitsOf({ checkMs: bad }),
+      /checkMs must be a positive whole number of milliseconds/,
+      String(bad),
+    );
+  }
+  assert.throws(
+    () => limitsOf({ checkMs: "5" } as never),
+    /checkMs must be a positive whole number/,
+  );
+  assert.equal(limitsOf({ checkMs: 1 }).checkMs, 1);
+  assert.equal(
+    limitsOf({ checkMs: Number.MAX_SAFE_INTEGER }).checkMs,
+    Number.MAX_SAFE_INTEGER,
+  );
+});
+
+test("only the own limits of the table are limits: a name that every object inherits is unknown", () => {
+  for (const name of [
+    "toString",
+    "constructor",
+    "hasOwnProperty",
+    "valueOf",
+    "__proto__",
+  ]) {
+    const table = JSON.parse(`{${JSON.stringify(name)}: 5}`) as never;
+    assert.throws(() => limitsOf(table), new RegExp(`unknown limit ${name}`));
+  }
+  assert.throws(
+    () => limitsOf(null as never),
+    /a table of limits is an object/,
+  );
+  assert.throws(() => limitsOf(5 as never), /a table of limits is an object/);
+});
+
 test("a Run's work ends the reserve before its Budget ends", () => {
   const start = new Date(Date.UTC(2026, 10, 11, 10, 0, 0));
   const budget = 30n * minute;
