@@ -18,6 +18,7 @@ import {
   minute,
 } from "../gocompat/time.ts";
 import { fromEnv } from "../gitstate/gitstate.ts";
+import { limitsOf, type Limits } from "../limits/limits.ts";
 import { Logger } from "../progress/progress.ts";
 import {
   ExitInternalError,
@@ -66,7 +67,9 @@ const requiredNodeMajor = 24;
 
 // main runs js-prueffactory and returns the exit code. args do not include
 // the program name. getenv returns "" for an unset name, like Go's os.Getenv.
-// nodeVersion is the running Node's version; tests pass another one.
+// nodeVersion is the running Node's version; tests pass another one. limits
+// is a table of time limits that replaces the defaults one by one; only tests
+// pass it, the entry script and the environment never shorten a limit.
 export function main(
   args: readonly string[],
   getenv: (name: string) => string,
@@ -74,6 +77,7 @@ export function main(
   stderr: Writable,
   signal: AbortSignal,
   nodeVersion: string = process.versions.node,
+  limits?: Partial<Limits>,
 ): Promise<number> {
   if (Number(nodeVersion.split(".")[0]) < requiredNodeMajor) {
     stderr.write(
@@ -97,7 +101,15 @@ export function main(
     case "benchmark":
       // benchmark runs exactly the Checks test runs, with the same flags and
       // the same exit codes, and adds the score to the Report.
-      return runTest(command, rest, getenv, stdout, stderr, signal);
+      return runTest(
+        command,
+        rest,
+        getenv,
+        stdout,
+        stderr,
+        signal,
+        limitsOf(limits),
+      );
     case "list-checks":
       return Promise.resolve(
         runListChecksCommand(command, rest, stdout, stderr),
@@ -137,6 +149,7 @@ async function runTest(
   stdout: Writable,
   stderr: Writable,
   signal: AbortSignal,
+  limits: Readonly<Limits>,
 ): Promise<number> {
   const fail = (err: unknown): number => {
     stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
@@ -184,6 +197,7 @@ async function runTest(
       budget: budget.budget,
       budgetSource: budget.source,
       docker,
+      limits,
     },
     { getenv, stdout, stderr, signal, log },
   );
@@ -202,6 +216,7 @@ export interface RunPlan {
   budget: Duration;
   budgetSource: string;
   docker: DockerSetup;
+  limits: Readonly<Limits>;
 }
 
 // The process around a Run: where its output goes and what ends it.
@@ -243,6 +258,7 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
   await cleanOtherVersions(signal, {
     docker: scoped,
     cacheDir: cacheDir(getenv),
+    limits: plan.limits,
     logf: (line) => {
       log.print(line);
     },
@@ -268,6 +284,7 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
       dockerInfo: plan.docker.info,
       log,
       hardStop: hardStop(signal),
+      limits: plan.limits,
     });
   } catch (err) {
     if (err === ErrAborted) {

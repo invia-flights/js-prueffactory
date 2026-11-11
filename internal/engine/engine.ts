@@ -23,6 +23,7 @@ import type { Driver, Info } from "../docker/driver.ts";
 import { withCancel, done } from "../gocompat/context.ts";
 import type { Duration } from "../gocompat/time.ts";
 import type { Reader } from "../gitstate/gitstate.ts";
+import { defaultLimits, type Limits } from "../limits/limits.ts";
 import type { Logger } from "../progress/progress.ts";
 import { newRedactor, type Redactor } from "../redact/redact.ts";
 import { finalize } from "../resultset/resultset.ts";
@@ -82,18 +83,17 @@ export interface Config {
    * Report, cleans up at once and throws ErrAborted. May be null.
    */
   hardStop: AbortSignal | null;
+  /**
+   * limits is the table of time limits of the Run. Production code leaves it
+   * out, which gives defaultLimits; a test shortens what it needs.
+   */
+  limits?: Readonly<Limits>;
 }
 
 /** ErrAborted is thrown when hardStop ended. No Report was written. */
 export const ErrAborted = new Error(
   "the Run was stopped by a second interrupt; no Report was written",
 );
-
-/**
- * hardStopGrace is how long a hard-stopped Run waits for its own work to
- * notice the cancellation before it cleans up a last time.
- */
-export const hardStopGraceMs = 10_000;
 
 /** Result is the outcome of a Run that produced a Report. */
 export interface Result {
@@ -174,6 +174,11 @@ export class RunState {
   constructor(cfg: Config) {
     this.cfg = cfg;
     this.log = cfg.log;
+  }
+
+  /** limits is the table of time limits of the Run. */
+  get limits(): Readonly<Limits> {
+    return this.cfg.limits ?? defaultLimits;
   }
 
   /** abort records the hard stop, after which no Report is written. */
@@ -281,7 +286,7 @@ export async function run(signal: AbortSignal, cfg: Config): Promise<Result> {
     await Promise.race([
       performing,
       new Promise((resolve) => {
-        timer = setTimeout(resolve, hardStopGraceMs);
+        timer = setTimeout(resolve, r.limits.hardStopGraceMs);
       }),
     ]);
     clearTimeout(timer);

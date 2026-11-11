@@ -20,6 +20,7 @@ import {
   KubernetesVersion,
   schemaFileName,
 } from "../toolset/kubeconform.ts";
+import type { Limits } from "../limits/limits.ts";
 import { acquire } from "./lock.ts";
 import { lastLines } from "./toolvolume.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -66,6 +67,8 @@ export interface KubernetesSchemasConfig {
   files?: readonly KubernetesSchemaFile[];
   /** logf receives progress lines. */
   logf?: (message: string) => void;
+  /** limits is the table of time limits; the default is defaultLimits. */
+  limits?: Readonly<Limits>;
 }
 
 /** KubernetesSchemaVolume is the schema volume a Run validates with. */
@@ -103,7 +106,11 @@ export async function ensureKubernetesSchemas(
   logf(`waiting for the Kubernetes schema lock in ${cfg.cacheDir}`);
   let lock;
   try {
-    lock = await acquire(signal, join(cfg.cacheDir, "kubernetes-schemas.lock"));
+    lock = await acquire(
+      signal,
+      join(cfg.cacheDir, "kubernetes-schemas.lock"),
+      cfg.limits,
+    );
   } catch (err) {
     throw new Error(`Kubernetes schema lock: ${errorMessage(err)}`, {
       cause: err,
