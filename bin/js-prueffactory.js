@@ -1,15 +1,13 @@
 #!/usr/bin/env node
-// The js-prueffactory command. Plain JavaScript with no imports, so that a
-// Node too old for the tool still runs this file and gets a plain message
-// instead of a loader or syntax error. internal/cli/cli.ts makes the same check
-// with the same message; keep both in step.
-const requiredNodeMajor = 24;
+// The js-prueffactory command. A Node too old for the tool still runs this
+// file and the guard it imports, both plain JavaScript, and gets a plain
+// message instead of a loader or syntax error. The guard is the one that
+// cli.main uses too.
+import { checkNodeVersion } from "../internal/cli/node_guard.js";
 
-if (Number(process.versions.node.split(".")[0]) < requiredNodeMajor) {
-  process.stderr.write(
-    `js-prueffactory: needs Node ${String(requiredNodeMajor)} or newer, this is Node ${process.versions.node}\n`,
-  );
-  process.exitCode = 3;
+const refused = checkNodeVersion(process.versions.node, process.stderr);
+if (refused !== 0) {
+  process.exitCode = refused;
 } else {
   await import("../cmd/js-prueffactory/main.ts");
 }

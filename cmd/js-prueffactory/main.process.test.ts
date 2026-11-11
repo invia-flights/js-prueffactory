@@ -1,0 +1,237 @@
+// The real program as a child process, with the stand-in docker on its PATH:
+// the signal wiring of main.ts and the Node version guard of the entry script,
+// which no test that calls cli.main in-process can reach. The hung container
+// stands for a Check that is still running when the user presses Ctrl-C.
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { test, type TestContext } from "node:test";
+
+import { check } from "../../dev/reportcheck/main.ts";
+import { main } from "../../internal/cli/cli.ts";
+import { tempDir } from "../../internal/cli/cli.testutil.ts";
+import { copyProject } from "../../internal/cli/realrun.testutil.ts";
+import { standInEnv } from "../../internal/cli/standin_run.testutil.ts";
+import { LineHook } from "../../internal/cli/realrun.testutil.ts";
+import {
+  containerStarted,
+  startProgram,
+  type Program,
+  type ProgramResult,
+} from "../../internal/testkit/process.testutil.ts";
+import {
+  standInDocker,
+  type Scenario,
+  type StandInDocker,
+} from "../../internal/testkit/docker.testutil.ts";
+
+// hung is the Check container that never answers. Other Checks of the Run
+// finish on their own.
+const hung = "njsscan-c-0002";
+
+// A Run under load takes up to ten times as long as on an idle machine; these
+// bounds catch a Run that waits for something, not a slow machine.
+const waitMs = 60_000;
+
+interface Started {
+  docker: StandInDocker;
+  program: Program;
+  tmp: string;
+}
+
+// startRun starts `test <typed-js-handlers>` as a child process. The scenario
+// hangs the container named hung, besides what the test adds.
+function startRun(t: TestContext, scenario: Scenario = {}): Started {
+  const original = copyProject(t, "typed-js-handlers");
+  const docker = standInDocker(t, {
+    ...scenario,
+    containers: [
+      { match: { name: hung }, hang: true },
+      ...(scenario.containers ?? []),
+    ],
+  });
+  const tmp = tempDir(t);
+  const program = startProgram(t, {
+    args: ["test", original],
+    env: standInEnv(t, docker, tmp),
+    timeoutMs: 120_000,
+  });
+  return { docker, program, tmp };
+}
+
+// assertCancelledReport checks the Report of a Run that the first signal
+// ended: its folder is the only line of stdout, it passes the report check
+// tool and it says cancelled.
+function assertCancelledReport(r: ProgramResult): string {
+  const dir = r.stdout.trim();
+  assert.ok(
+    dir !== "" && !dir.includes("\n"),
+    `stdout is the report folder only: ${JSON.stringify(r.stdout)}`,
+  );
+  assert.deepEqual(check(dir), []);
+  const report = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as {
+    run: { status: string; exit_code: number };
+  };
+  assert.equal(report.run.status, "cancelled");
+  assert.equal(report.run.exit_code, 130);
+  assert.ok(existsSync(join(dir, "report.md")));
+  return dir;
+}
+
+// assertCleanedUp checks the record: the Run removed what it made, and the
+// Snapshot copy on the host is gone.
+function assertCleanedUp(s: Started): void {
+  const made = s.docker.created();
+  assert.ok(made.containers.length > 0, "the Run made no container");
+  const lines = s.docker.lines();
+  assert.ok(
+    lines.some(
+      (l) => l.startsWith(`rm --force --volumes `) && l.endsWith(hung),
+    ),
+    "the hung container was not removed",
+  );
+  assert.ok(
+    lines.some((l) => l.startsWith("network rm ")),
+    "the network was not removed",
+  );
+  s.docker.assertNothingLeft();
+  assert.deepEqual(s.docker.removed().containers, made.containers);
+  assert.deepEqual(readdirSync(s.tmp), [], "the Snapshot copy is left");
+}
+
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  test(`${sig} while a Check runs cancels the Run: exit 130, a cancelled Report, everything cleaned up`, async (t) => {
+    const s = startRun(t);
+
+    await s.program.signalWhen(
+      sig,
+      () => containerStarted(s.docker, hung),
+      `the container ${hung} to start`,
+      waitMs,
+    );
+    const r = await s.program.result;
+
+    assert.equal(r.timedOut, false, r.stderr);
+    assert.equal(r.code, 130, r.stderr);
+    assert.equal(r.signal, null);
+    assertCancelledReport(r);
+    assert.match(r.stderr, /cancel/i);
+    assertCleanedUp(s);
+  });
+}
+
+test("a second SIGINT while the first is being handled is the hard stop: exit 130, no Report, cleaned up at once", async (t) => {
+  // The first cleanup is slow: removing the network takes a few seconds, so
+  // the second signal arrives while the Run is still cancelling.
+  const s = startRun(t, {
+    calls: [{ match: "network rm *", delayMs: 3000, slow: true }],
+  });
+
+  await s.program.signalWhen(
+    "SIGINT",
+    () => containerStarted(s.docker, hung),
+    `the container ${hung} to start`,
+    waitMs,
+  );
+  // Every cleanup lists the Run's containers first.
+  const listings = (): number =>
+    s.docker.lines().filter((l) => l.startsWith("ps --all --quiet ")).length;
+  await s.program.waitFor(
+    () => s.docker.lines().some((l) => l.startsWith("network rm ")),
+    "the cleanup of the first signal to remove the network",
+    waitMs,
+  );
+  s.program.signal("SIGINT");
+  const r = await s.program.result;
+
+  assert.equal(r.timedOut, false, r.stderr);
+  assert.equal(r.code, 130, r.stderr);
+  assert.equal(r.stdout, "", "a Report was written");
+  assert.match(r.stderr, /second interrupt: skipping the Report/);
+  assert.ok(r.stderr.endsWith("js-prueffactory: interrupted\n"), r.stderr);
+  // The hard stop cleans up once more, after the cleanup that was running.
+  assert.ok(listings() >= 2, "the record shows one cleanup only");
+  assertCleanedUp(s);
+});
+
+// ---- the Node version guard ----
+
+// preload makes the program believe that it runs on another Node, and records
+// every module that Node resolves, so that a test sees what was loaded.
+function preload(
+  t: TestContext,
+  version: string,
+): { file: string; log: string } {
+  const dir = tempDir(t);
+  const log = join(dir, "resolved.log");
+  const file = join(dir, "old-node.mjs");
+  writeFileSync(
+    file,
+    `import { registerHooks } from "node:module";
+import { appendFileSync } from "node:fs";
+Object.defineProperty(process.versions, "node", { value: ${JSON.stringify(version)} });
+registerHooks({
+  resolve(specifier, context, next) {
+    const r = next(specifier, context);
+    appendFileSync(${JSON.stringify(log)}, r.url + "\\n");
+    return r;
+  },
+});
+`,
+  );
+  return { file, log };
+}
+
+test("the entry script on an older Node prints the same refusal as main and exits 3 before it loads anything else", async (t) => {
+  const old = preload(t, "22.9.0");
+  const program = startProgram(t, {
+    args: ["help"],
+    env: {},
+    execArgv: ["--import", old.file],
+    timeoutMs: 60_000,
+  });
+  const r = await program.result;
+
+  const err = new LineHook();
+  const wantCode = await main(
+    ["help"],
+    () => "",
+    new LineHook(),
+    err,
+    new AbortController().signal,
+    "22.9.0",
+  );
+  assert.equal(wantCode, 3);
+  assert.equal(
+    err.text,
+    "js-prueffactory: needs Node 24 or newer, this is Node 22.9.0\n",
+  );
+  assert.equal(r.timedOut, false, r.stderr);
+  assert.equal(r.code, 3);
+  assert.equal(r.stdout, "");
+  assert.equal(r.stderr, err.text);
+
+  // Only the entry script and its guard were resolved: not main.ts, not the
+  // CLI, nothing that an old Node could not parse.
+  const resolved = readFileSync(old.log, "utf8")
+    .split("\n")
+    .filter((l) => l !== "")
+    .map((l) => basename(l));
+  assert.ok(resolved.includes("js-prueffactory.js"), resolved.join(" "));
+  assert.deepEqual(
+    resolved.filter((n) => n.endsWith(".ts")),
+    [],
+    "the program loaded TypeScript sources",
+  );
+});
+
+test("the entry script on the running Node starts the program", async (t) => {
+  const program = startProgram(t, {
+    args: ["help"],
+    env: {},
+    timeoutMs: 60_000,
+  });
+  const r = await program.result;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^usage:/m);
+});

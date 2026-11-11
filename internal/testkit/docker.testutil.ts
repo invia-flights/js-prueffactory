@@ -74,6 +74,12 @@ export interface ContainerAnswer extends Answer {
  */
 export interface CallAnswer extends Answer {
   readonly match: string;
+  /**
+   * slow makes the answer only a delay: the call waits for delayMs and then
+   * is answered as if no call answer matched it, so that it still changes
+   * what exists. The other fields of the answer are not used.
+   */
+  readonly slow?: boolean;
 }
 
 /** Daemon is what the daemon reports about itself. */
@@ -279,6 +285,9 @@ export class StandInDocker {
     }
     (scenario.calls ?? []).forEach((c, i) => {
       writeAnswer(join(scen, "calls", pad(i)), c, c.match);
+      if (c.slow === true) {
+        writeFileSync(join(scen, "calls", pad(i), "slow"), "");
+      }
     });
     const containers: ContainerAnswer[] = [
       ...(scenario.containers ?? []),

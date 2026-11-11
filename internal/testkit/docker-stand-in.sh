@@ -149,11 +149,21 @@ list_kind() {
 }
 
 # The overrides of single calls come first: the first whose pattern matches
-# the arguments joined by spaces answers.
+# the arguments joined by spaces answers. A slowed call only waits, then goes
+# on as if no override had matched.
 for f in "$A"/calls/*; do
   [ -d "$f" ] || continue
   read -r pat <"$f/match"
-  case "$*" in $pat) answer "$f" ;; esac
+  case "$*" in
+  $pat)
+    if [ -f "$f/slow" ]; then
+      read -r delay <"$f/delay"
+      sleep "$delay"
+      break
+    fi
+    answer "$f"
+    ;;
+  esac
 done
 
 last=

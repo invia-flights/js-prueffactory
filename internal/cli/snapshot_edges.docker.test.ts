@@ -128,6 +128,39 @@ test("without a git binary the commit comes from HEAD and dirty is unknown", asy
   assertNothingLeft(r);
 });
 
+// The fast test of the same promise, with the stand-in docker, is
+// original.test.ts. This one keeps the proof with a real daemon.
+test("a file of the Original that changes during the Run gives the Limitation original_changed and the Checks still ran on the Snapshot", async (t) => {
+  const original = copyProject(t, "clean-mocha");
+  const manifest = join(original, "package.json");
+  const kept = readFileSync(manifest, "utf8");
+  let changed = false;
+
+  const r = await realRun(t, ["test", original, ...only], {
+    onStderrLine: (line) => {
+      if (!changed && line.includes(" snapshot taken: ")) {
+        changed = true;
+        writeFileSync(manifest, kept + "\n");
+      }
+    },
+  });
+
+  assert.ok(changed, "the test never changed the Original");
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.report.source.original_unchanged, false);
+  assert.deepEqual(r.report.source.changed_paths, ["package.json"]);
+  assert.equal(
+    r.report.limitations.filter((l) => l.reason_code === "original_changed")
+      .length,
+    1,
+  );
+  assert.match(
+    r.stderr,
+    /warning: the Original changed during the Run: package\.json/,
+  );
+  assertNothingLeft(r);
+});
+
 test("symlinks inside are kept and outside links are left out as a Limitation", async (t) => {
   // Go: TestSymlinksInsideAreKeptAndOutsideLinksAreLeftOutAsALimitation
   const original = copyProject(t, "symlinks");
