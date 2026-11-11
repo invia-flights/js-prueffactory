@@ -1,0 +1,16 @@
+{
+  "name": "eslint-config-in-package-json",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: ESLint 8 configured by the eslintConfig field of this package.json, no config file.",
+  "main": "src/index.js",
+  "devDependencies": {
+    "eslint": "^8.57.1"
+  },
+  "eslintConfig": {
+    "root": true,
+    "env": { "node": true, "es2022": true },
+    "parserOptions": { "ecmaVersion": 2022 },
+    "rules": { "no-unused-vars": "error" }
+  }
+}

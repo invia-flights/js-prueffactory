@@ -1,0 +1,10 @@
+{
+  "name": "eslint-config-throws",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: ESLint 9 with a flat configuration that throws while ESLint loads it, so ESLint exits with 2 before it lints a file.",
+  "main": "src/index.js",
+  "devDependencies": {
+    "eslint": "^9.39.0"
+  }
+}
