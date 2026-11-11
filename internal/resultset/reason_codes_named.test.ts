@@ -82,15 +82,11 @@ function named(c: string): boolean {
   return re.test(testText);
 }
 
-// The codes that tickets 14 and 15 of spec 23 (the install step and the
-// second Knip run) name in their own tests. The guard counts what is on the
-// branch; whoever merges those tickets deletes the matching line here, and
-// the test below fails until they do.
-const namedByPendingTickets = new Set([
-  "knip_second_run_failed",
-  "lockfile_not_produced",
-  "npm_missing",
-]);
+// The codes that a ticket of spec 23 that is not merged yet names in its own
+// tests (ticket 15: the second Knip run). The guard counts what is on the
+// branch. Whoever merges that ticket deletes the code from this list, and the
+// last test below fails until they do.
+const namedByPendingTickets = new Set(["knip_second_run_failed"]);
 
 test("the scan finds the reason codes the sources assign", () => {
   const codes = assignableCodes();
