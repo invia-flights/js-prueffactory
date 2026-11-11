@@ -407,10 +407,11 @@ const helperOutputShape = shape.object({
 });
 
 /**
- * parseOutput decodes the helper's answer, which has to answer for every
- * schema file it was given; it throws UnreadableOutput for anything else.
+ * parseSchemaCompileOutput decodes the helper's answer, which has to answer
+ * for every schema file it was given; it throws UnreadableOutput for anything
+ * else.
  */
-function parseOutput(
+export function parseSchemaCompileOutput(
   stdout: Uint8Array,
   expected: number,
 ): SchemaCompileOutput {
@@ -570,7 +571,7 @@ async function runSchemaCompile(
   // a tool problem: nothing is said about the schema files.
   const outputs = new ToolOutputs(schemaCompileID, input.context.id);
   const out = outputs.read("ajv", "schema-compile", container, () =>
-    parseOutput(container.stdout, targets.length),
+    parseSchemaCompileOutput(container.stdout, targets.length),
   );
   if (out === undefined) {
     outputs.apply(res);
