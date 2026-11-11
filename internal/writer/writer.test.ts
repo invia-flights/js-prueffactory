@@ -3,17 +3,15 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, test } from "node:test";
+import { describe, test } from "node:test";
 
+import { tempDir } from "../testkit/fs.testutil.ts";
 import { checkValid } from "../gocompat/unmarshal.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { ExitInternalError } from "../resultset/exitcode.ts";
@@ -32,20 +30,6 @@ import { newEvidence, newFinding, newLocation } from "../resultset/zero.ts";
 import { report, validate } from "../schema/schema.ts";
 import { InvalidReportError, JSONFile, MarkdownFile, write } from "./writer.ts";
 
-const temps: string[] = [];
-afterEach(() => {
-  for (const t of temps.splice(0).reverse()) {
-    chmodSync(t, 0o755);
-    rmSync(t, { recursive: true, force: true });
-  }
-});
-
-function tempDir(): string {
-  const t = mkdtempSync(join(tmpdir(), "writer-"));
-  temps.push(t);
-  return t;
-}
-
 function names(dir: string): string[] {
   return sortStrings(readdirSync(dir));
 }
@@ -63,8 +47,8 @@ function invalidError(fn: () => void): InvalidReportError {
 }
 
 // Go: TestWritesBothReportsAndTheSchemaAtomically.
-test("writes both reports and the schema, and no temporary files remain", () => {
-  const dir = join(tempDir(), "run");
+test("writes both reports and the schema, and no temporary files remain", (t) => {
+  const dir = join(tempDir(t), "run");
   write(dir, minimal(), { json: true, markdown: true });
   assert.deepEqual(names(dir), [
     "report.json",
@@ -97,8 +81,8 @@ describe("format selection", () => {
     ],
   ];
   for (const [name, formats, want] of cases) {
-    test(name, () => {
-      const dir = join(tempDir(), "run");
+    test(name, (t) => {
+      const dir = join(tempDir(t), "run");
       write(dir, minimal(), formats);
       assert.deepEqual(names(dir), want);
     });
@@ -106,10 +90,10 @@ describe("format selection", () => {
 });
 
 // Go: TestInconsistentSetIsKeptAsInvalidAndNothingElseIsWritten.
-test("an inconsistent set is kept as report.invalid.json and nothing else is written", () => {
+test("an inconsistent set is kept as report.invalid.json and nothing else is written", (t) => {
   const s = minimal();
   s.summary.gates = 5; // contradicts the empty list of Findings
-  const dir = join(tempDir(), "run");
+  const dir = join(tempDir(t), "run");
   const err = invalidError(() => {
     write(dir, s, { json: true, markdown: true });
   });
@@ -146,10 +130,10 @@ describe("an invalid Report reads as in the Go build", () => {
     },
   };
   for (const c of oracle.invalid) {
-    test(c.name, () => {
+    test(c.name, (t) => {
       const s = minimal();
       mutations[c.name]?.(s);
-      const dir = join(tempDir(), "run");
+      const dir = join(tempDir(t), "run");
       const err = invalidError(() => {
         write(dir, s, { json: true, markdown: true });
       });
@@ -194,10 +178,10 @@ test("the message of an invalid Report is short and carries notes", () => {
 });
 
 // Go: TestSchemaViolationIsRefusedToo.
-test("a schema violation is refused too, with the problems listed", () => {
+test("a schema violation is refused too, with the problems listed", (t) => {
   const s = minimal();
   s.run.budget_source = "made-up";
-  const dir = join(tempDir(), "run");
+  const dir = join(tempDir(t), "run");
   const err = invalidError(() => {
     write(dir, s, { json: true, markdown: false });
   });
@@ -249,9 +233,9 @@ function withLongEvidence(): Set {
 }
 
 // Go: TestWriterSavesArtifactsNextToTheReportsAndLinksThemFromMarkdown.
-test("artifacts are saved next to the reports and linked from report.md", () => {
+test("artifacts are saved next to the reports and linked from report.md", (t) => {
   const s = withLongEvidence();
-  const dir = join(tempDir(), "run");
+  const dir = join(tempDir(t), "run");
   write(dir, s, { json: true, markdown: true });
   const a = s.artifacts[0];
   assert.ok(a);
@@ -271,10 +255,10 @@ test("artifacts are saved next to the reports and linked from report.md", () => 
 });
 
 // Go: TestWriterWritesNoArtifactsForAnInvalidSet.
-test("no artifacts are written for an invalid set", () => {
+test("no artifacts are written for an invalid set", (t) => {
   const s = withLongEvidence();
   s.summary.gates = 3;
-  const dir = join(tempDir(), "run");
+  const dir = join(tempDir(t), "run");
   invalidError(() => {
     write(dir, s, { json: true, markdown: true });
   });
@@ -282,30 +266,30 @@ test("no artifacts are written for an invalid set", () => {
 });
 
 // Go: TestWriterRefusesAnArtifactPathOutsideTheReportFolder.
-test("an artifact path outside the report folder is refused", () => {
+test("an artifact path outside the report folder is refused", (t) => {
   const s = withLongEvidence();
   const a = s.artifacts[0];
   assert.ok(a);
   a.path = "../escaped.txt";
-  const parent = tempDir();
+  const parent = tempDir(t);
   invalidError(() => {
     write(join(parent, "run"), s, { json: true, markdown: false });
   });
   assert.ok(!existsSync(join(parent, "escaped.txt")));
 });
 
-test("an artifact the producer saved itself is not written again", () => {
+test("an artifact the producer saved itself is not written again", (t) => {
   const s = withLongEvidence();
   const a = s.artifacts[0];
   assert.ok(a);
   a.content = null;
-  const dir = join(tempDir(), "run");
+  const dir = join(tempDir(t), "run");
   write(dir, s, { json: true, markdown: false });
   assert.ok(!existsSync(join(dir, ...a.path.split("/"))));
 });
 
-test("a report folder that cannot be created is reported in Go's words", () => {
-  const parent = tempDir();
+test("a report folder that cannot be created is reported in Go's words", (t) => {
+  const parent = tempDir(t);
   writeFileSync(join(parent, "file"), "x");
   const dir = join(parent, "file", "run");
   assert.throws(
@@ -318,42 +302,50 @@ test("a report folder that cannot be created is reported in Go's words", () => {
   );
 });
 
-test("a file that cannot be written names the file", () => {
-  const dir = join(tempDir(), "run");
+test("a file that cannot be written names the file", (t) => {
+  const dir = join(tempDir(t), "run");
   write(dir, minimal(), { json: true, markdown: false });
   chmodSync(dir, 0o555);
-  temps.push(dir);
-  assert.throws(
-    () => {
-      write(dir, minimal(), { json: true, markdown: false });
-    },
-    {
-      // Go's os.CreateTemp names the file it tried.
-      message:
-        /^cannot write report\.schema\.json: open .*\/\.report\.schema\.json\.tmp-[0-9]+: permission denied$/,
-    },
-  );
+  try {
+    assert.throws(
+      () => {
+        write(dir, minimal(), { json: true, markdown: false });
+      },
+      {
+        // Go's os.CreateTemp names the file it tried.
+        message:
+          /^cannot write report\.schema\.json: open .*\/\.report\.schema\.json\.tmp-[0-9]+: permission denied$/,
+      },
+    );
+  } finally {
+    // So that the test kit can remove the folder.
+    chmodSync(dir, 0o755);
+  }
 });
 
-test("a temporary file that cannot be created leaves nothing in the folder", () => {
-  const dir = join(tempDir(), "run");
+test("a temporary file that cannot be created leaves nothing in the folder", (t) => {
+  const dir = join(tempDir(t), "run");
   mkdirSync(dir);
   chmodSync(dir, 0o555);
-  temps.push(dir);
-  assert.throws(
-    () => {
-      write(dir, minimal(), { json: true, markdown: true });
-    },
-    {
-      message:
-        /^cannot write report\.schema\.json: open .*\/\.report\.schema\.json\.tmp-[0-9]+: permission denied$/,
-    },
-  );
-  assert.deepEqual(names(dir), []);
+  try {
+    assert.throws(
+      () => {
+        write(dir, minimal(), { json: true, markdown: true });
+      },
+      {
+        message:
+          /^cannot write report\.schema\.json: open .*\/\.report\.schema\.json\.tmp-[0-9]+: permission denied$/,
+      },
+    );
+    assert.deepEqual(names(dir), []);
+  } finally {
+    // So that the test kit can remove the folder.
+    chmodSync(dir, 0o755);
+  }
 });
 
-test("a finished file that cannot be moved into place is reported and its temporary file is removed", () => {
-  const dir = join(tempDir(), "run");
+test("a finished file that cannot be moved into place is reported and its temporary file is removed", (t) => {
+  const dir = join(tempDir(t), "run");
   // A folder where report.json belongs: rename cannot replace it.
   mkdirSync(join(dir, JSONFile), { recursive: true });
   assert.throws(

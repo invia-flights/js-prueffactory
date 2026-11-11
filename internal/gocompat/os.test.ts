@@ -3,15 +3,13 @@ import {
   chmodSync,
   closeSync,
   mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+
+import { tempDir } from "../testkit/fs.testutil.ts";
 
 import {
   byteString,
@@ -22,10 +20,7 @@ import {
 } from "./os.ts";
 
 test("readFile errors name the failed call as Go's os.ReadFile does", (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "gocompat-")));
-  t.after(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const dir = tempDir(t, "gocompat-");
   assert.throws(() => readFile(dir), {
     message: `read ${dir}: is a directory`,
   });
@@ -42,11 +37,7 @@ test("byte strings keep every byte and come back as Go prints them", () => {
 
 // Expected texts as Go 1.27 printed them for the same calls.
 test("mkdirAll creates parents and fails as Go's os.MkdirAll does", (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "gocompat-")));
-  t.after(() => {
-    chmodSync(join(dir, "ro"), 0o755);
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const dir = tempDir(t, "gocompat-");
   mkdirAll(join(dir, "a", "b", "c"), 0o755);
   assert.ok(statSync(join(dir, "a", "b", "c")).isDirectory());
   mkdirAll(join(dir, "a", "b"), 0o755); // exists: no error
@@ -69,17 +60,18 @@ test("mkdirAll creates parents and fails as Go's os.MkdirAll does", (t) => {
 });
 
 test("createTemp makes a new file named prefix and digits, mode 0600", (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "gocompat-")));
-  t.after(() => {
-    chmodSync(dir, 0o755);
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const dir = tempDir(t, "gocompat-");
   const [fd, name] = createTemp(dir, ".report.json.tmp-");
   closeSync(fd);
   assert.match(name, /\/\.report\.json\.tmp-[0-9]+$/);
   assert.equal(statSync(name).mode & 0o777, 0o600);
   chmodSync(dir, 0o555);
-  assert.throws(() => createTemp(dir, ".x.tmp-"), {
-    message: new RegExp(`^open ${dir}/\\.x\\.tmp-[0-9]+: permission denied$`),
-  });
+  try {
+    assert.throws(() => createTemp(dir, ".x.tmp-"), {
+      message: new RegExp(`^open ${dir}/\\.x\\.tmp-[0-9]+: permission denied$`),
+    });
+  } finally {
+    // So that the test kit can remove the folder.
+    chmodSync(dir, 0o755);
+  }
 });

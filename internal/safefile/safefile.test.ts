@@ -1,26 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+
+import { tempDir } from "../testkit/fs.testutil.ts";
 
 import { type ReadOutcome, readRegular } from "./safefile.ts";
 
 const text = (r: ReadOutcome): string | undefined =>
   r.kind === "ok" ? r.data.toString() : undefined;
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "jspf-safefile-")));
-after(() => {
-  rmSync(base, { recursive: true, force: true });
-});
+const base = tempDir({ after }, "jspf-safefile-");
 
 let n = 0;
 function folder(): string {

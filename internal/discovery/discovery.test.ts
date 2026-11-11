@@ -422,10 +422,12 @@ test("an unreadable folder fails the discovery with Go's error text", (t) => {
   }
   const root = tempDir();
   mkdirSync(join(root, "locked"), { mode: 0o000 });
-  t.after(() => {
+  try {
+    assert.throws(() => discover(root), {
+      message: `discovery: open ${join(root, "locked")}: permission denied`,
+    });
+  } finally {
+    // So that the test kit can remove the folder.
     chmodSync(join(root, "locked"), 0o755);
-  });
-  assert.throws(() => discover(root), {
-    message: `discovery: open ${join(root, "locked")}: permission denied`,
-  });
+  }
 });

@@ -1,15 +1,17 @@
 // Fake docker CLIs for the fast tests of the driver: shell scripts named
 // docker in a new temporary folder.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { TestContext } from "node:test";
+
+import { tempDir } from "../testkit/fs.testutil.ts";
 
 import { Driver, type Scope } from "./driver.ts";
 
 // fakeCLI writes an executable shell script named docker into a new folder and
 // returns that folder.
-export function fakeCLI(script: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "jspf-fake-docker-"));
+export function fakeCLI(t: TestContext, script: string): string {
+  const dir = tempDir(t, "jspf-fake-docker-");
   writeFileSync(join(dir, "docker"), "#!/bin/sh\n" + script, { mode: 0o755 });
   return dir;
 }
@@ -34,8 +36,9 @@ export interface Recording {
 // recordingCLI is a fake docker that records every call's arguments and
 // answers just enough for runContainer to finish. extra is shell code run
 // before the default answers, for example to fail one subcommand.
-export function recordingCLI(extra = ""): Recording {
+export function recordingCLI(t: TestContext, extra = ""): Recording {
   const dir = fakeCLI(
+    t,
     `for a in "$@"; do printf '%s\\037' "$a"; done >> "$(dirname "$0")/calls"
 printf '\\036' >> "$(dirname "$0")/calls"
 ${extra}
@@ -72,8 +75,11 @@ esac
 }
 
 // recordingDriver is a Driver for a recording CLI, scoped to testScope.
-export function recordingDriver(extra = ""): { d: Driver; rec: Recording } {
-  const rec = recordingCLI(extra);
+export function recordingDriver(
+  t: TestContext,
+  extra = "",
+): { d: Driver; rec: Recording } {
+  const rec = recordingCLI(t, extra);
   return { d: new Driver(rec.exe, undefined).withScope(testScope), rec };
 }
 

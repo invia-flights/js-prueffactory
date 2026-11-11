@@ -23,13 +23,16 @@ function listing(id: string): string {
 // The sweep must never remove what belongs to the Run that sweeps, even when
 // its labels say it is abandoned. This is tested against a fake docker CLI, so
 // no other process sharing a real daemon can interfere.
-test("the sweep spares the resources of its own Run", async () => {
-  const rec = recordingCLI(`case "$1 $2" in
+test("the sweep spares the resources of its own Run", async (t) => {
+  const rec = recordingCLI(
+    t,
+    `case "$1 $2" in
   "ps --all") ${listing("c")} ;;
   "network ls") ${listing("n")} ;;
   "volume ls") ${listing("v")} ;;
 esac
-`);
+`,
+  );
   const d = new Driver(rec.exe, undefined).withScope({
     runID: "RUN-SELF",
     host: "h",
@@ -64,15 +67,18 @@ esac
   ]);
 });
 
-test("a sweep that cannot remove one leftover still removes the rest and says why", async () => {
-  const rec = recordingCLI(`case "$1 $2" in
+test("a sweep that cannot remove one leftover still removes the rest and says why", async (t) => {
+  const rec = recordingCLI(
+    t,
+    `case "$1 $2" in
   "ps --all") echo "c1|R1|h|1|2020-01-01T00:00:00Z"; echo "c2|R2|h|1|2020-01-01T00:00:00Z"; echo "c3|R3|h|1|2020-01-01T00:00:00Z" ;;
   "rm --force") case "$4" in
       c1) echo "Error response from daemon: No such container: c1" >&2; exit 1 ;;
       c2) echo "Error response from daemon: cannot remove c2: device busy" >&2; exit 1 ;;
     esac ;;
 esac
-`);
+`,
+  );
   const d = new Driver(rec.exe, undefined).withScope({
     runID: "SELF",
     host: "h",
