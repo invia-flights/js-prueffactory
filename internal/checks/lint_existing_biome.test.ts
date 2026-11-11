@@ -25,7 +25,7 @@ import {
   ok,
   withFakeLinters,
 } from "./lint_existing.testutil.ts";
-import { maxRawOutputBytes } from "./tool_output.ts";
+import { maxRawOutputBytes, UnreadableOutput } from "./tool_output.ts";
 
 const recorded = (name: string): Buffer =>
   readFileSync(join(import.meta.dirname, "testdata", "biome", name));
@@ -465,3 +465,151 @@ test("ESLint output that cannot be read is a tool problem with the raw output ke
     "tail",
   );
 });
+
+// --- the shapes of a diagnostic's location ---
+//
+// The two recordings 2.1.2-report-unreadable-file.json and
+// 2.6.4-report-unreadable-file.json were made by running
+// `biome lint --vcs-enabled=false --reporter=json .` of Biome 2.1.2 and 2.6.4
+// (npm packages @biomejs/biome at those exact versions, run with Node 26 on
+// macOS) in a folder with biome.json {"files":{"includes":["**/*.js"]},
+// "linter":{"enabled":true}}, src/index.js with a `debugger;` statement, a
+// dangling symbolic link src/dangling.js and a file src/unreadable.js with the
+// mode 000. Biome prints a diagnostic about a file as a whole, with no place in
+// it: 2.1 as a location with a path and `"span":null`, 2.4 and later as a
+// location with a path and the position 0:0.
+//
+// The documents below the recordings are built by hand: Biome never prints
+// them, they are the other ways a document can fail to be the report that
+// Biome documents, one for each check of the reader.
+
+test("a diagnostic about a whole file has no place in Biome 2.1's report: it is a Finding of its rule at the file, without a line (an error in Source code is a Gate)", (t) => {
+  const input = lintTree(t, biomeFiles);
+
+  const findings = biomeFindings(
+    input,
+    recorded("2.1.2-report-unreadable-file.json"),
+  );
+
+  assert.deepEqual(findings.map(where), [
+    ["internalError/fs", "src/dangling.js", null, null, "warning", false],
+    ["lint/suspicious/noDebugger", "src/index.js", 2, 3, "error", true],
+    ["internalError/io", "src/unreadable.js", null, null, "error", true],
+  ]);
+});
+
+test("the same diagnostics in Biome 2.6's report, with the position 0:0, are Findings at their files", (t) => {
+  const input = lintTree(t, biomeFiles);
+
+  const findings = biomeFindings(
+    input,
+    recorded("2.6.4-report-unreadable-file.json"),
+  );
+
+  assert.deepEqual(findings.map(where), [
+    ["internalError/fs", "src/dangling.js", null, null, "warning", false],
+    ["lint/suspicious/noDebugger", "src/index.js", 2, 3, "error", true],
+    ["internalError/io", "src/unreadable.js", null, null, "error", true],
+  ]);
+});
+
+test("a diagnostic of Biome 2.4 and later with a path and no start is a Finding at its file, without a line", (t) => {
+  const input = lintTree(t, biomeFiles);
+  const report = JSON.stringify({
+    diagnostics: [
+      {
+        severity: "error",
+        message: "m",
+        category: "lint/suspicious/noDebugger",
+        location: { path: "src/index.js" },
+        advices: [],
+      },
+    ],
+  });
+
+  const findings = biomeFindings(input, Buffer.from(report));
+
+  assert.deepEqual(findings.map(where), [
+    ["lint/suspicious/noDebugger", "src/index.js", null, null, "error", true],
+  ]);
+});
+
+test("a diagnostic of Biome without any location is a Finding at the package.json", (t) => {
+  const input = lintTree(t, biomeFiles);
+  const report = JSON.stringify({
+    diagnostics: [{ severity: "warning", category: "lint/x", message: "m" }],
+  });
+
+  const findings = biomeFindings(input, Buffer.from(report));
+
+  assert.deepEqual(findings.map(where), [
+    ["lint/x", "package.json", null, null, "warning", false],
+  ]);
+});
+
+const location = (l: unknown): string =>
+  JSON.stringify({
+    diagnostics: [{ severity: "error", category: "lint/x", location: l }],
+  });
+
+// Each document fails one check of the reader. message is the part of the
+// reader's own text that names the check.
+const malformed: Record<string, [document: string, message: string]> = {
+  "a diagnostic that is a number": [
+    '{"diagnostics":[1]}',
+    "diagnostics[0] is not an object",
+  ],
+  "a description that is a number": [
+    '{"diagnostics":[{"severity":"error","description":5}]}',
+    "diagnostics[0].description is not a string",
+  ],
+  "a location that is a string": [
+    location("src/index.js"),
+    "diagnostics[0].location is not an object",
+  ],
+  "a path that is a number": [
+    location({ path: 5 }),
+    "diagnostics[0].location.path is neither a string nor an object",
+  ],
+  "a start whose line is a string": [
+    location({ path: "a.js", start: { line: "2", column: 3 } }),
+    "diagnostics[0].location.start is not a line and a column",
+  ],
+  "a path object whose file is a number": [
+    location({ path: { file: 7 }, span: [0, 1] }),
+    "diagnostics[0].location.path.file is not a string",
+  ],
+  "a source code that is a number": [
+    location({ path: { file: "a.js" }, span: [0, 1], sourceCode: 5 }),
+    "diagnostics[0].location.sourceCode is not a string",
+  ],
+};
+
+for (const [what, [document, message]] of Object.entries(malformed)) {
+  test(`a report with ${what} is output that cannot be read, and the reader says which check failed`, (t) => {
+    const input = lintTree(t, biomeFiles);
+
+    assert.throws(
+      () => biomeFindings(input, Buffer.from(document)),
+      (err: unknown) =>
+        err instanceof UnreadableOutput &&
+        err.message.includes(message) &&
+        err.summary ===
+          "its JSON report does not have the shape Biome documents",
+    );
+  });
+
+  test(`a Run whose Biome printed a report with ${what} is a tool problem and no Finding`, async (t) => {
+    const { input } = biomeRun(
+      t,
+      cr({ exitCode: 1, stdout: Buffer.from(document) }),
+    );
+
+    const res = await lint(input);
+
+    assert.deepEqual(
+      [res.status, res.reasonCode, res.findings ?? []],
+      [StatusToolError, "tool_output_unreadable", []],
+    );
+  });
+}
