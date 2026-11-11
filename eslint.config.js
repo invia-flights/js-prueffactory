@@ -22,7 +22,13 @@ const helperEcmaVersion = 2024;
 export default defineConfig(
   // Test projects are not the tool's own code.
   // Agent worktrees under .claude/ are other checkouts of this repository.
-  globalIgnores([".claude/", "**/testdata/", "internal/toolset/npm/"]),
+  // toolset-install/ holds the packages of `npm run test:toolset`.
+  globalIgnores([
+    ".claude/",
+    "**/testdata/",
+    "internal/toolset/npm/",
+    "toolset-install/",
+  ]),
   eslint.configs.recommended,
   // Includes no-floating-promises and no-misused-promises.
   ...exceptHelpers(tseslint.configs.strictTypeChecked),

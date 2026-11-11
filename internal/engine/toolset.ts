@@ -42,6 +42,7 @@ export async function prepareToolset(
     const vol = await ensureToolset(signal, {
       docker: drv,
       cacheDir: r.cfg.cacheDir,
+      limits: r.limits,
       image: imageRef(img),
       logf: (line) => {
         r.log.print(line);

@@ -58,7 +58,10 @@ export async function executeAll(
   r: RunState,
   signal: AbortSignal,
 ): Promise<void> {
-  const budget = withDeadline(signal, reserveStart(r.cfg.start, r.cfg.budget));
+  const budget = withDeadline(
+    signal,
+    reserveStart(r.cfg.start, r.cfg.budget, r.limits),
+  );
   try {
     const results = new Array<ExecResult>(r.planned.length);
     const jobs: Job[] = [];
@@ -258,7 +261,7 @@ export async function execute(
 ): Promise<ExecResult> {
   r.log.print(`running ${p.entry.id} in ${p.context.id} (${p.context.path})`);
   const started = new Date();
-  const limit = timeLimit(p.entry.id);
+  const limit = timeLimit(p.entry.id, r.limits);
   const own = withTimeout(budget, limit);
   let res: Result;
   try {
@@ -403,6 +406,7 @@ async function safeRun(
       selection: r.selection,
       shared: r.shared,
       redactText: r.redactText,
+      limits: r.limits,
     });
     if (p.check.readsFileClasses?.() === true) {
       // The probes this execution waited for have finished. The Project it

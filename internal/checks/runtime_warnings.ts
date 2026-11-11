@@ -200,12 +200,6 @@ export const runtimeWarnings: Check = {
 register(runtimeWarningsID, runtimeWarnings);
 
 /**
- * exitGraceMs is how long the test process gets to exit after the reporter
- * wrote its end event (Go: exitGrace, 30 seconds).
- */
-export const exitGraceMs = 30_000;
-
-/**
  * warningFlags are what the Check adds to NODE_OPTIONS, after any value from
  * the test command. They only make Node say more: where a warning came from
  * and which deprecations are coming.
@@ -292,7 +286,7 @@ export function recordSuiteRun(
   } else if (run.hung) {
     (res.limitations ??= []).push({
       reason_code: "process_stopped_after_grace",
-      message: `The test process was still running ${String(exitGraceMs / 1000)} seconds after the tests finished, so the tool stopped the container. Every result was recorded. runtime.warnings is not selected, so this is not reported as a Finding.`,
+      message: `The test process was still running ${String(input.limits.exitGraceMs / 1000)} seconds after the tests finished, so the tool stopped the container. Every result was recorded. runtime.warnings is not selected, so this is not reported as a Finding.`,
       check_id: testsExistingID,
       path: input.manifestPath(),
     });
@@ -324,7 +318,7 @@ export function addWarningsEnv(
   }
   const marker = "@@jspf-end-" + randomBytes(12).toString("hex") + "@@";
   env.JSPF_END_MARKER = marker;
-  return { text: marker, graceMs: exitGraceMs };
+  return { text: marker, graceMs: input.limits.exitGraceMs };
 }
 
 /**

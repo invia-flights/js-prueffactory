@@ -38,6 +38,7 @@ export async function prepareKubernetesSchemas(
     const schemas = await ensureKubernetesSchemas(signal, {
       docker,
       cacheDir: r.cfg.cacheDir,
+      limits: r.limits,
       helper: imageRef(Alpine),
       logf: (message) => {
         r.log.print(message);
