@@ -32,6 +32,10 @@ export interface Limits {
   lockPollMs: number;
   /** cleanupLockWaitMs is how long the cleanup at the start of a Run waits for the lock. */
   cleanupLockWaitMs: number;
+  /** serviceReadyMs is how long a test Service has to pass its family's probe. */
+  serviceReadyMs: number;
+  /** servicePollMs is how often the probe of a test Service runs. */
+  servicePollMs: number;
 }
 
 const minute = 60_000;
@@ -51,6 +55,8 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   lockBreakerStaleAfterMs: 10_000,
   lockPollMs: 100,
   cleanupLockWaitMs: 5_000,
+  serviceReadyMs: minute,
+  servicePollMs: 250,
 });
 
 /**
