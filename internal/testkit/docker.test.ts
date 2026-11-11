@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { standInDocker, type StandInDocker } from "./docker.testutil.ts";
+import { tempDir } from "./fs.testutil.ts";
 
 // The stand-in docker is tested through its own command line, as the Driver
 // uses it.
@@ -283,6 +286,58 @@ test("a container set to hang ends when the Run stops it, and the record shows t
     ),
     { Running: false, ExitCode: 137, OOMKilled: false },
   );
+});
+
+test("a gated container waits for the test to create its file and then answers", async (t) => {
+  const gate = join(tempDir(t), "open");
+  const d = standInDocker(t, {
+    containers: [{ match: { cmd: "wait" }, gate, stdout: "done\n", exit: 3 }],
+  });
+  call(d, create("jspf-RUN-gated", "wait"));
+  const child = spawn(d.exe, ["start", "--attach", "jspf-RUN-gated"], {
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  let out = "";
+  child.stdout.on("data", (b: Buffer) => {
+    out += b.toString();
+  });
+  const ended = new Promise<number | null>((resolve) => {
+    child.on("close", resolve);
+  });
+  while (!d.lines().some((l) => l.startsWith("start "))) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(child.exitCode, null, "the container did not wait for its gate");
+  assert.equal(out, "");
+  assert.equal(existsSync(gate), false);
+
+  writeFileSync(gate, "");
+  assert.equal(await ended, 3);
+  assert.equal(out, "done\n");
+});
+
+test("a gated call waits for the test to create its file and then answers", async (t) => {
+  const gate = join(tempDir(t), "open");
+  const d = standInDocker(t, {
+    calls: [{ match: "pull * held@*", gate, exit: 1, stderr: "late\n" }],
+  });
+  const child = spawn(d.exe, ["pull", "--quiet", "held@sha256:1"], {
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let err = "";
+  child.stderr.on("data", (b: Buffer) => {
+    err += b.toString();
+  });
+  const ended = new Promise<number | null>((resolve) => {
+    child.on("close", resolve);
+  });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(child.exitCode, null, "the call did not wait for its gate");
+
+  writeFileSync(gate, "");
+  assert.equal(await ended, 1);
+  assert.equal(err, "late\n");
 });
 
 test("a call answer fails or delays one call and a pull of one image can fail", (t) => {

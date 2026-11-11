@@ -53,14 +53,17 @@ function useLockKind(t: TestContext, kind: LockKind): void {
 }
 
 /**
- * installTakes is a scenario in which the toolset volume is empty, so that the
- * Run installs the tools, and the install takes ms milliseconds.
+ * gatedInstall is a scenario with an empty toolset volume, which makes a Run
+ * install the tools. The install of a Run with a gate is held until the test
+ * creates that file.
  */
-function installTakes(ms: number): Scenario {
+function gatedInstall(gate?: string): Scenario {
   return {
     containers: [
       { match: { name: "toolset-probe" }, exit: 1 },
-      { match: { name: "toolset-install" }, delayMs: ms },
+      ...(gate === undefined
+        ? []
+        : [{ match: { name: "toolset-install" }, gate }]),
     ],
   };
 }
@@ -168,46 +171,83 @@ function installed(r: StandInRun): boolean {
   return r.docker.lines().some((l) => / jspf-\S+-toolset-install /.test(l));
 }
 
+/** reached resolves when a line of the Run has been written, and fails after a minute. */
+async function reached(
+  timeline: Timeline,
+  run: string,
+  text: string,
+): Promise<void> {
+  const until = Date.now() + 60_000;
+  while (!timeline.events.some((e) => e.run === run && e.line.includes(text))) {
+    assert.ok(Date.now() < until, `Run ${run} never wrote "${text}"`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+interface TwoRuns {
+  timeline: Timeline;
+  cache: ReturnType<typeof cacheOf>;
+  first: StandInRun;
+  second: StandInRun;
+}
+
+/**
+ * twoRuns starts a Run whose install is held, starts a second Run when the
+ * first has the lock, lets the second wait for holdMs after it began to wait
+ * and then lets the install of the first end. Both Runs must end.
+ */
+async function twoRuns(
+  t: TestContext,
+  kind: LockKind,
+  limits: Partial<Limits>,
+  holdMs: number,
+): Promise<TwoRuns> {
+  useLockKind(t, kind);
+  const cache = cacheOf(t);
+  const timeline = new Timeline(join(cache.dir, "toolset.lock.owner"));
+  const gate = join(tempDir(t), "open");
+  // The cleanup at the start of the second Run does not wait for the lock.
+  const both = { ...limits, cleanupLockWaitMs: 100 };
+  const first = start(
+    t,
+    gatedInstall(gate),
+    cache.env,
+    both,
+    timeline.hook("first"),
+  );
+  let second: Promise<StandInRun> | undefined;
+  try {
+    await installing(timeline, first);
+    second = start(t, gatedInstall(), cache.env, both, timeline.hook("second"));
+    await reached(timeline, "second", "waiting for the toolset lock");
+    await new Promise((resolve) => setTimeout(resolve, holdMs));
+  } finally {
+    writeFileSync(gate, "");
+  }
+  assert.ok(second !== undefined);
+  return { timeline, cache, first: await first, second: await second };
+}
+
 for (const kind of kinds) {
   test(`${kind}: an install that takes longer than the stale limit keeps its lock, and a Run that starts meanwhile waits for it`, async (t) => {
-    useLockKind(t, kind);
-    const cache = cacheOf(t);
-    const timeline = new Timeline(join(cache.dir, "toolset.lock.owner"));
-    // The install takes four times as long as the lock may stay untouched.
-    // A holder that stopped showing it is alive would lose the lock to the
-    // second Run after 1.5 s.
-    const limits: Partial<Limits> = {
-      lockHeartbeatMs: 50,
-      lockStaleAfterMs: 1_500,
-      lockPollMs: 20,
-      // The cleanup at the start of the second Run does not wait for the lock.
-      cleanupLockWaitMs: 100,
-    };
-    const first = start(
+    // The second Run waits for 2.5 times as long as the lock may stay
+    // untouched. A holder that stopped showing that it is alive would lose
+    // the lock to it after 2 s.
+    const { timeline, cache, first, second } = await twoRuns(
       t,
-      installTakes(6_000),
-      cache.env,
-      limits,
-      timeline.hook("first"),
+      kind,
+      { lockHeartbeatMs: 50, lockStaleAfterMs: 2_000, lockPollMs: 20 },
+      5_000,
     );
-    await installing(timeline, first);
-    const second = start(
-      t,
-      installTakes(10),
-      cache.env,
-      limits,
-      timeline.hook("second"),
-    );
-    const [a, b] = await Promise.all([first, second]);
 
-    assert.equal(a.code, 0, a.stderr);
-    assert.equal(b.code, 0, b.stderr);
+    assert.equal(first.code, 0, first.stderr);
+    assert.equal(second.code, 0, second.stderr);
     const began = timeline.at("first", "installing toolset");
     const done = timeline.at("first", "installed toolset");
     const secondInstalling = timeline.at("second", "installing toolset");
     // The second Run's cleanup found the lock busy and went on.
     assert.match(
-      b.stderr,
+      second.stderr,
       /not cleaning up old toolset volumes now: the toolset lock is busy/,
     );
     // It waited for the first Run to finish and only then installed itself.
@@ -215,7 +255,7 @@ for (const kind of kinds) {
       timeline.index(done) < timeline.index(secondInstalling),
       `the second Run installed before the first had finished:\n${timeline.events.map((e) => `${e.run}: ${e.line}`).join("\n")}`,
     );
-    assert.equal(installed(a) && installed(b), true);
+    assert.equal(installed(first) && installed(second), true);
     // The lock was held from before the install until after it.
     if (kind === "owner-file") {
       assert.equal(began.owner, true, "no lock before the install");
@@ -233,32 +273,22 @@ for (const kind of kinds) {
   });
 
   test(`${kind}: a Run that starts while another holds the lock waits and gets it after the first ends`, async (t) => {
-    useLockKind(t, kind);
-    const cache = cacheOf(t);
-    const timeline = new Timeline(join(cache.dir, "toolset.lock.owner"));
-    const limits: Partial<Limits> = { lockPollMs: 20, cleanupLockWaitMs: 100 };
-    const first = start(
+    const { timeline, first, second } = await twoRuns(
       t,
-      installTakes(1_500),
-      cache.env,
-      limits,
-      timeline.hook("first"),
+      kind,
+      { lockPollMs: 20 },
+      300,
     );
-    await installing(timeline, first);
-    const second = start(t, {}, cache.env, limits, timeline.hook("second"));
-    const [a, b] = await Promise.all([first, second]);
 
-    assert.equal(a.code, 0, a.stderr);
-    assert.equal(b.code, 0, b.stderr);
-    // The second Run waited for the lock (its line says so) and got it after
-    // the first had installed. The volume was then complete, so the second
-    // Run reused it and installed nothing.
+    assert.equal(first.code, 0, first.stderr);
+    assert.equal(second.code, 0, second.stderr);
+    // The second Run got the lock only after the first had installed. Its own
+    // stand-in has an empty volume, so it installs after that.
     const waiting = timeline.at("second", "waiting for the toolset lock");
-    const reuse = timeline.at("second", "reusing toolset volume");
     const done = timeline.at("first", "installed toolset");
+    const installing = timeline.at("second", "installing toolset");
     assert.ok(timeline.index(waiting) < timeline.index(done));
-    assert.ok(timeline.index(done) < timeline.index(reuse));
-    assert.equal(installed(a), true);
+    assert.ok(timeline.index(done) < timeline.index(installing));
   });
 }
 

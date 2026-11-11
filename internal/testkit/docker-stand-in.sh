@@ -32,12 +32,21 @@ uncovered() {
   exit 125
 }
 
-# answer plays an answer directory: delay, hang, output, exit code.
+# gate waits until the file that the gate file of answer directory $1 names
+# exists: the test opens the gate when it wants the call to go on.
+gate() {
+  [ -f "$1/gate" ] || return 0
+  read -r _g <"$1/gate"
+  while [ ! -e "$_g" ]; do sleep 0.05; done
+}
+
+# answer plays an answer directory: delay, gate, hang, output, exit code.
 answer() {
   if [ -f "$1/delay" ]; then
     read -r delay <"$1/delay"
     sleep "$delay"
   fi
+  gate "$1"
   if [ -f "$1/hang" ]; then
     while :; do sleep 1; done
   fi
@@ -411,6 +420,7 @@ start)
     read -r delay <"$ans/delay"
     sleep "$delay"
   fi
+  gate "$ans"
   if [ -f "$ans/oom" ]; then : >"$d/oom"; fi
   if [ -f "$ans/hang" ]; then
     : >"$d/running"
