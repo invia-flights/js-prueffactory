@@ -48,6 +48,41 @@ async function packIn(
   return { code, stderr: Buffer.concat(chunks).toString("utf8") };
 }
 
+describe("pack usage errors print the message and the usage text and exit with 2", () => {
+  const usage = "usage: node dev/pack/main.ts -o <tarball> [--allow-dirty]\n";
+  const cases: [string, string[], string][] = [
+    ["a missing -o", [], "-o is required"],
+    ["an empty -o", ["-o", ""], "-o is required"],
+    ["--allow-dirty alone", ["--allow-dirty"], "-o is required"],
+    ["an unknown option", ["-o", "x.tgz", "--bogus"], "Unknown option '--bogus'"],
+    ["a positional argument", ["-o", "x.tgz", "extra"], "Unexpected argument 'extra'"],
+  ]; // prettier-ignore
+  for (const [name, args, message] of cases) {
+    test(name, async (t) => {
+      const root = tempDir(t);
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      const out: Buffer[] = [];
+      const err: Buffer[] = [];
+      stdout.on("data", (c: Buffer) => out.push(c));
+      stderr.on("data", (c: Buffer) => err.push(c));
+      const code = await pack(args, {
+        root,
+        env: gitEnv(root),
+        stdout,
+        stderr,
+      });
+      assert.equal(code, 2);
+      assert.equal(Buffer.concat(out).toString("utf8"), "");
+      const text = Buffer.concat(err).toString("utf8");
+      assert.ok(text.startsWith("pack: "), text);
+      assert.ok(text.includes(message), text);
+      assert.ok(text.endsWith(usage), text);
+      assert.equal(existsSync(join(root, "x.tgz")), false);
+    });
+  }
+});
+
 test("pack refuses a source folder outside a git work tree", async (t) => {
   const root = tempDir(t);
   const out = join(tempDir(t), "js-prueffactory.tgz");
