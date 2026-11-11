@@ -101,3 +101,52 @@ test("a struct field set twice, once through an alias, is an error of the decode
     'yaml: unmarshal errors:\n  line 2: mapping key "a" already defined at line 1',
   );
 });
+
+// A mapping that is the key of another mapping is refused with its own text,
+// the keys of its map in the order of compareKeys. Keys of different kinds
+// used to compare equal and fell back to their text, which is not transitive
+// (2 < 10 by value, 10 < 11.5 and 11.5 < 2 by text): the sort then
+// gave a text that depended on the order of insertion.
+describe("the keys of a map in an error text are in one order whatever the order they were written in", () => {
+  const keys: [string, string][] = [
+    ["null", `interface {}(nil):"a"`],
+    ["true", `true:"b"`],
+    ["2", `2:"c"`],
+    ["10", `10:"d"`],
+    ["11.5", `11.5:"e"`],
+    ['"x"', `"x":"f"`],
+  ];
+
+  function refusedKey(order: readonly number[]): string {
+    const entries = order.map(
+      (i) => `${keys[i]?.[0] ?? ""}: ${"abcdef"[i] ?? ""}`,
+    );
+    return failure(Buffer.from(`? [{${entries.join(", ")}}]\n: x\n`));
+  }
+
+  function permutations(xs: number[]): number[][] {
+    if (xs.length === 0) return [[]];
+    return xs.flatMap((x, i) =>
+      permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((tail) => [
+        x,
+        ...tail,
+      ]),
+    );
+  }
+
+  test("nil, bool, int, float, string: the kinds in this order, the values within a kind", () => {
+    assert.equal(
+      refusedKey([0, 1, 2, 3, 4, 5]),
+      `yaml: invalid map key: []interface {}{map[interface {}]interface {}{${keys.map((k) => k[1]).join(", ")}}}`,
+    );
+  });
+
+  test("every order of insertion of six keys of five kinds gives that text", () => {
+    const want = refusedKey([0, 1, 2, 3, 4, 5]);
+    const orders = permutations(keys.map((_, i) => i));
+    assert.equal(orders.length, 720);
+    for (const order of orders) {
+      assert.equal(refusedKey(order), want, order.join(","));
+    }
+  });
+});

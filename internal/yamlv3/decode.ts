@@ -553,14 +553,31 @@ const monthNames = [
   "December",
 ];
 
-// compareKeys orders two map keys as fmt prints them (internal/fmtsort): nil
-// first, strings by bytes, numbers by value with NaN before every number,
-// false before true. Keys of different kinds return 0: Go orders them by the
-// address of their types, which no one can reproduce, and the caller falls
-// back to the text.
+// keyRank is the position of a key's kind in the order of compareKeys.
+function keyRank(v: unknown): number {
+  if (v === null || v === undefined) return 0;
+  if (typeof v === "boolean") return 1;
+  if (typeof v === "bigint") return 2;
+  if (v instanceof GoUint64) return 3;
+  if (typeof v === "number") return 4;
+  if (typeof v === "string") return 5;
+  if (v instanceof GoTime) return 6;
+  return 7;
+}
+
+// compareKeys orders two map keys: first by kind (nil, bool, int, uint64,
+// float64, string, time, anything else), then within a kind as fmt prints a
+// map (internal/fmtsort): strings by bytes, numbers by value with NaN before
+// every number, false before true. Two keys of one kind that nothing in this
+// tells apart (two times) return 0, and the caller breaks that tie with the
+// text. Kind, then value, then text is a total order, so the text of a map
+// does not depend on the order in which its keys were inserted. Go orders keys
+// of different kinds by the address of their types, which no one can
+// reproduce: the order of the kinds is the port's own, and no oracle case
+// pins it.
 function compareKeys(a: unknown, b: unknown): number {
-  if (a === null) return b === null ? 0 : -1;
-  if (b === null) return 1;
+  const kinds = keyRank(a) - keyRank(b);
+  if (kinds !== 0) return kinds;
   if (typeof a === "string" && typeof b === "string") {
     return compareBytes(a, b);
   }
