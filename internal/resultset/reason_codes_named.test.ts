@@ -82,11 +82,10 @@ function named(c: string): boolean {
   return re.test(testText);
 }
 
-// The codes that a ticket of spec 23 that is not merged yet names in its own
-// tests (ticket 15: the second Knip run). The guard counts what is on the
-// branch. Whoever merges that ticket deletes the code from this list, and the
-// last test below fails until they do.
-const namedByPendingTickets = new Set(["knip_second_run_failed"]);
+// The codes that a ticket that is not merged yet names in its own tests. The
+// guard counts what is on the branch. Whoever merges that ticket deletes the
+// code from this list, and the last test below fails until they do. Empty now.
+const namedByPendingTickets = new Set<string>();
 
 test("the scan finds the reason codes the sources assign", () => {
   const codes = assignableCodes();
