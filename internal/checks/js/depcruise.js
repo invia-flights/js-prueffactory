@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 // Embedded helper of the modules.cycles Check. It runs the toolset's
 // dependency-cruiser with our own rule file on a list of files and prints a
 // short JSON document on stdout, so that a large project's full module graph
@@ -15,14 +15,14 @@
 // ours, and only package.json (for the dependency types) and the installed
 // dependencies are looked at.
 
-const { spawnSync } = require('node:child_process');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
-const input = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'depcruise-'));
-const outFile = path.join(work, 'report.json');
+const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "depcruise-"));
+const outFile = path.join(work, "report.json");
 
 // Unresolved imports are reported once per specifier, and at most this many.
 const maxUnresolved = 500;
@@ -34,28 +34,63 @@ function finish(doc) {
 
 // A symbolic link may point anywhere, and the file it names is listed anyway.
 const files = input.files.filter((f) => {
-  try { return !fs.lstatSync(path.join(input.root, f)).isSymbolicLink(); } catch (e) { return false; }
+  try {
+    return !fs.lstatSync(path.join(input.root, f)).isSymbolicLink();
+  } catch {
+    return false;
+  }
 });
 
-const run = spawnSync(process.execPath, [
-  input.depcruise, '--config', input.config, '--output-type', 'json', '--output-to', outFile,
-  '--', ...files.map((f) => './' + f),
-], {
-  cwd: input.root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 9 * 60 * 1000,
-  env: { ...process.env, NO_COLOR: '1' },
-});
+const run = spawnSync(
+  process.execPath,
+  [
+    input.depcruise,
+    "--config",
+    input.config,
+    "--output-type",
+    "json",
+    "--output-to",
+    outFile,
+    "--",
+    ...files.map((f) => "./" + f),
+  ],
+  {
+    cwd: input.root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 9 * 60 * 1000,
+    env: { ...process.env, NO_COLOR: "1" },
+  },
+);
 
-const empty = { version: '', total_cruised: 0, violations: [], unresolved: [] };
-if (run.error || run.status === null || (run.status !== 0 && !fs.existsSync(outFile))) {
-  finish({ ...empty, error: String((run.error && run.error.message) || run.stderr || run.stdout || 'exit ' + run.status).trim().slice(-600) });
+const empty = { version: "", total_cruised: 0, violations: [], unresolved: [] };
+if (
+  run.error ||
+  run.status === null ||
+  (run.status !== 0 && !fs.existsSync(outFile))
+) {
+  finish({
+    ...empty,
+    error: String(
+      (run.error && run.error.message) ||
+        run.stderr ||
+        run.stdout ||
+        "exit " + run.status,
+    )
+      .trim()
+      .slice(-600),
+  });
   return;
 }
 
 let report;
 try {
-  report = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+  report = JSON.parse(fs.readFileSync(outFile, "utf8"));
 } catch (e) {
-  finish({ ...empty, error: 'cannot read the dependency-cruiser report: ' + e.message });
+  finish({
+    ...empty,
+    error: "cannot read the dependency-cruiser report: " + e.message,
+  });
   return;
 }
 
@@ -63,10 +98,10 @@ const summary = report.summary || {};
 const violations = [];
 for (const v of summary.violations || []) {
   violations.push({
-    rule: (v.rule && v.rule.name) || '',
+    rule: (v.rule && v.rule.name) || "",
     from: v.from,
     to: v.to,
-    specifier: v.unresolvedTo || '',
+    specifier: v.unresolvedTo || "",
     cycle: (v.cycle || []).map((c) => c.name),
   });
 }
@@ -78,17 +113,23 @@ for (const m of report.modules || []) {
   for (const d of m.dependencies || []) {
     // An import of one of the package's own files, a lazy require inside a
     // function included: the Go side follows these from the entry points.
-    if (!d.couldNotResolve && (d.dependencyTypes || []).includes('local') && typeof d.resolved === 'string') {
+    if (
+      !d.couldNotResolve &&
+      (d.dependencyTypes || []).includes("local") &&
+      typeof d.resolved === "string"
+    ) {
       (edges[m.source] = edges[m.source] || []).push(d.resolved);
     }
-    if (!d.couldNotResolve || d.module.startsWith('.') || seen.has(d.module)) continue;
+    if (!d.couldNotResolve || d.module.startsWith(".") || seen.has(d.module))
+      continue;
     seen.add(d.module);
-    if (unresolved.length < maxUnresolved) unresolved.push({ from: m.source, module: d.module });
+    if (unresolved.length < maxUnresolved)
+      unresolved.push({ from: m.source, module: d.module });
   }
 }
 
 finish({
-  version: (summary.environment && summary.environment.version) || '',
+  version: (summary.environment && summary.environment.version) || "",
   total_cruised: summary.totalCruised || 0,
   violations,
   unresolved,
