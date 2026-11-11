@@ -25,8 +25,8 @@ import {
 } from "./tests_existing_suite.ts";
 
 /**
- * nodeTestReporterScript is js/node-test-reporter.js, byte for byte as Go
- * embeds it.
+ * nodeTestReporterScript is js/node-test-reporter.js, as it is in the
+ * repository.
  */
 export const nodeTestReporterScript = readFileSync(
   new URL("js/node-test-reporter.js", import.meta.url),
