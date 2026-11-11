@@ -1,0 +1,358 @@
+// Standalone generator of go-oracle-errors.json: what gopkg.in/yaml.v3 v3.0.1
+// answers for each input in it, as error texts. It imports only the standard
+// library and the pinned yaml.v3, so it needs no Go sources of the freeze
+// commit (ADR-0005, "The oracle rule"). It was run with Go 1.27.1.
+//
+// Kept as text. Build it in a module of its own, outside the repository tree:
+//
+//	mkdir /tmp/yamlgen && cp internal/yamlv3/testdata/go-oracle-errors.go.txt /tmp/yamlgen/main.go
+//	cd /tmp/yamlgen && go mod init yamlgen && go get gopkg.in/yaml.v3@v3.0.1
+//
+// Commands, run in that folder with the repository root as <root>:
+//
+//	go run . record <root>/internal/yamlv3/testdata/go-oracle-errors.json > new.json
+//	    Judges the inputs of the file again and writes the file with Go's
+//	    answers. To add a case, append {"name": ..., "text": ...} (or
+//	    "base64" for bytes that are no UTF-8) to "cases", run record, and
+//	    replace the file with new.json.
+//	go run . check <root>/internal/yamlv3/testdata/go-oracle-errors.json
+//	    Judges the inputs and compares with the answers in the file. It exits
+//	    1 and names the cases that differ.
+//	go run . check <root>/internal/gocompat/testdata/yaml-oracle.json <root>
+//	    The same for the older oracle: its 130 inline "cases" and, with the
+//	    root, its 28 "files" read from <root>. This shows that this program
+//	    gives the answers the older generator recorded.
+//
+// The inputs of go-oracle-errors.json were chosen from some 700,000 mutated
+// and generated YAML documents (mutations of the inputs of yaml-oracle.json
+// and of the YAML files under testdata/, scalar variants, compose files, and
+// documents nested up to the depth limit): for each distinct error text, the
+// shortest document that gave it. A text is distinct when its line numbers and
+// the payload between quotes and backticks are blanked and repeated lines of a
+// multi-line text are folded. The cases named "added by hand" show what the
+// corpus did not reach: the order of the keys in an invalid map key.
+//
+// An entry of the new file holds the input ("text", or "base64" when the
+// bytes are no UTF-8), "unmarshalError" (yaml.Unmarshal into an `any`),
+// "documentsError" (the error that a yaml.Decoder returns into a yaml.Node
+// at the first failing document), both "" for no error, and "line": the first
+// line number that the error text names, 0 when it names none.
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+const recordedFrom = "gopkg.in/yaml.v3 v3.0.1 with Go 1.27.1, from the standalone program go-oracle-errors.go.txt"
+
+type result struct {
+	Error string `json:"error,omitempty"`
+	Value any    `json:"value,omitempty"`
+}
+
+// entry is one case of either file: the input, and the answers of whichever
+// format the file has.
+type entry struct {
+	Name   string `json:"name"`
+	Text   string `json:"text,omitempty"`
+	Base64 string `json:"base64,omitempty"`
+
+	// The older oracle (internal/gocompat/testdata/yaml-oracle.json).
+	Unmarshal *result `json:"unmarshal,omitempty"`
+	Documents *result `json:"documents,omitempty"`
+	Compose   *string `json:"compose,omitempty"`
+
+	// The new oracle.
+	UnmarshalError *string `json:"unmarshalError,omitempty"`
+	DocumentsError *string `json:"documentsError,omitempty"`
+	Line           *int    `json:"line,omitempty"`
+}
+
+type file struct {
+	RecordedFrom string  `json:"recordedFrom,omitempty"`
+	Files        []entry `json:"files,omitempty"`
+	Cases        []entry `json:"cases"`
+	// JSON is the older oracle's list of JSON files; it is carried along by
+	// check and ignored.
+	JSON json.RawMessage `json:"json,omitempty"`
+}
+
+func main() {
+	if len(os.Args) < 3 {
+		fmt.Fprintln(os.Stderr, "usage: go run . record|check <oracle.json> [<root>]")
+		os.Exit(2)
+	}
+	var f file
+	raw, err := os.ReadFile(os.Args[2])
+	must(err)
+	must(json.Unmarshal(raw, &f))
+	switch os.Args[1] {
+	case "record":
+		out := file{RecordedFrom: recordedFrom}
+		for _, c := range f.Cases {
+			data := input(c)
+			ue, de := errorsOf(data)
+			out.Cases = append(out.Cases, entry{
+				Name: c.Name, Text: c.Text, Base64: c.Base64,
+				UnmarshalError: &ue, DocumentsError: &de, Line: lineOf(ue, de),
+			})
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", " ")
+		must(enc.Encode(out))
+	case "check":
+		root := ""
+		if len(os.Args) > 3 {
+			root = os.Args[3]
+		}
+		bad, n := 0, 0
+		check := func(c entry, data []byte) {
+			n++
+			if !same(c, data) {
+				bad++
+				fmt.Println("differs:", c.Name)
+			}
+		}
+		for _, c := range f.Cases {
+			check(c, input(c))
+		}
+		if root != "" {
+			for _, c := range f.Files {
+				data, err := os.ReadFile(filepath.Join(root, c.Name))
+				must(err)
+				check(c, data)
+			}
+		}
+		fmt.Printf("%d cases checked, %d differ\n", n, bad)
+		if bad > 0 {
+			os.Exit(1)
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1])
+		os.Exit(2)
+	}
+}
+
+func must(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func input(c entry) []byte {
+	if c.Base64 != "" {
+		b, err := base64.StdEncoding.DecodeString(c.Base64)
+		must(err)
+		return b
+	}
+	return []byte(c.Text)
+}
+
+// same reports whether Go's answers for data are the ones in c.
+func same(c entry, data []byte) bool {
+	if c.Unmarshal != nil {
+		um, docs := judgeUnmarshal(data), judgeDocuments(data)
+		var comp string
+		if c.Compose != nil {
+			comp = composeReason(data)
+			if comp != *c.Compose {
+				return false
+			}
+		}
+		return sameJSON(um, *c.Unmarshal) && sameJSON(docs, *c.Documents)
+	}
+	ue, de := errorsOf(data)
+	return c.UnmarshalError != nil && c.DocumentsError != nil && ue == *c.UnmarshalError && de == *c.DocumentsError &&
+		c.Line != nil && *lineOf(ue, de) == *c.Line
+}
+
+func sameJSON(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return bytes.Equal(x, y)
+}
+
+func errorsOf(data []byte) (unmarshal, documents string) {
+	return judgeUnmarshal(data).Error, judgeDocuments(data).Error
+}
+
+var lineRe = regexp.MustCompile(`line (\d+)`)
+
+func lineOf(unmarshal, documents string) *int {
+	n := 0
+	for _, e := range []string{unmarshal, documents} {
+		if m := lineRe.FindStringSubmatch(e); m != nil {
+			n, _ = strconv.Atoi(m[1])
+			break
+		}
+	}
+	return &n
+}
+
+func judgeUnmarshal(data []byte) result {
+	return safely(func() result {
+		var v any
+		if err := yaml.Unmarshal(data, &v); err != nil {
+			return result{Error: err.Error()}
+		}
+		return result{Value: dump(v)}
+	})
+}
+
+func judgeDocuments(data []byte) result {
+	return safely(func() result {
+		dec := yaml.NewDecoder(bytes.NewReader(data))
+		docs := []any{}
+		for {
+			var n yaml.Node
+			err := dec.Decode(&n)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return result{Error: err.Error(), Value: docs}
+			}
+			docs = append(docs, dumpNode(&n))
+		}
+		return result{Value: docs}
+	})
+}
+
+// composeReason repeats the decode of the Go build's compose reader.
+func composeReason(data []byte) (reason string) {
+	defer func() {
+		if e := recover(); e != nil {
+			reason = fmt.Sprintf("panic: %v", e)
+		}
+	}()
+	var doc struct {
+		Services map[string]*struct {
+			Image       string `yaml:"image"`
+			Build       any    `yaml:"build"`
+			Environment any    `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		line, _, _ := strings.Cut(err.Error(), "\n")
+		return "it is not valid YAML of the compose format: " + line
+	}
+	return ""
+}
+
+func safely(f func() result) (r result) {
+	defer func() {
+		if e := recover(); e != nil {
+			r = result{Error: fmt.Sprintf("panic: %v", e)}
+		}
+	}()
+	return f()
+}
+
+// dump renders a decoded `any` with its Go type.
+func dump(v any) any {
+	switch x := v.(type) {
+	case nil:
+		return map[string]any{"null": true}
+	case string:
+		return map[string]any{"str": x}
+	case bool:
+		return map[string]any{"bool": x}
+	case int:
+		return map[string]any{"int": strconv.Itoa(x)}
+	case int64:
+		return map[string]any{"int64": strconv.FormatInt(x, 10)}
+	case uint64:
+		return map[string]any{"uint64": strconv.FormatUint(x, 10)}
+	case float64:
+		s := strconv.FormatFloat(x, 'g', -1, 64)
+		if math.IsInf(x, 1) {
+			s = "+Inf"
+		}
+		return map[string]any{"float": s}
+	case time.Time:
+		return map[string]any{"time": x.Format(time.RFC3339Nano), "sprint": fmt.Sprint(x)}
+	case []any:
+		out := []any{}
+		for _, e := range x {
+			out = append(out, dump(e))
+		}
+		return map[string]any{"seq": out}
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out := []any{}
+		for _, k := range keys {
+			out = append(out, []any{k, dump(x[k])})
+		}
+		return map[string]any{"smap": out}
+	case map[any]any:
+		type kv struct {
+			key string
+			k   any
+			v   any
+		}
+		var kvs []kv
+		for k, e := range x {
+			kvs = append(kvs, kv{fmt.Sprintf("%T %v", k, k), dump(k), dump(e)})
+		}
+		sort.Slice(kvs, func(i, j int) bool { return kvs[i].key < kvs[j].key })
+		out := []any{}
+		for _, e := range kvs {
+			out = append(out, []any{e.k, e.v})
+		}
+		return map[string]any{"gmap": out}
+	}
+	return map[string]any{"other": fmt.Sprintf("%T %v", v, v)}
+}
+
+// dumpNode renders a yaml.Node with its kind, tag, style, position and text.
+func dumpNode(n *yaml.Node) any {
+	out := map[string]any{"kind": int(n.Kind), "tag": n.Tag, "style": int(n.Style), "line": n.Line, "column": n.Column}
+	if n.Value != "" {
+		out["value"] = n.Value
+	}
+	if n.Anchor != "" {
+		out["anchor"] = n.Anchor
+	}
+	if n.Kind == yaml.AliasNode && n.Alias != nil {
+		out["alias"] = []int{n.Alias.Line, n.Alias.Column}
+	}
+	if n.HeadComment != "" {
+		out["head"] = n.HeadComment
+	}
+	if n.LineComment != "" {
+		out["lineComment"] = n.LineComment
+	}
+	if n.FootComment != "" {
+		out["foot"] = n.FootComment
+	}
+	if len(n.Content) > 0 {
+		var content []any
+		for _, c := range n.Content {
+			content = append(content, dumpNode(c))
+		}
+		out["content"] = content
+	}
+	return out
+}
+
