@@ -20,6 +20,7 @@ import {
   type Duration,
 } from "../gocompat/time.ts";
 import { goString } from "../gocompat/utf8.ts";
+import type { Limits } from "../limits/limits.ts";
 import { acquire } from "./lock.ts";
 import { lastLines } from "./toolvolume.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -66,6 +67,8 @@ export interface AdvisoryConfig {
   now?: () => Date;
   /** logf receives progress lines. */
   logf?: (message: string) => void;
+  /** limits is the table of time limits; the default is defaultLimits. */
+  limits?: Readonly<Limits>;
 }
 
 /** AdvisoryDB is the advisory database a Run scans with. */
@@ -168,7 +171,11 @@ export async function ensureAdvisoryDB(
   logf(`waiting for the advisory database lock in ${cfg.cacheDir}`);
   let lock;
   try {
-    lock = await acquire(signal, join(cfg.cacheDir, "advisorydb.lock"));
+    lock = await acquire(
+      signal,
+      join(cfg.cacheDir, "advisorydb.lock"),
+      cfg.limits,
+    );
   } catch (err) {
     throw new Error(`advisory database lock: ${errorMessage(err)}`, {
       cause: err,

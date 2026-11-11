@@ -511,7 +511,7 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings
 package.json, package-lock.json   the tool's own dependencies, exactly pinned, and the scripts
 assets/images/icon.png  the icon at the top of this README
-bin/js-prueffactory.js  the installed command: checks the Node version, then starts cmd/
+bin/js-prueffactory.js  the installed command: checks the Node version with internal/cli/node_guard.js, then starts cmd/
 cmd/js-prueffactory/    main: wires the process into internal/cli
 internal/
   cli/          command front end: flags, output folder, exit code (test seam A)
@@ -532,6 +532,7 @@ internal/
   render/       JSON and Markdown rendering, escaping
   schema/       report.schema.json and its validator
   writer/       validating and writing the report folder
+  limits/       the time limits of a Run in one table; only tests shorten it (via main's last parameter)
   runid/, progress/
   gocompat/, yamlv3/, jsonschema/, tarwriter/   exact ports of the Go behaviour the Report depends on: encoding, durations, YAML errors and positions, tar bytes (see docs/adr/0005-typescript-on-node.md)
 dev/
