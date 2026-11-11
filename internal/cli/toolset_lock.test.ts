@@ -202,10 +202,19 @@ async function twoRuns(
   limits: Partial<Limits>,
   holdMs: number,
 ): Promise<TwoRuns> {
+  // A test that fails before it opens the gate must not leave a Run waiting.
+  // The hook is the first of the test, so it runs before the folders go.
+  const gates: string[] = [];
+  t.after(() => {
+    for (const g of gates) {
+      writeFileSync(g, "");
+    }
+  });
   useLockKind(t, kind);
   const cache = cacheOf(t);
   const timeline = new Timeline(join(cache.dir, "toolset.lock.owner"));
   const gate = join(tempDir(t), "open");
+  gates.push(gate);
   // The cleanup at the start of the second Run does not wait for the lock.
   const both = { ...limits, cleanupLockWaitMs: 100 };
   const first = start(
@@ -215,16 +224,17 @@ async function twoRuns(
     both,
     timeline.hook("first"),
   );
-  let second: Promise<StandInRun> | undefined;
-  try {
-    await installing(timeline, first);
-    second = start(t, gatedInstall(), cache.env, both, timeline.hook("second"));
-    await reached(timeline, "second", "waiting for the toolset lock");
-    await new Promise((resolve) => setTimeout(resolve, holdMs));
-  } finally {
-    writeFileSync(gate, "");
-  }
-  assert.ok(second !== undefined);
+  await installing(timeline, first);
+  const second = start(
+    t,
+    gatedInstall(),
+    cache.env,
+    both,
+    timeline.hook("second"),
+  );
+  await reached(timeline, "second", "waiting for the toolset lock");
+  await new Promise((resolve) => setTimeout(resolve, holdMs));
+  writeFileSync(gate, "");
   return { timeline, cache, first: await first, second: await second };
 }
 
