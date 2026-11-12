@@ -12,6 +12,7 @@ import {
 } from "../discovery/discovery.ts";
 import type { Finding } from "../resultset/types.ts";
 import type { RunState } from "./engine.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
  * markFileClasses is the one rule behind a Finding's in_test_code and
@@ -74,7 +75,7 @@ export function primaryPath(f: Finding): string | null {
 export function probedTestFilesOf(r: RunState, proj: Project): TestFile[] {
   const out: TestFile[] = [];
   for (const c of proj.contexts) {
-    out.push(...probedTestFiles(r.shared, c.id));
+    appendAll(out, probedTestFiles(r.shared, c.id));
   }
   return out;
 }
