@@ -91,13 +91,22 @@ const equals = 0x3d;
 const colon = 0x3a;
 
 /**
- * npmrcValues returns the secret values in the text of an .npmrc: the values
- * of `_authToken`, `_auth` and `_password` entries. The latter two are base64,
- * so their decoded text counts as well, and for `_auth` its password half,
- * which is what shows up if a tool prints the credentials it decoded. A value
- * that is only a reference to an environment variable, such as ${NPM_TOKEN},
- * is no secret and is left out. The file is read as bytes, as Go reads it, so
- * a value that is not UTF-8 comes back as its bytes.
+ * npmrcValues returns the secret values in the text of an .npmrc (spec 21,
+ * finding S4):
+ *
+ * - From every value that is a URL, whatever its key (`registry`, a scoped
+ *   registry, `proxy`, `https-proxy`, any other), the password, or the user
+ *   when the URL has no password, as written and percent-decoded.
+ * - From the values of `_authToken`, `_auth` and `_password` entries the whole
+ *   value and, when it holds white space (a note after the token), also its
+ *   first word of 8 bytes or more.
+ * - From `_auth` and `_password` the base64-decoded text too, and for `_auth`
+ *   its password half, which is what shows up if a tool prints the
+ *   credentials it decoded.
+ *
+ * A value that is only a reference to an environment variable, such as
+ * ${NPM_TOKEN}, is no secret and is left out. The file is read as bytes, as
+ * Go reads it, so a value that is not UTF-8 comes back as its bytes.
  */
 export function npmrcValues(data: Uint8Array | string): NpmrcValue[] {
   const buf =
@@ -123,6 +132,27 @@ export function npmrcValues(data: Uint8Array | string): NpmrcValue[] {
   return out;
 }
 
+// A token followed by a note is registered on its own only when its first word
+// is this long, so that a short word of a sentence does not garble the Report.
+const firstWordFloor = 8;
+
+// isWhite is the white space of a value: a space, a tab and the other ASCII
+// white space (a line holds no line feed).
+function isWhite(c: number | undefined): boolean {
+  return c === 0x20 || c === 0x09 || c === 0x0d || c === 0x0b || c === 0x0c;
+}
+
+/** firstWord is the text of v up to its first white space, or null when v holds none. */
+function firstWord(v: Buffer): Buffer | null {
+  const i = v.findIndex((c) => isWhite(c));
+  return i < 0 ? null : v.subarray(0, i);
+}
+
+/** isReference says that v holds a ${NAME} reference. */
+function isReference(v: Buffer): boolean {
+  return v.includes("${");
+}
+
 // entry adds the secret values of one trimmed line.
 function entry(line: Buffer, add: (v: Buffer) => void): void {
   const first = line[0];
@@ -135,28 +165,105 @@ function entry(line: Buffer, add: (v: Buffer) => void): void {
   }
   const key = trimSpace(line.subarray(0, eq));
   const value = trimBytes(trimSpace(line.subarray(eq + 1)), `"'`);
-  if (value.length === 0 || value.includes("${")) {
+  if (value.length === 0) {
     return;
   }
-  if (hasSuffix(key, "_authToken")) {
-    add(value);
-  } else if (hasSuffix(key, "_password")) {
-    add(value);
-    const dec = decodeStdBase64(value.toString("latin1"));
-    if (dec !== null) {
-      add(dec);
-    }
-  } else if (hasSuffix(key, "_auth")) {
-    add(value);
-    const dec = decodeStdBase64(value.toString("latin1"));
-    if (dec !== null) {
-      add(dec);
-      const c = dec.indexOf(colon);
-      if (c >= 0) {
-        add(dec.subarray(c + 1));
-      }
+  urlCredentials(value, add);
+  if (isReference(value)) {
+    return;
+  }
+  const kind = hasSuffix(key, "_authToken")
+    ? "token"
+    : hasSuffix(key, "_password")
+      ? "password"
+      : hasSuffix(key, "_auth")
+        ? "auth"
+        : "";
+  if (kind === "") {
+    return;
+  }
+  credential(kind, value, add);
+  const word = firstWord(value);
+  if (word !== null && word.length >= firstWordFloor && !isReference(word)) {
+    credential(kind, word, add);
+  }
+}
+
+// credential adds a credential value and, for the base64 kinds, what it
+// decodes to.
+function credential(
+  kind: "token" | "password" | "auth",
+  v: Buffer,
+  add: (v: Buffer) => void,
+): void {
+  add(v);
+  if (kind === "token") {
+    return;
+  }
+  const dec = decodeStdBase64(v.toString("latin1"));
+  if (dec === null) {
+    return;
+  }
+  add(dec);
+  if (kind === "auth") {
+    const c = dec.indexOf(colon);
+    if (c >= 0) {
+      add(dec.subarray(c + 1));
     }
   }
+}
+
+// urlCredentials adds the password of every URL in a value, or its user when
+// there is no password. The authority is the text after "://" up to the first
+// /, ?, # or white space, split at its last @, as the env rule reads it. A
+// password may be written percent-encoded, so both forms are added. A
+// ${NAME} reference is no credential.
+function urlCredentials(value: Buffer, add: (v: Buffer) => void): void {
+  const s = value.toString("latin1");
+  const addPart = (part: string): void => {
+    if (part === "" || part.includes("${")) {
+      return;
+    }
+    add(Buffer.from(part, "latin1"));
+    const decoded = percentDecode(part);
+    if (decoded !== part) {
+      add(Buffer.from(decoded, "latin1"));
+    }
+  };
+  let pos = 0;
+  for (;;) {
+    const i = s.indexOf("://", pos);
+    if (i < 0) {
+      return;
+    }
+    const start = i + 3;
+    pos = start;
+    let end = start;
+    while (end < s.length && !"/?# \t\r\v\f".includes(s.charAt(end))) {
+      end++;
+    }
+    const authority = s.slice(start, end);
+    const at = authority.lastIndexOf("@");
+    if (at < 0) {
+      continue;
+    }
+    const userinfo = authority.slice(0, at);
+    const colonAt = userinfo.indexOf(":");
+    const password = colonAt < 0 ? "" : userinfo.slice(colonAt + 1);
+    addPart(
+      password === ""
+        ? userinfo.slice(0, colonAt < 0 ? undefined : colonAt)
+        : password,
+    );
+  }
+}
+
+// percentDecode turns every %XX of a byte string (one character per byte)
+// into its byte; a malformed escape stays as it is.
+function percentDecode(s: string): string {
+  return s.replaceAll(/%([0-9A-Fa-f]{2})/g, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
 }
 
 /**
