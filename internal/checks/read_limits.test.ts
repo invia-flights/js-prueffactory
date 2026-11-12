@@ -16,7 +16,9 @@ import {
   writeTree,
 } from "./checks.testutil.ts";
 import { Input, type Result } from "./input.ts";
-import { sha256File } from "./readcap.ts";
+import { declaresAllowScripts } from "./package_install_scripts.ts";
+import { maxProjectFileBytes, sha256File } from "./readcap.ts";
+import { watchFileReads } from "../testkit/fileread.testutil.ts";
 
 /** hugeFile is bigger than any project file a native Check reads into memory. */
 const hugeFile = 20 << 20;
@@ -97,4 +99,26 @@ test("sha256File streams huge files and never follows links", (t) => {
     null,
     "through a symbolic link",
   );
+});
+
+test("package.install-scripts does not load a package.json over 16 MiB to look for allowScripts", (t) => {
+  // The field stands at the start, so a reader that took the file whole
+  // would find it.
+  const dir = writeTree(t, {
+    "package.json":
+      '{"allowScripts":{"a":true},"x":"' + "a".repeat(hugeFile) + '"}',
+    "small/package.json": '{"allowScripts":{"a":true}}',
+  });
+  const proj = discover(dir);
+  const input = new Input({
+    project: proj,
+    context: projectContext(proj),
+    snapshotDir: dir,
+    originalPath: dir,
+  });
+  const reads = watchFileReads(t, "package.json");
+
+  assert.equal(declaresAllowScripts(input, dir), false);
+  assert.ok(reads.largestRead() < maxProjectFileBytes, "read it whole");
+  assert.equal(declaresAllowScripts(input, join(dir, "small")), true);
 });

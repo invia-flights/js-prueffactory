@@ -2,7 +2,13 @@ import { join as joinPath } from "node:path";
 
 import { clean } from "../gocompat/path.ts";
 import { detect } from "../lockfile/detect.ts";
-import { managerSupport } from "../lockfile/load.ts";
+import { lstatRegular, maxProjectFileBytes } from "../checks/readcap.ts";
+import {
+  lockfileNotRegular,
+  lockfileTooLarge,
+  managerSupport,
+  manifestTooLarge,
+} from "../lockfile/load.ts";
 import { type Manifest, parseManifest } from "../lockfile/manifest.ts";
 import type { Package } from "./discovery.ts";
 import { readConfig } from "./tsemit.ts";
@@ -18,7 +24,7 @@ export function readInstallInfo(root: string, pkgs: readonly Package[]): void {
     // Go reads the manifest with a plain os.ReadFile (install.go:28), which
     // follows every link. The port follows one that stays inside the
     // project; a link that leaves it is not read, and the package says so
-    // (see readConfig). A huge or special package.json counts as missing.
+    // (see readConfig). A special package.json counts as missing; one over 16 MiB makes the package unsupported.
     const read = readConfig(root, joinPath(dir, "package.json"));
     let m: Manifest | null = null;
     if (read.kind === "ok") {
@@ -31,9 +37,21 @@ export function readInstallInfo(root: string, pkgs: readonly Package[]): void {
     manifests.set(pkg.path, m);
     const d = detect(dir, m);
     pkg.npmLockfile = d.npmLockfile;
+    if (d.npmLockfile !== "") {
+      const size = lstatRegular(joinPath(dir, d.npmLockfile));
+      if (size === undefined) {
+        pkg.lockfileUnsupported = lockfileNotRegular(d.npmLockfile);
+      } else if (size > maxProjectFileBytes) {
+        pkg.lockfileUnsupported = lockfileTooLarge;
+      }
+    }
     pkg.manager = d.manager;
     const u = managerSupport(d, m);
     if (u) pkg.installUnsupported = { code: u.code, reason: u.reason };
+    if (read.kind === "too_large") {
+      pkg.installUnsupported = manifestTooLarge;
+      pkg.lockfileUnsupported = manifestTooLarge;
+    }
     if (read.kind === "outside") {
       pkg.installUnsupported = {
         code: "manifest_link_outside_project",
