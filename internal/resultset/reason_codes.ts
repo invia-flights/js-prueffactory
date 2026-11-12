@@ -8,6 +8,7 @@ export const reasonCodes = [
   "advisory_database_unavailable",
   "budget_exhausted",
   "build_step_required",
+  "cache_lock_busy",
   "cancelled",
   "chart_dependencies_not_vendored",
   "check_could_not_run_on_some_files",

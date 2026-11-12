@@ -8,8 +8,27 @@ import { limitsOf } from "../limits/limits.ts";
 import { Helm } from "../toolset/helm.ts";
 import { version } from "../toolset/all.ts";
 import { helmInstallScript } from "./helm.ts";
-import { acquire } from "./lock.ts";
-import { cleanOtherVersions, ensure, volumeName } from "./toolvolume.ts";
+import { hostname } from "node:os";
+
+import {
+  LabelDeadline,
+  LabelHost,
+  LabelLock,
+  LabelLockTaken,
+  LabelPID,
+  LabelPIDNamespace,
+  LabelPIDStart,
+  LabelRunID,
+  rfc3339,
+} from "../docker/driver.ts";
+import { ownProcessStart, processNamespace } from "../docker/procid.ts";
+import { standInDocker } from "../testkit/docker.testutil.ts";
+import {
+  cleanOtherVersions,
+  ensure,
+  lockName,
+  volumeName,
+} from "./toolvolume.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
 
 interface OracleCase {
@@ -102,7 +121,6 @@ const replays: Record<
     async (f, logf) => {
       await cleanOtherVersions(never, {
         docker: f.d,
-        cacheDir: join(f.dir, "cache"),
         version: "VNOW",
         logf,
       });
@@ -116,7 +134,6 @@ function ensureCase(
   return async (f, logf) => {
     const vol = await ensure(never, {
       docker: f.d,
-      cacheDir: join(f.dir, "cache"),
       version: v,
       image: "node@sha256:img",
       logf,
@@ -145,8 +162,42 @@ for (const want of oracle.cases) {
       error = (err as Error).message.replaceAll(f.dir, "<cache>");
     }
     assert.equal(error, want.error);
-    assert.deepEqual(logs, want.logs);
-    assert.deepEqual(f.calls(), want.calls ?? []);
+    // The lock is a container of the daemon now (spec 16, ticket 17; finding
+    // D5): its first progress line names the lock and no longer a folder, and
+    // its calls are new. The test states both itself, below and in the tests
+    // of the lock, and keeps comparing every other line and every other call.
+    const waiting = (l: string): boolean =>
+      l.startsWith("waiting for the toolset lock");
+    assert.deepEqual(
+      logs.filter((l) => !waiting(l)),
+      want.logs.filter((l) => !waiting(l)),
+    );
+    if (want.logs.some(waiting)) {
+      const lockLogs = logs.filter(waiting);
+      assert.equal(lockLogs.length, 1);
+      assert.ok(
+        lockLogs[0]?.startsWith(
+          "waiting for the toolset lock jspf-lock-toolset-",
+        ),
+        String(lockLogs),
+      );
+    }
+    const lockCall = (c: string[]): boolean =>
+      c[0] === "image" ||
+      (c[0] === "create" && (c[2] ?? "").startsWith("jspf-lock-toolset-")) ||
+      (c[0] === "rm" && (c.at(-1) ?? "").startsWith("jspf-lock-toolset-"));
+    const calls = f.calls();
+    assert.deepEqual(
+      calls.filter((c) => !lockCall(c)),
+      want.calls ?? [],
+    );
+    // Every lock that was taken was given up again, whatever the install did.
+    const taken = calls.filter((c) => c[0] === "create" && lockCall(c));
+    const given = calls.filter((c) => c[0] === "rm" && lockCall(c));
+    assert.deepEqual(
+      given.map((c) => c.at(-1)).sort(),
+      taken.map((c) => c[2]).sort(),
+    );
   });
 }
 
@@ -233,7 +284,6 @@ test("other toolset versions are removed at start but never the current one", as
 
   await cleanOtherVersions(never, {
     docker: d,
-    cacheDir: tempDir(t),
     version: "v-now",
   });
 
@@ -243,34 +293,93 @@ test("other toolset versions are removed at start but never the current one", as
   assert.ok(!got.includes("someone-elses-volume"), got);
 });
 
-// Another Run may be filling a volume right now, under the same lock. The
-// start does not wait for it and does not remove anything then.
-test("the cleanup at start leaves everything while another Run holds the toolset lock", async (t) => {
-  const { d, removals } = fakeDocker(
-    t,
-    volumeName("v-now"),
-    volumeName("v-old"),
-  );
-  const cache = tempDir(t);
-  const held = await acquire(never, join(cache, "toolset.lock"));
-  t.after(() => {
-    held.release();
+// Another Run may be filling the volume of another version right now, under
+// the lock of that version. The start waits a few seconds for it and does not
+// remove that volume then, while it removes the volumes it can lock.
+test("the cleanup at start leaves the volume of a version whose lock another Run holds", async (t) => {
+  const docker = standInDocker(t);
+  const d = new Driver(docker.exe, undefined).withScope({
+    runID: "20250101T000001Z-me",
+    host: hostname(),
+    pid: process.pid,
+    deadline: new Date(Date.now() + 3_600_000),
   });
+  const labels = { "js-prueffactory.cache": "toolset" };
+  docker.plant("volume", volumeName("v-busy"), labels);
+  docker.plant("volume", volumeName("v-old"), labels);
+  // A live Run on this machine holds the lock of v-busy.
+  const holder: Record<string, string> = {
+    [LabelRunID]: "20250101T000000Z-holder",
+    [LabelHost]: hostname(),
+    [LabelPID]: String(process.pid),
+    [LabelDeadline]: rfc3339(new Date(Date.now() + 3_600_000)),
+    [LabelLock]: lockName("v-busy"),
+    [LabelLockTaken]: rfc3339(new Date()),
+  };
+  const start = ownProcessStart();
+  if (start !== undefined) {
+    holder[LabelPIDStart] = start;
+  }
+  const ns = processNamespace();
+  if (ns !== undefined) {
+    holder[LabelPIDNamespace] = ns;
+  }
+  docker.plant("container", lockName("v-busy"), holder);
   const logs: string[] = [];
 
   const started = Date.now();
   await cleanOtherVersions(never, {
     docker: d,
-    cacheDir: cache,
     version: "v-now",
+    image: "node@sha256:img",
     logf: (s) => logs.push(s),
     // The wait is 5 s by default; the table shortens it.
-    limits: limitsOf({ cleanupLockWaitMs: 100 }),
+    limits: limitsOf({ cleanupLockWaitMs: 100, daemonLockPollMs: 20 }),
   });
 
-  assert.ok(Date.now() - started < 4_000, "the cleanup waited for the lock");
-  assert.deepEqual(removals(), []);
-  assert.deepEqual(logs, [
-    "not cleaning up old toolset volumes now: the toolset lock is busy",
-  ]);
+  assert.ok(Date.now() - started < 10_000, "the cleanup waited for the lock");
+  assert.deepEqual(docker.left().volumes, [volumeName("v-busy")]);
+  assert.deepEqual(
+    [...logs].sort(),
+    [
+      "removed the toolset volume " +
+        volumeName("v-old") +
+        " of another version",
+      "not cleaning up the toolset volume " +
+        volumeName("v-busy") +
+        " of another version now: its toolset lock is busy",
+    ].sort(),
+  );
+  // The lock of the other Run is still there, and the ones this Run took are gone.
+  assert.deepEqual(docker.left().containers, [lockName("v-busy")]);
+});
+
+// A bug in the code that runs under the lock must not leave the lock behind.
+test("the toolset lock is given up when the code under it fails with an error of its own", async (t) => {
+  const docker = standInDocker(t, {
+    containers: [{ match: { name: "toolset-probe" }, exit: 0 }],
+  });
+  const d = new Driver(docker.exe, undefined).withScope({
+    runID: "20250101T000001Z-me",
+    host: hostname(),
+    pid: process.pid,
+    deadline: new Date(Date.now() + 3_600_000),
+  });
+
+  await assert.rejects(
+    ensure(never, {
+      docker: d,
+      version: "v-now",
+      image: "node@sha256:img",
+      logf: (line) => {
+        if (line.startsWith("reusing toolset volume")) {
+          throw new TypeError("a bug in the tool");
+        }
+      },
+    }),
+    TypeError,
+  );
+
+  assert.deepEqual(docker.left().containers, []);
+  assert.ok(docker.lines().includes("rm --force " + lockName("v-now")));
 });

@@ -61,10 +61,14 @@ export interface InputFields {
   snapshotTar: ((out: Writable) => Promise<void>) | null;
   /**
    * toolsetVolume names the volume with the pinned npm tools. It is empty
-   * when the Preparation phase could not provide it; toolsetError says why.
+   * when the Preparation phase could not provide it; toolsetError says why
+   * and toolsetErrorCode is the reason code of the Checks that need it:
+   * "toolset_unavailable", or "cache_lock_busy" when the lock of the volume
+   * stayed held by another Run.
    */
   toolsetVolume: string;
   toolsetError: string;
+  toolsetErrorCode: ReasonCode;
   /**
    * advisoryVolume names the volume with the offline advisory database;
    * advisoryDate is when it was downloaded, advisoryWarning is set when it is
@@ -104,6 +108,7 @@ export class Input implements InputFields {
   snapshotTar: ((out: Writable) => Promise<void>) | null = null;
   toolsetVolume = "";
   toolsetError = "";
+  toolsetErrorCode: ReasonCode = "toolset_unavailable";
   advisoryVolume = "";
   advisoryDate: Date | null = null;
   advisoryWarning = "";
