@@ -7,11 +7,12 @@ import * as yaml from "../yamlv3/yaml.ts";
 import { Source, TestCode } from "./classify.ts";
 import type { File, Package, Project } from "./discovery.ts";
 import { generatorScripts } from "./generators.ts";
-import { cut } from "./nodetestargs.ts";
+import { cut, parseNodeTestArgs } from "./nodetestargs.ts";
 import { resolveTestScript } from "./testchain.ts";
 import {
   placeholderTest,
   RunnerMocha,
+  RunnerNodeTest,
   newSuite,
   type Suite,
   type TestSetup,
@@ -41,9 +42,22 @@ export function readTestInfo(root: string, proj: Project): void {
     pkg.mochaDependency = readMochaDependency(root, dir);
     pkg.generatorScripts = generatorScripts(readScripts(root, dir));
     if (pkg.tests?.unsupported !== null) continue;
+    let tooComplex = false;
     for (const suite of pkg.tests.suites) {
+      if (suite.runner === RunnerNodeTest) {
+        tooComplex ||= nodeTestPatternsTooComplex(suite);
+        continue;
+      }
       if (suite.runner !== RunnerMocha) continue;
-      for (const f of loadedByMocha(root, dir, pkg, suite)) loaded.add(f);
+      const found = loadedByMocha(root, dir, pkg, suite);
+      for (const f of found.files) loaded.add(f);
+      tooComplex ||= found.tooComplex;
+    }
+    if (tooComplex) {
+      pkg.limitations.push({
+        reason_code: tooComplexCode,
+        message: tooComplexMessage,
+      });
     }
   }
   if (loaded.size === 0) return;
@@ -342,13 +356,14 @@ class MochaSelection {
 // package, as far as its command line and config say: test files by path,
 // folder or glob, and the files it requires first. A file name that cannot
 // be resolved from the text alone, such as a module name, loads nothing
-// here.
+// here. tooComplex says that a pattern had more brace choices than
+// MaxBracePatterns and named nothing.
 function loadedByMocha(
   root: string,
   dir: string,
   pkg: Package,
   suite: Suite,
-): string[] {
+): { files: string[]; tooComplex: boolean } {
   const sel = new MochaSelection();
   sel.addArgs(suite.args);
   const name = mochaConfigName(pkg);
@@ -360,17 +375,38 @@ function loadedByMocha(
     if (data !== null) sel.addConfig(data, name);
   }
   const rels = pkg.files.map((f) => f.packageRel);
-  const out: string[] = [];
-  const add = (rel: string) => {
-    out.push(pkg.path === "." ? rel : pkg.path + "/" + rel);
+  const files: string[] = [];
+  let tooComplex = false;
+  const add = (found: SpecMatch) => {
+    tooComplex ||= found.tooComplex;
+    for (const rel of found.files) {
+      files.push(pkg.path === "." ? rel : pkg.path + "/" + rel);
+    }
   };
   for (const spec of sel.specs) {
-    for (const rel of matchSpec(rels, spec, sel.recursive, false)) add(rel);
+    add(matchSpec(rels, spec, sel.recursive, false));
   }
   for (const n of sel.loaded) {
-    for (const rel of matchSpec(rels, n, false, true)) add(rel);
+    add(matchSpec(rels, n, false, true));
   }
-  return out;
+  return { files, tooComplex };
+}
+
+// nodeTestPatternsTooComplex says whether a file argument of a node:test
+// suite has more brace choices than MaxBracePatterns. The Check that expands
+// the suite's files matches nothing for such an argument.
+function nodeTestPatternsTooComplex(suite: Suite): boolean {
+  for (const a of parseNodeTestArgs(suite.args)) {
+    if (a.file && expandBraces(a.value).tooMany) return true;
+  }
+  return false;
+}
+
+// SpecMatch is what a Mocha file argument names: the package files, and
+// whether its brace groups were too many to expand.
+interface SpecMatch {
+  files: string[];
+  tooComplex: boolean;
 }
 
 export const mochaExtensions = new Set([".js", ".cjs", ".mjs"]);
@@ -384,13 +420,14 @@ function matchSpec(
   spec0: string,
   recursive: boolean,
   withExtension: boolean,
-): string[] {
+): SpecMatch {
   const spec = clean(spec0.startsWith("./") ? spec0.slice(2) : spec0);
   if (spec === "." || isAbs(spec) || spec === ".." || spec.startsWith("../")) {
-    return [];
+    return { files: [], tooComplex: false };
   }
   const out: string[] = [];
-  for (const pat of expandBraces(spec)) {
+  const expansion = expandBraces(spec);
+  for (const pat of expansion.patterns) {
     if (/[*?[]/.test(pat)) {
       const parts = pat.split("/");
       for (const rel of rels) {
@@ -421,7 +458,7 @@ function matchSpec(
       }
     }
   }
-  return out;
+  return { files: out, tooComplex: expansion.tooMany };
 }
 
 // globMatch matches path segments against pattern segments. `**` matches any
@@ -449,37 +486,88 @@ export function globMatch(
   return segs.length === 0;
 }
 
-// expandBraces expands the first {a,b} group of a pattern, recursively.
-export function expandBraces(p: string): string[] {
+// MaxBracePatterns is how many patterns the brace groups of one test file
+// pattern may expand to. A pattern that would give more matches nothing, and
+// the package Context gets the Limitation tooComplexCode.
+export const MaxBracePatterns = 1024;
+
+// maxBraceWork caps the characters expandBraces scans and copies for one
+// pattern, so that a long pattern of single-choice groups (`{a}{a}…`), which
+// expands to one pattern only after as many steps as it has groups, cannot
+// take quadratic time. A real pattern of 1,024 results needs far less.
+const maxBraceWork = 8_000_000;
+
+// tooComplexCode is the reason code of the Limitation of a test script
+// whose test file patterns were not expanded.
+export const tooComplexCode = "test_file_patterns_too_complex";
+
+// tooComplexMessage is its fixed text.
+export const tooComplexMessage =
+  "the test file patterns of a test script expand to more than 1,024 patterns and were not used to find test files";
+
+// BraceExpansion is the result of expandBraces: the patterns, or none and
+// tooMany when the groups expand to more than MaxBracePatterns of them.
+export interface BraceExpansion {
+  patterns: string[];
+  tooMany: boolean;
+}
+
+// expandBraces expands every {a,b} group of a pattern, leftmost group slowest
+// and the choices of a group in the order they are written. It works through
+// a list of patterns that still hold a group, never recurses, and gives up
+// once it has more than MaxBracePatterns results.
+export function expandBraces(p: string): BraceExpansion {
+  const patterns: string[] = [];
+  const work: string[] = [p];
+  let scanned = 0;
+  while (work.length > 0) {
+    const cur = work.pop() ?? "";
+    scanned += cur.length;
+    if (scanned > maxBraceWork) return { patterns: [], tooMany: true };
+    const group = firstGroup(cur);
+    if (group === null) {
+      patterns.push(cur);
+      if (patterns.length > MaxBracePatterns) {
+        return { patterns: [], tooMany: true };
+      }
+      continue;
+    }
+    const { open, close, commas } = group;
+    const ends = [...commas, close];
+    // The first choice is expanded first, so it goes on the list last.
+    for (let i = ends.length - 1; i >= 0; i--) {
+      const start = i === 0 ? open + 1 : (ends[i - 1] ?? 0) + 1;
+      work.push(
+        cur.slice(0, open) + cur.slice(start, ends[i]) + cur.slice(close + 1),
+      );
+    }
+  }
+  return { patterns, tooMany: false };
+}
+
+// firstGroup finds the first balanced {…} group of a pattern with the
+// positions of its braces and of its top-level commas, or null when there is
+// none. A `{` that is never closed makes the rest of the pattern plain text.
+function firstGroup(
+  p: string,
+): { open: number; close: number; commas: number[] } | null {
   const open = p.indexOf("{");
-  if (open < 0) return [p];
+  if (open < 0) return null;
   let depth = 0;
-  let close = -1;
   const commas: number[] = [];
-  for (let i = open; i < p.length && close < 0; i++) {
+  for (let i = open; i < p.length; i++) {
     switch (p[i]) {
       case "{":
         depth++;
         break;
       case "}":
         depth--;
-        if (depth === 0) close = i;
+        if (depth === 0) return { open, close: i, commas };
         break;
       case ",":
         if (depth === 1) commas.push(i);
         break;
     }
   }
-  if (close < 0) return [p];
-  const out: string[] = [];
-  let start = open + 1;
-  for (const end of [...commas, close]) {
-    out.push(
-      ...expandBraces(
-        p.slice(0, open) + p.slice(start, end) + p.slice(close + 1),
-      ),
-    );
-    start = end + 1;
-  }
-  return out;
+  return null;
 }

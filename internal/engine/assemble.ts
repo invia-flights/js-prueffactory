@@ -170,6 +170,16 @@ export function assemble(
   const [services, serviceLimits] = reportServices(r.results, proj);
   s.services = services;
   s.limitations.push(...serviceLimits);
+  for (const pkg of proj.packages) {
+    for (const l of pkg.limitations) {
+      s.limitations.push({
+        reason_code: l.reason_code,
+        message: l.message,
+        check_id: null,
+        path: pkg.path === "." ? "package.json" : `${pkg.path}/package.json`,
+      });
+    }
+  }
   recordContextTools(s.contexts, r.results);
   redactSet(r, s);
   return s;

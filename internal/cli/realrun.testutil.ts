@@ -170,7 +170,12 @@ export interface Report {
     snapshot_algorithm: string;
     git: { commit: string; dirty: string } | null;
   };
-  limitations: { reason_code: string; path: string | null }[];
+  limitations: {
+    reason_code: string;
+    message: string;
+    check_id: string | null;
+    path: string | null;
+  }[];
   selection: { prerequisites_run: string[] };
   contexts: { id: string; tools: { name: string; digest: string | null }[] }[];
   checks: {

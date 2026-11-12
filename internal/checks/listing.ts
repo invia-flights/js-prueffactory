@@ -100,6 +100,19 @@ export interface ListedContext {
    * Context and for a package without tests.
    */
   tests: ListedTests | null;
+  /**
+   * limitations are the gaps Discovery found in what it read for a package
+   * Context, such as test file patterns it did not expand. Empty for the
+   * project Context and for a package without a gap. The Report lists the
+   * same Limitations.
+   */
+  limitations: ListedLimitation[];
+}
+
+/** ListedLimitation is a gap of Discovery with its reason code and text. */
+export interface ListedLimitation {
+  reason_code: string;
+  message: string;
 }
 
 /** ListedTests is the test setup of a package as discovery read it. */
@@ -277,6 +290,15 @@ export const ListingShape: ObjectShape = object<Listing>([
             ]),
           ),
         ],
+        [
+          "limitations",
+          array(
+            object<ListedLimitation>([
+              ["reason_code", string],
+              ["message", string],
+            ]),
+          ),
+        ],
       ]),
     ),
   ],
@@ -335,6 +357,10 @@ export function list(
       node: null,
       node_unsupported: "",
       tests: null,
+      limitations: (c.package?.limitations ?? []).map((x) => ({
+        reason_code: x.reason_code,
+        message: x.message,
+      })),
     };
     if (c.node !== null) {
       lc.node = {
