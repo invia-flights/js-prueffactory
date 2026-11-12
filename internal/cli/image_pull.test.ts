@@ -195,6 +195,22 @@ test("the daemon's line in the Evidence is redacted like other tool text", async
   assert.doesNotMatch(reasonOf(r, "security.secrets"), /denied|token/);
 });
 
+test("the progress lines of a pull that fails carry no text of the registry", async (t) => {
+  const canary = "canary-text-of-the-registry";
+  const r = await run(t, {
+    calls: pullFails("gitleaks", `Error response from daemon: ${canary}`),
+  });
+
+  assert.doesNotMatch(r.stderr, new RegExp(canary));
+  assert.match(
+    r.stderr,
+    /pulling image \S*gitleaks\S* failed; trying again in/,
+  );
+  assert.match(r.stderr, /image \S*gitleaks\S* could not be pulled/);
+  // The line stays where the redaction of the Report reaches it.
+  assert.match(evidenceOf(r, "security.secrets"), new RegExp(canary));
+});
+
 test("a Node image that cannot be pulled costs the Checks that need it, and the Snapshot still reaches Docker with the other image", async (t) => {
   const line =
     "Error response from daemon: received unexpected HTTP status: 503";

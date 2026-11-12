@@ -28,6 +28,7 @@ import {
   lastLine,
   trimSpace,
 } from "./common.ts";
+import { shownWord } from "../checks/shown_text.ts";
 import { type Driver, rfc3339 } from "./driver.ts";
 import { type ProcessView, realProcesses } from "./procid.ts";
 import { abandoned, goneAlready } from "./sweep.ts";
@@ -78,7 +79,7 @@ export class LockBusyError extends Error {
     const who =
       holder === undefined
         ? "by a holder that could not be identified"
-        : `by Run ${holder.runID} on host ${holder.host}, taken at ${holder.taken}`;
+        : `by Run ${shownWord(holder.runID, "run ID")} on host ${shownWord(holder.host, "host name")}, taken at ${shownWord(holder.taken, "time")}`;
     super(
       `the lock ${lock} is held ${who}, and it was still held after waiting ${String(Math.round(waitedMs / 1000))}s`,
     );
@@ -125,8 +126,9 @@ export class HeldLock {
       if (goneAlready(err)) {
         return;
       }
+      // Only words of the tool: the daemon's answer may carry project text.
       this.#warn(
-        `warning: cannot remove the lock ${this.name}: ${errorMessage(err)}; remove it with: docker rm --force ${this.name}`,
+        `warning: cannot remove the lock ${this.name}; remove it with: docker rm --force ${this.name}`,
       );
     }
   }

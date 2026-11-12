@@ -74,7 +74,7 @@ export async function pullImages(
         if (again) {
           const wait = waits[attempt - 1] ?? 0;
           r.log.print(
-            `pulling image ${ref} failed (${line}); trying again in ${String(wait / 1000)} s`,
+            `pulling image ${ref} failed; trying again in ${String(wait / 1000)} s`,
           );
           await waitFor(signal, wait);
           if (aborted(signal)) {
@@ -84,7 +84,10 @@ export async function pullImages(
         }
         r.pullFailures.set(ref, line);
         out.firstFailure ??= err instanceof Error ? err : new Error(line);
-        r.log.print(`image ${ref} could not be pulled: ${line}`);
+        // The registry's line is project-adjacent text: it goes into the
+        // artifact image-pull.txt, where the redaction of the Report reaches
+        // it, and not into a progress line.
+        r.log.print(`image ${ref} could not be pulled`);
         break;
       }
     }

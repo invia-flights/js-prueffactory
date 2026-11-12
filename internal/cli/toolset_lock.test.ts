@@ -267,6 +267,61 @@ test("a lock whose holder is alive is waited for until the step limit, and the C
   assert.equal(r.report.run.status, "incomplete");
 });
 
+test("a lock that cannot be removed is one warning with the command that removes it, and no text of the daemon", async (t) => {
+  const canary = "canary-text-of-the-daemon";
+  const docker = standInDocker(t, {
+    ...emptyToolset(),
+    calls: [
+      {
+        match: `rm --force ${lock}`,
+        exit: 1,
+        stderr: `Error response from daemon: ${canary}\n`,
+      },
+    ],
+  });
+
+  const r = await start(t, docker, {});
+
+  assert.equal(r.code, 0, r.stderr);
+  const warnings = r.stderr
+    .split("\n")
+    .filter((l) => l.includes("cannot remove the lock"));
+  assert.equal(warnings.length, 1, r.stderr);
+  assert.ok(
+    warnings[0]?.endsWith(
+      `warning: cannot remove the lock ${lock}; remove it with: docker rm --force ${lock}`,
+    ),
+    warnings[0],
+  );
+  assert.doesNotMatch(r.stderr, new RegExp(canary));
+});
+
+test("the holder of a lock is shown without control characters and in a bounded length", async (t) => {
+  const docker = standInDocker(t);
+  const holder: Holder = {
+    ...live(new Date(Date.now() + hour)),
+    runID: "run\u001b[31mred\u0007",
+    host: `host\u0001${"x".repeat(5_000)}`,
+  };
+
+  const r = await start(
+    t,
+    docker,
+    { toolsetStepMs: 1_500 },
+    plantWhenPreparing(docker, lock, holder),
+  );
+
+  const reason = reasonOf(r, "lint.correctness");
+  assert.match(
+    reason,
+    new RegExp(`the lock ${lock} is held by Run \\(run ID with unusual`),
+  );
+  // eslint-disable-next-line no-control-regex -- the point of the test
+  assert.doesNotMatch(reason, /[\u0000-\u001f\u007f]/);
+  assert.ok(reason.length < 400, `${String(reason.length)} characters`);
+  assert.ok(reason.includes(rfc3339(holder.taken)), reason);
+});
+
 test("a lock step that fails for another reason is reported with its own cause and never as busy", async (t) => {
   const docker = standInDocker(t, {
     calls: [
