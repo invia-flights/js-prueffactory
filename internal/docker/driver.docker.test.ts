@@ -72,6 +72,48 @@ test("a volume receives a tar stream and a container reads it without a host mou
   assert.notEqual(res.exitCode, 0, "wrote into a read-only mount");
 });
 
+test("a file of a volume is copied out as a stream, its size is known, and a missing file is null", async (t) => {
+  const { d, image } = await realDriver(t, "driver-stream");
+  const vol = await d.createVolume(never, "data");
+  const text = "a line\n".repeat(100_000);
+  await d.putTar(never, vol, image, tarOf({ "events.jsonl": text }));
+
+  const pieces: Buffer[] = [];
+  const size = await d.streamVolumeFile(
+    never,
+    { name: "events-a", image, volume: vol, path: "/data/events.jsonl" },
+    (p) => {
+      pieces.push(Buffer.from(p));
+      return true;
+    },
+  );
+  assert.equal(size, text.length);
+  assert.equal(Buffer.concat(pieces).toString(), text);
+
+  // The reader can stop the copy; the size is still the file's.
+  let got = 0;
+  const stopped = await d.streamVolumeFile(
+    never,
+    { name: "events-b", image, volume: vol, path: "/data/events.jsonl" },
+    (p) => {
+      got += p.length;
+      return false;
+    },
+  );
+  assert.equal(stopped, text.length);
+  assert.ok(got > 0 && got <= text.length);
+
+  const missing = await d.streamVolumeFile(
+    never,
+    { name: "events-c", image, volume: vol, path: "/data/none.jsonl" },
+    () => true,
+  );
+  assert.equal(missing, null);
+  // The containers that held the volume are gone.
+  const left = docker("ps", "--all", "--quiet", "--filter", d.runFilter());
+  assert.equal(left.stdout.trim(), "");
+});
+
 test("a non-zero exit and the output are reported", async (t) => {
   const { d, image } = await realDriver(t, "driver-bbbb");
   const res = await d.runContainer(never, {

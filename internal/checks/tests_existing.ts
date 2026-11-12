@@ -14,7 +14,7 @@ import {
   RunnerMocha,
   RunnerNodeTest,
 } from "../discovery/discovery.ts";
-import { type ContainerResult, NetworkNone } from "../docker/driver.ts";
+import type { ContainerResult } from "../docker/driver.ts";
 import { withTimeout } from "../gocompat/context.ts";
 import { clean, isAbs } from "../gocompat/path.ts";
 import { trimSpace } from "../gocompat/strings.ts";
@@ -44,6 +44,11 @@ import { type Input, type Result, untrusted } from "./input.ts";
 import { packageInstallID, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { unresolvedServices } from "./services.ts";
+import {
+  type EventLimits,
+  EventReader,
+  type SuiteEvents,
+} from "./test_events.ts";
 import { eventLimitations } from "./test_visibility.ts";
 import {
   firstErrorLine,
@@ -482,35 +487,39 @@ function commandOverrides(
 const readEventsTimeout = 60n * second;
 
 /**
- * readEvents reads the reporter's event file from its volume. It does not
- * depend on the Check's own signal, because it is needed most after a
- * timeout or a cancellation.
+ * readEvents reads the reporter's event file from its volume, as a stream
+ * copied out of a container that never runs, so that its size is bounded by
+ * the event file limits and not by what captured output can hold. It does
+ * not depend on the Check's own signal, because it is needed most after a
+ * timeout or a cancellation. A file that is not there, or a copy that did
+ * not work, gives events with no line.
  */
 export async function readEvents(
   input: Input,
   image: string,
   volume: string,
   suffix: string,
-): Promise<Buffer | null> {
+  limits: Partial<EventLimits> = {},
+): Promise<SuiteEvents> {
+  const reader = new EventReader(limits);
   const drv = input.docker;
   if (drv === null) {
-    return null;
+    return reader.finish(null);
   }
   const r = withTimeout(new AbortController().signal, readEventsTimeout);
+  let size: number | null = null;
   try {
-    const c = await drv.runContainer(r.signal, {
-      name: "events-" + suffix,
-      image,
-      cmd: ["cat", eventsFile],
-      mounts: [{ volume, path: eventsMount, readOnly: true }],
-      network: NetworkNone,
-    });
-    return c.exitCode === 0 ? c.stdout : null;
+    size = await drv.streamVolumeFile(
+      r.signal,
+      { name: "events-" + suffix, image, volume, path: eventsFile },
+      (bytes) => reader.write(bytes),
+    );
   } catch {
-    return null;
+    // What was read stays; a copy that did not start gives no events.
   } finally {
     r.cancel();
   }
+  return reader.finish(size);
 }
 
 // --- Findings of a suite that did not get going ---

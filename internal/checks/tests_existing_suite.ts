@@ -17,8 +17,9 @@ import type { Input, Result } from "./input.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { addWarningsEnv, recordSuiteRun } from "./runtime_warnings.ts";
 import { startServices } from "./services.ts";
-import { parseTestEvents, type SuiteEvents } from "./test_events.ts";
+import type { SuiteEvents } from "./test_events.ts";
 import { sourceSpecLimitations } from "./test_files_probe.ts";
+import { eventGapLimitations, eventGapText } from "./test_visibility.ts";
 import { suiteResults } from "./test_report.ts";
 import { addCoverage } from "./tests_coverage.ts";
 import {
@@ -132,12 +133,13 @@ export async function launchSuite(
     }
 
     // Whatever the reporter recorded stays, however the run ended.
-    const ev = parseTestEvents(await readEvents(input, image, events, suffix));
+    const ev = await readEvents(input, image, events, suffix);
     recordSuiteRun(input, res, ev, c);
     const limitations = res.limitations;
     if (l.eventLimitations !== null) {
       appendAll(limitations, l.eventLimitations(ev));
     }
+    appendAll(limitations, eventGapLimitations(input, ev));
     appendAll(limitations, sourceSpecLimitations(input, ev));
     const sr = suiteResults(input, ev, l.native);
     res.findings = sr.findings;
@@ -196,10 +198,18 @@ export function finishSuite(
     commandLogArtifact(logPath, res.command ?? [], c),
   );
   res.status = StatusCompleted;
-  if (ev.ended) {
+  if (ev.ended && !ev.incomplete) {
     return;
   }
-  if (c.oomKilled) {
+  if (ev.incomplete) {
+    // Part of the event file was not read, so the missing end event, a test
+    // without a result and a run without any event line that could be read
+    // say nothing about the run. No Gate and no never_run result is derived
+    // from the gap (the Limitation test_events_skipped has the numbers).
+    res.status = StatusPartial;
+    res.reasonCode = "test_events_incomplete";
+    res.reason = `the tool could not read the whole test event file (${eventGapText(ev)}), so the counts of tests are lower bounds${c.oomKilled ? `; the test process also ran out of its ${String(ContainerMemoryMB)} MB of memory` : ""}`;
+  } else if (c.oomKilled) {
     res.status = StatusPartial;
     res.reasonCode = "out_of_memory";
     res.reason = `the test process ran out of its ${String(ContainerMemoryMB)} MB of memory, so the tests not yet run are reported as never run`;
