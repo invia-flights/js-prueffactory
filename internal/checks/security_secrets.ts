@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { PassThrough, type Writable } from "node:stream";
 
 import { classify, TestData } from "../discovery/discovery.ts";
-import { clean, join } from "../gocompat/path.ts";
+import { clean } from "../gocompat/path.ts";
 import { type Schema, GoSlice, unmarshal } from "../gocompat/unmarshal.ts";
 import { decodeRune, goString, trimSpaceBytes } from "../gocompat/utf8.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
@@ -658,7 +658,7 @@ function readSourceFile(dir: string, rel: string): SourceFile | null {
   // anywhere on the host. A file left unread only costs the finding its
   // column and the redaction its value; the finding itself stays.
   try {
-    const data = readCapped(join(dir, rel), maxProjectFileBytes);
+    const data = readCapped(dir, rel, maxProjectFileBytes);
     return new SourceFile(
       Buffer.from(data.buffer, data.byteOffset, data.byteLength),
     );
