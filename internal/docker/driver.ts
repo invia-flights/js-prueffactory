@@ -282,6 +282,40 @@ export class ContainerOutputLost extends Error {
   }
 }
 
+// CliFailed is what a CLI call throws when it exits with a non-zero code. line
+// is the last line of the call's stderr, trimmed: the daemon's own words.
+export class CliFailed extends Error {
+  readonly line: string;
+  constructor(message: string, line: string) {
+    super(message);
+    this.name = "CliFailed";
+    this.line = line;
+  }
+}
+
+// PullFailed is what pull throws for an image that is not there and could not
+// be pulled. line is what the daemon said last. permanent is true for an answer
+// that will not change when the pull is tried again: the image does not exist
+// or access to it is denied.
+export class PullFailed extends Error {
+  readonly ref: string;
+  readonly line: string;
+  readonly permanent: boolean;
+  constructor(ref: string, line: string, cause: unknown) {
+    super(`cannot pull ${ref}: ${errorMessage(cause)}`, { cause });
+    this.name = "PullFailed";
+    this.ref = ref;
+    this.line = line;
+    this.permanent = permanentPullAnswer.test(line);
+  }
+}
+
+// permanentPullAnswer matches the daemon's and registries' words for an image
+// that does not exist or that the caller may not pull. Anything else, such as a
+// 5xx answer, a timeout or a lost connection, may pass.
+const permanentPullAnswer =
+  /\b(?:manifest unknown|name unknown|not found|no such image|does not exist|access denied|denied|unauthorized|forbidden)\b/i;
+
 // lostAttachPollMs is how often the driver asks whether a container whose
 // attach ended has ended.
 const lostAttachPollMs = 250;
@@ -534,8 +568,10 @@ export class Driver {
       });
     }
     if (code !== 0) {
-      throw new Error(
-        `docker ${args.slice(0, 2).join(" ")} failed (exit ${String(code)}): ${lastLine(Buffer.concat(errb).toString())}`,
+      const line = lastLine(Buffer.concat(errb).toString());
+      throw new CliFailed(
+        `docker ${args.slice(0, 2).join(" ")} failed (exit ${String(code)}): ${line}`,
+        line,
       );
     }
     return Buffer.concat(out);
@@ -631,8 +667,9 @@ export class Driver {
     return info;
   }
 
-  // pull makes sure an image is present locally. Images are pulled by digest,
-  // so an image that exists is exactly the pinned one.
+  // pull makes sure an image is present locally, with one attempt to pull it.
+  // Images are pulled by digest, so an image that exists is exactly the pinned
+  // one. A failed pull throws PullFailed; the Preparation phase tries again.
   async pull(signal: AbortSignal, ref: string): Promise<void> {
     try {
       await this.output(signal, [
@@ -651,9 +688,11 @@ export class Driver {
     try {
       await this.output(signal, ["pull", "--quiet", ref]);
     } catch (err) {
-      throw new Error(`cannot pull ${ref}: ${errorMessage(err)}`, {
-        cause: err,
-      });
+      throw new PullFailed(
+        ref,
+        err instanceof CliFailed ? err.line : errorMessage(err),
+        err,
+      );
     }
   }
 

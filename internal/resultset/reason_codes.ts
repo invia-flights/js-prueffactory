@@ -22,6 +22,7 @@ export const reasonCodes = [
   "findings_cut",
   "generator_failed",
   "helper_failed",
+  "image_pull_failed",
   "include_not_resolved",
   "init_service_not_started",
   "install_out_of_memory",
