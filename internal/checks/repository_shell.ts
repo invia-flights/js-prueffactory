@@ -8,6 +8,7 @@ import {
   type Finding,
   NotApplicable,
   StatusCompleted,
+  StatusPartial,
 } from "../resultset/types.ts";
 import { newLimitation } from "../resultset/zero.ts";
 import { ShellCheck } from "../toolset/shellcheck.ts";
@@ -111,6 +112,10 @@ async function runShell(signal: AbortSignal, input: Input): Promise<Result> {
   if (findings.length > shellMaxFindings) {
     const cut = findings.length - shellMaxFindings;
     findings.length = shellMaxFindings;
+    res.status = StatusPartial;
+    res.reasonCode = "check_could_not_run_on_some_files";
+    res.reason =
+      "some Findings are missing from this Check; see the Limitations";
     res.limitations = [
       newLimitation({
         reason_code: "findings_cut",
