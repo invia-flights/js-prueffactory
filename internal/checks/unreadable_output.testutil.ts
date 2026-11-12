@@ -22,8 +22,11 @@ import { maxRawOutputBytes } from "./tool_output.ts";
 export interface Answer {
   exitCode?: number;
   stdout?: string | Uint8Array;
-  stderr?: string;
+  stderr?: string | Uint8Array;
   oomKilled?: boolean;
+  /** stdoutTruncated and stderrTruncated: the Docker wrapper cut the stream. */
+  stdoutTruncated?: boolean;
+  stderrTruncated?: boolean;
 }
 
 export function container(a: Answer): ContainerResult {
@@ -32,6 +35,8 @@ export function container(a: Answer): ContainerResult {
     oomKilled: a.oomKilled ?? false,
     stdout: Buffer.from(a.stdout ?? ""),
     stderr: Buffer.from(a.stderr ?? ""),
+    stdoutTruncated: a.stdoutTruncated ?? false,
+    stderrTruncated: a.stderrTruncated ?? false,
     stoppedAfterGrace: false,
   };
 }

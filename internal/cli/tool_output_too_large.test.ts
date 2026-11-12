@@ -66,9 +66,13 @@ test("a tool that printed more than 32 MiB ends its Check tool_error with tool_o
 test("output of exactly 32 MiB is parsed as before", async (t) => {
   const original = copyProject(t, "clean-mocha");
 
-  const r = await standInRun(t, ["test", original, "--only", "quality.clones"], {
-    containers: [{ match: clonesCmd, stdout: document(maxCapture) }],
-  });
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", "quality.clones"],
+    {
+      containers: [{ match: clonesCmd, stdout: document(maxCapture) }],
+    },
+  );
 
   const e = oneExecution(lintReport(r), "quality.clones");
   assert.equal(e.status, "completed", `${reasonOf(r, "quality.clones")}`);
@@ -82,9 +86,13 @@ test("output of 32 MiB and one byte is too large even when what was kept is a wh
   // all that the tool printed.
   const out = Buffer.concat([document(maxCapture), Buffer.from("\n")]);
 
-  const r = await standInRun(t, ["test", original, "--only", "quality.clones"], {
-    containers: [{ match: clonesCmd, stdout: out }],
-  });
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", "quality.clones"],
+    {
+      containers: [{ match: clonesCmd, stdout: out }],
+    },
+  );
 
   const e = oneExecution(lintReport(r), "quality.clones");
   assert.equal(e.status, "tool_error", r.stderr);
@@ -94,17 +102,117 @@ test("output of 32 MiB and one byte is too large even when what was kept is a wh
 test("a stderr beyond 32 MiB does not make a Check that reads only stdout too large", async (t) => {
   const original = copyProject(t, "clean-mocha");
 
-  const r = await standInRun(t, ["test", original, "--only", "quality.clones"], {
-    containers: [
-      {
-        match: clonesCmd,
-        stdout: document(1024),
-        stderr: Buffer.alloc(maxCapture + 1024, "e"),
-      },
-    ],
-  });
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", "quality.clones"],
+    {
+      containers: [
+        {
+          match: clonesCmd,
+          stdout: document(1024),
+          stderr: Buffer.alloc(maxCapture + 1024, "e"),
+        },
+      ],
+    },
+  );
 
   const e = oneExecution(lintReport(r), "quality.clones");
   assert.equal(e.status, "completed", `${reasonOf(r, "quality.clones")}`);
   assert.equal(e.reason_code, null);
+});
+
+// Files that the Run reads out of a volume with `cat` are captured output too.
+
+/** bigFile is the start of a file of more than the limit: it is cut at the limit. */
+function bigFile(head: string): Buffer {
+  return Buffer.concat([
+    Buffer.from(head),
+    Buffer.alloc(maxCapture + 1024, "x"),
+  ]);
+}
+
+// What the probe of the suite's test files answers; the install ends with it.
+const probeAnswer =
+  '@@JSPF-PROBE@@{"ok":true,"noFiles":false,"spec":["/work/test/add.test.js"],"file":[],"require":[],"import":[]}\n';
+
+test("the manifest of the installed Mocha that is larger than 32 MiB is a tool problem of tests.existing, not a missing runner and no Gate", async (t) => {
+  const original = copyProject(t, "clean-mocha");
+
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", "tests.existing"],
+    {
+      containers: [
+        {
+          match: { cmd: "cat /work/node_modules/mocha/package.json" },
+          stdout: bigFile('{"version":"11.0.0","padding":"'),
+        },
+      ],
+    },
+  );
+
+  const s = lintReport(r);
+  const e = oneExecution(s, "tests.existing");
+  assert.equal(e.status, "tool_error", r.stderr);
+  assert.equal(e.reason_code, "tool_output_too_large");
+  assert.match(
+    reasonOf(r, "tests.existing"),
+    /the tool printed more than 32 MiB/,
+  );
+  assert.equal(e.gate, 0);
+  assert.deepEqual(findingsOf(s, "tests.existing"), []);
+  assert.equal(r.code, 2, r.stderr);
+});
+
+test("a package-lock.json that npm install wrote and that is larger than 32 MiB is not kept and not scanned, and the Report says so", async (t) => {
+  const original = copyProject(t, "no-lockfile");
+
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", "package.install"],
+    {
+      containers: [
+        {
+          match: { cmd: "cat /work/package-lock.json" },
+          stdout: bigFile('{"name":"no-lockfile","lockfileVersion":3,"pad":"'),
+        },
+        { match: { cmd: "mocha-probe.js" }, stdout: probeAnswer },
+      ],
+    },
+  );
+
+  const s = lintReport(r);
+  const e = oneExecution(s, "package.install");
+  assert.equal(e.status, "completed", r.stderr);
+  const l = s.limitations.find(
+    (x) => x.reason_code === "lockfile_not_produced",
+  );
+  assert.ok(l, JSON.stringify(s.limitations));
+  assert.match(l.message, /larger than the Docker wrapper keeps \(32 MiB\)/);
+  assert.equal(
+    s.artifacts.some((a) => a.path.endsWith("package-lock.json")),
+    false,
+    "a cut lockfile is not an artifact",
+  );
+});
+
+test("a Mocha probe that printed more than 32 MiB is a Limitation of the test files, not a probe that answered", async (t) => {
+  const original = copyProject(t, "clean-mocha");
+
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", "package.install"],
+    {
+      containers: [
+        { match: { cmd: "mocha-probe.js" }, stdout: bigFile(probeAnswer) },
+      ],
+    },
+  );
+
+  const s = lintReport(r);
+  const l = s.limitations.find(
+    (x) => x.reason_code === "test_files_not_resolved",
+  );
+  assert.ok(l, JSON.stringify(s.limitations));
+  assert.match(l.message, /the tool printed more than 32 MiB/);
 });
