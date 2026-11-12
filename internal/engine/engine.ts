@@ -191,6 +191,7 @@ export class RunState {
   cancelled = false;
 
   #cleaned = false;
+  #warnedTmpDir = false;
   #aborted = false;
   // #removing is the removal in progress: one at a time.
   #removing: Promise<void> = Promise.resolve();
@@ -261,11 +262,14 @@ export class RunState {
       if (this.tmpDir !== "") {
         try {
           rmSync(this.tmpDir, { recursive: true, force: true });
-        } catch {
+        } catch (err) {
           // The copy of the project, its .env included, is still on disk.
-          this.log.print(
-            `warning: could not remove the temporary folder ${this.tmpDir}`,
-          );
+          if (!this.#warnedTmpDir) {
+            this.#warnedTmpDir = true;
+            this.log.print(
+              `warning: could not remove the temporary folder ${this.tmpDir}: ${errorMessage(err)}`,
+            );
+          }
         }
       }
     });
