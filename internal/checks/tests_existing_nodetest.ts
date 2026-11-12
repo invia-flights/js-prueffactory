@@ -23,6 +23,7 @@ import {
   nativeEnvPrefix,
   overrideLimitations,
 } from "./tests_existing_suite.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
  * nodeTestReporterScript is js/node-test-reporter.js, as it is in the
@@ -73,7 +74,7 @@ export function planNodeTestArgs(
   let inserted = false;
   const insert = (): void => {
     if (!inserted) {
-      p.args.push(...ours);
+      appendAll(p.args, ours);
       inserted = true;
     }
   };
@@ -87,12 +88,12 @@ export function planNodeTestArgs(
     if (a.file || a.name === "--") {
       insert();
     }
-    p.args.push(...a.words);
+    appendAll(p.args, a.words);
     if (a.file || a.name === "--") {
       continue;
     }
     if (a.name !== "test-name-pattern" && a.name !== "test-skip-pattern") {
-      p.nativeOptions.push(...a.words);
+      appendAll(p.nativeOptions, a.words);
     }
   }
   insert();

@@ -48,6 +48,7 @@ import {
   unknownReason,
 } from "./index.ts";
 import { ruleOf } from "./parts.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 type ValueReader = (
   idx: Index,
@@ -242,7 +243,7 @@ export function sideIndicators(idx: Index): SideIndicator[] {
     if (rows.length === 0) {
       rows.push(base); // measured, but no value to show
     }
-    out.push(...rows);
+    appendAll(out, rows);
   }
   return out;
 }

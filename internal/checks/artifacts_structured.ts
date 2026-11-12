@@ -38,6 +38,7 @@ import {
 } from "./structured_parse.ts";
 import { targetIndex } from "./target_index.ts";
 import { buildOutputRoot } from "./syntax_parse.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export {
   type ParseError,
@@ -108,7 +109,7 @@ function runStructured(input: Input): Result {
     compareBytes(a.locations[0]?.path ?? "", b.locations[0]?.path ?? ""),
   );
 
-  limitations.push(...tooLargeLimitation(structuredID, tooLarge));
+  appendAll(limitations, tooLargeLimitation(structuredID, tooLarge));
   if (unreadable.length > 0) {
     res.status = StatusPartial;
     res.reasonCode = "check_could_not_run_on_some_files";

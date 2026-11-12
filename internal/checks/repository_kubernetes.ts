@@ -60,6 +60,7 @@ import {
 } from "./repository_helm.ts";
 import { shownPath } from "./shown_text.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export { kubernetesID } from "./kubernetes_results.ts";
 
@@ -201,11 +202,11 @@ async function runKubernetes(
       return res;
     }
     const [chartInputs, left] = renderedInputs(input, charts, rendered);
-    inputs.push(...chartInputs);
-    limitations.push(...left);
+    appendAll(inputs, chartInputs);
+    appendAll(limitations, left);
   }
-  limitations.push(...tooLargeLimitation(kubernetesID, tooLarge));
-  limitations.push(...tooDeepLimitation(kubernetesID, tooDeep));
+  appendAll(limitations, tooLargeLimitation(kubernetesID, tooLarge));
+  appendAll(limitations, tooDeepLimitation(kubernetesID, tooDeep));
 
   const analysis = newKubeAnalysis();
   const outputs = new ToolOutputs(kubernetesID, input.context.id);
@@ -237,6 +238,7 @@ async function runKubernetes(
           cmd,
           "",
           undefined,
+          // eslint-disable-next-line no-restricted-syntax -- a chunk holds at most filesPerContainer files
           ...copies,
         );
         return {
@@ -265,7 +267,7 @@ async function runKubernetes(
     compareBytes(a.locations[0]?.path ?? "", b.locations[0]?.path ?? ""),
   );
   res.findings = findings;
-  limitations.push(...analysis.limitations());
+  appendAll(limitations, analysis.limitations());
   res.status = StatusCompleted;
   outputs.apply(res);
   return res;

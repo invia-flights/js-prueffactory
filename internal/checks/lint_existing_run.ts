@@ -36,6 +36,7 @@ import { workMount, workPath } from "./package_install.ts";
 import { cutTitle } from "./repo_findings.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 interface LintTool {
   name: string;
@@ -185,7 +186,7 @@ export async function runLintExisting(
   const commands: string[][] = [];
   for (const o of outcomes) {
     res.findings = [...(res.findings ?? []), ...o.findings];
-    limitations.push(...o.limitations);
+    appendAll(limitations, o.limitations);
     if (o.failed === null) {
       answered++;
     } else {
@@ -273,7 +274,7 @@ export function joinCommands(commands: string[][]): string[] {
     if (i > 0) {
       out.push("&&");
     }
-    out.push(...c);
+    appendAll(out, c);
   });
   return out;
 }

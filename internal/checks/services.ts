@@ -333,6 +333,7 @@ async function waitForService(
       );
     }
     try {
+      // eslint-disable-next-line no-restricted-syntax -- the probe is the short command of a database family that the code pins
       const res = await drv.exec(signal, container, ...probe);
       if (res.exitCode === 0) {
         return "";

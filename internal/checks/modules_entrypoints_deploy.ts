@@ -34,6 +34,7 @@ import {
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { candidates, dockerfileTargets } from "./repo_targets.ts";
 import { chartFile, helmCharts, templatesPrefix } from "./repository_helm.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** startedEntry is a production entry point that a deployment file starts. */
 export interface StartedEntry {
@@ -259,7 +260,7 @@ function scriptFiles(
   for (const words of steps) {
     const inner = npmRunScript(words);
     if (inner !== "") {
-      out.push(...scriptFiles(inner, scripts, inStack));
+      appendAll(out, scriptFiles(inner, scripts, inStack));
       continue;
     }
     const f = nodeCommandFile(words);
@@ -357,7 +358,7 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
 
   const out: DeploymentCommand[] = [];
   for (const f of sortStrings([...byFile.keys()])) {
-    out.push(...(byFile.get(f) ?? []));
+    appendAll(out, byFile.get(f) ?? []);
   }
   return out;
 }

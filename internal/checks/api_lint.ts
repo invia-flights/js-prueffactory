@@ -57,6 +57,7 @@ import { selected } from "./selection.ts";
 import { shownPath } from "./shown_text.ts";
 import { targetIndex } from "./target_index.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const apiLintID = "api.lint";
 const reasonNotParseable = "file_not_parseable";
@@ -199,8 +200,8 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
   const tooDeep: string[] = [];
   const tooLarge: string[] = [];
   const targets = openAPITargets(input.project, tooDeep, tooLarge);
-  limitations.push(...tooDeepLimitation(apiLintID, tooDeep));
-  limitations.push(...tooLargeLimitation(apiLintID, tooLarge));
+  appendAll(limitations, tooDeepLimitation(apiLintID, tooDeep));
+  appendAll(limitations, tooLargeLimitation(apiLintID, tooLarge));
   const env = { REDOCLY_TELEMETRY: "off" };
   res.command = [
     "redocly",
@@ -360,7 +361,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     if (found === undefined) {
       continue;
     }
-    findings.push(...found);
+    appendAll(findings, found);
 
     if (copy !== null) {
       limitations.push({

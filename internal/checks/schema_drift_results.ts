@@ -30,6 +30,7 @@ import { type Input, type Result, untrusted } from "./input.ts";
 import { errTooLarge, maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { ruleDriftChanged } from "./names.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const schemaDriftID = "schema.drift";
 
@@ -552,7 +553,7 @@ function canonicalJSON(v: JSONValue): string {
         );
       });
       next.push("\n" + indent + "}");
-      work.push(...next.reverse());
+      appendAll(work, next.reverse());
     } else if (Array.isArray(x)) {
       if (x.length === 0) {
         parts.push("[]");
@@ -566,7 +567,7 @@ function canonicalJSON(v: JSONValue): string {
         });
       });
       next.push("\n" + indent + "]");
-      work.push(...next.reverse());
+      appendAll(work, next.reverse());
     } else if (x instanceof JSONNumber) {
       parts.push(x.text);
     } else if (typeof x === "string") {

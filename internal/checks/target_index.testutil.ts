@@ -37,5 +37,9 @@ export function countIndexWork(t: TestContext): IndexWork {
 
 /** mostWork is the highest count of one file, or 0 when there is none. */
 export function mostWork(m: ReadonlyMap<string, number>): number {
-  return Math.max(0, ...m.values());
+  let most = 0;
+  for (const n of m.values()) {
+    most = Math.max(most, n);
+  }
+  return most;
 }

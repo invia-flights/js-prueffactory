@@ -29,6 +29,7 @@ import {
 } from "./tests_existing.ts";
 import { testArtifactCheck, testLogPath, testLogStem } from "./tests_repeat.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** SuiteLaunch is what differs between runners when the suite's container is started. */
 export interface SuiteLaunch {
@@ -135,9 +136,9 @@ export async function launchSuite(
     recordSuiteRun(input, res, ev, c);
     const limitations = res.limitations;
     if (l.eventLimitations !== null) {
-      limitations.push(...l.eventLimitations(ev));
+      appendAll(limitations, l.eventLimitations(ev));
     }
-    limitations.push(...sourceSpecLimitations(input, ev));
+    appendAll(limitations, sourceSpecLimitations(input, ev));
     const sr = suiteResults(input, ev, l.native);
     res.findings = sr.findings;
     res.inventory = {
@@ -224,8 +225,8 @@ export function finishSuite(
     res.reason = `${res.reason ?? ""} ${end.noEvents}.`;
   } else if (!ev.started) {
     const [findings, limitations] = end.notStarted();
-    (res.findings ??= []).push(...findings);
-    (res.limitations ??= []).push(...limitations);
+    appendAll((res.findings ??= []), findings);
+    appendAll((res.limitations ??= []), limitations);
   } else {
     (res.findings ??= []).push(end.aborted());
   }
