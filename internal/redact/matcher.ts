@@ -18,8 +18,7 @@ export type NoteStretch = (sources: readonly string[]) => void;
 const empty = -1;
 
 /**
- * Matcher holds the automaton of a list of patterns. Patterns of no bytes are
- * ignored.
+ * Matcher holds the automaton of a list of patterns, which are not empty.
  */
 export class Matcher {
   // The trie: node 0 is the root. A node has the number of the pattern that
@@ -49,16 +48,6 @@ export class Matcher {
       this.#insert(i, p.bytes);
     }
     this.#link();
-  }
-
-  /** size is the number of patterns the Matcher holds. */
-  get size(): number {
-    return this.#patterns.length;
-  }
-
-  /** nodes is the number of states of the automaton. */
-  get nodes(): number {
-    return this.#nodes;
   }
 
   #slot(node: number, b: number): number {
@@ -126,10 +115,6 @@ export class Matcher {
   }
 
   #insert(index: number, bytes: Uint8Array): void {
-    if (bytes.length === 0) {
-      this.#lengths.push(0);
-      return;
-    }
     this.#lengths.push(bytes.length);
     let node = 0;
     for (const b of bytes) {

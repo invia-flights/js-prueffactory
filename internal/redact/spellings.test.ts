@@ -272,6 +272,11 @@ describe("strings with a lone surrogate", () => {
       "\ufffd " + Placeholder,
       1,
     ]);
+    // A value with a lone surrogate has no percent-encoded spelling of its
+    // own; registering it does not fail and it is found as U+FFFD.
+    const odd = newRedactor();
+    odd.add("ab\ud800cdef");
+    assert.deepEqual(odd.string("x ab\ud800cdef"), ["x " + Placeholder, 1]);
     const clean = "\ud800 nothing";
     assert.equal(r.string(clean)[0], clean);
   });
