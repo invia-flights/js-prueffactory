@@ -31,12 +31,14 @@ import {
 import type { Dirent, Stats } from "node:fs";
 import type { Writable } from "node:stream";
 
+import { shownPath } from "../checks/shown_text.ts";
 import {
   byteString,
   errnoText,
   fromByteString,
   fsPath,
   GoError,
+  isNotExist,
   pathError,
 } from "../gocompat/os.ts";
 import { rel } from "../gocompat/filepath.ts";
@@ -296,7 +298,9 @@ async function scan(
     await pacer.next();
     const r = rel(root, path) ?? path;
     if (err !== null) {
-      limit("unreadable_path", `cannot read ${r}: ${err.message}`, r);
+      // err names the path it failed on, as the system call wrote it.
+      const text = err.message.split(path).join(shownAt(root, path));
+      limit("unreadable_path", `cannot read ${shownRel(r)}: ${text}`, r);
       return d?.dir ? skipDir : undefined;
     }
     if (r === "." || d === null) return undefined;
@@ -317,7 +321,7 @@ async function scan(
       if ("why" in link) {
         limit(
           "symlink_outside_root",
-          `symlink ${r} ${link.why} and was left out`,
+          `symlink ${shownRel(r)} ${link.why} and was left out`,
           r,
         );
         return undefined;
@@ -337,7 +341,7 @@ async function scan(
     } else {
       limit(
         "special_file",
-        `${r} is a special file (${d.mode}) and was left out`,
+        `${shownRel(r)} is a special file (${d.mode}) and was left out`,
         r,
       );
     }
@@ -506,21 +510,28 @@ async function addFile(
   limit: (code: string, message: string, path: string) => void,
   pacer: Pace,
 ): Promise<void> {
+  // A name that is not harmless stands in no message, also not in the path
+  // that a failed system call names: the path ends in r, in the Original and
+  // in the copy alike.
+  const harmless = shownPath(r) === r;
+  const named = (p: string): string => (harmless ? p : unusualPath);
+  const failed = (op: string, p: string, err: unknown): GoError =>
+    new GoError(`${op} ${named(p)}: ${errnoText(err)}`, isNotExist(err));
   const unreadable = (err: GoError) => {
-    limit("unreadable_path", `cannot read ${r}: ${err.message}`, r);
+    limit("unreadable_path", `cannot read ${shownRel(r)}: ${err.message}`, r);
   };
   let st: Stats;
   try {
     st = statSync(fsPath(path));
   } catch (err) {
-    unreadable(pathError("stat", path, err));
+    unreadable(failed("stat", path, err));
     return;
   }
   let fd: number;
   try {
     fd = openSync(fsPath(path), "r");
   } catch (err) {
-    unreadable(pathError("open", path, err));
+    unreadable(failed("open", path, err));
     return;
   }
   try {
@@ -548,7 +559,7 @@ async function addFile(
       try {
         n = readSync(fd, buf);
       } catch (err) {
-        copyErr = pathError("read", path, err);
+        copyErr = failed("read", path, err);
         break;
       }
       if (n === 0) break;
@@ -558,7 +569,7 @@ async function addFile(
         try {
           for (let off = 0; off < n;) off += writeSync(out, buf, off, n - off);
         } catch (err) {
-          copyErr = pathError("write", outPath, err);
+          copyErr = failed("write", outPath, err);
           break;
         }
       }
@@ -567,7 +578,7 @@ async function addFile(
       try {
         closeSync(out);
       } catch (err) {
-        copyErr ??= pathError("close", outPath, err);
+        copyErr ??= failed("close", outPath, err);
       }
       // openSync applies the umask, so set the bits explicitly.
       try {
@@ -625,7 +636,7 @@ function linkTarget(
     raw = readlinkSync(fsPath(path), { encoding: "buffer" }).toString("latin1");
   } catch (err) {
     return {
-      why: "cannot be read: " + pathError("readlink", path, err).message,
+      why: "cannot be read: " + shownError(root, "readlink", path, err).message,
     };
   }
   const walked = walkLink(root, dir(path), raw);
@@ -703,8 +714,13 @@ function walkLink(
       isLink = st.isSymbolicLink();
       isDir = st.isDirectory();
     } catch (err) {
-      const e = pathError("lstat", dest, err);
-      if (!e.notExist) return { why: "cannot be resolved: " + e.message };
+      if (!isNotExist(err)) {
+        return {
+          why:
+            "cannot be resolved: " +
+            shownError(root, "lstat", dest, err).message,
+        };
+      }
       // nothing exists below here, so no link can come: the rest is text
       for (const tail of rest.split("/")) {
         if (tail === "" || tail === ".") continue;
@@ -730,7 +746,9 @@ function walkLink(
       );
     } catch (err) {
       return {
-        why: "cannot be resolved: " + pathError("readlink", dest, err).message,
+        why:
+          "cannot be resolved: " +
+          shownError(root, "readlink", dest, err).message,
       };
     }
     rest = target + rest;
@@ -743,6 +761,40 @@ function walkLink(
   }
   const final = clean(dest);
   return within(root, final) ? { final } : outside;
+}
+
+// unusualPath stands in a Limitation's message for a path that is not
+// harmless. The real path is in the Limitation's path field, which the Report
+// marks as project text.
+const unusualPath = "(path with unusual characters)";
+
+// shownRel is the path r, relative to the root, as a Limitation's message may
+// show it: as it is when it looks harmless, otherwise a placeholder.
+function shownRel(r: string): string {
+  return shownPath(r) === r ? r : unusualPath;
+}
+
+// shownAt is the absolute path p as a message may show it: as it is when its
+// path below the root looks harmless, otherwise a placeholder. A path outside
+// the root has no harmless name: it comes from the text of a link.
+function shownAt(root: string, p: string): string {
+  const r = rel(root, p);
+  return r !== undefined && within(root, p) && shownPath(r) === r
+    ? p
+    : unusualPath;
+}
+
+// shownError is pathError with the path shown as shownAt shows it.
+function shownError(
+  root: string,
+  op: string,
+  p: string,
+  err: unknown,
+): GoError {
+  return new GoError(
+    `${op} ${shownAt(root, p)}: ${errnoText(err)}`,
+    isNotExist(err),
+  );
 }
 
 // parentOf is the folder of an absolute path; "/" has no other.

@@ -81,24 +81,20 @@ test("a huge file is left uncounted by quality.size and quality.suppressions and
   );
 });
 
-test("sha256File streams huge files and never follows links", (t) => {
+test("sha256File streams huge files and never follows links out of the Snapshot", (t) => {
   const dir = writeTree(t, { "huge.bin": "y".repeat(hugeFile) });
   const outside = join(tempDir(t), "outside.txt");
   writeFileSync(outside, "secret");
   symlinkSync(outside, join(dir, "link.txt"));
 
   const want = createHash("sha256").update("y".repeat(hugeFile)).digest("hex");
-  assert.equal(sha256File(join(dir, "huge.bin")), want);
+  assert.equal(sha256File(dir, "huge.bin"), want);
   assert.equal(
-    sha256File(join(dir, "huge.bin")),
+    sha256File(dir, "huge.bin"),
     want,
     "second call (cached) returns the same",
   );
-  assert.equal(
-    sha256File(join(dir, "link.txt")),
-    null,
-    "through a symbolic link",
-  );
+  assert.equal(sha256File(dir, "link.txt"), null, "through a symbolic link");
 });
 
 test("package.install-scripts does not load a package.json over 16 MiB to look for allowScripts", (t) => {

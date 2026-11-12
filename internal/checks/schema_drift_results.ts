@@ -125,10 +125,7 @@ export function driftResult(
     }
     let committed: Uint8Array;
     try {
-      committed = readCapped(
-        join(input.snapshotDir, f.path),
-        maxProjectFileBytes,
-      );
+      committed = readCapped(input.snapshotDir, f.path, maxProjectFileBytes);
     } catch (err) {
       if (err === errTooLarge) {
         tooLarge.push(f.path);

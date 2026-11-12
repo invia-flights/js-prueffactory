@@ -1,15 +1,29 @@
 // Host-side reads of project files.
 //
-// The Snapshot is a copy of untrusted input. A native Check that reads a file
-// into memory reads only a regular file (never a symbolic link or named pipe)
-// and only up to maxProjectFileBytes. A larger file is not read: the Check
-// names it in a Limitation and goes on.
+// The Snapshot is a copy of untrusted input. Every read of one of its files
+// by a native Check, by the reader of compose includes and by the file hash
+// goes through readGuarded (internal/safefile does the work): the reader
+// takes the Snapshot root and a path relative to it, resolves the path
+// (every link in it, not only the last element), refuses a result outside
+// the root, opens without following a link and without blocking, accepts a
+// regular file only and holds the caller's size cap. A link that stays inside
+// the root is followed. A refused read is treated like a file that is not
+// regular, and the Report names the path in a `symlink_outside_root`
+// Limitation (see outsideReadLimitations). A file that is over the cap is
+// not read: the Check names it in a Limitation and goes on.
 import { createHash } from "node:crypto";
-import { closeSync, lstatSync, openSync, readSync } from "node:fs";
+import { closeSync, lstatSync, readSync } from "node:fs";
+import { relative, resolve } from "node:path";
 
-import { pathError } from "../gocompat/os.ts";
+import { errnoCode, pathError } from "../gocompat/os.ts";
 import { join } from "../gocompat/path.ts";
 import type { Limitation } from "../resultset/types.ts";
+import {
+  lookRegular,
+  openRegular,
+  readRegular,
+  type ReadOutcome,
+} from "../safefile/safefile.ts";
 import { cutList } from "./cut_text.ts";
 import { shownPath } from "./shown_text.ts";
 
@@ -47,87 +61,196 @@ export function tooLargeLimitation(
 }
 
 /**
- * errNotRegular marks a project file that is a symlink or another special
- * file. Native Checks leave those alone: they never follow links out of the
- * Snapshot.
+ * errNotRegular marks a project file that is a link out of the Snapshot or
+ * another special file. Native Checks leave those alone: they never follow
+ * links out of the Snapshot.
  */
 export const errNotRegular = new Error("not a regular file");
 
 /** errTooLarge marks a regular project file over maxProjectFileBytes. */
 export const errTooLarge = new Error("file is over the size limit for reading");
 
+/** reasonOutsideRoot is the Limitation code for a read the reader refused. */
+export const reasonOutsideRoot = "symlink_outside_root";
+
+// maxNamedRefusals is how many refused paths one Run names; the rest is
+// counted in one more Limitation.
+const maxNamedRefusals = 100;
+
+interface Refusals {
+  paths: Set<string>;
+  more: number;
+}
+
+// refusals holds, by Snapshot root, the paths whose read the reader refused
+// because the real path left the root. The engine takes them when it puts the
+// Report together (outsideReadLimitations).
+const refusals = new Map<string, Refusals>();
+
+function noteOutside(root: string, rel: string): void {
+  const key = resolve(root);
+  let r = refusals.get(key);
+  if (r === undefined) {
+    r = { paths: new Set(), more: 0 };
+    refusals.set(key, r);
+  }
+  if (r.paths.has(rel)) {
+    return;
+  }
+  if (r.paths.size < maxNamedRefusals) {
+    r.paths.add(rel);
+  } else {
+    r.more++;
+  }
+}
+
 /**
- * lstatRegular returns the size of the regular file at abs, or undefined for
- * a link, a special file or a path that cannot be read (Go: an Lstat whose
- * mode is not regular).
+ * outsideReadLimitations returns the `symlink_outside_root` Limitations for
+ * the reads the reader refused under root, and forgets them. A cap of named
+ * paths leaves one more Limitation with the number of the rest.
  */
-export function lstatRegular(abs: string): number | undefined {
+export function outsideReadLimitations(root: string): Limitation[] {
+  const key = resolve(root);
+  const r = refusals.get(key);
+  if (r === undefined) {
+    return [];
+  }
+  refusals.delete(key);
+  const out: Limitation[] = [...r.paths].map((path) => ({
+    reason_code: reasonOutsideRoot,
+    message: `${shownPath(path)} reaches a file outside the Snapshot through a symbolic link and was not read`,
+    check_id: null,
+    path,
+  }));
+  if (r.more > 0) {
+    out.push({
+      reason_code: reasonOutsideRoot,
+      message: `${String(r.more)} further read(s) were refused for reaching a file outside the Snapshot`,
+      check_id: null,
+      path: null,
+    });
+  }
+  return out;
+}
+
+/**
+ * relIn is the path of abs relative to root, for a caller that holds the
+ * absolute path of a folder in the Snapshot. A path that is not below root
+ * gets a ".." start, and the reader refuses it.
+ */
+export function relIn(root: string, abs: string): string {
+  return relative(root, abs);
+}
+
+/** GuardedOptions are the cap of one read and what happens above it. */
+export interface GuardedOptions {
+  /** limit is the size in bytes beyond which the file is too large (or cut). */
+  limit: number;
+  /** over says what a file larger than limit gives: refuse it, or its first limit bytes. */
+  over: "refuse" | "truncate";
+}
+
+/**
+ * readGuarded is the one reader of project files. It reads the regular file
+ * at rel (relative to root, the Snapshot) as the options allow and says in
+ * its outcome why a file was not read. An outcome "outside" has been noted
+ * for the Report.
+ */
+export function readGuarded(
+  root: string,
+  rel: string,
+  opts: GuardedOptions,
+): ReadOutcome {
+  const out = readRegular(join(root, rel), { ...opts, root });
+  if (out.kind === "outside") {
+    noteOutside(root, rel);
+  }
+  return out;
+}
+
+// leadsNowhere says whether the last element of path is a link that cannot be
+// resolved (it names nothing, or leads round in a circle): a file that is not
+// regular, where a missing path is a missing file.
+function leadsNowhere(path: string, error: unknown): boolean {
+  if (errnoCode(error) === "ELOOP") {
+    return true;
+  }
   try {
-    const info = lstatSync(abs);
-    return info.isFile() ? info.size : undefined;
+    return lstatSync(path).isSymbolicLink();
   } catch {
+    return false;
+  }
+}
+
+// throwRefused turns an outcome without content into the errors the callers
+// know: errNotRegular (also for a path that leaves the root), errTooLarge,
+// and Go's *PathError.
+function throwRefused(root: string, rel: string, out: ReadOutcome): never {
+  switch (out.kind) {
+    case "outside":
+    case "not_regular":
+      throw errNotRegular;
+    case "too_large":
+      throw errTooLarge;
+    case "failed":
+      if (out.op === "realpath" && leadsNowhere(join(root, rel), out.error)) {
+        throw errNotRegular;
+      }
+      throw pathError(
+        out.op === "realpath" ? "lstat" : out.op,
+        join(root, rel),
+        out.error,
+      );
+    case "ok":
+      throw new Error("a read with content is no refusal");
+  }
+}
+
+/**
+ * readCapped reads the regular file at rel under root, up to limit bytes. It
+ * throws errNotRegular for a link out of the root or a special file,
+ * errTooLarge for a file over the limit, and Go's *PathError when the file
+ * cannot be read.
+ */
+export function readCapped(
+  root: string,
+  rel: string,
+  limit: number,
+): Uint8Array {
+  const out = readGuarded(root, rel, { limit, over: "refuse" });
+  if (out.kind !== "ok") {
+    throwRefused(root, rel, out);
+  }
+  return out.data;
+}
+
+/**
+ * readPrefix reads at most n bytes from the start of the regular file at rel
+ * under root. It throws what readCapped throws, except errTooLarge.
+ */
+export function readPrefix(root: string, rel: string, n: number): Uint8Array {
+  const out = readGuarded(root, rel, { limit: n, over: "truncate" });
+  if (out.kind !== "ok") {
+    throwRefused(root, rel, out);
+  }
+  return out.data;
+}
+
+/**
+ * regularSize returns the size of the regular file at rel under root, or
+ * undefined for a special file, a path that leaves the root and a path that
+ * cannot be read (Go: an Lstat whose mode is not regular).
+ */
+export function regularSize(root: string, rel: string): number | undefined {
+  const opened = openRegular(join(root, rel), { root });
+  if (opened.kind === "outside") {
+    noteOutside(root, rel);
+  }
+  if (opened.kind !== "opened") {
     return undefined;
   }
-}
-
-/**
- * readUpTo reads at most n bytes from the start of the file at abs, following
- * no link check of its own (call lstatRegular first). It throws Go's
- * *PathError for an open or read failure.
- */
-export function readUpTo(abs: string, n: number): Uint8Array {
-  let fd: number;
-  try {
-    fd = openSync(abs, "r");
-  } catch (err) {
-    throw pathError("open", abs, err);
-  }
-  try {
-    const buf = Buffer.alloc(Math.min(n, 1 << 20));
-    const chunks: Buffer[] = [];
-    let total = 0;
-    while (total < n) {
-      let got: number;
-      try {
-        got = readSync(fd, buf, 0, Math.min(buf.length, n - total), null);
-      } catch (err) {
-        throw pathError("read", abs, err);
-      }
-      if (got === 0) {
-        break;
-      }
-      chunks.push(Buffer.from(buf.subarray(0, got)));
-      total += got;
-    }
-    return Buffer.concat(chunks, total);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-/**
- * readCapped reads the regular file at abs, up to limit bytes. It throws
- * errNotRegular for a link or special file, errTooLarge for a file over the
- * limit, and Go's *PathError when the file cannot be read.
- */
-export function readCapped(abs: string, limit: number): Uint8Array {
-  let info;
-  try {
-    info = lstatSync(abs);
-  } catch (err) {
-    throw pathError("lstat", abs, err);
-  }
-  if (!info.isFile()) {
-    throw errNotRegular;
-  }
-  if (info.size > limit) {
-    throw errTooLarge;
-  }
-  const data = readUpTo(abs, limit + 1);
-  if (data.length > limit) {
-    throw errTooLarge;
-  }
-  return data;
+  closeSync(opened.fd);
+  return opened.size;
 }
 
 /**
@@ -139,41 +262,43 @@ export function readProjectFile(
   input: { readonly snapshotDir: string },
   rel: string,
 ): Uint8Array {
-  return readCapped(join(input.snapshotDir, rel), maxProjectFileBytes);
+  return readCapped(input.snapshotDir, rel, maxProjectFileBytes);
 }
 
 // fileHashes caches sha256File: a Check that reports many Findings in one
-// file would otherwise read that file once per Location. The key is the
+// file would otherwise read that file once per Location. The key is the real
 // path with the size and modification time of the state that was hashed.
 const fileHashes = new Map<string, string>();
 
 /**
- * sha256File streams the regular file at abs through SHA-256. It returns null
- * for anything but a regular file, and for a read error.
+ * sha256File streams the regular file at rel under root through SHA-256, by
+ * the rules of readGuarded and without a size cap. A link that stays inside
+ * the root hashes its target. It returns null for anything that is not a
+ * regular file of the Snapshot, and for a read error.
  */
-export function sha256File(abs: string): string | null {
-  let info;
-  try {
-    info = lstatSync(abs, { bigint: true });
-  } catch {
+export function sha256File(root: string, rel: string): string | null {
+  const looked = lookRegular(join(root, rel), { root });
+  if (looked.kind === "outside") {
+    noteOutside(root, rel);
+  }
+  if (looked.kind !== "regular") {
     return null;
   }
-  if (!info.isFile()) {
-    return null;
-  }
-  const key = `${abs}\x00${String(info.size)}\x00${String(info.mtimeNs)}`;
+  const key = `${looked.resolved.toString()}\x00${String(looked.size)}\x00${String(looked.mtimeNs)}`;
   const known = fileHashes.get(key);
   if (known !== undefined) {
     return known;
   }
-  let fd: number;
-  try {
-    fd = openSync(abs, "r");
-  } catch {
+  const opened = openRegular(join(root, rel), { root });
+  if (opened.kind === "outside") {
+    noteOutside(root, rel);
+  }
+  if (opened.kind !== "opened") {
     return null;
   }
-  const h = createHash("sha256");
+  const fd = opened.fd;
   try {
+    const h = createHash("sha256");
     const buf = Buffer.alloc(1 << 20);
     for (;;) {
       const got = readSync(fd, buf, 0, buf.length, null);
@@ -182,12 +307,12 @@ export function sha256File(abs: string): string | null {
       }
       h.update(buf.subarray(0, got));
     }
+    const sum = h.digest("hex");
+    fileHashes.set(key, sum);
+    return sum;
   } catch {
     return null;
   } finally {
     closeSync(fd);
   }
-  const sum = h.digest("hex");
-  fileHashes.set(key, sum);
-  return sum;
 }

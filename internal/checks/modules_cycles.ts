@@ -67,7 +67,7 @@ import {
   toolImage,
   toolRun,
 } from "./quality_unused.ts";
-import { lstatRegular, maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { maxProjectFileBytes, readCapped, regularSize } from "./readcap.ts";
 import {
   requireShape,
   shape,
@@ -440,16 +440,19 @@ export async function cyclesEntryPoints(
   if (pkg === null) {
     throw new Error("modules.cycles runs in a package Context");
   }
-  const folder = osJoin(input.snapshotDir, pkg.path);
   let manifest: Uint8Array;
   try {
-    manifest = readCapped(osJoin(folder, "package.json"), maxProjectFileBytes);
+    manifest = readCapped(
+      input.snapshotDir,
+      osJoin(pkg.path, "package.json"),
+      maxProjectFileBytes,
+    );
   } catch {
     return { files: [], started: new Map() };
   }
   const cruised = new Set(targets);
   const exists = (p: string): boolean =>
-    lstatRegular(osJoin(folder, p)) !== undefined;
+    regularSize(input.snapshotDir, osJoin(pkg.path, p)) !== undefined;
   const entries: ProductionEntries = {
     files: productionEntryPoints(manifest, cruised, exists),
     started: new Map(),

@@ -15,6 +15,7 @@ import {
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { realDriver } from "../docker/realdocker.testutil.ts";
 import {
   assertNothingLeft,
   copyProject,
@@ -93,7 +94,10 @@ test("install and deps.tree complete on a clean project", async (t) => {
   assert.equal(e.selected, true);
   assert.equal(e.status, "completed");
   assert.equal(e.outcome, "passed");
-  assert.equal(e.command.join(" "), "npm ci --no-audit --no-fund");
+  assert.equal(
+    e.command.join(" "),
+    "npm ci --ignore-scripts --no-audit --no-fund",
+  );
   assert.equal(e.tool?.name, "npm");
   assert.ok(e.tool.version?.startsWith("11."), "the npm bundled with Node 24");
   // The npm version is recorded in the Context.
@@ -103,7 +107,10 @@ test("install and deps.tree complete on a clean project", async (t) => {
   const log = artifactOf(r, e, "npm-install.log");
   assert.ok(log, JSON.stringify(full(r).artifacts));
   const data = readFileSync(join(r.reportDir, log.path), "utf8");
-  assert.ok(data.includes("npm ci --no-audit --no-fund"), data);
+  assert.ok(
+    data.includes("npm ci --ignore-scripts --no-audit --no-fund"),
+    data,
+  );
   assert.ok(data.includes("registry.npmjs.org"), data);
   assert.equal(artifactOf(r, e, "package-lock.json"), undefined);
 
@@ -166,7 +173,10 @@ test("without a lockfile npm install runs and the lockfile is saved as an artifa
   assert.equal(r.code, 0, r.stderr);
   const e = oneExecution(r, install);
   assert.equal(e.status, "completed");
-  assert.equal(e.command.join(" "), "npm install --no-audit --no-fund");
+  assert.equal(
+    e.command.join(" "),
+    "npm install --ignore-scripts --no-audit --no-fund",
+  );
   const lock = artifactOf(r, e, "package-lock.json");
   assert.ok(lock, JSON.stringify(full(r).artifacts));
   const parsed = JSON.parse(
@@ -230,8 +240,14 @@ test("every package installs in its own container and folder", async (t) => {
     assert.equal(e.status, "completed", e.context_id);
     commands.set(e.context_id, e.command.join(" "));
   }
-  assert.equal(commands.get("C-0002"), "npm ci --no-audit --no-fund");
-  assert.equal(commands.get("C-0003"), "npm install --no-audit --no-fund");
+  assert.equal(
+    commands.get("C-0002"),
+    "npm ci --ignore-scripts --no-audit --no-fund",
+  );
+  assert.equal(
+    commands.get("C-0003"),
+    "npm install --ignore-scripts --no-audit --no-fund",
+  );
   for (const c of full(r).contexts.slice(1)) {
     assert.notEqual(c.npm_version, null, `context ${c.id} has no npm version`);
   }
@@ -249,7 +265,124 @@ test("a failing lifecycle script is the project's fault and a Gate", async (t) =
   assert.equal(findings[0]?.gate, true);
   assert.equal(findings[0].rule_id, "lifecycle-script-failed");
   const text = findings[0].evidence[0]?.text ?? "";
-  assert.ok(text.includes("command failed"), text);
+  // The failing `preinstall` of the root package runs in the second step:
+  // npm names the script or says that the command failed, and the log of
+  // that step has the script's own words.
+  assert.match(text, /preinstall|command failed|code 3/, text);
+  const e = oneExecution(r, install);
+  const log = artifactOf(r, e, "npm-install-scripts.log");
+  assert.ok(log, JSON.stringify(full(r).artifacts));
+  assert.ok(
+    readFileSync(join(r.reportDir, log.path), "utf8").includes(
+      "preinstall: this script always fails",
+    ),
+  );
+  assertNothingLeft(r);
+});
+
+test("a failing download still gives the status it gave before, and no lifecycle script runs", async (t) => {
+  const original = copyProject(t, "clean-mocha");
+  // A version of a package the registry does not have.
+  writeFileSync(
+    join(original, "package.json"),
+    readFileSync(join(original, "package.json"), "utf8").replace(
+      /"mocha": "[^"]+"/,
+      '"mocha": "99.99.99"',
+    ),
+  );
+  rmSync(join(original, "package-lock.json"));
+
+  const r = await realRun(t, ["test", original, "--only", install]);
+
+  const e = oneExecution(r, install);
+  // npm install without a lockfile cannot resolve the version: the project's
+  // fault, as before the install had two steps.
+  assert.equal(e.status, "completed");
+  assert.equal(e.gate, 1);
+  assert.equal(
+    full(r).findings.find((f) => f.check_id === install)?.rule_id,
+    "version-not-found",
+  );
+  assert.equal(artifactOf(r, e, "npm-install-scripts.log"), undefined);
+  assertNothingLeft(r);
+});
+
+/** between are the lines between two markers of the install log. */
+function between(log: string, begin: string, end: string): string[] {
+  const from = log.indexOf(begin + "\n");
+  const to = log.indexOf(end + "\n");
+  assert.ok(from >= 0 && to > from, `no ${begin} in the log:\n${log}`);
+  return log
+    .slice(from + begin.length + 1, to)
+    .split("\n")
+    .filter((l) => l !== "");
+}
+
+test("the lifecycle scripts run in the order npm gives them, in a container that mounts the Working copy and no cache", async (t) => {
+  // Spec secrets-and-containment 21 (X13). The scripts of the project try to
+  // write into every place a shared npm cache could be, and print the mounts
+  // of their own container.
+  const original = copyProject(t, "install-script-containment");
+
+  const r = await realRun(t, ["test", original, "--only", install]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const e = oneExecution(r, install);
+  assert.equal(e.status, "completed");
+  assert.equal(e.gate, 0);
+  const log = artifactOf(r, e, "npm-install-scripts.log");
+  assert.ok(log, JSON.stringify(full(r).artifacts));
+  const text = readFileSync(join(r.reportDir, log.path), "utf8");
+  assert.deepEqual(between(text, "SCRIPT-ORDER-BEGIN", "SCRIPT-ORDER-END"), [
+    "preinstall",
+    "install",
+    "postinstall",
+    "prepare",
+    "postprepare",
+  ]);
+  // The container's own mount table: the Working copy, the system folders
+  // Docker adds, and no volume of a cache or of the toolset.
+  const mounts = between(text, "MOUNTS-BEGIN", "MOUNTS-END");
+  assert.ok(
+    mounts.some((l) => l.includes(" /work ")),
+    mounts.join("\n"),
+  );
+  for (const l of mounts) {
+    assert.ok(!/jspf-(cache|toolset)-/.test(l), l);
+    assert.ok(!l.includes(" /npm-cache "), l);
+  }
+  assertNothingLeft(r);
+});
+
+test("what a lifecycle script writes toward the npm cache does not reach the shared cache volume", async (t) => {
+  // Spec secrets-and-containment 21 (X13): the scripts of this project write
+  // a file into /npm-cache, into npm's cache setting and into ~/.npm. A Run
+  // of another project installs from the shared volume, so none may arrive
+  // there. The marker files are what the scripts leave; a real attack would
+  // plant a cache entry for a package URL.
+  const original = copyProject(t, "install-script-containment");
+
+  const r = await realRun(t, ["test", original, "--only", install]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const { image } = await realDriver(t, "cachecheck");
+  const listing = execFileSync(
+    "docker",
+    [
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "--volume",
+      "jspf-cache-npm:/c:ro",
+      image,
+      "sh",
+      "-c",
+      "find /c -name 'planted-by-*'",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(listing.trim(), "", "a lifecycle script wrote into the cache");
   assertNothingLeft(r);
 });
 

@@ -6,7 +6,7 @@ import type { Writable } from "node:stream";
 import type { Context, Package, Project } from "../discovery/discovery.ts";
 import type { Suite } from "../discovery/testcommand.ts";
 import type { Driver } from "../docker/driver.ts";
-import { join } from "../gocompat/path.ts";
+
 import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { toLower } from "../gocompat/strings.ts";
 import type {
@@ -188,7 +188,7 @@ export class Input implements InputFields {
    * cannot be read.
    */
   fileSHA256(rel: string): string | null {
-    return sha256File(join(this.snapshotDir, rel));
+    return sha256File(this.snapshotDir, rel);
   }
 
   /**

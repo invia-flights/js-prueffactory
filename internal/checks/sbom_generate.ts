@@ -16,7 +16,6 @@ import {
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { tail } from "./cut_text.ts";
-import { packageFolder } from "./eslint_run.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Result } from "./input.ts";
 import { npmEnv } from "./package_install.ts";
@@ -123,7 +122,8 @@ export const sbomGenerate: Check = {
     let manifest: Uint8Array = Buffer.from("{}");
     try {
       manifest = readCapped(
-        join(packageFolder(input), "package.json"),
+        input.snapshotDir,
+        join(input.context.package?.path ?? ".", "package.json"),
         maxProjectFileBytes,
       );
     } catch {

@@ -160,12 +160,12 @@ interface RawDef {
 // root.
 export function readCompose(
   root: string,
-): [ComposeService[], ComposeProblem[]] {
+): [ComposeService[], ComposeProblem[], ServiceEnvironment[]] {
   let entries;
   try {
     entries = readdirSync(root, { withFileTypes: true });
   } catch {
-    return [[], []];
+    return [[], [], []];
   }
   const names = entries
     .filter((e) => composeFile.test(e.name) && e.isFile())
@@ -234,7 +234,21 @@ export function readCompose(
 
   const out = [...merged].map(([name, m]) => resolveService(m, name, dotenv));
   out.sort((a, b) => compareBytes(a.name, b.name));
-  return [out, problems];
+  const environments = [...merged]
+    .map(([service, m]): ServiceEnvironment => ({
+      service,
+      env: serviceEnvironment(m, dotenv)[0],
+    }))
+    .sort((a, b) => compareBytes(a.service, b.service));
+  return [out, problems, environments];
+}
+
+// ServiceEnvironment is the interpolated `environment` of one compose
+// service, whether or not the Run starts it: Redaction reads it for the
+// values that look like secrets.
+export interface ServiceEnvironment {
+  service: string;
+  env: Map<string, string>;
 }
 
 function firstLine(s: string): string {
@@ -443,21 +457,31 @@ function resolveService(
   s.family = family.name;
   s.versionDiffers = versionDiffers(ref, family);
 
-  s.env = new Map();
+  [s.env, s.unresolved] = serviceEnvironment(m, dotenv);
+  return s;
+}
+
+// serviceEnvironment is the `environment` of a merged service with its
+// variables interpolated from the .env file, and the names that nothing
+// answers, sorted.
+function serviceEnvironment(
+  m: RawService,
+  dotenv: ReadonlyMap<string, string>,
+): [Map<string, string>, string[]] {
+  const env = new Map<string, string>();
   const unresolved = new Set<string>();
   for (const [k, v] of m.env) {
     if (!envName.test(k)) continue;
     if (v.fromEnvFile) {
       const val = dotenv.get(k);
-      if (val !== undefined) s.env.set(k, val);
+      if (val !== undefined) env.set(k, val);
       continue;
     }
     const [val, missing] = interpolate(v.raw, dotenv);
     for (const n of missing) unresolved.add(n);
-    s.env.set(k, val);
+    env.set(k, val);
   }
-  s.unresolved = sortStrings([...unresolved]);
-  return s;
+  return [env, sortStrings([...unresolved])];
 }
 
 // ImageRef is a parsed image reference: registry is the host of a registry
