@@ -171,6 +171,29 @@ export async function takeLock(
 }
 
 /**
+ * takeLockFor is takeLock for a step of the Preparation phase: a
+ * LockBusyError stays what it is, because the Checks that need the volume end
+ * `cache_lock_busy` for it, and every other failure is an Error that starts
+ * with the name of the step's lock ("toolset lock", "advisory database lock")
+ * and has the failure as its cause.
+ */
+export async function takeLockFor(
+  what: string,
+  d: Driver,
+  signal: AbortSignal,
+  opts: LockOptions,
+): Promise<HeldLock> {
+  try {
+    return await takeLock(d, signal, opts);
+  } catch (err) {
+    if (err instanceof LockBusyError) {
+      throw err;
+    }
+    throw new Error(`${what}: ${errorMessage(err)}`, { cause: err });
+  }
+}
+
+/**
  * create makes the lock container and returns its ID, or undefined when the
  * name is taken. Every other failure is an error with its own text.
  */

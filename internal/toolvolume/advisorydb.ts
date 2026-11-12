@@ -5,7 +5,7 @@
 // volume's name, label, layout and date file are the Go build's, so a Run of
 // either build reuses what the other downloaded.
 import { contextError } from "../docker/common.ts";
-import { type HeldLock, LockBusyError, takeLock } from "../docker/lock.ts";
+import { takeLockFor } from "../docker/lock.ts";
 import type { ContainerResult, Driver, Mount } from "../docker/driver.ts";
 import { NetworkNone } from "../docker/driver.ts";
 import { isDeadline, withTimeout } from "../gocompat/context.ts";
@@ -172,25 +172,15 @@ export async function ensureAdvisoryDB(
   const limits = cfg.limits ?? defaultLimits;
 
   logf(`waiting for the advisory database lock ${advisoryLockName}`);
-  let lock: HeldLock;
-  try {
-    // The lock container is never started, so any image that exists locally
-    // will do; the helper is the one this step pulled.
-    lock = await takeLock(cfg.docker, signal, {
-      name: advisoryLockName,
-      image: cfg.helper,
-      stepMs: limits.cacheStepMs,
-      pollMs: limits.daemonLockPollMs,
-      warn: logf,
-    });
-  } catch (err) {
-    if (err instanceof LockBusyError) {
-      throw err;
-    }
-    throw new Error(`advisory database lock: ${errorMessage(err)}`, {
-      cause: err,
-    });
-  }
+  // The lock container is never started, so any image that exists locally
+  // will do; the helper is the one this step pulled.
+  const lock = await takeLockFor("advisory database lock", cfg.docker, signal, {
+    name: advisoryLockName,
+    image: cfg.helper,
+    stepMs: limits.cacheStepMs,
+    pollMs: limits.daemonLockPollMs,
+    warn: logf,
+  });
   try {
     const name = await cfg.docker.cacheVolume(signal, kind);
     const date = await readAdvisoryDate(signal, cfg, name);

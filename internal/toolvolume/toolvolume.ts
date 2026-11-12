@@ -25,7 +25,7 @@ import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { helmChecksumMarker, helmInstallScript, MountPath } from "./helm.ts";
 import { defaultLimits, type Limits } from "../limits/limits.ts";
-import { type HeldLock, LockBusyError, takeLock } from "../docker/lock.ts";
+import { LockBusyError, takeLock, takeLockFor } from "../docker/lock.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 export { HelmBin, MountPath } from "./helm.ts";
@@ -121,24 +121,22 @@ export async function ensure(
       : cfg.version;
   const name = volumeName(version);
   const d = cfg.docker;
+  // A Config without an image is a bug of the tool; an empty image would fail
+  // only later, in `docker create`, with the daemon's words.
+  const image = cfg.image;
+  if (image === undefined || image === "") {
+    throw new Error("internal error: the toolset Config has no image");
+  }
 
   const limits = cfg.limits ?? defaultLimits;
   logf(`waiting for the toolset lock ${lockName(version)}`);
-  let l: HeldLock;
-  try {
-    l = await takeLock(d, signal, {
-      name: lockName(version),
-      image: cfg.image ?? "",
-      stepMs: limits.toolsetStepMs,
-      pollMs: limits.daemonLockPollMs,
-      warn: logf,
-    });
-  } catch (err) {
-    if (err instanceof LockBusyError) {
-      throw err;
-    }
-    throw new Error(`toolset lock: ${errorMessage(err)}`, { cause: err });
-  }
+  const l = await takeLockFor("toolset lock", d, signal, {
+    name: lockName(version),
+    image,
+    stepMs: limits.toolsetStepMs,
+    pollMs: limits.daemonLockPollMs,
+    warn: logf,
+  });
   try {
     await createLabelled(signal, d, name, version);
     const vol: Volume = { name, installed: false };
@@ -169,7 +167,7 @@ export async function ensure(
     // Hold the volume before the lock is released, so a Run of another
     // binary version cannot remove it between this install and the Checks'
     // use.
-    await d.hold(signal, "toolset-hold", cfg.image ?? "", name, MountPath);
+    await d.hold(signal, "toolset-hold", image, name, MountPath);
     await removeOtherVersions(signal, cfg, name, logf, false);
     return vol;
   } finally {

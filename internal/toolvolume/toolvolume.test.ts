@@ -383,3 +383,22 @@ test("the toolset lock is given up when the code under it fails with an error of
   assert.deepEqual(docker.left().containers, []);
   assert.ok(docker.lines().includes("rm --force " + lockName("v-now")));
 });
+
+// An empty image would fail only later, in `docker create`, with the daemon's
+// words: a Config without an image is a bug of the tool, and it says so first.
+test("a Config without an image is an internal error before any call to Docker", async (t) => {
+  const docker = standInDocker(t);
+  const d = new Driver(docker.exe, undefined).withScope({
+    runID: "20250101T000001Z-me",
+    host: hostname(),
+    pid: process.pid,
+    deadline: new Date(Date.now() + 3_600_000),
+  });
+
+  await assert.rejects(
+    ensure(never, { docker: d, version: "v-now" }),
+    /internal error: the toolset Config has no image/,
+  );
+
+  assert.deepEqual(docker.lines(), []);
+});

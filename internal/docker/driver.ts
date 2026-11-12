@@ -1073,38 +1073,17 @@ export class Driver {
     const kinds: [ResourceKind, string[], string[]][] = [
       [
         "container",
-        [
-          "ps",
-          "--all",
-          "--filter",
-          filter,
-          "--format",
-          "{{.Names}}",
-        ],
+        ["ps", "--all", "--filter", filter, "--format", "{{.Names}}"],
         ["rm", "--force", "--volumes"],
       ],
       [
         "network",
-        [
-          "network",
-          "ls",
-          "--filter",
-          filter,
-          "--format",
-          "{{.Name}}",
-        ],
+        ["network", "ls", "--filter", filter, "--format", "{{.Name}}"],
         ["network", "rm"],
       ],
       [
         "volume",
-        [
-          "volume",
-          "ls",
-          "--filter",
-          filter,
-          "--format",
-          "{{.Name}}",
-        ],
+        ["volume", "ls", "--filter", filter, "--format", "{{.Name}}"],
         ["volume", "rm", "--force"],
       ],
     ];
