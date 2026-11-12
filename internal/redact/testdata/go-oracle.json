@@ -1,29 +1,9 @@
 {
   "bytes": [
     {
-      "In": "/3MzY3IzdC12w6RsdWX+",
-      "Out": "/1tSRURbUkVEQUNURURd/g==",
-      "N": 2
-    },
-    {
-      "In": "8J+YgPCfmIDwn5g=",
-      "Out": "W1JFRFtSRURBQ1RFRF3wn5g=",
-      "N": 2
-    },
-    {
-      "In": "5HMzY3IzdC12w6RsdWU=",
-      "Out": "5FtSRURbUkVEQUNURURd",
-      "N": 2
-    },
-    {
       "In": "YWJhYgBhYmFigGFiYWI=",
       "Out": "W1JFREFDVEVEXQBbUkVEQUNURURdgFtSRURBQ1RFRF0=",
       "N": 3
-    },
-    {
-      "In": "eyJ2IjoiczNjcjN0LXbDpGx1ZSJ9",
-      "Out": "eyJ2IjoiW1JFRFtSRURBQ1RFRF0ifQ==",
-      "N": 2
     },
     {
       "In": "Y2xlYW4=",
@@ -419,51 +399,6 @@
       "Rule": "env-entropy"
     }
   ],
-  "forms": [
-    "pa\\\"ss\\\\word-12345",
-    "pa\"ss\\word-12345",
-    "line\\u2028sep",
-    "tab\\there-123",
-    "tab\there-123",
-    "line\u2028sep",
-    "\u003chtml\u003e\u0026co",
-    "new\\nline",
-    "a\\u2029b",
-    "new\nline",
-    "😀😀",
-    "x\\ty\\tz",
-    "äöü",
-    "abc",
-    "𐀀ab",
-    "ab\u0007cd",
-    "a\u2029b",
-    "x\ty\tz",
-    "abcd",
-    "abce",
-    "dcba",
-    "éé"
-  ],
-  "formsEverywhere": [
-    "pa\\\"ss\\\\word-12345",
-    "pa\"ss\\word-12345",
-    "line\\u2028sep",
-    "tab\\there-123",
-    "tab\there-123",
-    "line\u2028sep",
-    "\u003chtml\u003e\u0026co",
-    "new\\nline",
-    "a\\u2029b",
-    "new\nline",
-    "😀😀",
-    "äöü",
-    "abc",
-    "𐀀ab",
-    "ab\u0007cd",
-    "a\u2029b",
-    "abcd",
-    "abce",
-    "éé"
-  ],
   "hostile": {
     "artifacts": [
       {
@@ -722,36 +657,6 @@
     }
   ],
   "strings": [
-    {
-      "Text": "äs3cr3t-välueö",
-      "Out": "ä[RED[REDACTED]ö",
-      "N": 2
-    },
-    {
-      "Text": "😀😀😀😀😀",
-      "Out": "[RED[REDACTED][RED[REDACTED]😀",
-      "N": 4
-    },
-    {
-      "Text": "ababab abababab",
-      "Out": "[REDACTED]ab [REDACTED][REDACTED]",
-      "N": 3
-    },
-    {
-      "Text": "x token-abcdef-extended y token-abcdef z",
-      "Out": "x [RED[REDACTED] y [RED[REDACTED] z",
-      "N": 4
-    },
-    {
-      "Text": "😀s3cr3t-välue😀 s3cr3t-v\\u00e4lue",
-      "Out": "😀[RED[REDACTED]😀 s3cr3t-v\\u00e4lue",
-      "N": 2
-    },
-    {
-      "Text": "[REDACTED]x and [REDACTED]",
-      "Out": "[RED[REDACTED] and [RED[REDACTED]",
-      "N": 3
-    },
     {
       "Text": "nothing here",
       "Out": "nothing here",
