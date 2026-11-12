@@ -71,6 +71,7 @@ import {
 } from "./tests_repeat.ts";
 import { ruleFlakyTest } from "./names.ts";
 import { testsExistingID } from "./tests_existing.ts";
+import { eventGapText } from "./test_visibility.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { appendAll } from "../gocompat/append.ts";
 
@@ -332,6 +333,13 @@ export function repeatProblem(
     return {
       code: "repeat_run_failed",
       reason: `${which} did not run: ${why}`,
+      end,
+    };
+  }
+  if (ev.incomplete) {
+    return {
+      code: "test_events_incomplete",
+      reason: `${which} wrote a test event file that the tool could not read in full (${eventGapText(ev)}). Its tests without a result are not compared.`,
       end,
     };
   }

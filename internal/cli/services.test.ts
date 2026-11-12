@@ -147,7 +147,10 @@ function assertServiceGone(r: StandInRun, container = true): void {
 test("a Service that starts and answers its probe is shown as started, and its Suite runs and passes", async (t) => {
   const r = await run(t, {
     containers: [
-      { match: { cmd: "cat /jspf-out/events.jsonl" }, stdout: passingEvents },
+      {
+        match: { name: "events-c-0002" },
+        files: { "/jspf-out/events.jsonl": passingEvents },
+      },
     ],
   });
 
@@ -188,7 +191,10 @@ test("a Service that starts and answers its probe is shown as started, and its S
 test("the Service container gets 1 CPU and 1024 MB, where a Suite container gets 2 CPUs and 4096 MB", async (t) => {
   const r = await run(t, {
     containers: [
-      { match: { cmd: "cat /jspf-out/events.jsonl" }, stdout: passingEvents },
+      {
+        match: { name: "events-c-0002" },
+        files: { "/jspf-out/events.jsonl": passingEvents },
+      },
     ],
   });
 

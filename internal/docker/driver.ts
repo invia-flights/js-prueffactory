@@ -62,6 +62,7 @@ import {
 } from "./service.ts";
 import { type PidAlive, type SweepResult, sweepLeftovers } from "./sweep.ts";
 import { type File, tarFiles } from "./tar.ts";
+import { TarFileStream } from "./tarread.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { appendAll } from "../gocompat/append.ts";
 
@@ -770,6 +771,69 @@ export class Driver {
     await this.output(signal, args);
     try {
       await this.output(signal, ["cp", "-", name + ":/volume"], writeTar);
+    } finally {
+      await this.removeContainer(name);
+    }
+  }
+
+  // streamVolumeFile copies one file out of a run-owned volume as a stream and
+  // hands its bytes to onData one piece at a time, so the caller never holds
+  // the whole file. It uses a short-lived container, created from image but
+  // never started, that has the volume mounted read-only at the folder of
+  // path, and `docker cp CONTAINER:PATH -`. onData returns false to say that
+  // nothing more is wanted, and the copy is stopped. It resolves with the
+  // size the file has, or null when there is no such file or the copy failed
+  // before the size was known; a copy that ends early after that resolves
+  // with the size all the same, and the caller compares it with what came.
+  async streamVolumeFile(
+    signal: AbortSignal,
+    spec: {
+      readonly name: string;
+      readonly image: string;
+      readonly volume: string;
+      readonly path: string;
+    },
+    onData: (bytes: Buffer) => boolean,
+  ): Promise<number | null> {
+    if (!volumeName.test(spec.volume)) {
+      throw new Error(
+        `refusing to read from ${quote(spec.volume)}: not a run-owned volume`,
+      );
+    }
+    const name = this.name(spec.name);
+    const slash = spec.path.lastIndexOf("/");
+    const folder = slash <= 0 ? "/" : spec.path.slice(0, slash);
+    const args = ["create", "--name", name, "--pull", "never"];
+    appendAll(args, this.labels());
+    appendAll(args, hardening());
+    args.push(
+      "--network",
+      NetworkNone,
+      "--volume",
+      spec.volume + ":" + folder + ":ro",
+      spec.image,
+      "true",
+    );
+    await this.output(signal, args);
+    try {
+      const stop = new AbortController();
+      const tar = new TarFileStream((bytes) => {
+        const wanted = onData(bytes);
+        if (!wanted) {
+          stop.abort();
+        }
+        return wanted;
+      });
+      await this.run(
+        AbortSignal.any([signal, stop.signal]),
+        ["cp", name + ":" + spec.path, "-"],
+        {
+          stdout: (p) => {
+            tar.push(p);
+          },
+        },
+      );
+      return tar.size;
     } finally {
       await this.removeContainer(name);
     }

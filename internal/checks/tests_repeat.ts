@@ -164,6 +164,11 @@ export async function runRepeat(
  * short.
  */
 export function ranToTheEnd(res: Result, ev: SuiteEvents): boolean {
+  if (ev.incomplete) {
+    // A test without a result may have its result in the part of the event
+    // file that was not read.
+    return false;
+  }
   if (ev.ended) {
     return true;
   }

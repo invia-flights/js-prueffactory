@@ -119,8 +119,12 @@ export function suiteResults(
   const files = new Map<string, TestFileCount>();
   const anyFocused = ev.tests.some((t) => t.focused);
   for (const t of ev.tests) {
-    if (t.outcome === "") {
-      explainNeverRun(input, t, ev, hookOf, anyFocused);
+    if (
+      t.outcome === "" &&
+      !explainNeverRun(input, t, ev, hookOf, anyFocused)
+    ) {
+      // Its result may be in the part of the event file that was not read.
+      continue;
     }
     const tc: SuiteTestCase = {
       testCase: newTestCase({
@@ -216,7 +220,9 @@ function count(inv: PackageTests, t: TestRecord, outcome: TestOutcome): void {
 
 /**
  * explainNeverRun sets why a test has no result, and which hook Finding is
- * behind it when a hook is.
+ * behind it when a hook is. It returns false, and sets nothing, for a test
+ * whose result may be in a part of the event file that was not read: the
+ * test is then not known to have never run.
  */
 export function explainNeverRun(
   input: Input,
@@ -224,28 +230,31 @@ export function explainNeverRun(
   ev: SuiteEvents,
   hookOf: readonly number[],
   anyFocused: boolean,
-): void {
+): boolean {
   for (const [i, h] of ev.hooks.entries()) {
     if (isPrefix(h.scopePath, t.suitePath)) {
       t.hookFinding = hookOf[i] ?? -1;
       t.neverRunReason = `the hook ${h.title} failed in ${quoteScope(h.scope)}: ${oneLine(errText(h.err), 200)}`;
-      return;
+      return true;
     }
   }
   for (const f of ev.files) {
     if (f.file === t.file) {
       t.neverRunReason = `the process of its test file ${shownPath(testFile(f.file))} stopped before the test finished`;
-      return;
+      return true;
     }
   }
   if (anyFocused && !t.focused) {
     t.neverRunReason = "a test marked .only elsewhere excluded it";
+  } else if (ev.incomplete) {
+    return false;
   } else if (ev.ended) {
     t.neverRunReason =
       "the run finished without running it, for example because the runner's own filter such as --grep excluded it";
   } else {
     t.neverRunReason = "the test process stopped before this test started";
   }
+  return true;
 }
 
 function quoteScope(scope: string): string {

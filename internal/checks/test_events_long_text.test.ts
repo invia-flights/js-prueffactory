@@ -20,7 +20,11 @@ import {
   runNode,
   type Ran,
 } from "./mocha.testutil.ts";
-import { parseTestEvents, type SuiteEvents } from "./test_events.ts";
+import {
+  maxEventLine,
+  parseTestEvents,
+  type SuiteEvents,
+} from "./test_events.ts";
 import { planMochaArgs } from "./tests_existing.ts";
 
 const nodeTestReporterSource = readFileSync(
@@ -159,11 +163,15 @@ for (const runner of runners) {
         assert.equal(later.length, 1, title);
         assert.equal(later[0]?.outcome, "passed", title);
       }
-      // Far below the 16 MiB that the reader accepts for one line.
+      // Below the 1 MiB that the reader accepts for one line, so it skipped
+      // none and read the whole file.
       assert.ok(
-        longestLine < 1024 * 1024,
+        longestLine < maxEventLine,
         `longest line: ${String(longestLine)}`,
       );
+      assert.equal(events.skippedLines, 0);
+      assert.equal(events.unreadBytes, 0);
+      assert.equal(events.incomplete, false);
     });
 
     test("a title is cut at a character boundary, not inside a surrogate pair", () => {

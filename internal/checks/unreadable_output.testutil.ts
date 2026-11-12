@@ -51,6 +51,30 @@ export function stubDocker(answer: (spec: ContainerSpec) => Answer): Driver {
       Promise.resolve(container(answer(spec))),
     createVolume: (_signal: AbortSignal, name: string) => Promise.resolve(name),
     putTar: () => Promise.resolve(),
+    // A file copied out of a volume is what the stood-in container named
+    // like the copy prints; a container that fails means there is no file.
+    streamVolumeFile: (
+      _signal: AbortSignal,
+      spec: { name: string; image: string; volume: string; path: string },
+      onData: (bytes: Buffer) => boolean,
+    ) => {
+      const a = container(
+        answer({
+          name: spec.name,
+          image: spec.image,
+          cmd: ["copy-out", spec.path],
+        }),
+      );
+      if (a.exitCode !== 0) {
+        return Promise.resolve(null);
+      }
+      for (let i = 0; i < a.stdout.length; i += 65_536) {
+        if (!onData(a.stdout.subarray(i, i + 65_536))) {
+          break;
+        }
+      }
+      return Promise.resolve(a.stdout.length);
+    },
   } as unknown as Driver;
 }
 
