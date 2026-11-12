@@ -185,6 +185,7 @@ async function runTest(
         log.print(msg);
       },
       limits,
+      start,
     );
     log.print(`budget ${durationString(budget.budget)} (${budget.source})`);
     original = resolveOriginal(opts.path);

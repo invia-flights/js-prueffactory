@@ -183,10 +183,11 @@ test("no environment variable changes a limit: the sources read exactly these na
       names.add(m[1] ?? "");
     }
   }
-  // CI_JOB_TIMEOUT shortens the Budget, which is the Run's own, documented
-  // limit; the rest name folders and the program search path. The Docker
+  // CI_JOB_TIMEOUT and CI_JOB_STARTED_AT shorten the Budget, which is the
+  // Run's own, documented limit; the rest name folders and the program search path. The Docker
   // driver passes through the variables that name a daemon.
   assert.deepEqual([...names].sort(), [
+    "CI_JOB_STARTED_AT",
     "CI_JOB_TIMEOUT",
     "HOME",
     "PATH",
