@@ -2,14 +2,11 @@
 // registers and from where, the secret scan as a prerequisite of redaction,
 // and what the Report says about it.
 import { SecretsCheckID } from "../checks/security_secrets.ts";
+import { Turns } from "../checks/turns.ts";
 import type { Project } from "../discovery/discovery.ts";
-import { sortStrings } from "../gocompat/strings.ts";
-import {
-  EnvRule,
-  looksLikeSecret,
-  selectEnv,
-  snapshotNpmrcValues,
-} from "../redact/redact.ts";
+import { MaxTextOnlyValues } from "../redact/envregistry.ts";
+import { MaxEnvFiles, snapshotEnvFiles } from "../redact/envfiles.ts";
+import { EnvRule, snapshotNpmrcValues } from "../redact/redact.ts";
 import {
   type ExecStatus,
   type Limitation,
@@ -20,6 +17,7 @@ import {
 import type { InvalidReportError } from "../writer/writer.ts";
 import type { RunState } from "./engine.ts";
 import { deselectedResult, type ExecResult } from "./execution.ts";
+import { ErrInterruptedBeforeTheRun } from "./source.ts";
 
 // The names under which values are registered with the Redactor, for the
 // diagnostics of a Report that fails validation.
@@ -74,36 +72,63 @@ export function collectNpmrcSecrets(r: RunState): void {
 }
 
 /**
- * collectServiceSecrets adds the values of the project's .env file and of
- * every Service's environment that look like secrets (EnvRule) to what is
- * redacted. A Service's log can echo them into a reason in the Report. They
- * are redacted in texts only: the values are not necessarily secrets, so
- * they are never replaced inside a path, a Check or rule ID, a Service name
- * or an image reference. The names of the variables whose values stay
- * readable are kept for the Report's Limitation.
+ * collectServiceSecrets adds the values of the project's .env file and of the
+ * `environment` of every compose service, started by the Run or not, that look
+ * like secrets (EnvRule) to what is redacted. A Service's log can echo them
+ * into a reason in the Report. They are redacted in texts only: the values
+ * are not necessarily secrets, so they are never replaced inside a path, a
+ * Check or rule ID, a Service name or an image reference. The names of the
+ * variables whose values stay readable are kept for the Report's Limitation.
  */
 export function collectServiceSecrets(r: RunState, proj: Project): void {
-  const left = new Set<string>();
-  const registered = new Set<string>();
-  const take = (where: string, env: ReadonlyMap<string, string>): void => {
-    const sel = selectEnv(env);
-    for (const v of sel.values) {
-      r.redactor.addTextOnlyFrom(`${where} ${sel.sources.get(v) ?? ""}`, v);
-    }
-    for (const name of sel.left) {
-      left.add(name);
-    }
-    for (const [name, v] of env) {
-      if (looksLikeSecret(name, v)) {
-        registered.add(name);
-      }
-    }
-  };
-  take(".env", proj.dotEnv);
-  for (const s of proj.services) {
-    take(`Service ${s.name} environment`, s.env ?? new Map());
+  r.env.take(".env", proj.dotEnv);
+  for (const s of proj.serviceEnvironments) {
+    r.env.take(`Service ${s.service} environment`, s.env);
   }
-  r.envLeft = sortStrings([...left].filter((name) => !registered.has(name)));
+}
+
+/**
+ * collectEnvFileSecrets adds the secret-looking values of every other env
+ * file of the Snapshot (`.env.production`, `packages/api/.env`, `deploy.env`
+ * and the like, outside node_modules and .git) to what is redacted, by the
+ * same rule. It reads the host-side Snapshot copy, so it has to run before
+ * cleanup removes it. The files it does not read, because of the cap on
+ * their number or their size, are counted for the Report's Limitation.
+ */
+export async function collectEnvFileSecrets(
+  r: RunState,
+  signal: AbortSignal,
+): Promise<void> {
+  if (r.snap === null) {
+    return;
+  }
+  try {
+    const found = await snapshotEnvFiles(r.snap.dir, new Turns(signal));
+    for (const f of found.files) {
+      r.env.take(f.path, f.env);
+    }
+    r.envFilesNotRead = found.notRead;
+  } catch (err) {
+    if (signal.aborted) {
+      throw ErrInterruptedBeforeTheRun;
+    }
+    throw err;
+  }
+}
+
+/** envFilesNotReadLimitation tells the reader how many env files the tool did not read, or null when it read all. */
+export function envFilesNotReadLimitation(count: number): Limitation | null {
+  if (count === 0) {
+    return null;
+  }
+  const files =
+    count === 1 ? "1 env file was" : `${String(count)} env files were`;
+  return {
+    reason_code: "env_files_not_read",
+    message: `${files} not read, so secret-looking values in ${count === 1 ? "it" : "them"} may be readable in the Report. The tool reads at most ${String(MaxEnvFiles)} env files of at most 1 MiB each (a file named .env, .env.<name> or <name>.env, at any depth outside node_modules and .git) and skips one it cannot open.`,
+    check_id: null,
+    path: null,
+  };
 }
 
 /** maxNamedEnv is how many variable names the Limitation lists. */
@@ -114,7 +139,10 @@ const maxNamedEnv = 10;
  * the project's environment values, when it left some readable. It returns
  * null when it left none.
  */
-export function envRuleLimitation(left: readonly string[]): Limitation | null {
+export function envRuleLimitation(
+  left: readonly string[],
+  capped = 0,
+): Limitation | null {
   if (left.length === 0) {
     return null;
   }
@@ -124,9 +152,13 @@ export function envRuleLimitation(left: readonly string[]): Limitation | null {
     more = ` and ${String(names.length - maxNamedEnv)} more`;
     names = names.slice(0, maxNamedEnv);
   }
+  const cap =
+    capped === 0
+      ? ""
+      : ` ${String(capped)} secret-looking value${capped === 1 ? " was" : "s were"} left readable because the tool redacts at most ${String(MaxTextOnlyValues)} values of env files and Service environments.`;
   return {
     reason_code: "env_values_left_readable",
-    message: `${EnvRule} Values of these variables were left readable: ${names.join(", ")}${more}. Secrets found by the secret scan and in .npmrc files are always redacted.`,
+    message: `${EnvRule} Values of these variables were left readable: ${names.join(", ")}${more}.${cap} Secrets found by the secret scan and in .npmrc files are always redacted.`,
     check_id: null,
     path: null,
   };
@@ -139,9 +171,13 @@ export function envRuleLimitation(left: readonly string[]): Limitation | null {
  */
 export function redactSet(r: RunState, s: ResultSet): void {
   const count = r.redactor.apply(s);
-  const l = envRuleLimitation(r.envLeft);
-  if (l !== null) {
-    s.limitations.push(l);
+  for (const l of [
+    envFilesNotReadLimitation(r.envFilesNotRead),
+    envRuleLimitation(r.env.left, r.env.cappedValues),
+  ]) {
+    if (l !== null) {
+      s.limitations.push(l);
+    }
   }
   const [reason] = r.redactor.string(r.scan.reason);
   s.report_completeness.redaction = redactionOutcome(r.scan, reason, count);

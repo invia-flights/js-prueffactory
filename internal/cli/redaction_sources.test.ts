@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { copyProject } from "./realrun.testutil.ts";
-import { standInRun } from "./standin_run.testutil.ts";
+import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 import { killed } from "./tool_failures.testutil.ts";
 
 // Seam A with the stand-in docker, on the project redaction-sources (spec 21,
@@ -85,5 +85,133 @@ test("a credential of the project's .npmrc that a tool prints is in no file of t
     assert.match(log, /npm http fetch GET 401 \[REDACTED\] attempt 0/);
     assert.ok(log.includes(reference), "the placeholder was redacted");
   }
+  r.docker.assertNothingLeft();
+});
+
+// What the project's env files and compose file plant (spec 21, finding S8).
+const plantedEnv = [
+  "sk_prod_e1a4b7c3", // .env.production
+  "sk_prod_5d02f9a8", // .env.production
+  "sk_prod_93c6d1b0", // .env.local
+  "sk_prod_2f8e4a76", // packages/api/.env, below the project root
+  "sk_prod_a07b5c19", // deploy.env
+];
+const plantedCompose = [
+  "sk_prod_c4e81d37", // the environment of the app service (it has a build section)
+  "sk_prod_7b13e9f2", // the environment of a service the Run never starts
+];
+// Values of the same files that are no secrets and stay readable.
+const readableEnv = ["verbose", "3000"];
+
+// runWithOutput has the Suite print every value and returns the Run.
+function runWithOutput(t: TestContext, project: string, values: string[]) {
+  const output =
+    values
+      .map((v, i) => `connecting with ${v} attempt ${String(i)}`)
+      .join("\n") + "\nLOG_LEVEL=verbose APP_PORT=3000\n";
+  return standInRun(t, ["test", project, "--only", "tests.existing"], {
+    containers: [
+      {
+        match: { name: "tests-c-0002" },
+        ...killed,
+        stdout: output,
+        stderr: output,
+      },
+    ],
+  });
+}
+
+function suiteLogs(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith("test-output.log"))
+    .map((f) => readFileSync(join(dir, f), "utf8"));
+}
+
+test("a secret in .env.production, .env.local, a nested .env or a deploy.env is in no file of the report folder", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  const r = await runWithOutput(t, original, plantedEnv);
+
+  assert.ok(r.reportDir, r.stderr);
+  assertValuesInNoReportFile(r.reportDir, plantedEnv);
+  // A few files are all read: no cap was hit.
+  assert.deepEqual(limitations(r, "env_files_not_read"), []);
+  const logs = suiteLogs(r.reportDir);
+  assert.ok(logs.length > 0, "the Suite's output is not in the report folder");
+  for (const log of logs) {
+    assert.match(log, /connecting with \[REDACTED\] attempt 0/);
+    // Values that are no secrets stay readable.
+    for (const word of readableEnv) {
+      assert.ok(log.includes(word), `${word} was redacted`);
+    }
+  }
+  r.docker.assertNothingLeft();
+});
+
+test("the environment of every compose service is redacted, also of one the Run does not start", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  const r = await runWithOutput(t, original, plantedCompose);
+
+  assert.ok(r.reportDir, r.stderr);
+  assertValuesInNoReportFile(r.reportDir, plantedCompose);
+  const logs = suiteLogs(r.reportDir);
+  assert.ok(logs.length > 0, "the Suite's output is not in the report folder");
+  for (const log of logs) {
+    assert.match(log, /connecting with \[REDACTED\] attempt 0/);
+    assert.match(log, /connecting with \[REDACTED\] attempt 1/);
+  }
+  r.docker.assertNothingLeft();
+});
+
+// withoutEnvFiles removes the env files of the copy so that a test controls
+// how many there are.
+function withoutEnvFiles(project: string): void {
+  for (const f of [".env.production", ".env.local", "deploy.env"]) {
+    rmSync(join(project, f));
+  }
+  rmSync(join(project, "packages/api/.env"));
+}
+
+function limitations(r: StandInRun, code: string) {
+  return r.report.limitations.filter((l) => l.reason_code === code);
+}
+
+test("with 201 env files the Report says that one was not read", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  withoutEnvFiles(original);
+  const values: string[] = [];
+  for (let i = 0; i <= 200; i++) {
+    const n = String(i).padStart(3, "0");
+    const v = `sk_prod_${n}a1b2c3d4`;
+    values.push(v);
+    writeFileSync(join(original, `e${n}.env`), `SERVICE_TOKEN=${v}\n`);
+  }
+  const r = await runWithOutput(t, original, values);
+
+  assert.ok(r.reportDir, r.stderr);
+  const got = limitations(r, "env_files_not_read");
+  assert.equal(got.length, 1);
+  assert.match(got[0]?.message ?? "", /\b1 env file was not read\b/);
+  // The first 200 files are read, the 201st in byte order is not.
+  assertValuesInNoReportFile(r.reportDir, values.slice(0, 200));
+  r.docker.assertNothingLeft();
+});
+
+test("an env file above 1 MiB is not read and counts in the same Limitation", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  withoutEnvFiles(original);
+  const big = "sk_prod_b16f11e0";
+  const small = "sk_prod_5a11e7c2";
+  writeFileSync(
+    join(original, "big.env"),
+    `BIG_TOKEN=${big}\n#${"x".repeat(1024 * 1024)}\n`,
+  );
+  writeFileSync(join(original, "small.env"), `SMALL_TOKEN=${small}\n`);
+  const r = await runWithOutput(t, original, [big, small]);
+
+  assert.ok(r.reportDir, r.stderr);
+  const got = limitations(r, "env_files_not_read");
+  assert.equal(got.length, 1);
+  assert.match(got[0]?.message ?? "", /\b1 env file was not read\b/);
+  assertValuesInNoReportFile(r.reportDir, [small]);
   r.docker.assertNothingLeft();
 });

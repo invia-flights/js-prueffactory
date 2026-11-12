@@ -391,3 +391,35 @@ test("an environment entry nested 33 levels reports a variable the tool could no
     "a value nested deeper than 32 levels",
   ]);
 });
+
+test("the environment of every service is kept, started or not, interpolated from .env", () => {
+  const p = project({
+    ".env": "REGISTRY_USER=ci\n",
+    "docker-compose.yml": `services:
+  app:
+    build: .
+    environment:
+      APP_SIGNING_SECRET: sk_prod_c4e81d37
+  worker:
+    image: registry.example.invalid/worker:1
+    environment:
+      - WORKER_TOKEN=sk_prod_7b13e9f2
+      - WORKER_USER=\${REGISTRY_USER}
+  redis:
+    image: valkey/valkey:8
+    environment:
+      REDIS_PASSWORD: sk_prod_0a1b2c3d
+  plain:
+    image: nginx:1.27
+`,
+  });
+  assert.deepEqual(
+    p.serviceEnvironments.map((e) => [e.service, Object.fromEntries(e.env)]),
+    [
+      ["app", { APP_SIGNING_SECRET: "sk_prod_c4e81d37" }],
+      ["plain", {}],
+      ["redis", { REDIS_PASSWORD: "sk_prod_0a1b2c3d" }],
+      ["worker", { WORKER_TOKEN: "sk_prod_7b13e9f2", WORKER_USER: "ci" }],
+    ],
+  );
+});
