@@ -94,6 +94,7 @@ export function runListChecks(
       catalogEntries(),
       opts.selection,
       implementation,
+      (line) => stderr.write(`js-prueffactory: ${line}\n`),
     );
     out =
       opts.formatRaw === "json"

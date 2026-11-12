@@ -1,5 +1,6 @@
 // Running the executions (Go: schedule.go).
 import { Input, type Result } from "../checks/input.ts";
+import { applicabilityFailedReason } from "../checks/placement.ts";
 import { projectWithProbedTestFiles } from "../checks/test_files_probe.ts";
 import { withDeadline, withTimeout } from "../gocompat/context.ts";
 import { type Duration, durationString } from "../gocompat/time.ts";
@@ -66,6 +67,19 @@ export async function executeAll(
     const results = new Array<ExecResult>(r.planned.length);
     const jobs: Job[] = [];
     r.planned.forEach((p, i) => {
+      if (p.failure !== null) {
+        // The Check threw while the tool decided whether it applies. It does
+        // not run; a deselected one is reported like any deselected Check.
+        results[i] = p.deselected
+          ? deselectedResult(p)
+          : stopped(
+              p,
+              StatusToolError,
+              "internal_error",
+              applicabilityFailedReason(p.failure),
+            );
+        return;
+      }
       if (!runnable(p)) {
         if (p.deselected) {
           results[i] = deselectedResult(p);

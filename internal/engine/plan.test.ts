@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
+import {
+  ordinaryError,
+  stackOverflow,
+  throwingApplicability,
+} from "../checks/applicability_throw.testutil.ts";
 import { catalog } from "../checks/catalog.ts";
 import { resolve } from "../checks/selection.ts";
 import { discover, type Project } from "../discovery/discovery.ts";
@@ -11,6 +16,7 @@ import {
   entry,
   fakeCheck,
   planned,
+  runProject,
   runState,
   tempDir,
   writeTree,
@@ -280,4 +286,55 @@ test("an install no suite waits for keeps its Catalog place", () => {
     jobs.map((j) => j.p.entry.id),
     ["syntax.parse", "package.install", "lint.existing"],
   );
+});
+
+test("an execution whose Check throws in applicability is planned as unknown and never runs", (t) => {
+  const count = throwingApplicability(
+    t,
+    "package.manifest",
+    ordinaryError,
+    (c) => c.path === "api",
+  );
+  const root = tempDir(t);
+  writeTree(root, {
+    "package.json": `{"name":"root"}`,
+    "api/package.json": `{"name":"api"}`,
+  });
+
+  const all = plan(
+    discover(root),
+    resolve(catalog(), ["package.manifest"], []),
+  );
+
+  const mine = executionsOf(all, "package.manifest");
+  assert.equal(mine.length, 2);
+  const failed = mine.find((p) => p.context.path === "api");
+  const fine = mine.find((p) => p.context.path !== "api");
+  assert.ok(failed && fine);
+  assert.equal(failed.failure?.className, "Error");
+  assert.equal(failed.applicability, "unknown");
+  assert.equal(failed.reason, "");
+  assert.ok(!runnable(failed));
+  assert.equal(fine.failure, null);
+  assert.ok(runnable(fine));
+  assert.equal(count.ran, 0);
+});
+
+test("a Run ends the execution of a Check that threw in applicability as tool_error with internal_error", async (t) => {
+  const count = throwingApplicability(t, "package.manifest", stackOverflow);
+
+  const r = await runProject(
+    t,
+    { "package.json": `{"name":"root"}` },
+    resolve(catalog(), ["package.manifest"], []),
+  );
+
+  assert.equal(count.ran, 0);
+  assert.equal(r.exitCode, 2);
+  const e = r.report.checks.find((c) => c.check_id === "package.manifest");
+  assert.ok(e);
+  assert.equal(e.status, "tool_error");
+  assert.equal(e.reason_code, "internal_error");
+  assert.equal(e.applicability, "unknown");
+  assert.ok(r.log.includes("warning: package.manifest"));
 });
