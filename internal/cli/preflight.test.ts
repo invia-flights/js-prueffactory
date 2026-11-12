@@ -105,7 +105,10 @@ test("an interrupt during the Docker check exits 130", async (t) => {
   );
 
   assert.equal(got, 130);
-  assert.equal(out.text(), "js-prueffactory: interrupted\n");
+  assert.equal(
+    out.text(),
+    "js-prueffactory: interrupted before the Run started, no Report was written\n",
+  );
 });
 
 test("a reachable daemon gives the Driver and its facts", async (t) => {

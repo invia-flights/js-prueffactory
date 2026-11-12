@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { type Scenario } from "../testkit/docker.testutil.ts";
+import { type Scenario, standInDocker } from "../testkit/docker.testutil.ts";
 import { call, project, tempDir } from "./cli.testutil.ts";
 import { hardStop, withInterrupts } from "./interrupt.ts";
 import { standInRun, type StandInRunOptions } from "./standin_run.testutil.ts";
@@ -95,15 +95,75 @@ test("an interrupt before anything started exits 130 without leaving files", asy
   const { r, tmp, state } = await run(t, {}, { signal: ctl.signal });
   assert.equal(r.code, 130);
   assert.equal(r.stdout, "");
-  assert.equal(r.stderr.endsWith("js-prueffactory: interrupted\n"), true);
-  // Not one container, network or volume was made.
+  assert.equal(
+    r.stderr.endsWith(
+      "js-prueffactory: interrupted before the Run started, no Report was written\n",
+    ),
+    true,
+  );
+  // Not one container, network or volume was made, and Docker was not called.
   assert.deepEqual(r.docker.created(), {
     containers: [],
     networks: [],
     volumes: [],
   });
+  assert.deepEqual(r.docker.calls(), []);
   assertUntouched(tmp, state);
 });
+
+for (const stage of [
+  { name: "the sweep", hang: "ps --all --filter *", call: ["ps", "--all"] },
+  {
+    name: "the removal of old toolset volumes",
+    hang: "volume ls --quiet --filter label=js-prueffactory.cache=toolset*",
+    call: ["volume", "ls", "--quiet"],
+  },
+]) {
+  test(`an interrupt during ${stage.name} ends the same way: exit 130, no Report, no folder, no resource`, async (t) => {
+    // The listing never answers; the signal ends while it waits.
+    const ctl = new AbortController();
+    const docker = standInDocker(t, {
+      calls: [{ match: stage.hang, hang: true }],
+    });
+    const tmp = tempDir(t);
+    const out = join(tempDir(t), "reports", "run");
+    const running = standInRun(
+      t,
+      ["test", project(t), "--output-dir", out],
+      {},
+      { docker, signal: ctl.signal, env: { TMPDIR: tmp } },
+    );
+    const until = Date.now() + 60_000;
+    while (
+      !docker.calls().some((c) => stage.call.every((word, i) => c[i] === word))
+    ) {
+      assert.ok(Date.now() < until, `${stage.name} never started`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.ok(existsSync(join(out, ".js-prueffactory-run")));
+    ctl.abort();
+    const r = await running;
+
+    assert.equal(r.code, 130);
+    assert.equal(r.stdout, "");
+    assert.ok(
+      r.stderr.endsWith(
+        "js-prueffactory: interrupted before the Run started, no Report was written\n",
+      ),
+      r.stderr,
+    );
+    assert.ok(!existsSync(out), "the folder the Run created is left");
+    assert.ok(
+      !existsSync(join(out, "..")) || readdirSync(join(out, "..")).length === 0,
+    );
+    assert.deepEqual(readdirSync(tmp), []);
+    assert.deepEqual(r.docker.created(), {
+      containers: [],
+      networks: [],
+      volumes: [],
+    });
+  });
+}
 
 // isAborted reads the flag through a call, so that TypeScript does not keep
 // its value from before the interrupt.

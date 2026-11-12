@@ -160,6 +160,8 @@ A folder that holds other content next to a marker keeps the refusal for a folde
 
 The first Ctrl-C or SIGTERM removes the Run's containers, networks and volumes, writes a Report marked `cancelled` and exits with 130. A second Ctrl-C skips the Report and cleans up at once.
 
+An interrupt before the Snapshot exists, while the tool checks Docker or sweeps the leftovers of dead Runs, ends without a Report. The exit code is 130, the last line on stderr is `interrupted before the Run started, no Report was written`, the report folder the Run created is removed together with its marker, and no Docker resource or temporary folder is left. A report folder that existed before the Run is left empty.
+
 ## Exit codes
 
 | Code | Meaning |

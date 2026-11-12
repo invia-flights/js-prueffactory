@@ -30,7 +30,7 @@ import { cleanOtherVersions } from "../toolvolume/toolvolume.ts";
 import { resolveBudget } from "./budget.ts";
 import { cacheDir } from "./cachedir.ts";
 import { checkNodeVersion } from "./node_guard.js";
-import { hardStop } from "./interrupt.ts";
+import { hardStop, interruptedBeforeTheRun } from "./interrupt.ts";
 import { ErrHelp, type Formats, type Options, parse } from "./options.ts";
 import { type OutputPlan, resolveOriginal, resolveOutput } from "./paths.ts";
 import { ReportFolderClaim } from "./reportfolder.ts";
@@ -190,6 +190,10 @@ async function runTest(
     log.print(message);
   };
   try {
+    // A signal that ended before the Run began: no Docker call, no folder left.
+    if (signal.aborted) {
+      return interruptedBeforeTheRun(stderr);
+    }
     // From here on Docker is needed. Check it before any file is copied.
     const docker = await preflightDocker(getenv, signal, stderr);
     if (typeof docker === "number") {
@@ -254,6 +258,10 @@ function interrupted(stderr: Writable): number {
   return ExitInterrupted;
 }
 
+// isAborted reads the flag through a call, so that TypeScript does not keep
+// the value it had before an await.
+const isAborted = (s: AbortSignal): boolean => s.aborted;
+
 // startRun sweeps what dead Runs left in Docker, removes the toolset volumes
 // of other toolset versions and runs the engine (Go: the rest of runTest).
 async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
@@ -269,7 +277,7 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
   });
   await sweepLeftovers(signal, scoped, host, log);
   if (signal.aborted) {
-    return interrupted(stderr);
+    return interruptedBeforeTheRun(stderr);
   }
   // Toolset volumes of other toolset versions go at the start of every Run.
   await cleanOtherVersions(signal, {
@@ -280,6 +288,9 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
       log.print(line);
     },
   });
+  if (isAborted(signal)) {
+    return interruptedBeforeTheRun(stderr);
+  }
   const tmp = getenv("TMPDIR") || tempDir();
   let res;
   try {
