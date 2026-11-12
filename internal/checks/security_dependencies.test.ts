@@ -665,7 +665,7 @@ test("a lockfile that npm install produced is not parsed when it is over 16 MiB"
   const [src, unsupported] = dependencyLockfile(input);
 
   assert.equal(src, null);
-  assert.equal(unsupported?.status, StatusUnsupported);
+  assert.equal(unsupported.status, StatusUnsupported);
   assert.equal(unsupported.reasonCode, "lockfile_too_large");
   assert.equal(unsupported.reason, "the lockfile is larger than 16 MiB");
 });
