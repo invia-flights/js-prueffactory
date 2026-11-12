@@ -34,6 +34,7 @@ import { type ProcessView, realProcesses } from "./procid.ts";
 import { abandoned, goneAlready } from "./sweep.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
+import { pause } from "../pace/pace.ts";
 
 /** LockOptions say which lock to take and how long to wait for it. */
 export interface LockOptions {
@@ -367,21 +368,4 @@ async function removeLeftover(
       );
     }
   }
-}
-
-/** pause waits for ms, or until the signal ends, and says whether it ended. */
-function pause(signal: AbortSignal, ms: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve(true);
-      return;
-    }
-    const done = (): void => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve(signal.aborted);
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-  });
 }

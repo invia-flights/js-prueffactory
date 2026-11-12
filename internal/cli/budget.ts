@@ -5,8 +5,10 @@ import {
   type Duration,
   durationString,
   hour,
+  millisecond,
   minute,
   parseDuration,
+  parseRFC3339Nano,
   second,
   wrapInt64,
 } from "../gocompat/time.ts";
@@ -29,7 +31,7 @@ const ciJobTimeoutMargin: Duration = 5n * minute;
 // shortDuration writes a whole number of minutes as `2m` (or, with
 // secondsFirst, as `60s`), else whole seconds as `90s`, else milliseconds.
 function shortDuration(d: Duration, secondsFirst = false): string {
-  const ms = d / 1_000_000n;
+  const ms = d / millisecond;
   if (!secondsFirst && ms % 60_000n === 0n) {
     return `${String(ms / 60_000n)}m`;
   }
@@ -44,7 +46,7 @@ function shortDuration(d: Duration, secondsFirst = false): string {
 function smallestBudget(
   limits: Pick<Limits, "reserveMs" | "minimumWorkMs">,
 ): Duration {
-  return BigInt(limits.reserveMs + limits.minimumWorkMs) * 1_000_000n;
+  return BigInt(limits.reserveMs + limits.minimumWorkMs) * millisecond;
 }
 
 /**
@@ -98,7 +100,7 @@ export function resolveBudget(
     const smallest = smallestBudget(limits);
     if (d < smallest) {
       throw usageError(
-        `the Budget must be at least ${shortDuration(smallest)}; ${shortDuration(BigInt(limits.reserveMs) * 1_000_000n, true)} of it are kept for writing the Report`,
+        `the Budget must be at least ${shortDuration(smallest)}; ${shortDuration(BigInt(limits.reserveMs) * millisecond, true)} of it are kept for writing the Report`,
       );
     }
     budget = d;
@@ -140,11 +142,6 @@ export function resolveBudget(
   return { budget: candidate, source: budgetCIJobTimeout };
 }
 
-// An ISO 8601 time with a zone, as GitLab writes CI_JOB_STARTED_AT
-// (2026-11-12T10:00:00Z); Date.parse alone would accept far looser text.
-const isoTime =
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/;
-
 /**
  * jobTimeUsed is the time the CI job has used when the Run starts, in whole
  * seconds rounded up: the time from CI_JOB_STARTED_AT to now. Without a
@@ -162,18 +159,20 @@ function jobTimeUsed(
     warn(`warning: CI_JOB_STARTED_AT is not set, ${fallback}`);
     return 0n;
   }
-  const at = isoTime.test(raw) ? Date.parse(raw) : Number.NaN;
-  if (Number.isNaN(at)) {
+  // A time with a zone, as GitLab writes CI_JOB_STARTED_AT
+  // (2026-11-12T10:00:00Z); Date.parse alone would accept far looser text.
+  const at = parseRFC3339Nano(raw);
+  if (at === undefined) {
     warn(`warning: CI_JOB_STARTED_AT=${quote(raw)} is not a time, ${fallback}`);
     return 0n;
   }
-  const ms = now.getTime() - at;
-  if (ms < 0) {
+  const ns = BigInt(now.getTime()) * millisecond - at;
+  if (ns < 0n) {
     warn(
       `warning: CI_JOB_STARTED_AT=${quote(raw)} is in the future, ${fallback}`,
     );
     return 0n;
   }
-  const seconds = BigInt(Math.ceil(ms / 1000));
+  const seconds = (ns + second - 1n) / second;
   return seconds * second;
 }

@@ -10,6 +10,23 @@ export function turnOfTheEventLoop(): Promise<void> {
   });
 }
 
+/** pause waits for ms, or until the signal ends, and says whether it ended. */
+export function pause(signal: AbortSignal, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(true);
+      return;
+    }
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve(signal.aborted);
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
 /** aborted reads signal.aborted anew (TypeScript keeps a narrowing across awaits). */
 const aborted = (signal: AbortSignal | undefined): boolean =>
   signal?.aborted === true;
