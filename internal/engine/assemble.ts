@@ -26,6 +26,7 @@ import { registryDataDate } from "./registrydate.ts";
 import { reportServices } from "./services.ts";
 import { markFileClasses, probedTestFilesOf } from "./testcode.ts";
 import { recordContextTools } from "./tools.ts";
+import { repairTrustedText } from "./trusted_text.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 let build: Producer | undefined;
@@ -192,6 +193,8 @@ export function assemble(
     }
   }
   recordContextTools(s.contexts, r.results);
+  // Redaction comes first: a secret is replaced whole before any text is cut.
   redactSet(r, s);
+  s.report_completeness.trusted_text_repaired = repairTrustedText(s, r.log);
   return s;
 }
