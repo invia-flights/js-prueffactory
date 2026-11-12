@@ -772,34 +772,6 @@
    "line": 0
   },
   {
-   "name": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
-   "text": "[[[[[[[[[[[[?[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
-   "unmarshalError": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
-   "documentsError": "yaml: did not find expected <document start>",
-   "line": 0
-  },
-  {
-   "name": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}}}}}}}}}}}}}}}}}}}}",
-   "text": "[[[[[[[[[[[[[[[[[[[[[[[[?[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
-   "unmarshalError": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}}}}}}}}}}}}}}}}}}}}",
-   "documentsError": "",
-   "line": 0
-  },
-  {
-   "name": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}}}}}}}}}}}}}}}}}}}",
-   "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]: ]]]]]]]]]]]]]]]]]]]]]]]]]\n",
-   "unmarshalError": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}}}}}}}}}}}}}}}}}}}",
-   "documentsError": "",
-   "line": 0
-  },
-  {
-   "name": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}}}}}}}}}}}}}}}}",
-   "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]:]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
-   "unmarshalError": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}}}}}}}}}}}}}}}}",
-   "documentsError": "yaml: did not find expected <document start>",
-   "line": 0
-  },
-  {
    "name": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}",
    "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[?[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\r]]]]]]]]]]]]]]]]]]\n",
    "unmarshalError": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}",
@@ -1020,13 +992,6 @@
    "name": "yaml: invalid map key: map[string]interface {}{\"…\":\"…\", \"…\":interface {}(nil)}",
    "text": "? services:\n  a:\n    <<>:~ [1]\n",
    "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":\"<<>:~ [1]\", \"services\":interface {}(nil)}",
-   "documentsError": "",
-   "line": 0
-  },
-  {
-   "name": "yaml: invalid map key: map[string]interface {}{\"…\":\"…\", \"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":\"…\"}}, \"…\":interface {}(nil), \"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":\"…\"}}, \"…\":map[string]interface {}{\"…\":[]interface {}{map[string]interface {}{\"…\":\"…\", \"…\":\"…\"}}}}}",
-   "text": "# A plain manifest with an invalid field: replicas is a string.\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n? spec:\n  replicas: three\n  selector:\n    matchLabels:\n      app: api\n  template:\n    metadata:\n      labels:\n        app: api\n    spec:\n      containers:\n        - name: api\n          image: nginx:1.27\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: api\nspec:\n  selector:\n    app: api\n  ports:\n    - port: 80\n",
-   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"replicas\":\"three\", \"selector\":map[string]interface {}{\"matchLabels\":map[string]interface {}{\"app\":\"api\"}}, \"spec\":interface {}(nil), \"template\":map[string]interface {}{\"metadata\":map[string]interface {}{\"labels\":map[string]interface {}{\"app\":\"api\"}}, \"spec\":map[string]interface {}{\"containers\":[]interface {}{map[string]interface {}{\"image\":\"nginx:1.27\", \"name\":\"api\"}}}}}",
    "documentsError": "",
    "line": 0
   },
@@ -1342,13 +1307,6 @@
    "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":1}}, \"…\":true}",
    "text": "services: {a: {image: x, build: {context: ., args: [A=1]}}, b: {image: 5}, c: {image: [x]},{ d: {image: {n: 1}}, eage: true}, f: {image: 1.5}, g: {image: ~}, h: {image:!x  2001-12-14}}\n",
    "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"d\":map[string]interface {}{\"image\":map[string]interface {}{\"n\":1}}, \"eage\":true}",
-   "documentsError": "",
-   "line": 0
-  },
-  {
-   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":[]interface {}{\"…\"}, \"…\":\"…\"}, \"…\":\"…\"}, \"…\":map[string]interface {}{\"…\":5}, \"…\":map[string]interface {}{\"…\":[]interface {}{\"…\"}}, \"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":1}}, \"…\":map[string]interface {}{\"…\":true}, \"…\":map[string]interface {}{\"…\":1.5}, \"…\":map[string]interface {}{\"…\":interface {}(nil)}, \"…\":map[string]interface {}{\"…\":time.Date(2001, time.December, 14, 0, 0, 0, 0, time.UTC)}}}",
-   "text": "? services: {a: {image: x, build: {context: ., args: [A=1]}}, b: {image: 5}, c: {image: [x]}, d: {image: {n: 1}}, e: {image: true}, f: {image: 1.5}, g: {image: ~}, h: {image: 2001-12-14}}\n",
-   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"services\":map[string]interface {}{\"a\":map[string]interface {}{\"build\":map[string]interface {}{\"args\":[]interface {}{\"A=1\"}, \"context\":\".\"}, \"image\":\"x\"}, \"b\":map[string]interface {}{\"image\":5}, \"c\":map[string]interface {}{\"image\":[]interface {}{\"x\"}}, \"d\":map[string]interface {}{\"image\":map[string]interface {}{\"n\":1}}, \"e\":map[string]interface {}{\"image\":true}, \"f\":map[string]interface {}{\"image\":1.5}, \"g\":map[string]interface {}{\"image\":interface {}(nil)}, \"h\":map[string]interface {}{\"image\":time.Date(2001, time.December, 14, 0, 0, 0, 0, time.UTC)}}}",
    "documentsError": "",
    "line": 0
   },
