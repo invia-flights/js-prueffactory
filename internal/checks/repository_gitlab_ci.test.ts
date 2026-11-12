@@ -155,6 +155,20 @@ describe("the Check", () => {
     assert.equal(line(f), 3);
     assert.ok(f.evidence[0]?.text.includes("/test/allow_failure"));
   });
+
+  test("an infinity in a stage list is a schema error, not a failure to apply the schema", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": "stages: [.inf, build]\ntest:\n  script: make\n",
+    });
+    assert.equal(r.result?.status, StatusCompleted);
+    const got = byRule(r, "gitlab-ci.schema");
+    assert.ok(got.length >= 1);
+    for (const f of got) {
+      assert.notEqual(f.title, "GitLab CI schema could not be applied");
+      assert.ok(!JSON.stringify(f).includes("BigInt"));
+      assert.equal(f.locations[0]?.path, ".gitlab-ci.yml");
+    }
+  });
 });
 
 describe("includes", () => {

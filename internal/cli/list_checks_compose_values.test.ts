@@ -82,3 +82,27 @@ test("a 160 KB image value full of `${` is scanned in well under the 15 seconds 
   assert.equal(s.started, false);
   assert.ok(ms < 3000, `the scan took ${String(Math.round(ms))} ms`);
 });
+
+test("list-checks exits 0 for a compose file whose aliases expand without end, and lists no service from it", async (t) => {
+  let bomb = "x-a0: &a0 [x, x, x, x, x, x, x, x, x]\n";
+  for (let i = 1; i <= 6; i++) {
+    const refs = Array<string>(9)
+      .fill(`*a${String(i - 1)}`)
+      .join(", ");
+    bomb += `x-a${String(i)}: &a${String(i)} [${refs}]\n`;
+  }
+  bomb += "services:\n  web:\n    image: redis:7\n    command: *a6\n";
+  const dir = projectWith(t, {
+    "docker-compose.yml": bomb,
+    "docker-compose.override.yml": "services:\n  cache:\n    image: redis:7\n",
+  });
+  const began = performance.now();
+
+  const l = await listChecksJSON(t, dir, "--format", "json");
+
+  assert.ok(performance.now() - began < 20_000);
+  assert.deepEqual(
+    l.services.map((s) => s.name),
+    ["cache"],
+  );
+});
