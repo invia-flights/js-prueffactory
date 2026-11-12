@@ -250,6 +250,32 @@ test("an unreadable compose file is noted with yaml.v3's first error line", () =
   );
 });
 
+test("a compose file whose aliases expand without end is noted as invalid, quickly", () => {
+  let doc = "x-a0: &x-a0 [x, x, x, x, x, x, x, x, x]\n";
+  for (let i = 1; i <= 6; i++) {
+    const refs = Array<string>(9)
+      .fill(`*x-a${String(i - 1)}`)
+      .join(", ");
+    doc += `x-a${String(i)}: &x-a${String(i)} [${refs}]\n`;
+  }
+  doc += "services:\n  web:\n    image: redis:7\n    command: *x-a6\n";
+  const start = Date.now();
+  const p = project({
+    "compose.yml": doc,
+    "compose.override.yml": "services:\n  cache:\n    image: redis:7\n",
+  });
+  assert.ok(Date.now() - start < 2000, `took ${String(Date.now() - start)} ms`);
+  assert.deepEqual(p.composeProblems, [
+    {
+      path: "compose.yml",
+      reason:
+        "it is not valid YAML of the compose format: yaml: document contains excessive aliasing",
+    },
+  ]);
+  assert.equal(serviceOf(p, "cache").family, "redis");
+  assert.equal(p.services.length, 1);
+});
+
 test("environment values that are not strings read as Go formats them", () => {
   const p = project({
     "compose.yml": `services:
