@@ -1,8 +1,8 @@
 .omo
 .DS_Store
 .scratch/
-/node_modules/
+/node_modules
 /js-prueffactory
 /js-prueffactory.tgz
 /coverage/
-/toolset-install/
+/toolset-install
