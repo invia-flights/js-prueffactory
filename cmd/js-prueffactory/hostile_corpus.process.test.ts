@@ -319,6 +319,40 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "L1: a package-lock.json of 17 MiB",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "package-lock.json": JSON.stringify({
+        name: "demo",
+        lockfileVersion: 3,
+        packages: { "": { name: "demo" } },
+        padding: "a".repeat(17 << 20),
+      }),
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "security.integrity", "package")[1],
+        "unsupported: the lockfile is larger than 16 MiB",
+      );
+    },
+  },
+  {
+    name: "L1: a package.json of 17 MiB",
+    files: {
+      "package.json": JSON.stringify({
+        name: "demo",
+        version: "1.0.0",
+        padding: "a".repeat(17 << 20),
+      }),
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "package.install", "package")[1],
+        "unsupported: package.json is larger than 16 MiB",
+      );
+    },
+  },
+  {
     name: "C6: a project in a folder with a 240-letter name",
     files: { "package.json": JSON.stringify({ name: "demo" }) },
     folder: "p".repeat(240),
