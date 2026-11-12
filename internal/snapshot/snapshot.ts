@@ -666,7 +666,7 @@ function walkLink(
 ): { final: string } | { why: string } {
   const outside = { why: "points outside the project" };
   let dest = isAbs(raw) ? "/" : from;
-  let strict = !isAbs(raw);
+  const strict = !isAbs(raw);
   // entering: the walk follows an absolute link and has not reached the root
   let entering = false;
   // stays says whether the walk may stand in p
