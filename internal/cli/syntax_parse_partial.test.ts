@@ -235,7 +235,7 @@ test(
       ],
       scenario,
       // The Check's own time limit stays at its default of ten minutes.
-      { limits: { reserveMs } },
+      { limits: { reserveMs, minimumWorkMs: 1_000 } },
     );
 
     assertPartialSyntax(r);

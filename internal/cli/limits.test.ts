@@ -141,22 +141,23 @@ test(
   },
 );
 
-// The Budget tests below set the reserve through the table, not the Budget, so
-// that a later rule about the shortest Budget (at least two minutes) leaves
-// them alone. The one that ends mid-Run needs a short Budget all the same.
+// The smallest Budget is the reserve plus the work time, both from the table.
+// The Budget tests below shorten them through it instead of passing a Budget
+// of a few seconds that a real Run would refuse.
 const minute = 60_000;
 
 test(
-  "a Budget below the reserve starts no Check execution, every selected Check is budget_exhausted and the Report says so",
+  "a Budget with one millisecond of work left beyond the reserve starts no Check execution, every selected Check is budget_exhausted and the Report says so",
   { timeout: testTimeout },
   async (t) => {
     const original = copyProject(t, "typed-js-handlers");
 
     const r = await standInRun(
       t,
-      ["test", original, "--budget", "5m"],
+      // The reserve takes the whole Budget but one millisecond.
+      ["test", original, "--budget", "300001ms"],
       {},
-      { limits: { reserveMs: 10 * minute } },
+      { limits: { reserveMs: 5 * minute, minimumWorkMs: 1 } },
     );
 
     assert.equal(r.code, 2, r.stderr);
@@ -225,7 +226,7 @@ test(
       t,
       ["test", original, "--budget", `${String(budgetMs)}ms`],
       scenario,
-      { limits: { reserveMs } },
+      { limits: { reserveMs, minimumWorkMs: 1_000 } },
     );
 
     const selected = r.report.checks.filter(
