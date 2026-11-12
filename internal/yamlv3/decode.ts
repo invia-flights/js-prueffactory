@@ -150,8 +150,19 @@ type Result = [Value, boolean];
 type Request = [Node, Schema, Value];
 type Step = Generator<Request, Result, Result>;
 
+// The lists of messages of one document are capped. Go has no cap and adds
+// one message per pair of equal keys, which is quadratic in the keys of a
+// mapping (spec 15, N1 and N2); here a later occurrence of a key is reported
+// once, against the first one.
+export const maxDuplicateKeyMessages = 10;
+export const maxErrorMessages = 100;
+
 export class Decoder {
-  terrors: string[] = [];
+  // terrors holds the messages kept, at most maxErrorMessages.
+  readonly terrors: string[] = [];
+  private moreErrors = 0;
+  private duplicateKeyMessages = 0;
+  private moreDuplicateKeys = 0;
   private readonly aliases = new Set<Node>();
   private decodeCount = 0;
   private aliasCount = 0;
@@ -185,9 +196,37 @@ export class Decoder {
           ? " `" + goString(b.subarray(0, 7)) + "...`"
           : " `" + n.value + "`";
     }
-    this.terrors.push(
+    this.addError(
       `line ${String(n.line)}: cannot unmarshal ${shortTag(tag)}${value} into ${typeName(schema)}`,
     );
+  }
+
+  private addError(message: string): void {
+    if (this.terrors.length < maxErrorMessages) this.terrors.push(message);
+    else this.moreErrors++;
+  }
+
+  private addDuplicateKey(message: string): void {
+    if (this.duplicateKeyMessages < maxDuplicateKeyMessages) {
+      this.duplicateKeyMessages++;
+      this.addError(message);
+    } else {
+      this.moreDuplicateKeys++;
+    }
+  }
+
+  // errors is the list of type errors of the document: the messages kept,
+  // then a line that counts the duplicate keys and one that counts the other
+  // errors left out.
+  errors(): string[] {
+    const out = [...this.terrors];
+    if (this.moreDuplicateKeys > 0) {
+      out.push(`and ${String(this.moreDuplicateKeys)} more duplicate keys`);
+    }
+    if (this.moreErrors > 0) {
+      out.push(`and ${String(this.moreErrors)} more errors`);
+    }
+    return out;
   }
 
   // unmarshal decodes n into a value of schema, starting from cur. Go
@@ -351,23 +390,37 @@ export class Decoder {
     return [out, true];
   }
 
+  // findDuplicateKeys reports every key of the mapping n that an earlier key
+  // of the same kind and value repeats, in one pass. The messages come in
+  // the order of the keys' first lines, a later line after an earlier one,
+  // which is the order of Go's pairwise loop for a key that occurs twice.
+  private findDuplicateKeys(n: Node): boolean {
+    // The map's order is the order of first insertion: the first lines.
+    const seen = new Map<string, [Node, Node[]]>();
+    for (let i = 0; i < n.content.length; i += 2) {
+      const k = n.content[i];
+      if (!k) continue;
+      const id = `${String(k.kind)}:${k.value}`;
+      const group = seen.get(id);
+      if (group) group[1].push(k);
+      else seen.set(id, [k, []]);
+    }
+    let found = false;
+    for (const [firstKey, later] of seen.values()) {
+      for (const k of later) {
+        found = true;
+        this.addDuplicateKey(
+          `line ${String(k.line)}: mapping key ${quote(k.value)} already defined at line ${String(firstKey.line)}`,
+        );
+      }
+    }
+    return found;
+  }
+
   private *mapping(n: Node, schema0: Schema, cur0: Value): Step {
     const l = n.content.length;
     if (this.uniqueKeys) {
-      const nerrs = this.terrors.length;
-      for (let i = 0; i < l; i += 2) {
-        const ni = n.content[i];
-        if (!ni) continue;
-        for (let j = i + 2; j < l; j += 2) {
-          const nj = n.content[j];
-          if (nj?.kind === ni.kind && nj.value === ni.value) {
-            this.terrors.push(
-              `line ${String(nj.line)}: mapping key ${quote(nj.value)} already defined at line ${String(ni.line)}`,
-            );
-          }
-        }
-      }
-      if (this.terrors.length > nerrs) return [cur0, false];
+      if (this.findDuplicateKeys(n)) return [cur0, false];
     }
     let schema = schema0;
     let cur = cur0;
@@ -460,7 +513,7 @@ export class Decoder {
       if (field) {
         if (this.uniqueKeys) {
           if (done.has(name)) {
-            this.terrors.push(
+            this.addError(
               `line ${String(ni.line)}: field ${name} already set in type ${schema.type}`,
             );
             continue;

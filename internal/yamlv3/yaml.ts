@@ -338,7 +338,8 @@ export function unmarshal(data: Uint8Array, schema: Schema): Value {
   const node = p.parse();
   let value = d.zero(schema);
   if (node !== null) value = d.unmarshal(node, schema, value)[0];
-  if (d.terrors.length > 0) throw new YAMLTypeError(d.terrors, value);
+  const errors = d.errors();
+  if (errors.length > 0) throw new YAMLTypeError(errors, value);
   return value;
 }
 
