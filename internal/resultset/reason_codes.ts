@@ -11,6 +11,7 @@ export const reasonCodes = [
   "cancelled",
   "chart_dependencies_not_vendored",
   "check_could_not_run_on_some_files",
+  "container_output_lost",
   "coverage_location_unavailable",
   "dependency_cruiser_failed",
   "docker_error",

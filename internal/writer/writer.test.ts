@@ -147,6 +147,28 @@ describe("an invalid Report reads as in the Go build", () => {
   }
 });
 
+test("a Report with a negative duration is refused, for the Run and for an execution", (t) => {
+  // Spec 16 (clean end on every path): the engine measures durations on a
+  // monotonic clock; the schema's minimum of 0 stays the safety net.
+  const run = minimal();
+  run.run.duration_ms = -2000;
+  const dir = join(tempDir(t), "run");
+  const err = invalidError(() => {
+    write(dir, run, { json: true, markdown: true });
+  });
+  assert.match(err.message, /\/run\/duration_ms: minimum: got -2,000, want 0/);
+
+  const exec = minimal();
+  const first = exec.checks[0];
+  assert.ok(first !== undefined);
+  first.duration_ms = -1;
+  const dir2 = join(tempDir(t), "exec");
+  const err2 = invalidError(() => {
+    write(dir2, exec, { json: true, markdown: true });
+  });
+  assert.match(err2.message, /duration_ms: minimum: got -1, want 0/);
+});
+
 // Go: TestTheMessageOfAnInvalidReportIsShortAndCarriesNotes.
 test("the message of an invalid Report is short and carries notes", () => {
   const problems = Array.from(

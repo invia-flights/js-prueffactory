@@ -56,7 +56,7 @@ export async function takeSnapshot(
   let snap: Snapshot;
   const budget = withDeadline(
     signal,
-    r.cfg.start.getTime() + milliseconds(r.cfg.budget),
+    r.cfg.startMono + milliseconds(r.cfg.budget),
   );
   try {
     snap = await take(r.cfg.original, join(dir, "snapshot"), {

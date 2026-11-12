@@ -168,6 +168,7 @@ async function runTest(
   let out: OutputPlan;
   let claim: ReportFolderClaim;
   const start = new Date();
+  const startMono = performance.now();
   try {
     budget = resolveBudget(opts.budgetFlag, opts.fast, getenv, (msg) => {
       log.print(msg);
@@ -211,6 +212,7 @@ async function runTest(
         selection: opts.selection,
         runID: id,
         start,
+        startMono,
         budget: budget.budget,
         budgetSource: budget.source,
         docker,
@@ -234,6 +236,8 @@ export interface RunPlan {
   selection: Selection | null;
   runID: string;
   start: Date;
+  /** startMono is `start` on the monotonic clock (performance.now()). */
+  startMono: number;
   budget: Duration;
   budgetSource: string;
   docker: DockerSetup;
@@ -305,6 +309,7 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
       selection: plan.selection,
       runID: plan.runID,
       start: plan.start,
+      startMono: plan.startMono,
       budget: plan.budget,
       budgetSource: plan.budgetSource,
       tempDir: tmp,
