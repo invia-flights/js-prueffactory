@@ -36,7 +36,12 @@ import { cacheDir } from "./cachedir.ts";
 import { checkNodeVersion } from "./node_guard.js";
 import { hardStop, interruptedBeforeTheRun } from "./interrupt.ts";
 import { ErrHelp, type Formats, type Options, parse } from "./options.ts";
-import { type OutputPlan, resolveOriginal, resolveOutput } from "./paths.ts";
+import {
+  type OutputPlan,
+  requireTempOutside,
+  resolveOriginal,
+  resolveOutput,
+} from "./paths.ts";
 import { ReportFolderClaim } from "./reportfolder.ts";
 import { type DockerSetup, preflightDocker } from "./preflight.ts";
 import { runListChecks } from "./selection.ts";
@@ -166,6 +171,7 @@ async function runTest(
   let original: string;
   let id: string;
   let out: OutputPlan;
+  let tmp: string;
   let claim: ReportFolderClaim;
   const start = new Date();
   const startMono = performance.now();
@@ -176,7 +182,11 @@ async function runTest(
     log.print(`budget ${durationString(budget.budget)} (${budget.source})`);
     original = resolveOriginal(opts.path);
     id = newRunID(start, base(original), randomSuffix);
-    out = resolveOutput(opts.outputDir, original, id, getenv);
+    out = resolveOutput(opts.outputDir, original, id, getenv, (message) => {
+      log.print(message);
+    });
+    tmp = getenv("TMPDIR") || tempDir();
+    requireTempOutside(original, tmp);
     // The report folder exists and is ours before any Docker work: a folder
     // that cannot be written fails now, not after the last Check.
     claim = ReportFolderClaim.claim(out.dir, {
@@ -217,6 +227,7 @@ async function runTest(
         budgetSource: budget.source,
         docker,
         limits,
+        tempDir: tmp,
       },
       { getenv, stdout, stderr, signal, log, claim },
     );
@@ -242,6 +253,8 @@ export interface RunPlan {
   budgetSource: string;
   docker: DockerSetup;
   limits: Readonly<Limits>;
+  /** tempDir is where the Run's temporary folders go, outside the Original. */
+  tempDir: string;
 }
 
 // The process around a Run: where its output goes and what ends it.
@@ -297,7 +310,6 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
   if (isAborted(signal)) {
     return interruptedBeforeTheRun(stderr);
   }
-  const tmp = getenv("TMPDIR") || tempDir();
   let res;
   try {
     res = await runEngine(signal, {
@@ -312,7 +324,7 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
       startMono: plan.startMono,
       budget: plan.budget,
       budgetSource: plan.budgetSource,
-      tempDir: tmp,
+      tempDir: plan.tempDir,
       cacheDir: cacheDir(getenv),
       git: fromEnv(getenv),
       docker: scoped,
