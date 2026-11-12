@@ -366,6 +366,7 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     // Service logs before they put it in a reason.
     collectServiceSecrets(r, proj);
     await collectEnvFileSecrets(r, signal);
+    collectNpmrcSecrets(r);
     r.log.print(
       `discovered ${String(proj.packages.length)} package(s) and ${String(proj.files.length)} file(s)`,
     );
@@ -380,7 +381,6 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     }
     r.shared = new Shared();
     await executeAll(r, signal);
-    collectNpmrcSecrets(r);
     await verifyOriginal(r, snap, signal);
     await r.cleanup();
 
