@@ -1,4 +1,4 @@
-import type { ContainerResult } from "../docker/driver.ts";
+import type { ContainerResult, File } from "../docker/driver.ts";
 import { TestCode } from "../discovery/discovery.ts";
 import { clean, join } from "../gocompat/path.ts";
 import { toLower } from "../gocompat/strings.ts";
@@ -21,6 +21,7 @@ import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { cutList, tail } from "./cut_text.ts";
+import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { workMount, workPath } from "./package_install.ts";
@@ -63,6 +64,9 @@ const typesTestsConfigPath = "/jspf/tsconfig.tests.json";
 // folder are measured because of --not-only-in-cwd, and named relative to
 // this folder.
 const typeCoverageDir = "/jspf";
+// The names of the files type-coverage reads are a file of the container, one
+// per run, and not arguments of its command line.
+const typeCoverageFilesPath = "/jspf/typecoverage-files.json";
 
 // typesStrictness measures how much of a package's JavaScript TypeScript can
 // check, and what strict mode would add. It has two parts:
@@ -438,6 +442,7 @@ async function runTypesStrictness(
     name: string,
     workDir: string,
     cmd: string[],
+    extra: readonly File[] = [],
   ): Promise<ContainerResult | Result> => {
     let container: ContainerResult;
     try {
@@ -451,7 +456,7 @@ async function runTypesStrictness(
           { volume: input.workVolume, path: workMount, readOnly: true },
           { volume: input.toolsetVolume, path: MountPath, readOnly: true },
         ],
-        files: configs,
+        files: [...configs, ...extra],
       });
     } catch (err) {
       return failedToRun({ status: StatusCompleted }, err);
@@ -523,21 +528,28 @@ async function runTypesStrictness(
     config: string,
     targets: readonly string[],
   ): Promise<TypeCoverage | Result> => {
-    const cmd = [
-      "node",
+    const cmd = fileListCommand(
+      typeCoverageFilesPath,
       ToolBin + "/type-coverage/bin/type-coverage",
-      "-p",
-      config,
-      "--strict",
-      "--ignore-catch",
-      "--json-output",
-      "--not-only-in-cwd",
-      "--",
-    ];
-    for (const f of targets) {
-      cmd.push("../" + workPath(pkg).replace(/^\//, "") + "/" + f);
-    }
-    const container = await start(name, typeCoverageDir, cmd);
+      [
+        "-p",
+        config,
+        "--strict",
+        "--ignore-catch",
+        "--json-output",
+        "--not-only-in-cwd",
+        "--",
+      ],
+    );
+    const names = targets.map(
+      (f) => "../" + workPath(pkg).replace(/^\//, "") + "/" + f,
+    );
+    const container = await start(
+      name,
+      typeCoverageDir,
+      cmd,
+      fileListFiles(typeCoverageFilesPath, names),
+    );
     if (!("exitCode" in container)) {
       return container;
     }

@@ -33,6 +33,7 @@ import {
   parseTypedLintOutput,
   type TypedLintRun,
   typedLintCommand,
+  typedLintFileNames,
   typedLintConfigModule,
   typedLintFiles,
   typedLintRuleChanges,
@@ -152,8 +153,8 @@ test("the typed lint tsconfig is the basic one over Source and Test code", (t) =
   ]);
 });
 
-test("the typed lint command ignores the project's config and its inline disables", () => {
-  const cmd = typedLintCommand(["src/a.js", "-x.js"]);
+test("the typed lint command ignores the project's config and its inline disables, and takes the file names from a file", () => {
+  const cmd = typedLintCommand();
 
   const joined = cmd.join(" ");
   for (const want of [
@@ -165,9 +166,14 @@ test("the typed lint command ignores the project's config and its inline disable
   ]) {
     assert.ok(joined.includes(want), `command ${joined} lacks ${want}`);
   }
-  // File names come from the project: after `--` and with a prefix, so that
-  // a name never reads as an option.
-  assert.deepEqual(cmd.slice(-3), ["--", "./src/a.js", "./-x.js"]);
+  // The names come from the project: they follow `--` and carry a prefix, so
+  // that a name never reads as an option. They are in a file, so the command is
+  // as long for 25,000 files as for two.
+  assert.equal(cmd.at(-1), "--");
+  assert.deepEqual(typedLintFileNames(["src/a.js", "-x.js"]), [
+    "./src/a.js",
+    "./-x.js",
+  ]);
 });
 
 test("the typed lint flat config switches on exactly the three rules as warnings over the generated tsconfig", (t) => {
