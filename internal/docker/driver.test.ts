@@ -8,6 +8,7 @@ import { envOf, never, standInDriver } from "./docker.testutil.ts";
 import {
   apiAtLeast,
   ContainerInterrupted,
+  ContainerOutputLost,
   Driver,
   env,
   locate,
@@ -229,5 +230,112 @@ test(
       rec.lines().at(-1) ?? "",
       /^rm --force --volumes jspf-20261025T101500Z-x-aaaa-c\d+$/,
     );
+  },
+);
+
+// abortWhileWaiting ends the signal with reason once the driver waits for a
+// container whose attach was lost: after its first question about the state
+// (right after the attach) it asks a second time, and the signal ends while
+// that answer is on its way or the driver pauses.
+function abortWhileWaiting(
+  rec: { lines(): string[] },
+  ac: AbortController,
+  reason: unknown,
+): void {
+  const poll = setInterval(() => {
+    if (rec.lines().filter((l) => l.startsWith("inspect ")).length >= 2) {
+      clearInterval(poll);
+      ac.abort(reason);
+    }
+  }, 5);
+}
+
+const lostSpec = {
+  image: "node@sha256:x",
+  cmd: ["true"],
+  network: "none",
+} as const;
+
+test("a container that still runs after its attach failed is waited for, and its output is reported as lost", async (t) => {
+  const { d, rec } = standInDriver(t, {
+    fallback: {
+      stdout: "half of the output\n",
+      lostAttach: { stillRunning: 2 },
+    },
+  });
+
+  const err = await d.runContainer(never, lostSpec).then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+
+  assert.ok(err instanceof ContainerOutputLost, String(err));
+  assert.equal(err.stdout.toString(), "half of the output\n");
+  assert.match(err.message, /connection to the container was lost/);
+  assert.doesNotMatch(err.message, /time limit/);
+  // The driver asked for the state until the container ended, and removed it.
+  const inspects = rec.lines().filter((l) => l.startsWith("inspect "));
+  assert.equal(inspects.length, 3);
+  assert.equal(rec.lines().filter((l) => l.startsWith("stop ")).length, 0);
+  assert.match(
+    rec.lines().at(-1) ?? "",
+    /^rm --force --volumes jspf-20261025T101500Z-x-aaaa-c\d+$/,
+  );
+  rec.assertNothingLeft();
+});
+
+test(
+  "a container that never ends after a lost attach is stopped and removed at the limit, and its output is still reported as lost",
+  { timeout: 120_000 },
+  async (t) => {
+    const { d, rec } = standInDriver(t, {
+      fallback: {
+        stdout: "half\n",
+        lostAttach: { stillRunning: "forever" },
+      },
+    });
+    const ac = new AbortController();
+    abortWhileWaiting(rec, ac, new DOMException("timed out", "TimeoutError"));
+
+    // A wait that ignored the limit would leave the test waiting, and its own
+    // time limit fails it.
+    const err = await d.runContainer(ac.signal, lostSpec).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+
+    assert.ok(err instanceof ContainerOutputLost, String(err));
+    assert.equal(err.stdout.toString(), "half\n");
+    assert.match(err.message, /did not end within its time limit/);
+    const lines = rec.lines();
+    const stop = lines.findIndex((l) => l.startsWith("stop "));
+    const rm = lines.findIndex((l) => l.startsWith("rm "));
+    assert.ok(
+      stop >= 0 && rm > stop,
+      `stop then rm expected in ${String(lines)}`,
+    );
+    rec.assertNothingLeft();
+  },
+);
+
+test(
+  "a cancellation while the driver waits for a container whose attach was lost interrupts the run, as anywhere else",
+  { timeout: 120_000 },
+  async (t) => {
+    const { d, rec } = standInDriver(t, {
+      fallback: { lostAttach: { stillRunning: "forever" } },
+    });
+    const ac = new AbortController();
+    abortWhileWaiting(rec, ac, undefined);
+
+    const err = await d.runContainer(ac.signal, lostSpec).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+
+    assert.ok(err instanceof ContainerInterrupted, String(err));
+    assert.match(err.message, /context canceled/);
+    assert.ok(rec.lines().some((l) => l.startsWith("stop ")));
+    rec.assertNothingLeft();
   },
 );
