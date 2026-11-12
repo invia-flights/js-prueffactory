@@ -235,7 +235,7 @@ function withLongEvidence(): Set {
 // Spec 15 (finding M1): a Finding in a symbolic link, in a file that an install
 // script or a test created in the Working copy, or in a file that vanished has
 // no Snapshot content to hash. Its location says so with null.
-test("a location without Snapshot content has a null hash and the Report is valid", () => {
+test("a location without Snapshot content has a null hash and the Report is valid", (t) => {
   const s = withLongEvidence();
   const f = s.findings[0];
   const loc = f?.locations[0];
@@ -245,7 +245,7 @@ test("a location without Snapshot content has a null hash and the Report is vali
   loc.path = "main-link.js";
   loc.file_sha256 = null;
   finalize(s);
-  const dir = join(tempDir(), "run");
+  const dir = join(tempDir(t), "run");
   write(dir, s, { json: true, markdown: true });
   assert.ok(!existsSync(join(dir, "report.invalid.json")));
   const json = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as {
@@ -262,12 +262,12 @@ test("a location without Snapshot content has a null hash and the Report is vali
   assert.ok(!line.includes("SHA-256"), `no hash in: ${line}`);
 });
 
-test("an empty file_sha256 is refused", () => {
+test("an empty file_sha256 is refused", (t) => {
   const s = withLongEvidence();
   const loc = s.findings[0]?.locations[0];
   assert.ok(loc);
   loc.file_sha256 = "";
-  const dir = join(tempDir(), "run");
+  const dir = join(tempDir(t), "run");
   const err = invalidError(() => {
     write(dir, s, { json: true, markdown: true });
   });
