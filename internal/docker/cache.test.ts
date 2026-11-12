@@ -70,6 +70,13 @@ test("removing a cache volume tells in use, already gone and failed apart", asyn
         stderr: "Error response from daemon: get jspf-gone: No such volume\n",
       },
       {
+        // Docker 29 says it in lower case.
+        match: "volume rm jspf-gone-lower",
+        exit: 1,
+        stderr:
+          "Error response from daemon: get jspf-gone-lower: no such volume\n",
+      },
+      {
         match: "volume rm jspf-bad",
         exit: 2,
         stderr: "x\nError response from daemon: disk on fire\n",
@@ -81,6 +88,7 @@ test("removing a cache volume tells in use, already gone and failed apart", asyn
   assert.equal(await d.removeVolumeIfUnused(never, "jspf-free"), true);
   assert.equal(await d.removeVolumeIfUnused(never, "jspf-busy"), false);
   assert.equal(await d.removeVolumeIfUnused(never, "jspf-gone"), true);
+  assert.equal(await d.removeVolumeIfUnused(never, "jspf-gone-lower"), true);
   await assert.rejects(d.removeVolumeIfUnused(never, "jspf-bad"), {
     message:
       "docker volume rm jspf-bad failed (exit 2): Error response from daemon: disk on fire",

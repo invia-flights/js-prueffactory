@@ -525,8 +525,10 @@ async function safeRun(
       input.advisoryDate = r.advisory.date;
       input.advisoryWarning = r.advisory.warning;
       input.advisoryError = r.advisory.err;
+      input.advisoryErrorCode = r.advisory.errCode;
       input.kubernetesSchemaVolume = r.kubernetesSchemas.volume;
       input.kubernetesSchemaError = r.kubernetesSchemas.err;
+      input.kubernetesSchemaErrorCode = r.kubernetesSchemas.errCode;
       input.imagePullFailures = r.pullFailures;
     }
     return await p.check.run(signal, input);

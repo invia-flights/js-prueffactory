@@ -18,7 +18,6 @@ import {
   AdvisoryMountPath,
   ensureAdvisoryDB,
 } from "./advisorydb.ts";
-import { tempDir } from "../testkit/fs.testutil.ts";
 
 /** testKind is a cache kind no real Run uses; its volume is removed after the test. */
 function testKind(t: TestContext): string {
@@ -34,7 +33,6 @@ const wrongScanner = "ghcr.io/google/osv-scanner@sha256:" + "0".repeat(64);
 async function advisoryConfig(
   t: TestContext,
   kind: string,
-  cacheDir: string,
   now: Date,
 ): Promise<AdvisoryConfig & { d: Driver }> {
   const { d } = await realDriver(t, "advisorydb");
@@ -44,7 +42,6 @@ async function advisoryConfig(
   return {
     d,
     docker: d,
-    cacheDir,
     kind,
     scanner: imageRef(OSVScanner.image),
     helper: imageRef(Alpine),
@@ -55,11 +52,10 @@ async function advisoryConfig(
 test("the advisory database is downloaded once and refreshed after a day", async (t) => {
   // Go: TestTheAdvisoryDatabaseIsDownloadedOnceAndRefreshedAfterADay
   const kind = testKind(t);
-  const cache = tempDir(t);
   const start = new Date("2026-10-26T09:00:00Z");
   const hours = (n: number): Date => new Date(start.getTime() + n * 3_600_000);
 
-  const cfg = await advisoryConfig(t, kind, cache, start);
+  const cfg = await advisoryConfig(t, kind, start);
   const first = await ensureAdvisoryDB(never, cfg);
   assert.equal(first.refreshed, true);
   assert.equal(first.name, "jspf-cache-" + kind);
@@ -115,7 +111,7 @@ test("the advisory database is downloaded once and refreshed after a day", async
 test("without a database a failed download is an error", async (t) => {
   // Go: TestWithoutADatabaseAFailedDownloadIsAnError
   const kind = testKind(t);
-  const cfg = await advisoryConfig(t, kind, tempDir(t), new Date());
+  const cfg = await advisoryConfig(t, kind, new Date());
   await assert.rejects(
     ensureAdvisoryDB(never, { ...cfg, scanner: wrongScanner }),
     /the advisory database could not be downloaded/,
@@ -137,7 +133,7 @@ test("a database that the Go build fetched is reused within 24 hours", async (t)
     return;
   }
   assert.equal(probe.stdout.trim(), "osv-db");
-  const cfg = await advisoryConfig(t, "osv-db", tempDir(t), new Date());
+  const cfg = await advisoryConfig(t, "osv-db", new Date());
   const date = await readDate(cfg.d);
   if (date === null || Date.now() - date.getTime() > 24 * 3_600_000) {
     t.skip(

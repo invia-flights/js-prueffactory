@@ -106,10 +106,11 @@ test("an error that is not a usage error prints an internal error block with the
   const tmp = tempDir(t);
   const out = join(tempDir(t), "made", "by", "the", "run");
   const env = standInEnv(t, docker, tmp);
-  // Nothing in the tool expects the cache folder lookup to fail: it happens
-  // after the Docker check, outside every handler of the Run.
+  // Nothing in the tool expects the lookup of the PATH for the Git reader to
+  // fail: it happens when the engine starts, after the Docker check and the
+  // sweeps, outside every handler of the Run.
   const getenv = (name: string): string => {
-    if (name === "XDG_CACHE_HOME") {
+    if (name === "PATH" && docker.calls().length > 0) {
       throw new Error("the environment could not be read");
     }
     return env[name] ?? "";

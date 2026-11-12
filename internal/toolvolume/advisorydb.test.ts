@@ -9,6 +9,7 @@ import { Driver } from "../docker/driver.ts";
 import { formatTime } from "../gocompat/json.ts";
 import { quote } from "../gocompat/fmt.ts";
 import {
+  advisoryLockName,
   ensureAdvisoryDB,
   formatDBDate,
   needsRefresh,
@@ -91,7 +92,6 @@ for (const want of oracle.cases) {
     try {
       const db = await ensureAdvisoryDB(never, {
         docker: d,
-        cacheDir: join(dir, "cache"),
         scanner: "osv@sha256:scanner",
         helper: "alpine@sha256:helper",
         now: () => new Date(want.now),
@@ -103,7 +103,19 @@ for (const want of oracle.cases) {
     }
     assert.equal(error, want.error);
     assert.equal(result, want.result);
-    assert.deepEqual(logs, want.logs);
+    // The lock is a container of the daemon now (spec 16, ticket 18; finding
+    // D4): the first progress line names the lock and no longer a folder, and
+    // its calls are new. The test states both itself and keeps comparing every
+    // other line and every other call.
+    const waiting = (l: string): boolean =>
+      l.startsWith("waiting for the advisory database lock");
+    assert.deepEqual(
+      logs.filter((l) => !waiting(l)),
+      want.logs.filter((l) => !waiting(l)),
+    );
+    assert.deepEqual(logs.filter(waiting), [
+      "waiting for the advisory database lock jspf-lock-advisorydb",
+    ]);
     let calls: string[][] = [];
     try {
       calls = readFileSync(join(dir, "calls"), "utf8")
@@ -113,7 +125,21 @@ for (const want of oracle.cases) {
     } catch {
       // no call at all
     }
-    assert.deepEqual(calls, want.calls ?? []);
+    const lockCall = (c: string[]): boolean =>
+      (c[0] === "create" && c[2] === advisoryLockName) ||
+      (c[0] === "rm" && (c.at(-1) ?? "") === advisoryLockName);
+    assert.deepEqual(
+      calls.filter((c) => !lockCall(c)),
+      want.calls ?? [],
+    );
+    // The lock was taken once and given up again, whatever the download did.
+    const taken = calls.filter((c) => c[0] === "create" && lockCall(c));
+    const given = calls.filter((c) => c[0] === "rm" && lockCall(c));
+    assert.equal(taken.length, 1);
+    assert.equal(given.length, 1);
+    // The lock is taken before the volume is looked at and given up after the last step.
+    assert.equal(calls.indexOf(taken[0] ?? []), 0);
+    assert.equal(calls.lastIndexOf(given[0] ?? []), calls.length - 1);
   });
 }
 

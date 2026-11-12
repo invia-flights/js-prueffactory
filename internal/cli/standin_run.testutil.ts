@@ -61,7 +61,6 @@ export function standInEnv(
     PATH: docker.dir,
     TMPDIR: tmp,
     XDG_STATE_HOME: tempDir(t),
-    XDG_CACHE_HOME: tempDir(t),
     DOCKER_HOST: "unix:///nonexistent/js-prueffactory-test/docker.sock",
     DOCKER_CONTEXT: "js-prueffactory-test-nonexistent",
     DOCKER_CONFIG: join(tmp, "no-docker-config"),

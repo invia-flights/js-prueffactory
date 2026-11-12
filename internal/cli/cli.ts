@@ -37,7 +37,6 @@ import {
 import { newRunID, randomSuffix } from "../runid/runid.ts";
 import { cleanOtherVersions, pinnedImage } from "../toolvolume/toolvolume.ts";
 import { resolveBudget } from "./budget.ts";
-import { cacheDir } from "./cachedir.ts";
 import {
   failureExit,
   internalErrorExit,
@@ -416,7 +415,6 @@ async function startScopedRun(
       budget: plan.budget,
       budgetSource: plan.budgetSource,
       tempDir: plan.tempDir,
-      cacheDir: cacheDir(getenv),
       git: fromEnv(getenv),
       docker: scoped,
       dockerInfo: plan.docker.info,

@@ -69,17 +69,15 @@ test("list-checks writes no file anywhere, in either format", async (t) => {
   const dir = project(t);
   const state = tempDir(t);
   const tmp = tempDir(t);
-  const cache = tempDir(t);
   const home = tempDir(t);
   mkdirSync(join(dir, "test"));
   const env = {
     PATH: tempDir(t),
     TMPDIR: tmp,
     XDG_STATE_HOME: state,
-    XDG_CACHE_HOME: cache,
     HOME: home,
   };
-  const folders = [dir, state, tmp, cache, home];
+  const folders = [dir, state, tmp, home];
   const before = folders.map(treeListing);
   for (const format of ["markdown", "json"]) {
     const r = await call(env, "list-checks", dir, "--format", format);
