@@ -6,10 +6,9 @@ import {
   lockfileApplicability,
   loadPackageLockfile,
 } from "./lockfile_support.ts";
+import { metricLicensePrefix, licenseNoneInLockfile } from "./names.ts";
 
 export const securityLicensesID = "security.licenses";
-
-const noLicense = "none_in_lockfile";
 
 /**
  * securityLicenses is a license inventory of the locked dependencies,
@@ -41,7 +40,7 @@ export const securityLicenses: Check = {
       }
       let license = e.license();
       if (license === "") {
-        license = noLicense;
+        license = licenseNoneInLockfile;
       }
       counts.set(license, (counts.get(license) ?? 0) + 1);
     }
@@ -55,7 +54,7 @@ export const securityLicenses: Check = {
       status: StatusCompleted,
       metrics: names.map((name) =>
         newMetric({
-          name: "license:" + name,
+          name: metricLicensePrefix + name,
           value: counts.get(name) ?? 0,
           unit: "packages",
         }),

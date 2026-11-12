@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 // Embedded helper of the combined ESLint run. It generates a flat config for
 // the rule groups it is given, runs the toolset's ESLint once over the listed
 // files and prints one JSON document on stdout. The project's own ESLint
@@ -27,12 +27,12 @@
 // `./` prefix, so that a name such as "-x.js" never reads as an option, and the
 // helper looks at each file again: only regular files below the size cap go in.
 
-const { spawnSync } = require('node:child_process');
-const fs = require('node:fs');
-const { createRequire } = require('node:module');
-const os = require('node:os');
-const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const { createRequire } = require("node:module");
+const os = require("node:os");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 20000;
@@ -41,15 +41,17 @@ const MAX_MEASURES = 100000;
 const MAX_ARGV_BYTES = 900 * 1024;
 const TIMEOUT_MS = 9 * 60 * 1000;
 
-const input = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const eslintRequire = createRequire(path.join(input.eslint, 'package.json'));
-const version = eslintRequire('./package.json').version;
-const { builtinRules } = eslintRequire('eslint/use-at-your-own-risk');
-const globals = createRequire(path.join(input.globals, 'package.json'))('./index.js');
+const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const eslintRequire = createRequire(path.join(input.eslint, "package.json"));
+const version = eslintRequire("./package.json").version;
+const { builtinRules } = eslintRequire("eslint/use-at-your-own-risk");
+const globals = createRequire(path.join(input.globals, "package.json"))(
+  "./index.js",
+);
 
 // escapeGlob makes a file path a literal pattern for the config's `files`.
 function escapeGlob(p) {
-  return p.replace(/[\\*?[\]{}()!+@#]/g, '\\$&');
+  return p.replace(/[\\*?[\]{}()!+@#]/g, "\\$&");
 }
 
 function sortedGlobals(set) {
@@ -61,9 +63,9 @@ function sortedGlobals(set) {
 // The plugins of the toolset that groups may use: the folder of the package and
 // the file that holds the plugin object. Both are fixed by the pinned versions.
 const PLUGINS = {
-  mocha: { dir: 'eslint-plugin-mocha', entry: 'plugin.js' },
-  n: { dir: 'eslint-plugin-n', entry: 'lib/index.js' },
-  sonarjs: { dir: 'eslint-plugin-sonarjs', entry: 'cjs/plugin.js' },
+  mocha: { dir: "eslint-plugin-mocha", entry: "plugin.js" },
+  n: { dir: "eslint-plugin-n", entry: "lib/index.js" },
+  sonarjs: { dir: "eslint-plugin-sonarjs", entry: "cjs/plugin.js" },
 };
 
 // The rules of each group. Core problem rules go into the base config object,
@@ -80,36 +82,45 @@ for (const group of input.groups) {
     const except = new Set(group.except || []);
     for (const [name, rule] of builtinRules) {
       const meta = rule.meta || {};
-      if (meta.type === 'problem' && !meta.deprecated && !except.has(name)) list.push(name);
+      if (meta.type === "problem" && !meta.deprecated && !except.has(name))
+        list.push(name);
     }
   }
   list = list.sort();
   const coreOptions = group.core_options || {};
-  for (const name of list) rules[name] = ['warn', ...(coreOptions[name] || [])];
+  for (const name of list) rules[name] = ["warn", ...(coreOptions[name] || [])];
 
   const explicit = {};
   for (const rule of group.rules || []) {
-    explicit[rule.name] = ['warn', ...(rule.options || [])];
+    explicit[rule.name] = ["warn", ...(rule.options || [])];
     list.push(rule.name);
     if (rule.measure) measureKinds[rule.name] = rule.measure;
   }
   groupRules[group.id] = list.sort();
   for (const name of group.plugins || []) {
     const plugin = PLUGINS[name];
-    if (!plugin) throw new Error('unknown plugin ' + name);
-    pluginVersions[name] = JSON.parse(fs.readFileSync(path.join(input.tools, plugin.dir, 'package.json'), 'utf8')).version;
+    if (!plugin) throw new Error("unknown plugin " + name);
+    pluginVersions[name] = JSON.parse(
+      fs.readFileSync(
+        path.join(input.tools, plugin.dir, "package.json"),
+        "utf8",
+      ),
+    ).version;
   }
   if (Object.keys(explicit).length > 0) {
     const config = { plugins: group.plugins || [], rules: explicit };
-    if (group.settings && Object.keys(group.settings).length > 0) config.settings = group.settings;
+    if (group.settings && Object.keys(group.settings).length > 0)
+      config.settings = group.settings;
     if (group.test_only) {
       // Test code only, and nothing when there is none.
-      if (input.test_files.length > 0) config.files = input.test_files.map(escapeGlob);
+      if (input.test_files.length > 0)
+        config.files = input.test_files.map(escapeGlob);
       else continue;
     }
     if (group.source_only) {
       // Source code only, and nothing when there is none.
-      if (input.source_files.length > 0) config.files = input.source_files.map(escapeGlob);
+      if (input.source_files.length > 0)
+        config.files = input.source_files.map(escapeGlob);
       else continue;
     }
     groupConfigs.push(config);
@@ -118,21 +129,27 @@ for (const group of input.groups) {
 
 const nodeGlobals = sortedGlobals(globals.node);
 const mochaGlobals = sortedGlobals(globals.mocha);
-const jsFile = input.files.find((f) => f.path.endsWith('.js'));
-const jsSourceType = jsFile ? jsFile.source_type : 'commonjs';
+const jsFile = input.files.find((f) => f.path.endsWith(".js"));
+const jsSourceType = jsFile ? jsFile.source_type : "commonjs";
 
 const flatConfig = [
   {
-    linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'off' },
-    languageOptions: { ecmaVersion: 'latest', globals: nodeGlobals },
+    linterOptions: {
+      noInlineConfig: true,
+      reportUnusedDisableDirectives: "off",
+    },
+    languageOptions: { ecmaVersion: "latest", globals: nodeGlobals },
     rules,
   },
-  { files: ['**/*.mjs'], languageOptions: { sourceType: 'module' } },
-  { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
-  { files: ['**/*.js'], languageOptions: { sourceType: jsSourceType } },
+  { files: ["**/*.mjs"], languageOptions: { sourceType: "module" } },
+  { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
+  { files: ["**/*.js"], languageOptions: { sourceType: jsSourceType } },
 ];
 if (input.mocha && input.test_files.length > 0) {
-  flatConfig.push({ files: input.test_files.map(escapeGlob), languageOptions: { globals: mochaGlobals } });
+  flatConfig.push({
+    files: input.test_files.map(escapeGlob),
+    languageOptions: { globals: mochaGlobals },
+  });
 }
 flatConfig.push(...groupConfigs);
 
@@ -141,60 +158,86 @@ flatConfig.push(...groupConfigs);
 // fingerprint.
 const description = {
   eslint: version,
-  language: { ecma_version: 'latest', source_types: { '.cjs': 'commonjs', '.js': 'package type', '.mjs': 'module' } },
-  linter_options: { no_inline_config: true, report_unused_disable_directives: 'off' },
+  language: {
+    ecma_version: "latest",
+    source_types: {
+      ".cjs": "commonjs",
+      ".js": "package type",
+      ".mjs": "module",
+    },
+  },
+  linter_options: {
+    no_inline_config: true,
+    report_unused_disable_directives: "off",
+  },
   globals: { node: nodeGlobals, mocha: mochaGlobals },
   groups: {},
 };
 for (const group of input.groups) {
-  const entry = { severity: 'warn', rules: groupRules[group.id] };
+  const entry = { severity: "warn", rules: groupRules[group.id] };
   const options = {};
   for (const [name, list] of Object.entries(group.core_options || {})) {
-    if (list.length > 0 && groupRules[group.id].includes(name)) options[name] = list;
+    if (list.length > 0 && groupRules[group.id].includes(name))
+      options[name] = list;
   }
-  for (const rule of group.rules || []) if ((rule.options || []).length > 0) options[rule.name] = rule.options;
+  for (const rule of group.rules || [])
+    if ((rule.options || []).length > 0) options[rule.name] = rule.options;
   if (Object.keys(options).length > 0) entry.rule_options = options;
   if ((group.plugins || []).length > 0) {
     entry.plugins = {};
-    for (const name of group.plugins) entry.plugins[name] = pluginVersions[name];
+    for (const name of group.plugins)
+      entry.plugins[name] = pluginVersions[name];
   }
   if (group.test_only) entry.test_only = true;
   if (group.source_only) entry.source_only = true;
-  if (group.settings && Object.keys(group.settings).length > 0) entry.settings = group.settings;
+  if (group.settings && Object.keys(group.settings).length > 0)
+    entry.settings = group.settings;
   description.groups[group.id] = entry;
 }
 
 // The config is an ES module, because the plugins are loaded from their files.
 // Plugin names in the generated objects are replaced by the plugin objects.
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'eslint-'));
-const configFile = path.join(work, 'eslint.config.mjs');
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "eslint-"));
+const configFile = path.join(work, "eslint.config.mjs");
 const pluginImports = Object.keys(pluginVersions).map((name) => {
-  const url = pathToFileURL(path.join(input.tools, PLUGINS[name].dir, PLUGINS[name].entry)).href;
-  return '  ' + JSON.stringify(name) + ': await load(' + JSON.stringify(url) + ')';
+  const url = pathToFileURL(
+    path.join(input.tools, PLUGINS[name].dir, PLUGINS[name].entry),
+  ).href;
+  return (
+    "  " + JSON.stringify(name) + ": await load(" + JSON.stringify(url) + ")"
+  );
 });
-fs.writeFileSync(configFile, [
-  'const load = async (url) => { const m = await import(url); return m.default ?? m; };',
-  'const plugins = {',
-  pluginImports.join(',\n'),
-  '};',
-  'const config = ' + JSON.stringify(flatConfig) + ';',
-  'for (const c of config) if (c.plugins) c.plugins = Object.fromEntries(c.plugins.map((n) => [n, plugins[n]]));',
-  'export default config;',
-  '',
-].join('\n'));
+fs.writeFileSync(
+  configFile,
+  [
+    "const load = async (url) => { const m = await import(url); return m.default ?? m; };",
+    "const plugins = {",
+    pluginImports.join(",\n"),
+    "};",
+    "const config = " + JSON.stringify(flatConfig) + ";",
+    "for (const c of config) if (c.plugins) c.plugins = Object.fromEntries(c.plugins.map((n) => [n, plugins[n]]));",
+    "export default config;",
+    "",
+  ].join("\n"),
+);
 
 const files = input.files.filter((f) => {
   try {
     const info = fs.lstatSync(path.join(input.root, f.path));
     return info.isFile() && info.size <= MAX_FILE_BYTES;
-  } catch (e) {
+  } catch {
     return false;
   }
 });
 
 const baseArgs = [
-  path.join(input.eslint, 'bin', 'eslint.js'),
-  '--no-config-lookup', '--no-inline-config', '--config', configFile, '--format', 'json',
+  path.join(input.eslint, "bin", "eslint.js"),
+  "--no-config-lookup",
+  "--no-inline-config",
+  "--config",
+  configFile,
+  "--format",
+  "json",
 ];
 
 // Batches keep the argument list short. A normal package is one batch, which is
@@ -203,7 +246,7 @@ const batches = [];
 let batch = [];
 let size = 0;
 for (const f of files) {
-  const arg = './' + f.path;
+  const arg = "./" + f.path;
   if (batch.length > 0 && size + arg.length + 1 > MAX_ARGV_BYTES) {
     batches.push(batch);
     batch = [];
@@ -230,7 +273,7 @@ const MEASURE_READERS = {
   // "Refactor this function to reduce its Cognitive Complexity from 11 to the 0 allowed."
   cognitive: (text) => {
     const m = /Cognitive Complexity from (\d+) to /.exec(text);
-    return m && { value: Number(m[1]), name: '' };
+    return m && { value: Number(m[1]), name: "" };
   },
 };
 
@@ -242,19 +285,33 @@ let dropped = 0;
 let total = 0;
 let exitCode = 0;
 batches.forEach((args, i) => {
-  const outFile = path.join(work, 'out-' + i + '.json');
-  const run = spawnSync(process.execPath, [...baseArgs, '--output-file', outFile, '--', ...args], {
-    cwd: input.root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: TIMEOUT_MS,
-    env: { ...process.env, NO_COLOR: '1' },
-  });
+  const outFile = path.join(work, "out-" + i + ".json");
+  const run = spawnSync(
+    process.execPath,
+    [...baseArgs, "--output-file", outFile, "--", ...args],
+    {
+      cwd: input.root,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      timeout: TIMEOUT_MS,
+      env: { ...process.env, NO_COLOR: "1" },
+    },
+  );
   if (run.error || run.status === null || run.status > 1) {
-    const why = (run.error && run.error.message) || run.stderr || run.stdout || 'exit ' + run.status;
-    throw new Error('eslint failed: ' + String(why).trim().slice(-800));
+    const why =
+      (run.error && run.error.message) ||
+      run.stderr ||
+      run.stdout ||
+      "exit " + run.status;
+    throw new Error("eslint failed: " + String(why).trim().slice(-800));
   }
   exitCode = Math.max(exitCode, run.status);
-  for (const r of JSON.parse(fs.readFileSync(outFile, 'utf8'))) {
+  for (const r of JSON.parse(fs.readFileSync(outFile, "utf8"))) {
     const messages = [];
-    const relPath = path.relative(input.root, r.filePath).split(path.sep).join('/');
+    const relPath = path
+      .relative(input.root, r.filePath)
+      .split(path.sep)
+      .join("/");
     for (const m of r.messages) {
       // Messages without a rule that are not parse errors are notes about the
       // run itself, such as "this directive has no effect", and are no hits.
@@ -268,7 +325,14 @@ batches.forEach((args, i) => {
         } else if (measures.length >= MAX_MEASURES) {
           measuresDropped++;
         } else {
-          measures.push({ path: relPath, kind, line: m.line || 0, column: m.column || 0, value: read.value, name: read.name });
+          measures.push({
+            path: relPath,
+            kind,
+            line: m.line || 0,
+            column: m.column || 0,
+            value: read.value,
+            name: read.name,
+          });
         }
         continue;
       }
@@ -278,8 +342,13 @@ batches.forEach((args, i) => {
       }
       total++;
       messages.push({
-        rule_id: m.ruleId || '', message: String(m.message), line: m.line || 0, column: m.column || 0,
-        end_line: m.endLine || 0, end_column: m.endColumn || 0, fatal: m.fatal === true,
+        rule_id: m.ruleId || "",
+        message: String(m.message),
+        line: m.line || 0,
+        column: m.column || 0,
+        end_line: m.endLine || 0,
+        end_column: m.endColumn || 0,
+        fatal: m.fatal === true,
       });
     }
     if (messages.length > 0) {
@@ -288,21 +357,37 @@ batches.forEach((args, i) => {
   }
 });
 results.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-measures.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line || a.column - b.column || (a.kind < b.kind ? -1 : 1)));
+measures.sort((a, b) =>
+  a.path < b.path
+    ? -1
+    : a.path > b.path
+      ? 1
+      : a.line - b.line || a.column - b.column || (a.kind < b.kind ? -1 : 1),
+);
 
 fs.rmSync(work, { recursive: true, force: true });
-process.stdout.write(JSON.stringify({
-  version,
-  exit_code: exitCode,
-  command: [
-    'node', 'eslint', '--no-config-lookup', '--no-inline-config', '--config', 'eslint.config.mjs', '--format', 'json',
-    '--', files.length + ' files',
-  ],
-  config: description,
-  groups: groupRules,
-  results,
-  dropped_messages: dropped,
-  measures,
-  measures_dropped: measuresDropped,
-  measures_unreadable: measuresUnreadable,
-}));
+process.stdout.write(
+  JSON.stringify({
+    version,
+    exit_code: exitCode,
+    command: [
+      "node",
+      "eslint",
+      "--no-config-lookup",
+      "--no-inline-config",
+      "--config",
+      "eslint.config.mjs",
+      "--format",
+      "json",
+      "--",
+      files.length + " files",
+    ],
+    config: description,
+    groups: groupRules,
+    results,
+    dropped_messages: dropped,
+    measures,
+    measures_dropped: measuresDropped,
+    measures_unreadable: measuresUnreadable,
+  }),
+);

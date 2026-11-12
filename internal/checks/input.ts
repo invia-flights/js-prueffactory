@@ -7,6 +7,7 @@ import type { Context, Package, Project } from "../discovery/discovery.ts";
 import type { Suite } from "../discovery/testcommand.ts";
 import type { Driver } from "../docker/driver.ts";
 import { join } from "../gocompat/path.ts";
+import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { toLower } from "../gocompat/strings.ts";
 import type {
   Artifact,
@@ -86,6 +87,8 @@ export interface InputFields {
   selection: Selection | null;
   /** shared holds the results that Checks of the Run share; null means no sharing. */
   shared: Shared | null;
+  /** limits is the table of time limits of the Run; defaultLimits when left out. */
+  limits: Readonly<Limits>;
 }
 
 /** Input is everything a Check execution may use. */
@@ -110,6 +113,7 @@ export class Input implements InputFields {
   redactText: ((s: string) => string) | null = null;
   selection: Selection | null = null;
   shared: Shared | null = null;
+  limits: Readonly<Limits> = defaultLimits;
   /**
    * suiteIndex says which suite of the package's tests the Input is bound to
    * (see forSuite). Zero for an Input that was not bound.

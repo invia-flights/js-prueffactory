@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { never, recordingDriver } from "./docker.testutil.ts";
+import { never, standInDriver } from "./docker.testutil.ts";
 import type { ContainerSpec } from "./driver.ts";
 
 test("every container is limited to two CPUs and four gigabytes", async (t) => {
@@ -34,8 +34,8 @@ test("every container is limited to two CPUs and four gigabytes", async (t) => {
     },
   ];
   for (const tc of cases) {
-    await t.test(tc.name, async () => {
-      const { d, rec } = recordingDriver();
+    await t.test(tc.name, async (st) => {
+      const { d, rec } = standInDriver(st);
       await d.runContainer(never, {
         ...tc.spec,
         image: "node@sha256:x",

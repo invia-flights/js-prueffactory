@@ -260,6 +260,24 @@ test("a credential from an unset variable is no credential", async (t) => {
   assert.equal(r[0]?.authorization, "");
 });
 
+test("a .npmrc line of many unclosed ${ is read in linear time", async (t) => {
+  const reg = await newFakeRegistry(t, { p: oldPackument });
+
+  // 60,000 openers without a closing brace: a pattern that scans to the end
+  // of the line from each of them needs seconds for this, a linear read ms.
+  const started = performance.now();
+  await runRegistryScript(t, {
+    npmrc: "registry=" + reg.url + "/\nnote=" + "${".repeat(60_000) + "\n",
+    packages: [pkg("p")],
+  });
+
+  assert.equal(reg.seen("/p").length, 1);
+  assert.ok(
+    performance.now() - started < 2000,
+    "the line took " + String(performance.now() - started) + " ms",
+  );
+});
+
 test("refusals and missing packages are unknown with their status", async (t) => {
   const reg = await newFakeRegistry(t, { found: oldPackument });
   const refusing = await listen(

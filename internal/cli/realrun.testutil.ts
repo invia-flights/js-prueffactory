@@ -13,7 +13,7 @@ import {
   readdirSync,
   readFileSync,
 } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { Writable } from "node:stream";
 import type { TestContext } from "node:test";
 
@@ -107,7 +107,7 @@ export function forceRemoveRun(runID: string): void {
 
 // LineHook calls fn for every complete line written to it, before the Run
 // goes on. Tests use it to act at a known point of a Run.
-class LineHook extends Writable {
+export class LineHook extends Writable {
   text = "";
   #rest = "";
   readonly #fn: ((line: string) => void) | undefined;
@@ -159,6 +159,7 @@ export interface Report {
     exit_code: number;
     budget_seconds: number;
     budget_source: string;
+    duration_ms: number;
     command: string;
   };
   source: {
@@ -169,7 +170,12 @@ export interface Report {
     snapshot_algorithm: string;
     git: { commit: string; dirty: string } | null;
   };
-  limitations: { reason_code: string; path: string | null }[];
+  limitations: {
+    reason_code: string;
+    message: string;
+    check_id: string | null;
+    path: string | null;
+  }[];
   selection: { prerequisites_run: string[] };
   contexts: { id: string; tools: { name: string; digest: string | null }[] }[];
   checks: {
@@ -243,32 +249,48 @@ export async function realRun(
     runID: "",
     report: {} as Report,
   };
+  let reportRunID = "";
   const lines = out.text.replace(/\n$/, "").split("\n");
   if (lines.length === 1 && lines[0] !== "") {
     r.reportDir = lines[0] ?? "";
-    r.runID = basename(r.reportDir);
-    t.after(() => {
-      forceRemoveRun(r.runID);
-    });
     const file = join(r.reportDir, "report.json");
     if (existsSync(file)) {
       const data = readFileSync(file);
       assert.deepEqual(validate(data), [], "report.json matches its schema");
       r.report = JSON.parse(data.toString()) as Report;
+      reportRunID = r.report.run.id;
     }
+  }
+  // The run ID is the Report's, not the name of the report folder: with
+  // --output-dir the folder has any name. A Run without a Report still tells
+  // its run ID in the progress lines.
+  r.runID = reportRunID !== "" ? reportRunID : findRunIDInProgress(r.stderr);
+  if (r.runID !== "") {
+    const runID = r.runID;
+    t.after(() => {
+      forceRemoveRun(runID);
+    });
   }
   return r;
 }
 
-/** runIDFromProgress reads the run ID from the progress lines, for a Run without a Report. */
-export function runIDFromProgress(stderr: string): string {
+function findRunIDInProgress(stderr: string): string {
   for (const line of stderr.split("\n")) {
     const f = line.split(" ");
     if (f.length > 3 && f[1] === "run" && f[3] === "started") {
       return f[2] ?? "";
     }
   }
-  assert.fail(`no run ID in the progress output:\n${stderr}`);
+  return "";
+}
+
+/** runIDFromProgress reads the run ID from the progress lines, for a Run without a Report. */
+export function runIDFromProgress(stderr: string): string {
+  const id = findRunIDInProgress(stderr);
+  if (id === "") {
+    assert.fail(`no run ID in the progress output:\n${stderr}`);
+  }
+  return id;
 }
 
 /** assertNothingLeft checks that no Docker resource and no Snapshot copy of the Run is left. */

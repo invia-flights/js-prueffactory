@@ -16,6 +16,7 @@ import {
 import { eslintSourceApplicability } from "./eslint_run.ts";
 import type { Input, Result } from "./input.ts";
 import { eslintHitsResult } from "./lint_correctness.ts";
+import { metricFunctionsAbovePrefix } from "./names.ts";
 
 export const qualityMetricsID = "quality.metrics";
 
@@ -318,7 +319,11 @@ function measureMetrics(
     pick(kind + "_p50", percentile(sorted, 50), unit),
     pick(kind + "_p90", percentile(sorted, 90), unit),
     pick(kind + "_max", max, unit),
-    pick(`functions_above_${kind}_${String(threshold)}`, above, "functions"),
+    pick(
+      `${metricFunctionsAbovePrefix}${kind}_${String(threshold)}`,
+      above,
+      "functions",
+    ),
   ];
 }
 

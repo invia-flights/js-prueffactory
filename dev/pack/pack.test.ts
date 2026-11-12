@@ -3,14 +3,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -47,6 +44,41 @@ async function packIn(
   });
   return { code, stderr: Buffer.concat(chunks).toString("utf8") };
 }
+
+describe("pack usage errors print the message and the usage text and exit with 2", () => {
+  const usage = "usage: node dev/pack/main.ts -o <tarball> [--allow-dirty]\n";
+  const cases: [string, string[], string][] = [
+    ["a missing -o", [], "-o is required"],
+    ["an empty -o", ["-o", ""], "-o is required"],
+    ["--allow-dirty alone", ["--allow-dirty"], "-o is required"],
+    ["an unknown option", ["-o", "x.tgz", "--bogus"], "Unknown option '--bogus'"],
+    ["a positional argument", ["-o", "x.tgz", "extra"], "Unexpected argument 'extra'"],
+  ]; // prettier-ignore
+  for (const [name, args, message] of cases) {
+    test(name, async (t) => {
+      const root = tempDir(t);
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      const out: Buffer[] = [];
+      const err: Buffer[] = [];
+      stdout.on("data", (c: Buffer) => out.push(c));
+      stderr.on("data", (c: Buffer) => err.push(c));
+      const code = await pack(args, {
+        root,
+        env: gitEnv(root),
+        stdout,
+        stderr,
+      });
+      assert.equal(code, 2);
+      assert.equal(Buffer.concat(out).toString("utf8"), "");
+      const text = Buffer.concat(err).toString("utf8");
+      assert.ok(text.startsWith("pack: "), text);
+      assert.ok(text.includes(message), text);
+      assert.ok(text.endsWith(usage), text);
+      assert.equal(existsSync(join(root, "x.tgz")), false);
+    });
+  }
+});
 
 test("pack refuses a source folder outside a git work tree", async (t) => {
   const root = tempDir(t);
@@ -180,10 +212,7 @@ describe("a packed tarball", () => {
     encoding: "utf8",
   }).trim();
 
-  const dir = mkdtempSync(join(tmpdir(), "jspf-pack-"));
-  after(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const dir = tempDir({ after }, "jspf-pack-");
 
   before(async () => {
     tarball = join(dir, "js-prueffactory.tgz");
@@ -327,6 +356,12 @@ describe("a packed tarball", () => {
       .filter((k) => k !== "" && lock.packages[k]?.dev !== true)
       .sort();
     assert.ok(runtime.includes("node_modules/ajv"));
+    // Mocha is a development dependency of the helper tests (spec 23).
+    assert.equal(runtime.includes("node_modules/mocha"), false);
+    assert.equal(
+      Object.keys(shrinkwrap.packages).includes("node_modules/mocha"),
+      false,
+    );
     assert.deepEqual(
       Object.keys(shrinkwrap.packages)
         .filter((k) => k !== "")

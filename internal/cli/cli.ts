@@ -18,6 +18,7 @@ import {
   minute,
 } from "../gocompat/time.ts";
 import { fromEnv } from "../gitstate/gitstate.ts";
+import { limitsOf, type Limits } from "../limits/limits.ts";
 import { Logger } from "../progress/progress.ts";
 import {
   ExitInternalError,
@@ -28,9 +29,11 @@ import { newRunID, randomSuffix } from "../runid/runid.ts";
 import { cleanOtherVersions } from "../toolvolume/toolvolume.ts";
 import { resolveBudget } from "./budget.ts";
 import { cacheDir } from "./cachedir.ts";
+import { checkNodeVersion } from "./node_guard.js";
 import { hardStop } from "./interrupt.ts";
 import { ErrHelp, type Formats, type Options, parse } from "./options.ts";
 import { type OutputPlan, resolveOriginal, resolveOutput } from "./paths.ts";
+import { ReportFolderClaim } from "./reportfolder.ts";
 import { type DockerSetup, preflightDocker } from "./preflight.ts";
 import { runListChecks } from "./selection.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -60,13 +63,13 @@ exit codes: 0 all selected applicable Checks completed, no Gate fired;
 Docker unreachable or internal error; 130 interrupted.
 `;
 
-// The oldest Node major the tool runs on. bin/js-prueffactory.js repeats the
-// check for a Node too old to load these sources at all.
-const requiredNodeMajor = 24;
-
 // main runs js-prueffactory and returns the exit code. args do not include
 // the program name. getenv returns "" for an unset name, like Go's os.Getenv.
-// nodeVersion is the running Node's version; tests pass another one.
+// nodeVersion is the running Node's version; tests pass another one. limits
+// is a table of time limits that replaces the defaults one by one; only tests
+// pass it, the entry script and the environment never shorten a limit. A bad
+// table is a mistake of the test: the returned Promise rejects with it, and
+// main itself never throws.
 export function main(
   args: readonly string[],
   getenv: (name: string) => string,
@@ -74,12 +77,19 @@ export function main(
   stderr: Writable,
   signal: AbortSignal,
   nodeVersion: string = process.versions.node,
+  limits?: Partial<Limits>,
 ): Promise<number> {
-  if (Number(nodeVersion.split(".")[0]) < requiredNodeMajor) {
-    stderr.write(
-      `js-prueffactory: needs Node ${String(requiredNodeMajor)} or newer, this is Node ${nodeVersion}\n`,
-    );
-    return Promise.resolve(ExitInternalError);
+  // The guard of bin/js-prueffactory.js, which has already run in production.
+  const refused = checkNodeVersion(nodeVersion, stderr);
+  if (refused !== 0) {
+    return Promise.resolve(refused);
+  }
+
+  let table: Readonly<Limits>;
+  try {
+    table = limitsOf(limits);
+  } catch (err) {
+    return Promise.reject(err instanceof Error ? err : new Error(String(err)));
   }
 
   const [command, ...rest] = args;
@@ -97,7 +107,7 @@ export function main(
     case "benchmark":
       // benchmark runs exactly the Checks test runs, with the same flags and
       // the same exit codes, and adds the score to the Report.
-      return runTest(command, rest, getenv, stdout, stderr, signal);
+      return runTest(command, rest, getenv, stdout, stderr, signal, table);
     case "list-checks":
       return Promise.resolve(
         runListChecksCommand(command, rest, stdout, stderr),
@@ -137,6 +147,7 @@ async function runTest(
   stdout: Writable,
   stderr: Writable,
   signal: AbortSignal,
+  limits: Readonly<Limits>,
 ): Promise<number> {
   const fail = (err: unknown): number => {
     stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
@@ -153,6 +164,7 @@ async function runTest(
   let original: string;
   let id: string;
   let out: OutputPlan;
+  let claim: ReportFolderClaim;
   const start = new Date();
   try {
     budget = resolveBudget(opts.budgetFlag, opts.fast, getenv, (msg) => {
@@ -162,31 +174,48 @@ async function runTest(
     original = resolveOriginal(opts.path);
     id = newRunID(start, base(original), randomSuffix);
     out = resolveOutput(opts.outputDir, original, id, getenv);
+    // The report folder exists and is ours before any Docker work: a folder
+    // that cannot be written fails now, not after the last Check.
+    claim = ReportFolderClaim.claim(out.dir, {
+      runID: id,
+      host: hostname(),
+      pid: process.pid,
+      start,
+    });
   } catch (err) {
     return fail(err);
   }
 
-  // From here on Docker is needed. Check it before any file is copied.
-  const docker = await preflightDocker(getenv, signal, stderr);
-  if (typeof docker === "number") {
-    return docker;
+  const warn = (message: string): void => {
+    log.print(message);
+  };
+  try {
+    // From here on Docker is needed. Check it before any file is copied.
+    const docker = await preflightDocker(getenv, signal, stderr);
+    if (typeof docker === "number") {
+      return docker;
+    }
+    return await startRun(
+      {
+        command,
+        original,
+        reportDir: out.dir,
+        excludeFromSnapshot: out.excludeFromSnapshot,
+        formats: opts.formats,
+        selection: opts.selection,
+        runID: id,
+        start,
+        budget: budget.budget,
+        budgetSource: budget.source,
+        docker,
+        limits,
+      },
+      { getenv, stdout, stderr, signal, log, claim },
+    );
+  } finally {
+    // A Run that wrote no Report leaves no marker, and no folder it created.
+    claim.release(warn);
   }
-  return startRun(
-    {
-      command,
-      original,
-      reportDir: out.dir,
-      excludeFromSnapshot: out.excludeFromSnapshot,
-      formats: opts.formats,
-      selection: opts.selection,
-      runID: id,
-      start,
-      budget: budget.budget,
-      budgetSource: budget.source,
-      docker,
-    },
-    { getenv, stdout, stderr, signal, log },
-  );
 }
 
 /** RunPlan is everything the command line settled before a Run starts. */
@@ -202,6 +231,7 @@ export interface RunPlan {
   budget: Duration;
   budgetSource: string;
   docker: DockerSetup;
+  limits: Readonly<Limits>;
 }
 
 // The process around a Run: where its output goes and what ends it.
@@ -211,6 +241,8 @@ interface RunIO {
   stderr: Writable;
   signal: AbortSignal;
   log: Logger;
+  /** claim is the Run's hold on the report folder. */
+  claim: ReportFolderClaim;
 }
 
 /**
@@ -225,7 +257,7 @@ function interrupted(stderr: Writable): number {
 // startRun sweeps what dead Runs left in Docker, removes the toolset volumes
 // of other toolset versions and runs the engine (Go: the rest of runTest).
 async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
-  const { getenv, stdout, stderr, signal, log } = io;
+  const { getenv, stdout, stderr, signal, log, claim } = io;
   const host = hostname();
   const scoped = plan.docker.base.withScope({
     runID: plan.runID,
@@ -243,6 +275,7 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
   await cleanOtherVersions(signal, {
     docker: scoped,
     cacheDir: cacheDir(getenv),
+    limits: plan.limits,
     logf: (line) => {
       log.print(line);
     },
@@ -268,6 +301,7 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
       dockerInfo: plan.docker.info,
       log,
       hardStop: hardStop(signal),
+      limits: plan.limits,
     });
   } catch (err) {
     if (err === ErrAborted) {
@@ -276,6 +310,10 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
     stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
     return ExitInternalError;
   }
+  // The Report is whole: the folder is no longer claimed.
+  claim.complete((message) => {
+    log.print(message);
+  });
   stdout.write(res.reportDir + "\n");
   return res.exitCode;
 }

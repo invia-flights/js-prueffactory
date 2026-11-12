@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import type { ContainerResult } from "../docker/driver.ts";
 import { background } from "../gocompat/context.ts";
+import { limitsOf } from "../limits/limits.ts";
 import {
   NotApplicable,
   StatusCompleted,
@@ -101,6 +102,13 @@ test("NODE_OPTIONS get the warning flags after the value from the test command",
   assert.equal(marker.graceMs, 30_000);
   assert.notEqual(marker.text, "");
   assert.equal(env.JSPF_END_MARKER, marker.text);
+});
+
+test("the grace period of the end marker is the one of the table of limits", (t) => {
+  const input = suiteInput(t, { "test/a.test.js": "x" });
+  input.limits = limitsOf({ exitGraceMs: 250 });
+
+  assert.equal(addWarningsEnv(input, {}).graceMs, 250);
 });
 
 test("without a project value NODE_OPTIONS are just our flags", (t) => {

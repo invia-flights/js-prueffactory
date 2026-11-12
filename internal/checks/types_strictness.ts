@@ -48,6 +48,11 @@ import {
 import { unreadableResult } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  metricTypeCoveragePercent,
+  metricTypeCoverageIdentifiers,
+  metricStrictGapErrors,
+} from "./names.ts";
 
 export const typesStrictnessID = "types.strictness";
 
@@ -331,8 +336,8 @@ export function interpretStrictness(
   const metric = (name: string, unit: string, v: number): void => {
     metrics.push(newMetric({ name, unit, value: v }));
   };
-  metric("type_coverage_percent", "percent", typeCoveragePercent(source));
-  metric("type_coverage_identifiers", "identifiers", Number(source.total));
+  metric(metricTypeCoveragePercent, "percent", typeCoveragePercent(source));
+  metric(metricTypeCoverageIdentifiers, "identifiers", Number(source.total));
   if (tests !== null) {
     metric(
       "type_coverage_test_code_percent",
@@ -340,7 +345,7 @@ export function interpretStrictness(
       typeCoveragePercent(tests),
     );
   }
-  metric("strict_gap_errors", "errors", gap.length);
+  metric(metricStrictGapErrors, "errors", gap.length);
   metric("resolution_errors", "errors", resolution);
 
   // Errors that only exist because the generated config cannot see the

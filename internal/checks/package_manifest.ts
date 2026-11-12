@@ -37,6 +37,7 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import type { Input, Result } from "./input.ts";
+import { ruleLockfileMissing } from "./names.ts";
 
 export const packageManifestID = "package.manifest";
 
@@ -45,7 +46,6 @@ const ruleManifestInvalid = "manifest-invalid";
 const ruleLockfileInvalid = "lockfile-invalid";
 const ruleMissingDependency = "lockfile-missing-dependency";
 const ruleSpecifierMismatch = "lockfile-specifier-mismatch";
-const ruleLockfileMissing = "lockfile-missing";
 const ruleMultipleLockfiles = "lockfile-multiple-managers";
 const packageManagerMetricID = "package_manager";
 

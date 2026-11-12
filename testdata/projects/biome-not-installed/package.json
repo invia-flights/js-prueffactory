@@ -1,0 +1,10 @@
+{
+  "name": "biome-not-installed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: Biome 2.6.4 is a devDependency with a biome.json. A test answers for a Run whose install left no node_modules/@biomejs/biome.",
+  "main": "src/index.js",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.4"
+  }
+}

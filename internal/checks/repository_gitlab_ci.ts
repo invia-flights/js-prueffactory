@@ -2,6 +2,7 @@
 // includes against GitLab's published CI JSON Schema, on the host-side
 // Snapshot copy (Go: repository_gitlab_ci.go). It runs in the tool's own
 // process: no container starts, and GitLab is never contacted.
+import { ruleGitlabSchema } from "./names.ts";
 import { type FileClass, TestData } from "../discovery/discovery.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
@@ -38,9 +39,6 @@ import { errorMessage } from "../gocompat/errors.ts";
 export const gitlabCIID = "repository.gitlab-ci";
 
 export const gitlabCIFile = ".gitlab-ci.yml";
-
-const ruleGitlabSchema = "gitlab-ci.schema";
-export const ruleGitlabYAML = "gitlab-ci.yaml";
 
 /**
  * gitlabCISchemaTool is the name of the Context tool that carries the schema

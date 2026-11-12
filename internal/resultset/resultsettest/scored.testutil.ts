@@ -65,6 +65,18 @@ const scoredExecs: readonly [
   ["types.javascript", "C-0002", true],
 ];
 
+/**
+ * notApplicableReason gives a Check that has nothing to examine the reason
+ * code and text the engine writes for it (schedule.ts, executeAll).
+ */
+function notApplicableReason(e: Execution | undefined): void {
+  if (e === undefined) {
+    throw new Error("resultsettest: no execution to mark not applicable");
+  }
+  e.reason_code = "not_applicable";
+  e.reason = "the project has nothing for this Check to examine";
+}
+
 function family(check: string): string {
   const dot = check.indexOf(".");
   return dot < 0 ? check : check.slice(0, dot);
@@ -116,6 +128,8 @@ export class Project {
     const e = this.execution(checkID);
     e.applicability = Applicable;
     e.status = StatusCompleted;
+    e.reason_code = null;
+    e.reason = null;
   }
 
   /** notApplicable makes a Check have nothing to examine. */
@@ -123,6 +137,7 @@ export class Project {
     const e = this.execution(checkID);
     e.applicability = NotApplicable;
     e.status = StatusNotStarted;
+    notApplicableReason(e);
   }
 
   /** deselect takes a Check out of the Selection. */
@@ -130,6 +145,8 @@ export class Project {
     const e = this.execution(checkID);
     e.selected = false;
     e.status = StatusNotStarted;
+    e.reason_code = "deselected";
+    e.reason = "left out by --only or --exclude";
     const sel = this.set.selection;
     sel.effective_checks = sel.effective_checks.filter((id) => id !== checkID);
     sel.deselected_checks.push(checkID);
@@ -312,6 +329,9 @@ export function scoredProject(): Project {
         status: applicable ? StatusCompleted : StatusNotStarted,
       }),
     );
+    if (!applicable) {
+      notApplicableReason(s.checks[s.checks.length - 1]);
+    }
     s.selection.effective_checks.push(check);
   });
   s.selection.effective_checks = unique(

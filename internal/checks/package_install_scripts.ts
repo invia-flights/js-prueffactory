@@ -14,6 +14,7 @@ import {
   lowerByteString,
   readNpmrc,
 } from "./lockfile_support.ts";
+import { metricInstallScripts } from "./names.ts";
 
 export const packageInstallScriptsID = "package.install-scripts";
 
@@ -59,7 +60,7 @@ export const packageInstallScripts: Check = {
       status: StatusCompleted,
       metrics: [
         newMetric({
-          name: "install_scripts",
+          name: metricInstallScripts,
           value: scripts.length,
           unit: "packages",
         }),

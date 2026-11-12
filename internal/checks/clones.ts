@@ -43,6 +43,7 @@ import {
   UnreadableOutput,
   unreadableResult,
 } from "./tool_output.ts";
+import { metricDuplicationPercentPrefix } from "./names.ts";
 
 export const clonesID = "quality.clones";
 
@@ -387,7 +388,7 @@ export function interpretClones(input: Input, out: CloneOutput): Result {
   for (const g of out.groups) {
     const label = g.name === "test" ? "Test code" : "Source code";
     const metric = newMetric({
-      name: "duplication_percent_" + g.name,
+      name: metricDuplicationPercentPrefix + g.name,
       unit: "percent",
     });
     if (g.error !== "") {

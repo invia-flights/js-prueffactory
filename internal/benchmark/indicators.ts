@@ -7,6 +7,26 @@
 // which is how Coverage and the complexity thresholds appear without the
 // scorer knowing their names in advance.
 
+import {
+  licenseNoneInLockfile,
+  metricDeprecatedDev,
+  metricDeprecatedProd,
+  metricDuplicationPercentPrefix,
+  metricFunctionsAbovePrefix,
+  metricInstallScripts,
+  metricLibyearsTotal,
+  metricLicensePrefix,
+  metricMajorsBehind,
+  metricStrictGapErrors,
+  ruleCircularImport,
+  ruleUnusedDependency,
+  ruleUnusedDevDependency,
+  ruleUnusedExport,
+  ruleUnusedFile,
+  ruleUnusedOptionalPeerDependency,
+  ruleUnusedType,
+  sourceCodeLinesMetric,
+} from "../checks/names.ts";
 import { sortStrings, toUpper } from "../gocompat/strings.ts";
 import {
   type Execution,
@@ -109,9 +129,9 @@ function sumMetrics(match: (license: string) => boolean): ValueReader {
     let sum = 0;
     for (const m of metricsOf(idx, measured)) {
       if (
-        m.name.startsWith("license:") &&
+        m.name.startsWith(metricLicensePrefix) &&
         m.value !== null &&
-        match(m.name.slice("license:".length))
+        match(m.name.slice(metricLicensePrefix.length))
       ) {
         sum += m.value;
       }
@@ -153,42 +173,42 @@ export function isCopyleft(license: string): boolean {
 // prettier-ignore
 const indicatorDefs: readonly IndicatorDef[] = [
   metricRow("coverage", "Coverage", "tests.coverage", ""),
-  metricRow("complexity", "Functions above complexity threshold", "quality.metrics", "functions_above_"),
-  metricRow("duplication", "Duplicated code", "quality.clones", "duplication_percent_"),
+  metricRow("complexity", "Functions above complexity threshold", "quality.metrics", metricFunctionsAbovePrefix),
+  metricRow("duplication", "Duplicated code", "quality.clones", metricDuplicationPercentPrefix),
   valueRow("import_cycles", "Import cycles", "cycles", "modules.cycles",
-    countFindings((f) => ruleOf(f) === "circular-import")),
+    countFindings((f) => ruleOf(f) === ruleCircularImport)),
   valueRow("unused_files", "Unused files", "files", "quality.unused",
-    countFindings(ruleIn("unused-file"))),
+    countFindings(ruleIn(ruleUnusedFile))),
   valueRow("unused_exports", "Unused exports", "exports", "quality.unused",
-    countFindings(ruleIn("unused-export", "unused-type"))),
+    countFindings(ruleIn(ruleUnusedExport, ruleUnusedType))),
   valueRow("unused_dependencies", "Unused dependencies", "dependencies", "quality.unused",
-    countFindings(ruleIn("unused-dependency", "unused-dev-dependency", "unused-optional-peer-dependency"))),
+    countFindings(ruleIn(ruleUnusedDependency, ruleUnusedDevDependency, ruleUnusedOptionalPeerDependency))),
   valueRow("jsdoc_type_errors", "JSDoc type errors", "errors", "types.javascript",
     countFindings(null)),
   valueRow("strict_gap_errors", "Errors that only strict mode reports", "errors", "types.strictness",
-    sumNamedMetric("strict_gap_errors")),
+    sumNamedMetric(metricStrictGapErrors)),
   valueRow("runtime_warnings", "Runtime warnings and open resources", "findings", "runtime.warnings",
     countFindings(null)),
   valueRow("unknown_licenses", "Packages without a license in the lockfile", "packages", "security.licenses",
-    sumMetrics((license) => license === "none_in_lockfile")),
+    sumMetrics((license) => license === licenseNoneInLockfile)),
   valueRow("copyleft_licenses", "Packages with a copyleft license", "packages", "security.licenses",
     sumMetrics(isCopyleft)),
   valueRow("install_scripts", "Packages with install scripts", "packages", "package.install-scripts",
-    sumNamedMetric("install_scripts")),
+    sumNamedMetric(metricInstallScripts)),
   valueRow("source_code_lines", "Lines of JavaScript and TypeScript in Source code", "lines", "quality.size",
-    sumNamedMetric("lines.source_code:javascript_typescript")),
+    sumNamedMetric(sourceCodeLinesMetric)),
   // The registry changes without the project changing, so what it says about
   // deprecations is shown and never scored.
   valueRow("deprecated_prod", "Locked versions marked deprecated, production", "versions", "deps.deprecated",
-    sumNamedMetric("deprecated_prod")),
+    sumNamedMetric(metricDeprecatedProd)),
   valueRow("deprecated_dev", "Locked versions marked deprecated, development", "versions", "deps.deprecated",
-    sumNamedMetric("deprecated_dev")),
+    sumNamedMetric(metricDeprecatedDev)),
   // The same holds for how far behind the registry's latest versions the
   // direct dependencies are.
   valueRow("libyears_total", "Libyears of direct dependencies", "years", "deps.outdated",
-    sumNamedMetric("libyears_total")),
+    sumNamedMetric(metricLibyearsTotal)),
   valueRow("majors_behind", "Direct dependencies a major version or more behind", "dependencies", "deps.outdated",
-    sumNamedMetric("majors_behind")),
+    sumNamedMetric(metricMajorsBehind)),
 ];
 
 function rounded2(v: number | null): number | null {

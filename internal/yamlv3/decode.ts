@@ -150,8 +150,19 @@ type Result = [Value, boolean];
 type Request = [Node, Schema, Value];
 type Step = Generator<Request, Result, Result>;
 
+// The lists of messages of one document are capped. Go has no cap and adds
+// one message per pair of equal keys, which is quadratic in the keys of a
+// mapping (spec 15, N1 and N2); here a later occurrence of a key is reported
+// once, against the first one.
+export const maxDuplicateKeyMessages = 10;
+export const maxErrorMessages = 100;
+
 export class Decoder {
-  terrors: string[] = [];
+  // terrors holds the messages kept, at most maxErrorMessages.
+  readonly terrors: string[] = [];
+  private moreErrors = 0;
+  private duplicateKeyMessages = 0;
+  private moreDuplicateKeys = 0;
   private readonly aliases = new Set<Node>();
   private decodeCount = 0;
   private aliasCount = 0;
@@ -185,9 +196,37 @@ export class Decoder {
           ? " `" + goString(b.subarray(0, 7)) + "...`"
           : " `" + n.value + "`";
     }
-    this.terrors.push(
+    this.addError(
       `line ${String(n.line)}: cannot unmarshal ${shortTag(tag)}${value} into ${typeName(schema)}`,
     );
+  }
+
+  private addError(message: string): void {
+    if (this.terrors.length < maxErrorMessages) this.terrors.push(message);
+    else this.moreErrors++;
+  }
+
+  private addDuplicateKey(message: string): void {
+    if (this.duplicateKeyMessages < maxDuplicateKeyMessages) {
+      this.duplicateKeyMessages++;
+      this.addError(message);
+    } else {
+      this.moreDuplicateKeys++;
+    }
+  }
+
+  // errors is the list of type errors of the document: the messages kept,
+  // then a line that counts the duplicate keys and one that counts the other
+  // errors left out.
+  errors(): string[] {
+    const out = [...this.terrors];
+    if (this.moreDuplicateKeys > 0) {
+      out.push(`and ${String(this.moreDuplicateKeys)} more duplicate keys`);
+    }
+    if (this.moreErrors > 0) {
+      out.push(`and ${String(this.moreErrors)} more errors`);
+    }
+    return out;
   }
 
   // unmarshal decodes n into a value of schema, starting from cur. Go
@@ -351,23 +390,37 @@ export class Decoder {
     return [out, true];
   }
 
+  // findDuplicateKeys reports every key of the mapping n that an earlier key
+  // of the same kind and value repeats, in one pass. The messages come in
+  // the order of the keys' first lines, a later line after an earlier one,
+  // which is the order of Go's pairwise loop for a key that occurs twice.
+  private findDuplicateKeys(n: Node): boolean {
+    // The map's order is the order of first insertion: the first lines.
+    const seen = new Map<string, [Node, Node[]]>();
+    for (let i = 0; i < n.content.length; i += 2) {
+      const k = n.content[i];
+      if (!k) continue;
+      const id = `${String(k.kind)}:${k.value}`;
+      const group = seen.get(id);
+      if (group) group[1].push(k);
+      else seen.set(id, [k, []]);
+    }
+    let found = false;
+    for (const [firstKey, later] of seen.values()) {
+      for (const k of later) {
+        found = true;
+        this.addDuplicateKey(
+          `line ${String(k.line)}: mapping key ${quote(k.value)} already defined at line ${String(firstKey.line)}`,
+        );
+      }
+    }
+    return found;
+  }
+
   private *mapping(n: Node, schema0: Schema, cur0: Value): Step {
     const l = n.content.length;
     if (this.uniqueKeys) {
-      const nerrs = this.terrors.length;
-      for (let i = 0; i < l; i += 2) {
-        const ni = n.content[i];
-        if (!ni) continue;
-        for (let j = i + 2; j < l; j += 2) {
-          const nj = n.content[j];
-          if (nj?.kind === ni.kind && nj.value === ni.value) {
-            this.terrors.push(
-              `line ${String(nj.line)}: mapping key ${quote(nj.value)} already defined at line ${String(ni.line)}`,
-            );
-          }
-        }
-      }
-      if (this.terrors.length > nerrs) return [cur0, false];
+      if (this.findDuplicateKeys(n)) return [cur0, false];
     }
     let schema = schema0;
     let cur = cur0;
@@ -460,7 +513,7 @@ export class Decoder {
       if (field) {
         if (this.uniqueKeys) {
           if (done.has(name)) {
-            this.terrors.push(
+            this.addError(
               `line ${String(ni.line)}: field ${name} already set in type ${schema.type}`,
             );
             continue;
@@ -518,22 +571,99 @@ export class Decoder {
   }
 }
 
-// sprint is fmt.Sprint of a decoded value (%v).
+// The two printers below render a decoded value for a message. A mapping or
+// a sequence of a project's file can nest thousands of levels, so they stop
+// at 20 levels and at 200 bytes: what they print then ends in "...". A part
+// is the text printed so far and whether the printer stopped inside it. A
+// scalar prints in full, whatever its length.
+const maxPrintedDepth = 20;
+const maxPrintedBytes = 200;
+
+interface Part {
+  text: string;
+  cut: boolean;
+}
+
+function isContainer(v: Value): boolean {
+  return Array.isArray(v) || v instanceof Map;
+}
+
+function scalarPart(text: string): Part {
+  return { text, cut: false };
+}
+
+// joined puts the printed parts between open and close, stopping at the first
+// part that was cut and as soon as the text outgrows what a printer shows.
+function joined(
+  open: string,
+  parts: Iterable<Part>,
+  separator: string,
+  close: string,
+): Part {
+  let text = open;
+  let first = true;
+  for (const p of parts) {
+    if (!first) text += separator;
+    first = false;
+    text += p.text;
+    if (p.cut || text.length > maxPrintedBytes) return { text, cut: true };
+  }
+  return { text: text + close, cut: false };
+}
+
+// printed is the text a printer returns: the part as it is when it is whole
+// and short, otherwise its first 200 bytes and "...".
+function printed(p: Part): string {
+  if (!p.cut && Buffer.byteLength(p.text) <= maxPrintedBytes) return p.text;
+  let out = "";
+  let bytes = 0;
+  for (const ch of p.text) {
+    bytes += Buffer.byteLength(ch);
+    if (bytes > maxPrintedBytes) break;
+    out += ch;
+  }
+  return out + "...";
+}
+
+// sprint is fmt.Sprint of a decoded value (%v), cut at 20 levels and 200
+// bytes when the value is a mapping or a sequence.
 export function sprint(v: Value): string {
-  if (v === null || v === undefined) return "<nil>";
-  if (typeof v === "string") return v;
-  if (typeof v === "boolean") return v ? "true" : "false";
-  if (typeof v === "bigint") return v.toString();
-  if (typeof v === "number") return formatFloatV(v);
-  if (v instanceof GoUint64) return v.value.toString();
-  if (v instanceof GoTime) return v.string();
-  if (Array.isArray(v)) return "[" + v.map(sprint).join(" ") + "]";
-  if (v instanceof Map) {
-    const entries = [...(v as Map<unknown, unknown>)].map(
-      ([k, e]) => [sprint(k), sprint(e)] as const,
+  const p = sprintPart(v, 0);
+  return isContainer(v) ? printed(p) : p.text;
+}
+
+function sprintPart(v: Value, depth: number): Part {
+  if (v === null || v === undefined) return scalarPart("<nil>");
+  if (typeof v === "string") return scalarPart(v);
+  if (typeof v === "boolean") return scalarPart(v ? "true" : "false");
+  if (typeof v === "bigint") return scalarPart(v.toString());
+  if (typeof v === "number") return scalarPart(formatFloatV(v));
+  if (v instanceof GoUint64) return scalarPart(v.value.toString());
+  if (v instanceof GoTime) return scalarPart(v.string());
+  if (Array.isArray(v)) {
+    if (depth >= maxPrintedDepth) return { text: "", cut: true };
+    return joined(
+      "[",
+      v.map((e) => sprintPart(e, depth + 1)),
+      " ",
+      "]",
     );
-    entries.sort((a, b) => compareBytes(a[0], b[0]));
-    return "map[" + entries.map(([k, e]) => `${k}:${e}`).join(" ") + "]";
+  }
+  if (v instanceof Map) {
+    if (depth >= maxPrintedDepth) return { text: "", cut: true };
+    const entries = [...(v as Map<unknown, unknown>)].map(
+      ([k, e]) => [sprintPart(k, depth + 1), sprintPart(e, depth + 1)] as const,
+    );
+    entries.sort((a, b) => compareBytes(a[0].text, b[0].text));
+    return joined(
+      "map[",
+      entries.map(([k, e]) => ({
+        text: `${k.text}:${e.text}`,
+        cut: k.cut || e.cut,
+      })),
+      " ",
+      "]",
+    );
   }
   throw new Error("yaml: sprint of an unknown value");
 }
@@ -553,34 +683,109 @@ const monthNames = [
   "December",
 ];
 
-// goSyntax is fmt's %#v of a decoded value, as yaml.v3 prints an invalid
-// map key.
-export function goSyntax(v: Value, inInterface = false): string {
-  if (v === null || v === undefined) {
-    return inInterface ? "interface {}(nil)" : "<nil>";
+// keyRank is the position of a key's kind in the order of compareKeys.
+function keyRank(v: unknown): number {
+  if (v === null || v === undefined) return 0;
+  if (typeof v === "boolean") return 1;
+  if (typeof v === "bigint") return 2;
+  if (v instanceof GoUint64) return 3;
+  if (typeof v === "number") return 4;
+  if (typeof v === "string") return 5;
+  if (v instanceof GoTime) return 6;
+  return 7;
+}
+
+// compareKeys orders two map keys: first by kind (nil, bool, int, uint64,
+// float64, string, time, anything else), then within a kind as fmt prints a
+// map (internal/fmtsort): strings by bytes, numbers by value with NaN before
+// every number, false before true. Two keys of one kind that nothing in this
+// tells apart (two times) return 0, and the caller breaks that tie with the
+// text. Kind, then value, then text is a total order, so the text of a map
+// does not depend on the order in which its keys were inserted. Go orders keys
+// of different kinds by the address of their types, which no one can
+// reproduce: the order of the kinds is the port's own, and no oracle case
+// pins it.
+function compareKeys(a: unknown, b: unknown): number {
+  const kinds = keyRank(a) - keyRank(b);
+  if (kinds !== 0) return kinds;
+  if (typeof a === "string" && typeof b === "string") {
+    return compareBytes(a, b);
   }
-  if (typeof v === "string") return quote(v);
-  if (typeof v === "boolean") return v ? "true" : "false";
-  if (typeof v === "bigint") return v.toString();
-  if (typeof v === "number") return formatFloatV(v);
-  if (v instanceof GoUint64) return "0x" + v.value.toString(16);
+  if (typeof a === "bigint" && typeof b === "bigint") {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  if (a instanceof GoUint64 && b instanceof GoUint64) {
+    return a.value < b.value ? -1 : a.value > b.value ? 1 : 0;
+  }
+  if (typeof a === "number" && typeof b === "number") {
+    if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : -1;
+    if (Number.isNaN(b)) return 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  if (typeof a === "boolean" && typeof b === "boolean") {
+    return a === b ? 0 : a ? 1 : -1;
+  }
+  return 0;
+}
+
+// goSyntax is fmt's %#v of a decoded value, as yaml.v3 prints an invalid
+// map key, cut at 20 levels and 200 bytes when the value is a mapping or a
+// sequence.
+export function goSyntax(v: Value, inInterface = false): string {
+  const p = goSyntaxPart(v, inInterface, 0);
+  return isContainer(v) ? printed(p) : p.text;
+}
+
+function goSyntaxPart(v: Value, inInterface: boolean, depth: number): Part {
+  if (v === null || v === undefined) {
+    return scalarPart(inInterface ? "interface {}(nil)" : "<nil>");
+  }
+  if (typeof v === "string") return scalarPart(quote(v));
+  if (typeof v === "boolean") return scalarPart(v ? "true" : "false");
+  if (typeof v === "bigint") return scalarPart(v.toString());
+  if (typeof v === "number") return scalarPart(formatFloatV(v));
+  if (v instanceof GoUint64) return scalarPart("0x" + v.value.toString(16));
   if (v instanceof GoTime) {
     const loc = v.offset === null ? "time.UTC" : 'time.Location("")';
-    return `time.Date(${String(v.year)}, time.${monthNames[v.month - 1] ?? ""}, ${String(v.day)}, ${String(v.hour)}, ${String(v.minute)}, ${String(v.second)}, ${String(v.nanosecond)}, ${loc})`;
+    return scalarPart(
+      `time.Date(${String(v.year)}, time.${monthNames[v.month - 1] ?? ""}, ${String(v.day)}, ${String(v.hour)}, ${String(v.minute)}, ${String(v.second)}, ${String(v.nanosecond)}, ${loc})`,
+    );
   }
   if (Array.isArray(v)) {
-    return "[]interface {}{" + v.map((e) => goSyntax(e, true)).join(", ") + "}";
+    if (depth >= maxPrintedDepth) return { text: "", cut: true };
+    return joined(
+      "[]interface {}{",
+      v.map((e) => goSyntaxPart(e, true, depth + 1)),
+      ", ",
+      "}",
+    );
   }
   if (v instanceof Map) {
+    if (depth >= maxPrintedDepth) return { text: "", cut: true };
     const general = v instanceof AnyMap;
     const entries = [...(v as Map<unknown, unknown>)].map(
-      ([k, e]) => [goSyntax(k, general), goSyntax(e, true)] as const,
+      ([k, e]) =>
+        [
+          goSyntaxPart(k, general, depth + 1),
+          goSyntaxPart(e, true, depth + 1),
+          k,
+        ] as const,
     );
-    entries.sort((a, b) => compareBytes(a[0], b[0]));
+    entries.sort(
+      (a, b) => compareKeys(a[2], b[2]) || compareBytes(a[0].text, b[0].text),
+    );
     const type = general
       ? "map[interface {}]interface {}"
       : "map[string]interface {}";
-    return type + "{" + entries.map(([k, e]) => `${k}:${e}`).join(", ") + "}";
+    return joined(
+      type + "{",
+      entries.map(([k, e]) => ({
+        text: `${k.text}:${e.text}`,
+        cut: k.cut || e.cut,
+      })),
+      ", ",
+      "}",
+    );
   }
   throw new Error("yaml: goSyntax of an unknown value");
 }

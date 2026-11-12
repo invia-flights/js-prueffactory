@@ -89,7 +89,7 @@ const registryDeadlineMargin: Duration = 15n * second;
 /** maxUnknownNamed is how many names of unknown packages a message lists. */
 const maxUnknownNamed = 20;
 
-/** registryDataScript is js/registry-data.js, byte for byte as Go embeds it. */
+/** registryDataScript is js/registry-data.js, as it is in the repository. */
 export const registryDataScript = readFileSync(
   new URL("js/registry-data.js", import.meta.url),
 );

@@ -1,6 +1,7 @@
 // Seam B for the run of schema.drift (Go: schema_drift_run_test.go): which
 // containers start, where and in which order. The containers are stood in
 // for and answer like Docker does.
+import { ruleDriftChanged } from "./names.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
@@ -9,11 +10,7 @@ import { impl, packageContext, tree } from "./checks.testutil.ts";
 import { Input, type Result } from "./input.ts";
 import { useDriftDocker } from "./schema_drift.ts";
 import { assertUnreadable } from "./unreadable_output.testutil.ts";
-import {
-  ruleDriftChanged,
-  ruleDriftCreated,
-  ruleDriftFailed,
-} from "./schema_drift_results.ts";
+import { ruleDriftCreated, ruleDriftFailed } from "./schema_drift_results.ts";
 
 /**
  * DriftStub records the containers of a run and answers them: the generator

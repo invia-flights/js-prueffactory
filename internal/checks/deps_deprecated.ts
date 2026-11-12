@@ -1,4 +1,9 @@
 // deps.deprecated (Go: deps_deprecated.go).
+import {
+  evidenceDependencyScope,
+  metricDeprecatedDev,
+  metricDeprecatedProd,
+} from "./names.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -67,8 +72,8 @@ export const depsDeprecated: Check = {
     );
     const [prod, dev] = deprecatedCounts(data.versions, data.answers);
     res.metrics = [
-      metric("deprecated_prod", prod, "versions"),
-      metric("deprecated_dev", dev, "versions"),
+      metric(metricDeprecatedProd, prod, "versions"),
+      metric(metricDeprecatedDev, dev, "versions"),
       data.unknownMetric(),
     ];
     res.limitations = data.unknownLimitations(depsDeprecatedID);
@@ -155,7 +160,7 @@ export function deprecatedFindings(
       actual,
       evidence: [
         untrusted("deprecation_text", texts[i] ?? "", "npm registry"),
-        untrusted("dependency_scope", v.scope, "package-lock"),
+        untrusted(evidenceDependencyScope, v.scope, "package-lock"),
         untrusted("dependency_kind", directness, "package-lock"),
         untrusted("registry_data_date", date, "npm registry"),
       ],

@@ -13,13 +13,53 @@ import {
 import { newExecution, newMetric, newTestCase } from "../zero.ts";
 import { finding } from "./findings.testutil.ts";
 import { minimal } from "./sample.testutil.ts";
+import {
+  cancelled,
+  fast,
+  partial,
+  redacted,
+  services,
+  truncatedArtifact,
+} from "./states.testutil.ts";
 
 /**
  * golden returns the fixed result sets behind the test mode golden files, by
  * name. Each call builds new sets, finalized and valid.
  */
 export function golden(): Record<string, Set> {
-  return { clean: minimal(), hostile: hostile(), large: large() };
+  return {
+    clean: minimal(),
+    hostile: hostileAsTheEngineWritesIt(),
+    large: large(),
+    cancelled: cancelled(),
+    partial: partial(),
+    fast: fast(),
+    services: services(),
+    "truncated-artifact": truncatedArtifact(),
+    redacted: redacted(),
+  };
+}
+
+/**
+ * hostileAsTheEngineWritesIt is hostile with the reason a deselected Check
+ * has in a real Run (execution.ts deselectedResult). hostile itself keeps
+ * the execution without one, because the redaction oracle recorded from the
+ * Go build (internal/redact/testdata/go-oracle.json) is made from exactly
+ * that set and is not edited by hand.
+ */
+function hostileAsTheEngineWritesIt(): Set {
+  const s = hostile();
+  for (const e of s.checks) {
+    if (
+      !e.selected &&
+      e.status === StatusNotStarted &&
+      e.reason_code === null
+    ) {
+      e.reason_code = "deselected";
+      e.reason = "left out by --only or --exclude";
+    }
+  }
+  return s;
 }
 
 /** awkward is project and tool text that is as awkward as it gets. */

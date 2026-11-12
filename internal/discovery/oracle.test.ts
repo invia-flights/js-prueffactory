@@ -126,6 +126,27 @@ function dumpProject(p: Project): unknown {
   };
 }
 
+interface Contexted {
+  contexts: { node: { image: string; image_digest: string } | null }[];
+}
+
+// The Node image of a Context is a pinned value of the toolset table, which a
+// bump of the table moves (spec 23, finding D13). The test states it itself:
+// the image is the digest of the Go build's `node@<digest>` form. It keeps
+// comparing every other field of the Context with the recorded answer, and
+// the recorded digests stay in the oracle as they were.
+function withoutPinnedImages(project: unknown): unknown {
+  const p = structuredClone(project) as Contexted;
+  for (const c of p.contexts) {
+    if (c.node === null) continue;
+    assert.match(c.node.image_digest, /^sha256:[0-9a-f]{64}$/);
+    assert.equal(c.node.image, "node@" + c.node.image_digest);
+    c.node.image = "node@<digest>";
+    c.node.image_digest = "<digest>";
+  }
+  return p;
+}
+
 for (const c of oracle.projects) {
   test(`discovery agrees with Go: ${c.name}`, () => {
     let root: string;
@@ -139,7 +160,10 @@ for (const c of oracle.projects) {
     } else {
       root = path.join(repo, c.name);
     }
-    assert.deepEqual(dumpProject(discover(root)), c.result);
+    assert.deepEqual(
+      withoutPinnedImages(dumpProject(discover(root))),
+      withoutPinnedImages(c.result),
+    );
   });
 }
 

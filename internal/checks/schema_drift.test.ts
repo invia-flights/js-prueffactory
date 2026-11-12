@@ -2,6 +2,7 @@
 // containers leave behind goes in, the Check's Result comes out. The
 // containers are not involved; schema_drift_run.test.ts stands in for them
 // and the Docker tests of the cli package cover the real runs.
+import { ruleDriftChanged } from "./names.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
@@ -15,7 +16,6 @@ import {
   driftDiffCap,
   type DriftFile,
   driftResult,
-  ruleDriftChanged,
   ruleDriftCreated,
   ruleDriftFailed,
 } from "./schema_drift_results.ts";

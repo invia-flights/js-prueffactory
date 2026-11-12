@@ -23,6 +23,13 @@ import type { ReasonCode } from "../resultset/reason_codes.ts";
 // script itself is level 0.
 export const MaxScriptDepth = 5;
 
+// MaxScriptSteps is how many steps a script may have between `&&`. A script
+// with more makes the tests unsupported.
+export const MaxScriptSteps = 200;
+
+// tooManyStepsReason is the fixed reason of such a script.
+const tooManyStepsReason = `the test script has more than ${String(MaxScriptSteps)} steps`;
+
 // onlyRunners ends every reason a test command is refused.
 const onlyRunners =
   "js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`";
@@ -163,6 +170,9 @@ class ChainResolver {
           `${scriptSubject(name, text)} uses shell syntax (${problem}) and is not run through a shell; ${onlyRunners}`,
         );
     }
+    if (steps.length > MaxScriptSteps) {
+      return unsupportedStep(tooManyStepsReason);
+    }
     if (steps.length === 0) {
       return unsupportedStep(
         `${scriptSubject(name, text)} holds no command; ${onlyRunners}`,
@@ -176,10 +186,11 @@ class ChainResolver {
     const origin = name === "test" ? "scripts.test" : name;
 
     const suites: Suite[] = [];
+    const scriptText = scriptSubject(name, text);
     for (const st of steps) {
-      let subject = scriptSubject(name, text);
+      let subject = scriptText;
       if (steps.length > 1)
-        subject = `the step ${quote(st.text)} of ${subject}`;
+        subject = `the step ${quote(st.text)} of ${scriptText}`;
       const parsed = parseStep(st.words, env, subject);
       if ("problem" in parsed) return parsed;
       switch (parsed.kind) {

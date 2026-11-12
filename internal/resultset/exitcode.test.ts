@@ -96,6 +96,27 @@ describe("exit-code mapping", () => {
       2,
     ],
     [
+      "a Check that failed while the tool decided whether it applies makes the Run incomplete",
+      RunIncomplete,
+      [execution(true, unk, StatusToolError, 0)],
+      2,
+    ],
+    [
+      "a Gate elsewhere wins over a Check that failed while the tool decided whether it applies",
+      RunIncomplete,
+      [
+        execution(true, unk, StatusToolError, 0),
+        execution(true, app, StatusCompleted, 1),
+      ],
+      1,
+    ],
+    [
+      "a deselected Check that failed while the tool decided whether it applies changes nothing",
+      RunCompleted,
+      [execution(false, unk, StatusNotStarted, 0)],
+      0,
+    ],
+    [
       "unsupported counts as not completed",
       RunIncomplete,
       [execution(true, app, StatusUnsupported, 0)],

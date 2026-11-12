@@ -52,6 +52,7 @@ import {
   toolInfo,
 } from "./repo_tools.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
+import { ruleHelmTemplate } from "./names.ts";
 
 export const helmID = "repository.helm";
 
@@ -529,7 +530,7 @@ export function helmRenderFailure(
   // reach the trusted message and title only when they look like paths.
   // Hardening beyond Go, which wrote them raw; the location keeps the path.
   const chart = d === "." ? "the project root" : shownPath(d);
-  const rule = "helm.template";
+  const rule = ruleHelmTemplate;
   const shown = text.startsWith("Error: ")
     ? text.slice("Error: ".length)
     : text;

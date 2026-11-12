@@ -48,6 +48,7 @@ export function listChecksMarkdown(l: Listing): Uint8Array {
     b += `| ${cellCode(c.id)} | ${cell(c.family)} | ${cell(c.status)} | ${yesNo(c.can_fire_gates)} | ${cell(c.benchmark_area)} | ${yesNo(c.skipped_by_fast)} | ${yesNo(c.selected)} | ${applicabilityCell(c)} |\n`;
   }
   b += listedContexts(l.contexts);
+  b += listedLimitations(l.contexts);
   b += listedSuites(l.contexts);
   b += listedServices(l.services);
   return Buffer.from(b, "utf8");
@@ -107,6 +108,29 @@ function listedContexts(contexts: readonly ListedContext[]): string {
     b += `| ${cell(c.id)} | ${cellCode(c.path)} | ${node} | ${source} | ${notChecked} |\n`;
   }
   return b;
+}
+
+// listedLimitations is the table of the gaps Discovery found in what it read,
+// per Context, or "" when there are none. The text is fixed, and the code is
+// escaped like any cell.
+function listedLimitations(contexts: readonly ListedContext[]): string {
+  const rows: string[] = [];
+  for (const c of contexts) {
+    for (const l of c.limitations) {
+      rows.push(
+        `| ${cell(c.id)} | ${cellCode(l.reason_code)} | ${reasonCell(l.message)} |`,
+      );
+    }
+  }
+  if (rows.length === 0) {
+    return "";
+  }
+  return (
+    "\nLimitations of Discovery:\n\n" +
+    "| Context | Limitation | Note |\n" +
+    "|---|---|---|\n" +
+    rows.map((r) => r + "\n").join("")
+  );
 }
 
 // applicabilityCell lists the Applicability per Context, with the reason

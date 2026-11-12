@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -8,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { describe, test, type TestContext } from "node:test";
+import { describe, test } from "node:test";
 
 import { call, project, runMain, tempDir } from "./cli.testutil.ts";
 
@@ -45,13 +46,64 @@ describe("usage errors exit 3 before touching anything", () => {
   }
 });
 
+test("--output-dir below a file cannot be examined and is a usage error", async (t) => {
+  const dir = project(t);
+  const parent = tempDir(t);
+  const file = join(parent, "file");
+  writeFileSync(file, "x");
+  const target = join(file, "run");
+  const r = await call(
+    { PATH: tempDir(t) },
+    "test",
+    dir,
+    "--output-dir",
+    target,
+  );
+  assert.equal(r.code, 3, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.ok(
+    r.stderr.includes(
+      `cannot use --output-dir "${target}": stat ${target}: not a directory`,
+    ),
+    r.stderr,
+  );
+  assert.ok(!r.stderr.includes("docker CLI"), r.stderr);
+  assert.deepEqual(readdirSync(parent), ["file"]);
+  assert.equal(readFileSync(file, "utf8"), "x");
+});
+
+test("--output-dir naming a folder that cannot be listed is a usage error", async (t) => {
+  const dir = project(t);
+  const folder = tempDir(t);
+  chmodSync(folder, 0o000);
+  let r;
+  try {
+    r = await call({ PATH: tempDir(t) }, "test", dir, "--output-dir", folder);
+  } finally {
+    chmodSync(folder, 0o755);
+  }
+  assert.equal(r.code, 3, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.ok(
+    r.stderr.includes(`cannot read --output-dir "${folder}": `) &&
+      r.stderr.includes("permission denied"),
+    r.stderr,
+  );
+  assert.ok(!r.stderr.includes("docker CLI"), r.stderr);
+  assert.deepEqual(readdirSync(folder), []);
+});
+
 test("--format accepts the three documented spellings", async (t) => {
   const dir = project(t);
   for (const f of ["json", "markdown", "json,markdown"]) {
     // Without Docker the Run stops at the Docker lookup, which is exit 3 too,
     // so the message tells a rejected format from an accepted one.
-    const r = await call({ PATH: tempDir(t) }, "test", dir, "--format", f);
-    assert.ok(!r.stderr.includes("--format"), r.stderr);
+    const env = { PATH: tempDir(t), XDG_STATE_HOME: tempDir(t) };
+    const r = await call(env, "test", dir, "--format", f);
+    assert.equal(r.code, 3, `${f}: ${r.stderr}`);
+    assert.equal(r.stdout, "", f);
+    assert.ok(r.stderr.includes("docker CLI"), `${f}: ${r.stderr}`);
+    assert.ok(!r.stderr.includes("--format"), `${f}: ${r.stderr}`);
   }
 });
 
@@ -83,44 +135,6 @@ test("a default report folder inside the Original through a symlink is refused t
   const r = await call({ XDG_STATE_HOME: link, PATH: tempDir(t) }, "test", dir);
   assert.equal(r.code, 3);
   assert.ok(r.stderr.includes("inside the project"), r.stderr);
-});
-
-// assertUntouched checks that nothing was copied into tmp or written under state.
-function assertUntouched(tmp: string, state: string): void {
-  assert.deepEqual(readdirSync(tmp), []);
-  assert.equal(existsSync(state), false, "the report folder tree was created");
-}
-
-function fakeDockerEnv(t: TestContext, script: string | null) {
-  const bin = tempDir(t);
-  if (script !== null) {
-    writeFileSync(join(bin, "docker"), script, { mode: 0o755 });
-  }
-  const tmp = tempDir(t);
-  const state = join(tempDir(t), "state");
-  return { env: { PATH: bin, TMPDIR: tmp, XDG_STATE_HOME: state }, tmp, state };
-}
-
-test("a missing docker CLI exits 3 before any file is copied", async (t) => {
-  const dir = project(t);
-  const { env, tmp, state } = fakeDockerEnv(t, null);
-  const r = await call(env, "test", dir);
-  assert.equal(r.code, 3);
-  assert.ok(r.stderr.includes("docker CLI"), r.stderr);
-  assertUntouched(tmp, state);
-});
-
-test("an unreachable daemon exits 3 before any file is copied", async (t) => {
-  const dir = project(t);
-  const { env, tmp, state } = fakeDockerEnv(
-    t,
-    "#!/bin/sh\necho 'Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?' >&2\nexit 1\n",
-  );
-  const r = await call(env, "test", dir);
-  assert.equal(r.code, 3);
-  assert.ok(r.stderr.includes("Docker daemon"), r.stderr);
-  assert.equal(r.stdout, "");
-  assertUntouched(tmp, state);
 });
 
 describe("benchmark takes the same arguments as test and rejects the same mistakes", () => {

@@ -1,0 +1,7 @@
+{
+  "name": "syntax-file-kinds",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: a syntax error in a .mjs file, in a .cjs file, in a .js file of a sub-package with type module and in a file with a shebang line, each next to a valid file of the same kind.",
+  "main": "src/ok.cjs"
+}

@@ -62,65 +62,42 @@ export const qualitySuppressions: Check = {
 
 register(qualitySuppressionsID, qualitySuppressions);
 
-// ws is RE2's \s: [\t\n\f\r ]. JavaScript's \s also holds \v, U+00A0 and the
-// other Unicode spaces, which RE2 does not.
-const ws = "[\\t\\n\\f\\r ]";
-
-// ci is RE2's (?i:word): every letter in both cases, with the characters that
-// Unicode simple case folding adds for s (U+017F) and k (U+212A).
-function ci(word: string): string {
-  return word
-    .split("")
-    .map((ch) => {
-      const lower = ch.toLowerCase();
-      const upper = ch.toUpperCase();
-      const extra = lower === "s" ? "\\u017f" : lower === "k" ? "\\u212a" : "";
-      return `[${lower}${upper}${extra}]`;
-    })
-    .join("");
-}
-
 /**
- * suppressionKinds lists the kinds in report order, each with the pattern
- * that follows a comment opener. Closing and re-enabling forms such as
+ * suppressionKinds lists the kinds in report order. Group i + 1 of
+ * suppressionRE is kind i. Closing and re-enabling forms such as
  * `eslint-enable`, `c8 ignore stop` and `jscpd:ignore-end` are not
  * Suppressions.
  */
-export const suppressionKinds: readonly { kind: string; pattern: string }[] = [
-  { kind: "eslint-disable", pattern: "eslint-disable(?:-next-line|-line)?\\b" },
-  { kind: "biome-ignore", pattern: "biome-ignore(?:-all|-start)?\\b" },
-  { kind: "@ts-ignore", pattern: "@ts-ignore\\b" },
-  { kind: "@ts-expect-error", pattern: "@ts-expect-error\\b" },
-  { kind: "@ts-nocheck", pattern: "@ts-nocheck\\b" },
-  {
-    kind: "c8 ignore",
-    pattern: `c8${ws}+ignore${ws}+(?:next|start|file)\\b`,
-  },
-  {
-    kind: "istanbul ignore",
-    pattern: `istanbul${ws}+ignore${ws}+(?:next|if|else|file)\\b`,
-  },
-  {
-    kind: "node:coverage ignore",
-    pattern: `node:coverage${ws}+(?:ignore${ws}+next|disable)\\b`,
-  },
-  { kind: "gitleaks:allow", pattern: "gitleaks:allow\\b" },
-  { kind: "hadolint ignore", pattern: `hadolint${ws}+ignore${ws}*=` },
-  { kind: "shellcheck disable", pattern: `shellcheck${ws}+disable${ws}*=` },
-  { kind: "jscpd:ignore-start", pattern: "jscpd:ignore-start\\b" },
-  {
-    kind: "stryker disable",
-    pattern: `${ci("stryker")}${ws}+${ci("disable")}\\b`,
-  },
-  { kind: "njsscan-ignore", pattern: "njsscan-ignore\\b" },
-  { kind: "nosemgrep", pattern: "nosemgrep\\b" },
+export const suppressionKinds: readonly string[] = [
+  "eslint-disable",
+  "biome-ignore",
+  "@ts-ignore",
+  "@ts-expect-error",
+  "@ts-nocheck",
+  "c8 ignore",
+  "istanbul ignore",
+  "node:coverage ignore",
+  "gitleaks:allow",
+  "hadolint ignore",
+  "shellcheck disable",
+  "jscpd:ignore-start",
+  "stryker disable",
+  "njsscan-ignore",
+  "nosemgrep",
 ];
 
 /**
  * suppressionRE finds a directive that starts a comment: a comment opener
  * (`//`, `/*`, a leading `*` of a block comment, `#` or `<!--`), optional
- * white space, then one of the kinds, each in its own capture group. A word in
- * a string or in the middle of a sentence is therefore not counted.
+ * white space, then one of the kinds, each in its own capture group, in the
+ * order of suppressionKinds. A word in a string or in the middle of a sentence
+ * is therefore not counted.
+ *
+ * It is a literal so that the rule against slow regular expressions reads it.
+ * `[\t\n\f\r ]` is RE2's \s: JavaScript's \s also holds \v, U+00A0 and the
+ * other Unicode spaces, which RE2 does not. The stryker kind is RE2's
+ * (?i:word): every letter in both cases, with the characters that Unicode
+ * simple case folding adds for s (U+017F) and k (U+212A).
  *
  * Go's RE2 runs in linear time and a backtracking engine must too, because
  * the text is the project's: a line of ten thousand slashes would cost ten
@@ -130,12 +107,8 @@ export const suppressionKinds: readonly { kind: string; pattern: string }[] = [
  * nor any kind starts with), and a start inside a run is found at its start
  * first, so the matches are the same.
  */
-const suppressionRE = new RegExp(
-  `(?:(?<!/)//+|/\\*+|<!--|#|^${ws}*\\*+)${ws}*(?:` +
-    suppressionKinds.map((k) => "(" + k.pattern + ")").join("|") +
-    ")",
-  "g",
-);
+const suppressionRE =
+  /(?:(?<!\/)\/\/+|\/\*+|<!--|#|^[\t\n\f\r ]*\*+)[\t\n\f\r ]*(?:(eslint-disable(?:-next-line|-line)?\b)|(biome-ignore(?:-all|-start)?\b)|(@ts-ignore\b)|(@ts-expect-error\b)|(@ts-nocheck\b)|(c8[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|start|file)\b)|(istanbul[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|if|else|file)\b)|(node:coverage[\t\n\f\r ]+(?:ignore[\t\n\f\r ]+next|disable)\b)|(gitleaks:allow\b)|(hadolint[\t\n\f\r ]+ignore[\t\n\f\r ]*=)|(shellcheck[\t\n\f\r ]+disable[\t\n\f\r ]*=)|(jscpd:ignore-start\b)|([sS\u017f][tT][rR][yY][kK\u212a][eE][rR][\t\n\f\r ]+[dD][iI][sS\u017f][aA][bB][lL][eE]\b)|(njsscan-ignore\b)|(nosemgrep\b))/g;
 
 /** countSuppressions returns the number of Suppressions of each kind in a file. */
 export function countSuppressions(data: Uint8Array): Map<string, number> {
@@ -147,9 +120,9 @@ export function countSuppressions(data: Uint8Array): Map<string, number> {
       if (m === null) {
         break;
       }
-      suppressionKinds.forEach((k, i) => {
+      suppressionKinds.forEach((kind, i) => {
         if (m[i + 1] !== undefined) {
-          counts.set(k.kind, (counts.get(k.kind) ?? 0) + 1);
+          counts.set(kind, (counts.get(kind) ?? 0) + 1);
         }
       });
     }
@@ -269,11 +242,11 @@ function runSuppressions(input: Input): Result {
   }
 
   const suppressions: SuppressionCount[] = [];
-  for (const k of suppressionKinds) {
+  for (const kind of suppressionKinds) {
     for (const class_ of [Source, TestCode] as FileClass[]) {
-      const n = counts.get(k.kind + "\x00" + class_) ?? 0;
+      const n = counts.get(kind + "\x00" + class_) ?? 0;
       if (n > 0) {
-        suppressions.push({ kind: k.kind, file_class: class_, count: n });
+        suppressions.push({ kind, file_class: class_, count: n });
       }
     }
   }

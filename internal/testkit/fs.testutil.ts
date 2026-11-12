@@ -10,13 +10,21 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { TestContext } from "node:test";
+
+/**
+ * Cleanup is where tempDir registers the removal: the context of a test, or
+ * `{ after }` of node:test for a folder that lasts until the end of a file or
+ * a suite.
+ */
+export interface Cleanup {
+  after(fn: () => void): void;
+}
 
 /**
  * tempDir makes a new empty folder, with symbolic links in its own path
  * resolved, and removes it when the test ends.
  */
-export function tempDir(t: TestContext, prefix = "jspf-test-"): string {
+export function tempDir(t: Cleanup, prefix = "jspf-test-"): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   t.after(() => {
     rmSync(dir, { recursive: true, force: true });

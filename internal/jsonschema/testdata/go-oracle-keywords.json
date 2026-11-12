@@ -1,0 +1,2739 @@
+{
+ "recordedFrom": "santhosh-tekuri/jsonschema v6.0.3 with Go 1.27.1, from the standalone program go-oracle-keywords.go.txt",
+ "schemas": [
+  {
+   "schema": {
+    "type": "number"
+   },
+   "instance": 1.5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "type": "number"
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "number"
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "number"
+   },
+   "instance": {
+    "$f": "-Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "integer"
+   },
+   "instance": 2,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "type": "integer"
+   },
+   "instance": {
+    "$i": "2"
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "type": "integer"
+   },
+   "instance": 2.0,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "type": "integer"
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "integer"
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "integer"
+   },
+   "instance": {
+    "$f": "-Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": [
+     "number",
+     "null"
+    ]
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": [
+     "number",
+     "null"
+    ]
+   },
+   "instance": null,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "type": "string"
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "string"
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minimum": 0
+   },
+   "instance": 1,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minimum": 0
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minimum": 0
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minimum": 0
+   },
+   "instance": {
+    "$f": "-Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "maximum": 10
+   },
+   "instance": 1,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maximum": 10
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "maximum": 10
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "maximum": 10
+   },
+   "instance": {
+    "$f": "-Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minimum": 0,
+    "maximum": 10
+   },
+   "instance": 5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minimum": 0,
+    "maximum": 10
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minimum": 0,
+    "maximum": 10
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minimum": 0,
+    "maximum": 10
+   },
+   "instance": {
+    "$f": "-Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "exclusiveMinimum": 0
+   },
+   "instance": 1,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "exclusiveMinimum": 0
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "exclusiveMinimum": 0
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "exclusiveMinimum": 0
+   },
+   "instance": {
+    "$f": "-Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "exclusiveMaximum": 10
+   },
+   "instance": 1,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "exclusiveMaximum": 10
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "exclusiveMaximum": 10
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "exclusiveMaximum": 10
+   },
+   "instance": {
+    "$f": "-Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": 4,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": {
+    "$f": "-Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "const": 1
+   },
+   "instance": 1,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "const": 1
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "const": 1
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "enum": [
+     1,
+     2
+    ]
+   },
+   "instance": 2,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "enum": [
+     1,
+     2
+    ]
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "enum": [
+     1,
+     2
+    ]
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "not": {
+     "type": "number"
+    }
+   },
+   "instance": "a",
+   "leaves": []
+  },
+  {
+   "schema": {
+    "not": {
+     "type": "number"
+    }
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "not": {
+     "type": "number"
+    }
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "properties": {
+     "a": {
+      "type": "number",
+      "maximum": 5
+     }
+    }
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "properties": {
+     "a": {
+      "type": "number",
+      "maximum": 5
+     }
+    }
+   },
+   "instance": {
+    "a": {
+     "$f": "NaN"
+    }
+   },
+   "leaves": [
+    {
+     "instance": "/a",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "properties": {
+     "a": {
+      "type": "number",
+      "maximum": 5
+     }
+    }
+   },
+   "instance": {
+    "a": {
+     "$f": "+Inf"
+    }
+   },
+   "leaves": [
+    {
+     "instance": "/a",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "items": {
+     "type": "integer"
+    }
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "items": {
+     "type": "integer"
+    }
+   },
+   "instance": [
+    1,
+    {
+     "$f": "+Inf"
+    }
+   ],
+   "leaves": [
+    {
+     "instance": "/1",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "items": {
+     "type": "integer"
+    }
+   },
+   "instance": [
+    {
+     "$f": "NaN"
+    }
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "allOf": [
+     {
+      "type": "number"
+     },
+     {
+      "minimum": 0
+     }
+    ]
+   },
+   "instance": 1,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "allOf": [
+     {
+      "type": "number"
+     },
+     {
+      "minimum": 0
+     }
+    ]
+   },
+   "instance": {
+    "$f": "NaN"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "integer"
+     }
+    ]
+   },
+   "instance": {
+    "$f": "+Inf"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "invalid jsonType float64"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "uniqueItems": true
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "uniqueItems": true
+   },
+   "instance": [
+    {
+     "$f": "+Inf"
+    },
+    1
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "uniqueItems": true
+   },
+   "instance": [
+    {
+     "$f": "NaN"
+    },
+    {
+     "$f": "NaN"
+    }
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "uniqueItems": true
+   },
+   "instance": [
+    {
+     "$f": "+Inf"
+    },
+    {
+     "$f": "+Inf"
+    }
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "uniqueItems": true
+   },
+   "instance": [
+    {
+     "$f": "+Inf"
+    },
+    {
+     "$f": "-Inf"
+    }
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "uniqueItems": true
+   },
+   "instance": [
+    {
+     "$f": "NaN"
+    },
+    1
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "pattern": "^[a-z]+$"
+    }
+   },
+   "instance": {
+    "abc": 1,
+    "d": 2
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "pattern": "^[a-z]+$"
+    }
+   },
+   "instance": {
+    "abc": 1,
+    "A1": 2
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "pattern",
+     "message": "'A1' does not match pattern '^[a-z]+$'"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "pattern": "^[a-z]+$"
+    }
+   },
+   "instance": {},
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "pattern": "^[a-z]+$"
+    }
+   },
+   "instance": {
+    "": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "pattern",
+     "message": "'' does not match pattern '^[a-z]+$'"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "maxLength": 3
+    }
+   },
+   "instance": {
+    "abc": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "maxLength": 3
+    }
+   },
+   "instance": {
+    "abcd": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "maxLength",
+     "message": "maxLength: got 4, want 3"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "minLength": 2
+    }
+   },
+   "instance": {
+    "ab": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "minLength": 2
+    }
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minLength",
+     "message": "minLength: got 1, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "enum": [
+      "a",
+      "b"
+     ]
+    }
+   },
+   "instance": {
+    "a": 1,
+    "b": 2
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "enum": [
+      "a",
+      "b"
+     ]
+    }
+   },
+   "instance": {
+    "a": 1,
+    "c": 2
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "enum",
+     "message": "value must be one of 'a', 'b'"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "const": "x"
+    }
+   },
+   "instance": {
+    "x": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "const": "x"
+    }
+   },
+   "instance": {
+    "y": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "const",
+     "message": "value must be 'x'"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": false
+   },
+   "instance": {},
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": false
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "",
+     "message": "false schema"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": true
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "type": "string",
+     "format": "uri"
+    }
+   },
+   "instance": {
+    "https://example.com": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "type": "string",
+     "format": "uri"
+    }
+   },
+   "instance": {
+    "not a uri": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "format",
+     "message": "'not a uri' is not valid uri: relative url"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "pattern": "^x"
+    }
+   },
+   "instance": [
+    1
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "pattern": "^x"
+    }
+   },
+   "instance": "abc",
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "pattern": "^x"
+    }
+   },
+   "instance": 5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "pattern": "^x"
+    }
+   },
+   "instance": null,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "properties": {
+     "a": {
+      "propertyNames": {
+       "maxLength": 2
+      }
+     }
+    }
+   },
+   "instance": {
+    "a": {
+     "ab": 1
+    }
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "properties": {
+     "a": {
+      "propertyNames": {
+       "maxLength": 2
+      }
+     }
+    }
+   },
+   "instance": {
+    "a": {
+     "abc": 1
+    }
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "maxLength",
+     "message": "maxLength: got 3, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "anyOf": [
+      {
+       "maxLength": 1
+      },
+      {
+       "pattern": "^z"
+      }
+     ]
+    }
+   },
+   "instance": {
+    "a": 1,
+    "zebra": 2
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "propertyNames": {
+     "anyOf": [
+      {
+       "maxLength": 1
+      },
+      {
+       "pattern": "^z"
+      }
+     ]
+    }
+   },
+   "instance": {
+    "abc": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "maxLength",
+     "message": "maxLength: got 3, want 1"
+    },
+    {
+     "instance": "/",
+     "keyword": "pattern",
+     "message": "'abc' does not match pattern '^z'"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "string"
+    }
+   },
+   "instance": [
+    "a",
+    1
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "string"
+    }
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "type",
+     "message": "got number, want string"
+    },
+    {
+     "instance": "/1",
+     "keyword": "type",
+     "message": "got number, want string"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "string"
+    }
+   },
+   "instance": [],
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "contains",
+     "message": "no items match contains schema"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "string"
+    }
+   },
+   "instance": 5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "string"
+    }
+   },
+   "instance": "a",
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "string"
+    }
+   },
+   "instance": {
+    "a": "b"
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "minimum": 5
+    }
+   },
+   "instance": [
+    1,
+    7
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "minimum": 5
+    }
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "minimum",
+     "message": "minimum: got 1, want 5"
+    },
+    {
+     "instance": "/1",
+     "keyword": "minimum",
+     "message": "minimum: got 2, want 5"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": true
+   },
+   "instance": [],
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "contains",
+     "message": "no items match contains schema"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": true
+   },
+   "instance": [
+    1
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": false
+   },
+   "instance": [],
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "contains",
+     "message": "no items match contains schema"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": false
+   },
+   "instance": [
+    1
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "",
+     "message": "false schema"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 2
+   },
+   "instance": [
+    1
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 2
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 2
+   },
+   "instance": [
+    "a"
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "type",
+     "message": "got string, want integer"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "maxContains": 1
+   },
+   "instance": [
+    1,
+    2,
+    3
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "maxContains": 1
+   },
+   "instance": [
+    "a"
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "type",
+     "message": "got string, want integer"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 2,
+    "maxContains": 3
+   },
+   "instance": [
+    1
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 2,
+    "maxContains": 3
+   },
+   "instance": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 2,
+    "maxContains": 3
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 2,
+    "maxContains": 3
+   },
+   "instance": [],
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "contains",
+     "message": "no items match contains schema"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 0
+   },
+   "instance": [],
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "contains",
+     "message": "no items match contains schema"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "integer"
+    },
+    "minContains": 0
+   },
+   "instance": [
+    "a"
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "type",
+     "message": "got string, want integer"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minContains": 1,
+    "maxContains": 1
+   },
+   "instance": [],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minContains": 1,
+    "maxContains": 1
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "object",
+     "required": [
+      "a"
+     ]
+    }
+   },
+   "instance": [
+    {
+     "a": 1
+    },
+    {}
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "type": "object",
+     "required": [
+      "a"
+     ]
+    }
+   },
+   "instance": [
+    {},
+    {
+     "b": 1
+    }
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "required",
+     "message": "missing property 'a'"
+    },
+    {
+     "instance": "/1",
+     "keyword": "required",
+     "message": "missing property 'a'"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "contains": {
+     "const": 3
+    }
+   },
+   "instance": [
+    1,
+    2,
+    3
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "contains": {
+     "const": 3
+    }
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "const",
+     "message": "value must be 3"
+    },
+    {
+     "instance": "/1",
+     "keyword": "const",
+     "message": "value must be 3"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "items": {
+     "type": "integer"
+    },
+    "contains": {
+     "minimum": 10
+    }
+   },
+   "instance": [
+    1,
+    20
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "items": {
+     "type": "integer"
+    },
+    "contains": {
+     "minimum": 10
+    }
+   },
+   "instance": [
+    1,
+    2
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "minimum",
+     "message": "minimum: got 1, want 10"
+    },
+    {
+     "instance": "/1",
+     "keyword": "minimum",
+     "message": "minimum: got 2, want 10"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "items": {
+     "type": "integer"
+    },
+    "contains": {
+     "minimum": 10
+    }
+   },
+   "instance": [
+    "a",
+    20
+   ],
+   "leaves": [
+    {
+     "instance": "/0",
+     "keyword": "type",
+     "message": "got string, want integer"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 0.01
+   },
+   "instance": 0.19,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.01
+   },
+   "instance": 0.195,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 0.195, want 0.01"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 0.01
+   },
+   "instance": 1.1,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.01
+   },
+   "instance": 4.35,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.01
+   },
+   "instance": 0,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.01
+   },
+   "instance": -0.07,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.01
+   },
+   "instance": 1e-3,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 0.001, want 0.01"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 0.1
+   },
+   "instance": 0.3,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.1
+   },
+   "instance": 0.35,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 0.35, want 0.1"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 0.1
+   },
+   "instance": 1.1,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.1
+   },
+   "instance": 0.7,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.1
+   },
+   "instance": 3,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.1
+   },
+   "instance": 1e-10,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 1×10⁻¹⁰, want 0.1"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 1.5
+   },
+   "instance": 4.5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 1.5
+   },
+   "instance": 4.4,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 4.4, want 1.5"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 1.5
+   },
+   "instance": 3,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 1.5
+   },
+   "instance": -4.5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 1.5
+   },
+   "instance": 0,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 1.5
+   },
+   "instance": 7.5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.3
+   },
+   "instance": 0.9,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.3
+   },
+   "instance": 0.6,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.3
+   },
+   "instance": 1,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 1, want 0.3"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 0.0001
+   },
+   "instance": 0.0003,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.0001
+   },
+   "instance": 0.00035,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 0.00035, want 0.0001"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 0.0001
+   },
+   "instance": 12345.6789,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 1e-8
+   },
+   "instance": 1e-7,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 1e-8
+   },
+   "instance": 1.5e-8,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 1.5×10⁻⁰⁸, want 1×10⁻⁰⁸"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 1e-8
+   },
+   "instance": 0.00000001,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2.5e3
+   },
+   "instance": 7500,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2.5e3
+   },
+   "instance": 7501,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 7,501, want 2,500"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 2.5e3
+   },
+   "instance": 1e6,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": 7,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 7, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": 8,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": {
+    "$i": "8"
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": {
+    "$i": "7"
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 7, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": 8.0,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": -2,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": "x",
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 2
+   },
+   "instance": null,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.5
+   },
+   "instance": {
+    "$i": "3"
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.5
+   },
+   "instance": {
+    "$i": "-3"
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 0.5
+   },
+   "instance": 2.25,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 2.25, want 0.5"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 0.5
+   },
+   "instance": 2.5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "multipleOf": 7
+   },
+   "instance": 1e21,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 1×10²¹, want 7"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 7
+   },
+   "instance": 3.5,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 3.5, want 7"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "multipleOf": 7
+   },
+   "instance": 14,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "type": "number",
+    "multipleOf": 0.01,
+    "minimum": 0
+   },
+   "instance": 19.99,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "type": "number",
+    "multipleOf": 0.01,
+    "minimum": 0
+   },
+   "instance": 19.999,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 19.999, want 0.01"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "number",
+    "multipleOf": 0.01,
+    "minimum": 0
+   },
+   "instance": -0.01,
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minimum",
+     "message": "minimum: got -0.01, want 0"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "properties": {
+     "price": {
+      "multipleOf": 0.05
+     }
+    }
+   },
+   "instance": {
+    "price": 1.25
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "properties": {
+     "price": {
+      "multipleOf": 0.05
+     }
+    }
+   },
+   "instance": {
+    "price": 1.26
+   },
+   "leaves": [
+    {
+     "instance": "/price",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 1.26, want 0.05"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "items": {
+     "multipleOf": 0.25
+    }
+   },
+   "instance": [
+    0.25,
+    0.5,
+    1
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "items": {
+     "multipleOf": 0.25
+    }
+   },
+   "instance": [
+    0.25,
+    0.3
+   ],
+   "leaves": [
+    {
+     "instance": "/1",
+     "keyword": "multipleOf",
+     "message": "multipleOf: got 0.3, want 0.25"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 2
+   },
+   "instance": {},
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minProperties",
+     "message": "minProperties: got 0, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 2
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minProperties",
+     "message": "minProperties: got 1, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 2
+   },
+   "instance": {
+    "a": 1,
+    "b": 2
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 2
+   },
+   "instance": {
+    "a": 1,
+    "b": 2,
+    "c": 3
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 1
+   },
+   "instance": {},
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 1
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 1
+   },
+   "instance": {
+    "a": 1,
+    "b": 2
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "maxProperties",
+     "message": "maxProperties: got 2, want 1"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "maxProperties": 1
+   },
+   "instance": {
+    "a": 1,
+    "b": 2,
+    "c": 3
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "maxProperties",
+     "message": "maxProperties: got 3, want 1"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 1,
+    "maxProperties": 2
+   },
+   "instance": {},
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minProperties",
+     "message": "minProperties: got 0, want 1"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 1,
+    "maxProperties": 2
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 1,
+    "maxProperties": 2
+   },
+   "instance": {
+    "a": 1,
+    "b": 2
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 1,
+    "maxProperties": 2
+   },
+   "instance": {
+    "a": 1,
+    "b": 2,
+    "c": 3
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "maxProperties",
+     "message": "maxProperties: got 3, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 0
+   },
+   "instance": {},
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 0
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 0
+   },
+   "instance": {},
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 0
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "maxProperties",
+     "message": "maxProperties: got 1, want 0"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 1
+   },
+   "instance": [],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 1
+   },
+   "instance": "abc",
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 1
+   },
+   "instance": 5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 1
+   },
+   "instance": null,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 1
+   },
+   "instance": true,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 1
+   },
+   "instance": [
+    1,
+    2,
+    3
+   ],
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 1
+   },
+   "instance": "abc",
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 1
+   },
+   "instance": 5,
+   "leaves": []
+  },
+  {
+   "schema": {
+    "properties": {
+     "a": {
+      "minProperties": 1
+     }
+    }
+   },
+   "instance": {
+    "a": {
+     "x": 1
+    }
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "properties": {
+     "a": {
+      "minProperties": 1
+     }
+    }
+   },
+   "instance": {
+    "a": {}
+   },
+   "leaves": [
+    {
+     "instance": "/a",
+     "keyword": "minProperties",
+     "message": "minProperties: got 0, want 1"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "object",
+    "minProperties": 1,
+    "required": [
+     "a"
+    ]
+   },
+   "instance": {},
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minProperties",
+     "message": "minProperties: got 0, want 1"
+    },
+    {
+     "instance": "/",
+     "keyword": "required",
+     "message": "missing property 'a'"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "object",
+    "minProperties": 1,
+    "required": [
+     "a"
+    ]
+   },
+   "instance": {
+    "b": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "required",
+     "message": "missing property 'a'"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "type": "object",
+    "minProperties": 1,
+    "required": [
+     "a"
+    ]
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 2,
+    "additionalProperties": false,
+    "properties": {
+     "a": {},
+     "b": {}
+    }
+   },
+   "instance": {
+    "a": 1,
+    "b": 2
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "maxProperties": 2,
+    "additionalProperties": false,
+    "properties": {
+     "a": {},
+     "b": {}
+    }
+   },
+   "instance": {
+    "a": 1,
+    "c": 2
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "additionalProperties",
+     "message": "additional properties 'c' not allowed"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 1.0
+   },
+   "instance": {},
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minProperties",
+     "message": "minProperties: got 0, want 1"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 1.0
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 2,
+    "maxProperties": 2
+   },
+   "instance": {
+    "a": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minProperties",
+     "message": "minProperties: got 1, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "minProperties": 2,
+    "maxProperties": 2
+   },
+   "instance": {
+    "a": 1,
+    "b": 2
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "minProperties": 2,
+    "maxProperties": 2
+   },
+   "instance": {
+    "a": 1,
+    "b": 2,
+    "c": 3
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "maxProperties",
+     "message": "maxProperties: got 3, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "patternProperties": {
+     "^x": {
+      "type": "integer"
+     }
+    },
+    "minProperties": 2
+   },
+   "instance": {
+    "x1": 1
+   },
+   "leaves": [
+    {
+     "instance": "/",
+     "keyword": "minProperties",
+     "message": "minProperties: got 1, want 2"
+    }
+   ]
+  },
+  {
+   "schema": {
+    "patternProperties": {
+     "^x": {
+      "type": "integer"
+     }
+    },
+    "minProperties": 2
+   },
+   "instance": {
+    "x1": 1,
+    "x2": 2
+   },
+   "leaves": []
+  },
+  {
+   "schema": {
+    "patternProperties": {
+     "^x": {
+      "type": "integer"
+     }
+    },
+    "minProperties": 2
+   },
+   "instance": {
+    "x1": "a",
+    "y": 1
+   },
+   "leaves": [
+    {
+     "instance": "/x1",
+     "keyword": "type",
+     "message": "got string, want integer"
+    }
+   ]
+  }
+ ]
+}

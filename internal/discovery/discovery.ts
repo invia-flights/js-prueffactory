@@ -72,6 +72,13 @@ export interface File {
   contextID: string;
 }
 
+// DiscoveryLimitation is a gap in what Discovery read, such as a pattern it
+// did not expand.
+export interface DiscoveryLimitation {
+  readonly reason_code: string;
+  readonly message: string;
+}
+
 // Package is a folder with a package.json outside node_modules, Test data
 // and Build output.
 export class Package {
@@ -109,6 +116,10 @@ export class Package {
   // initServiceRefs lists the Init services that prepare a Service the
   // package's suites may use, one per Init service (see InitServiceRef).
   initServiceRefs: InitServiceRef[] = [];
+  // limitations are the gaps Discovery found in what it read for this
+  // package, each with a fixed reason code and text. The Report lists them
+  // and list-checks shows them next to the package's Context.
+  limitations: DiscoveryLimitation[] = [];
   // files holds the files whose nearest enclosing package this is.
   files: File[] = [];
 

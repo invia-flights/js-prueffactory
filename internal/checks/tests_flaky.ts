@@ -69,6 +69,7 @@ import {
   SuiteRuns,
   testKeyInSuite,
 } from "./tests_repeat.ts";
+import { ruleFlakyTest } from "./names.ts";
 import { testsExistingID } from "./tests_existing.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
@@ -77,8 +78,7 @@ export const testsFlakyID = "tests.flaky";
 /** flakyRepeats is how many more times each suite runs after the shared first run. */
 export const flakyRepeats = 2;
 
-// The rules of the Findings of tests.flaky. The Benchmark counts the first.
-const ruleFlakyTest = "flaky-test";
+// The other rule of the Findings of tests.flaky.
 const ruleTestInSomeRuns = "test-in-some-runs";
 
 /**

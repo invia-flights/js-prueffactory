@@ -73,6 +73,7 @@ import {
   UnreadableOutput,
   unreadableResult,
 } from "./tool_output.ts";
+import { ruleCircularImport } from "./names.ts";
 
 export const cyclesID = "modules.cycles";
 
@@ -652,7 +653,7 @@ function cycleFinding(
   shown = [...shown.slice(start), ...shown.slice(0, start)];
   shown.push(shown[0] ?? "");
 
-  const rule = "circular-import";
+  const rule = ruleCircularImport;
   const first = sorted[0] ?? "";
   const locations = [
     input.location("primary", first, 0, 0),

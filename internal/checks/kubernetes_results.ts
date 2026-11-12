@@ -23,10 +23,10 @@ import { type Input, untrusted } from "./input.ts";
 import { cutTitle, outputHead } from "./repo_findings.ts";
 import { looksLikeWord, shownPath, shownWord } from "./shown_text.ts";
 import { requireShape, shape, UnreadableOutput } from "./tool_output.ts";
+import { ruleKubernetesInvalid } from "./names.ts";
 
 export const kubernetesID = "repository.kubernetes";
 
-const ruleKubernetesInvalid = "kubernetes.invalid";
 const ruleKubernetesError = "kubernetes.error";
 const reasonKindsNotValidated = "kinds_not_validated";
 

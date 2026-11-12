@@ -22,6 +22,7 @@
 // runtime.warnings, runtime.unhandled-rejections and tests.flaky from a
 // marked suite carry the note too and are suspected (see
 // noteServicesNotStarted).
+import { ruleTestFileLoadFailed } from "./names.ts";
 import {
   type InitService,
   type InitServiceRef,
@@ -200,7 +201,7 @@ function isTestFailure(f: Finding): boolean {
  */
 function isStopFailure(f: Finding): boolean {
   return (
-    f.rule_id === "test-file-load-failed" || f.rule_id === "test-run-aborted"
+    f.rule_id === ruleTestFileLoadFailed || f.rule_id === "test-run-aborted"
   );
 }
 

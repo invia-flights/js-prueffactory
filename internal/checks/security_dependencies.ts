@@ -70,6 +70,7 @@ import {
   UnreadableOutput,
   unreadableResult,
 } from "./tool_output.ts";
+import { evidenceAdvisorySeverity, evidenceDependencyScope } from "./names.ts";
 
 export const depsSecurityID = "security.dependencies";
 
@@ -697,11 +698,11 @@ export function dependencyFinding(
     evidence.push(untrusted(kind, text, "osv-scanner"));
   };
   add("advisory_ids", a.ids.join(", "));
-  add("advisory_severity", a.severity);
+  add(evidenceAdvisorySeverity, a.severity);
   if (a.severityNote !== "") {
     add("advisory_severity_note", a.severityNote);
   }
-  add("dependency_scope", a.scope);
+  add(evidenceDependencyScope, a.scope);
   if (a.fixed !== "") {
     add("fixed_version", a.fixed);
   }

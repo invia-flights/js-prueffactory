@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { Driver } from "../docker/driver.ts";
+import { limitsOf } from "../limits/limits.ts";
 import { Helm } from "../toolset/helm.ts";
 import { version } from "../toolset/all.ts";
 import { helmInstallScript } from "./helm.ts";
@@ -149,9 +150,36 @@ for (const want of oracle.cases) {
   });
 }
 
-test("Go parity: the Helm install script and the toolset volume name", () => {
-  assert.equal(helmInstallScript(Helm), oracle.helmScript);
-  assert.equal(volumeName(version()), oracle.volumeName);
+// A bump of the Helm pin or of any table entry changes the pinned values, so
+// they are not compared with the Go build's (spec 23, finding D13). Each test
+// states the pinned values itself and keeps comparing the rest with the Go
+// build's script and volume name.
+test("Go parity: the Helm install script, apart from the pinned downloads", () => {
+  const script = helmInstallScript(Helm);
+  const mask = (s: string): string =>
+    s
+      .replace(/URL='[^']*'/g, "URL='<url>'")
+      .replace(/SUM='[0-9a-f]{64}'/g, "SUM='<sum>'");
+  assert.equal(mask(script), mask(oracle.helmScript));
+  assert.equal(Helm.downloads.size, 2, "the Helm architectures");
+  for (const [arch, d] of Helm.downloads) {
+    assert.ok(
+      script.includes(`ARCH='${arch}'; URL='${d.url}'; SUM='${d.sha256}';;`),
+      `the script does not install the pinned download for ${arch}`,
+    );
+    assert.match(d.url, /^https:\/\/\S+$/);
+    assert.match(d.sha256, /^[0-9a-f]{64}$/);
+  }
+});
+
+test("Go parity: the toolset volume is named for the toolset version, as the Go build's is", () => {
+  const v = version();
+  assert.match(v, /^[0-9a-f]{12}$/);
+  assert.equal(volumeName(v), "jspf-toolset-" + v);
+  assert.equal(
+    volumeName(v).replace(v, "<version>"),
+    oracle.volumeName.replace(/[0-9a-f]{12}$/, "<version>"),
+  );
 });
 
 // fakeDocker answers `volume ls` with the given toolset volumes and records
@@ -236,9 +264,11 @@ test("the cleanup at start leaves everything while another Run holds the toolset
     cacheDir: cache,
     version: "v-now",
     logf: (s) => logs.push(s),
+    // The wait is 5 s by default; the table shortens it.
+    limits: limitsOf({ cleanupLockWaitMs: 100 }),
   });
 
-  assert.ok(Date.now() - started < 15_000, "the cleanup waited for the lock");
+  assert.ok(Date.now() - started < 4_000, "the cleanup waited for the lock");
   assert.deepEqual(removals(), []);
   assert.deepEqual(logs, [
     "not cleaning up old toolset volumes now: the toolset lock is busy",

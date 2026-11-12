@@ -39,6 +39,7 @@ import {
   type TestRecord,
 } from "./test_events.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
+import { ruleTestFileLoadFailed } from "./names.ts";
 
 const testsExistingID = "tests.existing";
 
@@ -625,7 +626,7 @@ function fileFailureFinding(
   f: FileFailure,
   reportedTests: boolean,
 ): Finding {
-  let rule = "test-file-load-failed";
+  let rule = ruleTestFileLoadFailed;
   let title = "A test file fails to load";
   let what = (file: string): string =>
     `The test file ${file} fails before any of its tests report. The usual cause is that it throws while it loads, such as a syntax error, a missing module or failing top-level code, and its tests are not counted.`;

@@ -1,0 +1,10 @@
+{
+  "name": "eslint-not-installed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: ESLint 9 is a devDependency with a flat configuration. A test answers for a Run whose install left no node_modules/eslint.",
+  "main": "src/index.js",
+  "devDependencies": {
+    "eslint": "^9.39.0"
+  }
+}

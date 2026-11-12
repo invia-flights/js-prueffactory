@@ -1,0 +1,532 @@
+#!/bin/sh
+# The stand-in `docker` of the test kit (internal/testkit/docker.testutil.ts
+# writes it into a temporary folder and fills the data folder it reads).
+# It is a shell script, not a Node program, because a Run makes about 260
+# calls and a shell starts in a few milliseconds.
+#
+#   <data>/scenario   what the test stated: daemon facts, answers
+#   <data>/state      what the Run did: calls, containers, networks, volumes
+#
+# It never talks to a daemon and ignores DOCKER_HOST and the other variables.
+D='__DIR__'
+S="$D/state"
+A="$D/scenario"
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+# The record separators are the control characters that the test kit puts in
+# place of the two names below, so that no command substitution forks here.
+US='__US__'
+RS='__RS__'
+nl='
+'
+ALL="$*"
+
+# The record: one write per call, so that parallel calls do not interleave.
+rec=
+for a in "$@"; do rec="$rec$a$US"; done
+printf '%s%s' "$rec" "$RS" >>"$S/calls"
+
+# A call that no answer covers fails and says which call it was.
+uncovered() {
+  printf '%s%s' "$rec" "$RS" >>"$S/unexpected"
+  echo "stand-in docker: no answer for the call: docker $ALL" >&2
+  exit 125
+}
+
+# gate waits until the file that the gate file of answer directory $1 names
+# exists: the test opens the gate when it wants the call to go on.
+gate() {
+  [ -f "$1/gate" ] || return 0
+  read -r _g <"$1/gate"
+  while [ ! -e "$_g" ]; do sleep 0.05; done
+}
+
+# answer plays an answer directory: delay, gate, hang, output, exit code.
+answer() {
+  if [ -f "$1/delay" ]; then
+    read -r delay <"$1/delay"
+    sleep "$delay"
+  fi
+  gate "$1"
+  if [ -f "$1/hang" ]; then
+    while :; do sleep 1; done
+  fi
+  if [ -f "$1/stdout" ]; then cat "$1/stdout"; fi
+  if [ -f "$1/stderr" ]; then cat "$1/stderr" >&2; fi
+  read -r code <"$1/exit"
+  exit "$code"
+}
+
+# lab reads the label $2 from the labels file $1: has=1 and val.
+lab() {
+  has=0
+  val=
+  [ -f "$1" ] || return 0
+  while IFS= read -r _l; do
+    case "$_l" in
+    "$2="*)
+      has=1
+      val=${_l#"$2="}
+      return 0
+      ;;
+    esac
+  done <"$1"
+}
+
+has_image() {
+  [ -f "$A/all-images" ] && return 0
+  [ -f "$S/images" ] || return 1
+  while IFS= read -r _l; do
+    [ "$_l" = "$1" ] && return 0
+  done <"$S/images"
+  return 1
+}
+
+# volume_in_use says whether a container that still exists mounts volume $1.
+volume_in_use() {
+  for _c in "$S"/c/*; do
+    [ -f "$_c/mounts" ] || continue
+    while IFS= read -r _l; do
+      case "$_l" in "$1":*) return 0 ;; esac
+    done <"$_c/mounts"
+  done
+  return 1
+}
+
+# network_in_use says whether a container that still exists joined network $1.
+network_in_use() {
+  for _c in "$S"/c/*; do
+    [ -f "$_c/net" ] || continue
+    read -r _n <"$_c/net"
+    [ "$_n" = "$1" ] && return 0
+  done
+  return 1
+}
+
+# list_kind prints the resources of one kind (c, n or v) that match the
+# --filter, as docker ps, network ls and volume ls do.
+list_kind() {
+  kind=$1
+  shift
+  filter=
+  fmt=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --quiet | -q | --all | -a) shift ;;
+    --filter)
+      filter=$2
+      shift 2
+      ;;
+    --format)
+      fmt=$2
+      shift 2
+      ;;
+    *) uncovered ;;
+    esac
+  done
+  for d in "$S/$kind"/*; do
+    [ -d "$d" ] || continue
+    n=${d##*/}
+    case "$filter" in
+    label=*=*)
+      kv=${filter#label=}
+      lab "$d/labels" "${kv%%=*}"
+      [ "$has" = 1 ] && [ "$val" = "${kv#*=}" ] || continue
+      ;;
+    label=*)
+      lab "$d/labels" "${filter#label=}"
+      [ "$has" = 1 ] || continue
+      ;;
+    name=*)
+      case "$n" in *"${filter#name=}"*) ;; *) continue ;; esac
+      ;;
+    "") ;;
+    *) uncovered ;;
+    esac
+    if [ -n "$fmt" ]; then
+      lab "$d/labels" js-prueffactory.run-id
+      line="$n|$val"
+      lab "$d/labels" js-prueffactory.host
+      line="$line|$val"
+      lab "$d/labels" js-prueffactory.pid
+      line="$line|$val"
+      lab "$d/labels" js-prueffactory.deadline
+      echo "$line|$val"
+    else
+      echo "$n"
+    fi
+  done
+}
+
+# The overrides of single calls come first: the first whose pattern matches
+# the arguments joined by spaces answers. A slowed call only waits, then goes
+# on as if no override had matched.
+for f in "$A"/calls/*; do
+  [ -d "$f" ] || continue
+  read -r pat <"$f/match"
+  case "$*" in
+  $pat)
+    if [ -f "$f/slow" ]; then
+      read -r delay <"$f/delay"
+      sleep "$delay"
+      break
+    fi
+    answer "$f"
+    ;;
+  esac
+done
+
+last=
+for a in "$@"; do last=$a; done
+
+case "$1" in
+version)
+  read -r line <"$A/version.json"
+  echo "$line"
+  ;;
+info)
+  read -r line <"$A/info.json"
+  echo "$line"
+  ;;
+image)
+  [ "$2" = inspect ] || uncovered
+  if has_image "$last"; then
+    echo "sha256:stand-in"
+  else
+    echo "Error response from daemon: No such image: $last" >&2
+    exit 1
+  fi
+  ;;
+pull)
+  echo "$last" >>"$S/images"
+  echo "$last"
+  ;;
+volume)
+  case "$2" in
+  create)
+    shift 2
+    labels=
+    while [ $# -gt 1 ]; do
+      case "$1" in
+      --label)
+        labels="$labels$2$nl"
+        shift 2
+        ;;
+      *) uncovered ;;
+      esac
+    done
+    if [ ! -d "$S/v/$1" ]; then
+      mkdir -p "$S/v/$1"
+      printf '%s' "$labels" >"$S/v/$1/labels"
+    fi
+    echo "$1"
+    ;;
+  ls)
+    shift 2
+    list_kind v "$@"
+    ;;
+  inspect)
+    [ "$3" = --format ] || uncovered
+    if [ ! -d "$S/v/$last" ]; then
+      echo "Error response from daemon: get $last: no such volume" >&2
+      exit 1
+    fi
+    key=${4#*\"}
+    key=${key%\"*}
+    lab "$S/v/$last/labels" "$key"
+    echo "$val"
+    ;;
+  rm)
+    shift 2
+    force=0
+    status=0
+    for v in "$@"; do
+      case "$v" in
+      --force | -f)
+        force=1
+        continue
+        ;;
+      esac
+      if [ ! -d "$S/v/$v" ]; then
+        if [ "$force" = 0 ]; then
+          echo "Error response from daemon: get $v: no such volume" >&2
+          status=1
+        fi
+        continue
+      fi
+      if volume_in_use "$v"; then
+        echo "Error response from daemon: remove $v: volume is in use - [stand-in]" >&2
+        status=1
+        continue
+      fi
+      rm -rf "$S/v/$v"
+      echo "$v"
+    done
+    exit $status
+    ;;
+  *) uncovered ;;
+  esac
+  ;;
+network)
+  case "$2" in
+  create)
+    shift 2
+    labels=
+    while [ $# -gt 1 ]; do
+      case "$1" in
+      --internal) shift ;;
+      --label)
+        labels="$labels$2$nl"
+        shift 2
+        ;;
+      *) uncovered ;;
+      esac
+    done
+    if [ -d "$S/n/$1" ]; then
+      echo "Error response from daemon: network with name $1 already exists" >&2
+      exit 1
+    fi
+    mkdir -p "$S/n/$1"
+    printf '%s' "$labels" >"$S/n/$1/labels"
+    echo "$1"
+    ;;
+  ls)
+    shift 2
+    list_kind n "$@"
+    ;;
+  rm)
+    shift 2
+    status=0
+    for n in "$@"; do
+      if [ ! -d "$S/n/$n" ]; then
+        echo "Error response from daemon: network $n not found" >&2
+        status=1
+        continue
+      fi
+      if network_in_use "$n"; then
+        echo "Error response from daemon: error while removing network: network $n has active endpoints" >&2
+        status=1
+        continue
+      fi
+      rm -rf "$S/n/$n"
+      echo "$n"
+    done
+    exit $status
+    ;;
+  *) uncovered ;;
+  esac
+  ;;
+ps)
+  shift
+  list_kind c "$@"
+  ;;
+create)
+  shift
+  rest="$*"
+  name=
+  net=
+  labels=
+  mounts=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    --name)
+      name=$2
+      shift 2
+      ;;
+    --label)
+      labels="$labels$2$nl"
+      shift 2
+      ;;
+    --volume)
+      mounts="$mounts$2$nl"
+      shift 2
+      ;;
+    --network)
+      net=$2
+      shift 2
+      ;;
+    --pull | --security-opt | --pids-limit | --cap-drop | --cap-add | --network-alias | --dns-opt | --cpus | --memory | --workdir | --env | --entrypoint) shift 2 ;;
+    -*) uncovered ;;
+    *) break ;;
+    esac
+  done
+  image=$1
+  [ -n "$name" ] && [ -n "$image" ] || uncovered
+  if [ -d "$S/c/$name" ]; then
+    echo "Error response from daemon: Conflict. The container name \"/$name\" is already in use" >&2
+    exit 1
+  fi
+  if ! has_image "$image"; then
+    echo "Error response from daemon: No such image: $image" >&2
+    exit 1
+  fi
+  ans=
+  for f in "$A"/containers/*; do
+    [ -d "$f" ] || continue
+    read -r pat <"$f/match"
+    case "$rest" in $pat)
+      ans=$f
+      break
+      ;;
+    esac
+  done
+  [ -n "$ans" ] || uncovered
+  # The container appears in one step, as in a daemon: a client that is killed
+  # in the middle leaves no container or a whole one, never one without labels
+  # that no cleanup can find.
+  mk="$S/mk.$$"
+  mkdir -p "$mk"
+  printf '%s' "$labels" >"$mk/labels"
+  printf '%s' "$mounts" >"$mk/mounts"
+  echo "$net" >"$mk/net"
+  echo "$ans" >"$mk/answer"
+  mv "$mk" "$S/c/$name"
+  echo "$name"
+  ;;
+cp)
+  case "$2" in
+  -)
+    cat >/dev/null
+    c=${3%%:*}
+    if [ ! -d "$S/c/$c" ]; then
+      echo "Error response from daemon: No such container: $c" >&2
+      exit 1
+    fi
+    ;;
+  *:*)
+    [ "$3" = - ] || uncovered
+    c=${2%%:*}
+    p=${2#*:}
+    if [ ! -d "$S/c/$c" ]; then
+      echo "Error response from daemon: No such container: $c" >&2
+      exit 1
+    fi
+    read -r ans <"$S/c/$c/answer"
+    if [ ! -f "$ans/files$p" ]; then
+      echo "Error response from daemon: Could not find the file $p in container $c" >&2
+      exit 1
+    fi
+    tar -cf - -C "$ans/files${p%/*}" "${p##*/}"
+    ;;
+  *) uncovered ;;
+  esac
+  ;;
+start)
+  attach=0
+  for a in "$@"; do
+    case "$a" in --attach | -a) attach=1 ;; esac
+  done
+  d="$S/c/$last"
+  if [ ! -d "$d" ]; then
+    echo "Error response from daemon: No such container: $last" >&2
+    exit 1
+  fi
+  read -r ans <"$d/answer"
+  if [ -f "$ans/delay" ]; then
+    read -r delay <"$ans/delay"
+    sleep "$delay"
+  fi
+  gate "$ans"
+  if [ -f "$ans/oom" ]; then : >"$d/oom"; fi
+  if [ -f "$ans/hang" ]; then
+    : >"$d/running"
+    [ "$attach" = 1 ] || exit 0
+    # Ends when stop or rm takes the marker away.
+    while [ -f "$d/running" ]; do sleep 0.05; done
+    exit 137
+  fi
+  read -r code <"$ans/exit"
+  echo "$code" >"$d/exit"
+  if [ "$attach" = 0 ]; then
+    # A started Service stays up until it is stopped or removed.
+    [ "$code" = 0 ] && : >"$d/running"
+    exit 0
+  fi
+  if [ -f "$ans/stdout" ]; then cat "$ans/stdout"; fi
+  if [ -f "$ans/stderr" ]; then cat "$ans/stderr" >&2; fi
+  exit "$code"
+  ;;
+inspect)
+  [ "$2" = --format ] || uncovered
+  d="$S/c/$last"
+  if [ ! -d "$d" ]; then
+    echo "Error: No such object: $last" >&2
+    exit 1
+  fi
+  code=0
+  if [ -f "$d/exit" ]; then read -r code <"$d/exit"; fi
+  oom=false
+  if [ -f "$d/oom" ]; then oom=true; fi
+  running=false
+  if [ -f "$d/running" ]; then running=true; fi
+  case "$3" in
+  '{{json .State}}')
+    printf '{"Running":%s,"ExitCode":%s,"OOMKilled":%s}\n' "$running" "$code" "$oom"
+    ;;
+  '{{.State.Running}}')
+    echo "$running"
+    ;;
+  *) uncovered ;;
+  esac
+  ;;
+stop)
+  d="$S/c/$last"
+  if [ ! -d "$d" ]; then
+    echo "Error response from daemon: No such container: $last" >&2
+    exit 1
+  fi
+  if [ -f "$d/running" ]; then
+    rm -f "$d/running"
+    echo 137 >"$d/exit"
+  fi
+  echo "$last"
+  ;;
+rm)
+  shift
+  force=0
+  status=0
+  for c in "$@"; do
+    case "$c" in
+    --force | -f)
+      force=1
+      continue
+      ;;
+    -*) continue ;;
+    esac
+    if [ ! -d "$S/c/$c" ]; then
+      if [ "$force" = 0 ]; then
+        echo "Error response from daemon: No such container: $c" >&2
+        status=1
+      fi
+      continue
+    fi
+    rm -rf "$S/c/$c"
+    echo "$c"
+  done
+  exit $status
+  ;;
+exec)
+  d="$S/c/$2"
+  if [ ! -d "$d" ]; then
+    echo "Error response from daemon: No such container: $2" >&2
+    exit 1
+  fi
+  if [ ! -f "$d/running" ]; then
+    echo "Error response from daemon: container $2 is not running" >&2
+    exit 1
+  fi
+  ;;
+logs)
+  d="$S/c/$last"
+  if [ ! -d "$d" ]; then
+    echo "Error: No such container: $last" >&2
+    exit 1
+  fi
+  read -r ans <"$d/answer"
+  if [ -f "$ans/stdout" ]; then cat "$ans/stdout"; fi
+  if [ -f "$ans/stderr" ]; then cat "$ans/stderr" >&2; fi
+  ;;
+*)
+  uncovered
+  ;;
+esac
+exit 0

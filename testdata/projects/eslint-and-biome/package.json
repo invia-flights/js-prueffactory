@@ -1,0 +1,11 @@
+{
+  "name": "eslint-and-biome",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: ESLint 9 with a flat configuration and Biome 2.6.4 with a biome.json in one package, each with one error-level rule hit in its own file.",
+  "main": "src/index.js",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.4",
+    "eslint": "^9.39.0"
+  }
+}

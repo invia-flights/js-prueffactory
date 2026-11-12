@@ -1,5 +1,6 @@
 // tests.existing (Go: tests_existing.go): the project's own test suites,
 // run the way the project runs them.
+import { ruleRunnerNotInstalled, ruleTestFileLoadFailed } from "./names.ts";
 import { readFileSync } from "node:fs";
 
 import type {
@@ -65,8 +66,7 @@ import { runNodeTest } from "./tests_existing_nodetest.ts";
 export const testsExistingID = "tests.existing";
 
 /**
- * mochaReporterScript is js/mocha-reporter.js, byte for byte as Go embeds
- * it.
+ * mochaReporterScript is js/mocha-reporter.js, as it is in the repository.
  */
 export const mochaReporterScript = readFileSync(
   new URL("js/mocha-reporter.js", import.meta.url),
@@ -515,7 +515,7 @@ export async function readEvents(
 // --- Findings of a suite that did not get going ---
 
 function runnerMissingFinding(input: Input, why: string): Finding {
-  const rule = "test-runner-not-installed";
+  const rule = ruleRunnerNotInstalled;
   const manifest = input.manifestPath();
   const tc = input.suite();
   let where = "the test script";
@@ -571,7 +571,7 @@ export function loadFailure(
   c: ContainerResult,
 ): [Finding, Limitation] {
   const text = containerText(c);
-  let rule = "test-file-load-failed";
+  let rule = ruleTestFileLoadFailed;
   let title = "A test file fails to load";
   let what =
     "Mocha stopped before it ran any test, and the usual cause is a test file that throws while it loads, such as a syntax error, a missing module or failing top-level code.";

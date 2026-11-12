@@ -84,7 +84,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
    js-prueffactory list-checks testdata/projects/failing-test
    ```
 
-   It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. A package whose tests the tool cannot run shows the reason here.
+   It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. `tool_error` means the Check failed while the tool decided whether it applies, a bug of the tool and not of your project: the row says so, followed by the name of the error's class, and stderr gets one warning with the Check ID and the stack for a bug report. `list-checks` still exits 0 and every other row is unaffected. A Run reports that execution as `tool_error` with reason code `internal_error`, without running the Check, and exits 2 unless a Gate fires; a Check the Selection leaves out is reported as left out, and the exit code does not change. A package whose tests the tool cannot run shows the reason here.
 
 2. Run the Checks.
 
@@ -125,7 +125,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 | `--exclude <checks>` | all | none | Applied after `--only`. Same syntax. |
 | `--budget <duration>` | `test`, `benchmark` | `2h`, `30m` with `--fast` | Maximum time of the whole Run as a Go duration, such as `45m`. Always wins over `--fast`. |
 | `--fast` | all | off | Lowers the default Budget to 30 minutes. |
-| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty. |
+| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty; the Run creates it at the start and claims it with a marker (see below). |
 | `--format <list>` | all | both | `json`, `markdown` or `json,markdown`. `list-checks` prints one of them to stdout. |
 
 ### Selecting Checks
@@ -146,6 +146,15 @@ js-prueffactory test . --only tests.existing,lint.existing
 Without `--output-dir`, every Run gets a new folder `${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/`. The run ID is the UTC start time, the project folder name and four random characters, such as `20261025T101500Z-my-service-k3f9`. No Run overwrites an earlier Report.
 
 A report folder inside the project is allowed only when you pass it with `--output-dir`, as CI jobs do. The tool then leaves it out of the Snapshot and the unchanged-check.
+
+The tool creates the report folder with its parents right after it has read the arguments, before it calls Docker, for `--output-dir` and for the default folder alike. A folder that cannot be created is a usage error with exit code 3 that carries the system's reason, so a read-only volume or an `XDG_STATE_HOME` that points at a file fails in the first second and not after the last Check.
+
+The Run then creates the marker `.js-prueffactory-run` in the folder, with exclusive creation, so only one Run can hold a folder. The marker holds the run ID, the host name, the process ID and the start time. It is removed after the last file of the Report is written, and `reportcheck` ignores it. Two messages tell you about a marker:
+
+- `another Run is writing into this folder, or one died there` is a usage error that prints the marker's content. Two jobs with the same new `--output-dir` end this way for the second job; no Docker resource is created.
+- `belongs to a Run that did not finish and can be deleted` is the usage error for a folder that holds only a marker whose Run is not running on this machine any more. Delete the folder and start again. When the marker names another host, the message says to make sure that its Run has ended first.
+
+A folder that holds other content next to a marker keeps the refusal for a folder that is not empty. A Run that ends without a Report, for example after a failed Docker check, removes its marker and, when it created the folder, the folder too; a folder that existed before is left empty. stdout still carries one line at the end, the report folder.
 
 ### Stopping a Run
 
@@ -200,12 +209,13 @@ The tool reads `scripts.test` from `package.json` and runs the same runner with 
 - `mocha …` and `node --test …` are recognized, also behind `VAR=value`, `cross-env`, `c8` or `nyc`.
 - A chain joined by `&&`, including `npm run <script>` steps up to 5 levels deep, becomes one Suite per runner step. Every Suite runs, even after an earlier one fails, each in its own container with fresh Services. A step that runs `eslint` or `biome` is left to `lint.existing`.
 - Shell scripts, `||`, `;`, pipes, Jest, `pre` and `post` scripts and workspace options make `tests.existing` `unsupported`. The reason names the refused step.
+- Two limits keep a generated script from stalling the tool. A script with more than 200 steps makes `tests.existing` `unsupported` with the reason "the test script has more than 200 steps". A test file pattern with brace groups (`test/{a,b}/{c,d}.js`) is expanded up to 1,024 patterns. Beyond that the pattern names no file, the Suite still runs with the arguments as written, the default rules for Test code still apply, and the Report holds the Limitation `test_file_patterns_too_complex` ("the test file patterns of a test script expand to more than 1,024 patterns and were not used to find test files"). `list-checks` shows it in its table "Limitations of Discovery".
 
 The tool changes a few things and lists each change in the Report. Mocha and `node:test` run with the tool's own reporters, which write every event to a file so results survive a crash. Mocha's `bail` is switched off. c8 wraps the runner for Coverage. The tool stops the process 30 seconds after the last test, and `runtime.warnings` reports what kept it alive.
 
 ### Services
 
-The tool reads the compose files in the project root. A service whose image belongs to a supported family starts empty, at a pinned version, under its compose service name, so tests that expect `REDIS_HOST=redis` work unchanged. Each Suite gets its own fresh Services.
+The tool reads the compose files in the project root. A service whose image belongs to a supported family starts empty, at a pinned version, under its compose service name, so tests that expect `REDIS_HOST=redis` work unchanged. Each Suite gets its own fresh Services. `${...}` in a compose value is answered from the project's `.env` file and the defaults in the value, never from the host; a value that nests `${...}` deeper than 32 levels counts as a variable nothing answers.
 
 Other compose services are not started. When a Suite seems to need one, because env files or Test code name it as a host or a test fails with a lookup or connection error for it, the Report adds the Limitation `service_not_started`. That Suite's test failures are then not Gates, `tests.existing` is `partial`, and the exit code is 2 unless another Gate fires.
 
@@ -386,7 +396,7 @@ A Check execution has independent fields, so a crashed tool never reads as a fai
 
 | Field | Values |
 |---|---|
-| Applicability | `applicable`, `not_applicable`, `unknown` |
+| Applicability | `applicable`, `not_applicable`, `unknown`. `list-checks` also shows `tool_error` for a Check that failed while the tool decided whether it applies; the Report then has `unknown` and the execution status `tool_error` with reason code `internal_error`. |
 | Execution status | `not_started`, `completed`, `partial`, `blocked`, `unsupported`, `timed_out`, `budget_exhausted`, `cancelled`, `tool_error`, `infrastructure_error` |
 | Outcome | `passed` (completed, no Findings), `failed` (a Gate fired), `observations_only` (Findings but no Gate), `unknown` |
 | Test case outcome | `passed`, `failed`, `skipped`, `todo`, `never_run` |
@@ -505,13 +515,13 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
 
 ```
 .github/workflows/
-  ci.yml            pre-commit hooks, npm test on Node 24 and 26, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
+  ci.yml            pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
   main-build.yml    tests main, packs the tarball, replaces the main-latest prerelease
 .pre-commit-config.yaml   the hooks that ci.yml runs too
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings
 package.json, package-lock.json   the tool's own dependencies, exactly pinned, and the scripts
 assets/images/icon.png  the icon at the top of this README
-bin/js-prueffactory.js  the installed command: checks the Node version, then starts cmd/
+bin/js-prueffactory.js  the installed command: checks the Node version with internal/cli/node_guard.js, then starts cmd/
 cmd/js-prueffactory/    main: wires the process into internal/cli
 internal/
   cli/          command front end: flags, output folder, exit code (test seam A)
@@ -519,7 +529,7 @@ internal/
   snapshot/     copying and hashing the Original, the unchanged-check
   discovery/    packages, Node versions, test commands, compose Services, file classes
   checks/       the Catalog and one implementation per Check
-  checks/js/    small JavaScript helpers that run inside the containers: test reporters, ESLint runner …
+  checks/js/    small JavaScript helpers that run inside the containers: test reporters, ESLint runner … Those that need the pinned toolset packages are tested without Docker by the `*.toolset.test.ts` files next to the Checks (`npm run test:toolset`)
   checks/config/, checks/data/   pinned tool configurations and data files, read from the package folder
   docker/       thin wrapper over the docker CLI, labels, leftover sweep
   toolset/      the pinned table of images and npm tools
@@ -532,17 +542,19 @@ internal/
   render/       JSON and Markdown rendering, escaping
   schema/       report.schema.json and its validator
   writer/       validating and writing the report folder
+  limits/       the time limits of a Run in one table; only tests shorten it (via main's last parameter)
   runid/, progress/
   gocompat/, yamlv3/, jsonschema/, tarwriter/   exact ports of the Go behaviour the Report depends on: encoding, durations, YAML errors and positions, tar bytes (see docs/adr/0005-typescript-on-node.md)
 dev/
   ci-readiness.sh   the local GitLab CI check
   pack/             builds js-prueffactory.tgz, stamped with the commit
   reportcheck/      validates a report folder against schema and rules
+  toolsettest/      npm run test:toolset: installs the toolset's lockfile into toolset-install/ (git ignores it) and runs the *.toolset.test.ts files
   toolsetupdate/    refreshes pinned digests and checksums
 testdata/projects/  made-up projects with deliberate defects
 ```
 
-The tool was ported from Go to TypeScript without a change of behaviour. The Go answers the tests compare with are kept as JSON next to the tests (`go-*.json`, `*-oracle.json`), and the Go programs that recorded them as plain text (`*.go.txt`). Source comments of the form "Go: `name.go`" name a file of the last Go build, commit `238e07f66d8cafab24ef363cb79e207bd48babd8`. Recording an oracle again needs that commit's Go sources; see [ADR-0005](docs/adr/0005-typescript-on-node.md).
+The tool was ported from Go to TypeScript without a change of behaviour. The Go answers the tests compare with are kept as JSON next to the tests (`go-*.json`, `*-oracle.json`), and the Go programs that recorded them as plain text (`*.go.txt`). Source comments of the form "Go: `name.go`" name a file of the last Go build, commit `238e07f66d8cafab24ef363cb79e207bd48babd8`. Recording an oracle again needs that commit's Go sources; see [ADR-0005](docs/adr/0005-typescript-on-node.md), which also has the rule for changing what an oracle records.
 
 `dev/ci-readiness.sh` tests the CI setup locally without GitLab. It packs the npm tarball, starts `docker:dind` and a Node container with the Docker CLI, installs the tarball there with `npm install --global`, runs the tool against a testdata project with `DOCKER_HOST=tcp://docker:2375` and no TTY, and checks the exit code, the Report and that nothing was left behind. It needs `npm ci` first.
 

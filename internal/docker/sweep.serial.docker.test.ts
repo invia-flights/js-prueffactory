@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync, mkdtempSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+
+import { tempDir } from "../testkit/fs.testutil.ts";
 
 import { Driver, env, locate, rfc3339 } from "./driver.ts";
 import { docker, never, realDriver } from "./realdocker.testutil.ts";
@@ -150,7 +152,7 @@ test("the sweep removes leftovers of dead Runs and spares live ones", async (t) 
   // to the real CLI unchanged.
   const getenv = (k: string): string => process.env[k] ?? "";
   const real = locate(getenv);
-  const dir = mkdtempSync(join(tmpdir(), "jspf-sweep-cli-"));
+  const dir = tempDir(t, "jspf-sweep-cli-");
   writeFileSync(
     join(dir, "docker"),
     `#!/bin/sh
