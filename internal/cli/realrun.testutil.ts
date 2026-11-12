@@ -18,6 +18,7 @@ import { Writable } from "node:stream";
 import type { TestContext } from "node:test";
 
 import { compareBytes } from "../gocompat/strings.ts";
+import type { Limits } from "../limits/limits.ts";
 import { validate } from "../schema/schema.ts";
 import { main } from "./cli.ts";
 import { tempDir } from "./cli.testutil.ts";
@@ -218,6 +219,8 @@ export async function realRun(
     onStderrLine?: (line: string) => void;
     /** env replaces variables of the Run's environment. */
     env?: Record<string, string>;
+    /** limits shortens the time limits of the Run, as main's last parameter. */
+    limits?: Partial<Limits>;
   } = {},
 ): Promise<DockerRun> {
   const tmp = tempDir(t);
@@ -239,6 +242,8 @@ export async function realRun(
     out,
     err,
     options.signal ?? new AbortController().signal,
+    undefined,
+    options.limits,
   );
   const r: DockerRun = {
     code,
