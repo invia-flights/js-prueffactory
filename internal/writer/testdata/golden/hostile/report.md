@@ -155,6 +155,7 @@ Moved test files: Source code by place, Test code because the suite's test runne
 - Producer: js-prueffactory test
 - Catalog version: `1`, Execution profile: `execution-v0`, toolset version: `abc`
 - Docker server: 29.4.0 (API 1.56), 4 CPUs
+- Checks in parallel: 2
 - Host: linux/amd64
 
 Artifacts:

@@ -201,6 +201,7 @@ export function addCoverage(
       unavailable(
         "the toolset volume with c8 could not be prepared: " +
           input.toolsetError,
+        input.toolsetErrorCode,
       ),
     ];
   }

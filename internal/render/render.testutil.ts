@@ -73,6 +73,7 @@ export function handMade(): Set {
         api_version: "1.56",
         cpus: 4,
         memory_bytes: 2 ** 33,
+        parallel_checks: 2,
       },
     }),
     source: {

@@ -1,5 +1,6 @@
 // The Snapshot and the final re-hash of the Original (Go: source.go).
 import { mkdtempSync } from "node:fs";
+import { hostname } from "node:os";
 
 import { join } from "../gocompat/path.ts";
 import { pathError } from "../gocompat/os.ts";
@@ -11,7 +12,10 @@ import {
   take,
   TooLargeError,
 } from "../snapshot/snapshot.ts";
-import { milliseconds } from "../gocompat/time.ts";
+import { milliseconds, minute } from "../gocompat/time.ts";
+import type { Scope } from "../docker/driver.ts";
+import { ownProcessStart, processNamespace } from "../docker/procid.ts";
+import { writeOwnerFile } from "../docker/tempfolders.ts";
 import type { RunState } from "./engine.ts";
 import { ExpectedFailure } from "../failure/failure.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -23,6 +27,25 @@ import { errorMessage } from "../gocompat/errors.ts";
 export const ErrInterruptedBeforeTheRun = new Error(
   "interrupted before the Run started, no Report was written",
 );
+
+// ownerScope is what the owner file of the Run says: the scope of its Docker
+// resources, so that both are judged alike. A Run without a Driver states the
+// same fields from its own process.
+function ownerScope(r: RunState): Scope {
+  if (r.cfg.docker !== null) {
+    return r.cfg.docker.scope;
+  }
+  return {
+    runID: r.cfg.runID,
+    host: hostname(),
+    pid: process.pid,
+    pidStart: ownProcessStart(),
+    pidNamespace: processNamespace(),
+    deadline: new Date(
+      r.cfg.start.getTime() + milliseconds(r.cfg.budget + 10n * minute),
+    ),
+  };
+}
 
 function snapshotOptions(r: RunState): Options {
   return r.cfg.excludeFromSnapshot === ""
@@ -54,6 +77,19 @@ export async function takeSnapshot(
     );
   }
   r.tmpDir = dir;
+  // Before the first project file: a Run that dies from here on leaves a
+  // folder that the sweep of a later Run can judge.
+  try {
+    writeOwnerFile(dir, ownerScope(r));
+  } catch (err) {
+    throw new Error(
+      "cannot write the owner file into the temporary folder " +
+        dir +
+        ": " +
+        errorMessage(err),
+      { cause: err },
+    );
+  }
   let snap: Snapshot;
   const budget = withDeadline(
     signal,

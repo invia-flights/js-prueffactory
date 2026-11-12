@@ -12,7 +12,7 @@
   ],
   "properties": {
     "format": { "const": "js-prueffactory.report" },
-    "schema_version": { "const": "0.6.0" },
+    "schema_version": { "const": "0.7.0" },
     "producer": {
       "type": "object", "additionalProperties": false,
       "required": ["name", "version", "vcs_revision"],
@@ -43,12 +43,13 @@
         },
         "docker": {
           "type": "object", "additionalProperties": false,
-          "required": ["server_version", "api_version", "cpus", "memory_bytes"],
+          "required": ["server_version", "api_version", "cpus", "memory_bytes", "parallel_checks"],
           "properties": {
             "server_version": { "type": "string" },
             "api_version": { "type": "string" },
             "cpus": { "type": "integer", "minimum": 0 },
-            "memory_bytes": { "type": "integer", "minimum": 0 }
+            "memory_bytes": { "type": "integer", "minimum": 0 },
+            "parallel_checks": { "type": "integer", "minimum": 0, "maximum": 4 }
           }
         }
       }

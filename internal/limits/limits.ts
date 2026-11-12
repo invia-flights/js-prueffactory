@@ -16,6 +16,12 @@ export interface Limits {
   repeatRunsMs: number;
   /** registryMs is the limit of the registry-data step of deps.deprecated and deps.outdated. */
   registryMs: number;
+  /** preflightCallMs is the limit of each docker call of the Docker setup check (preflight) at the start of a Run. */
+  preflightCallMs: number;
+  /** sweepMs is the limit of the whole sweep of leftovers of dead Runs at the start of a Run. */
+  sweepMs: number;
+  /** oldToolsetCleanupMs is the limit of the removal of toolset volumes of other versions at the start of a Run. */
+  oldToolsetCleanupMs: number;
   /** reserveMs is the end of the Budget kept for writing the Report. */
   reserveMs: number;
   /** minimumWorkMs is the work time that the smallest Budget has beyond the reserve. */
@@ -34,6 +40,14 @@ export interface Limits {
   lockPollMs: number;
   /** cleanupLockWaitMs is how long the cleanup at the start of a Run waits for the lock. */
   cleanupLockWaitMs: number;
+  /** daemonLockPollMs is how often a waiter tries a lock container of the Docker daemon again. */
+  daemonLockPollMs: number;
+  /**
+   * toolsetStepMs is the limit of the step that takes the toolset lock: how
+   * long a Run waits for it, and how long after it took the lock its deadline
+   * lies. The install under it has 15 minutes.
+   */
+  toolsetStepMs: number;
   /** serviceReadyMs is how long a test Service has to pass its family's probe. */
   serviceReadyMs: number;
   /** servicePollMs is how often the probe of a test Service runs. */
@@ -55,6 +69,9 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   checkMs: 10 * minute,
   repeatRunsMs: 24 * 60 * minute,
   registryMs: 5 * minute,
+  preflightCallMs: 30_000,
+  sweepMs: 2 * minute,
+  oldToolsetCleanupMs: minute,
   reserveMs: minute,
   minimumWorkMs: minute,
   exitGraceMs: 30_000,
@@ -64,6 +81,8 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   lockBreakerStaleAfterMs: 10_000,
   lockPollMs: 100,
   cleanupLockWaitMs: 5_000,
+  daemonLockPollMs: 2_000,
+  toolsetStepMs: 20 * minute,
   serviceReadyMs: minute,
   servicePollMs: 250,
   pullRetryFirstMs: 2_000,

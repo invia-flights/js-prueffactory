@@ -9,6 +9,7 @@ import type { Selection } from "../checks/selection.ts";
 import { base } from "../gocompat/path.ts";
 import type { Driver } from "../docker/driver.ts";
 import { ownProcessStart, processNamespace } from "../docker/procid.ts";
+import { sweepTempFolders as sweepTemp } from "../docker/tempfolders.ts";
 import {
   ErrAborted,
   ErrInterruptedBeforeTheRun,
@@ -16,9 +17,11 @@ import {
 } from "../engine/engine.ts";
 import { tempDir } from "../gocompat/filepath.ts";
 import { quote } from "../gocompat/fmt.ts";
+import { isDeadline, withTimeout } from "../gocompat/context.ts";
 import {
   type Duration,
   durationString,
+  millisecond,
   milliseconds,
   minute,
 } from "../gocompat/time.ts";
@@ -32,7 +35,7 @@ import {
   ExitOK,
 } from "../resultset/exitcode.ts";
 import { newRunID, randomSuffix } from "../runid/runid.ts";
-import { cleanOtherVersions } from "../toolvolume/toolvolume.ts";
+import { cleanOtherVersions, pinnedImage } from "../toolvolume/toolvolume.ts";
 import { resolveBudget } from "./budget.ts";
 import { cacheDir } from "./cachedir.ts";
 import {
@@ -233,7 +236,12 @@ async function runTest(
       return interruptedBeforeTheRun(stderr);
     }
     // From here on Docker is needed. Check it before any file is copied.
-    const docker = await preflightDocker(getenv, signal, stderr);
+    const docker = await preflightDocker(
+      getenv,
+      signal,
+      stderr,
+      limits.preflightCallMs,
+    );
     if (typeof docker === "number") {
       return docker;
     }
@@ -303,6 +311,9 @@ function interrupted(stderr: Writable): number {
   return ExitInterrupted;
 }
 
+// ms is a number of milliseconds as a Duration.
+const ms = (n: number): Duration => BigInt(n) * millisecond;
+
 // isAborted reads the flag through a call, so that TypeScript does not keep
 // the value it had before an await.
 const isAborted = (s: AbortSignal): boolean => s.aborted;
@@ -357,19 +368,35 @@ async function startScopedRun(
   host: string,
 ): Promise<number> {
   const { getenv, stdout, stderr, signal, log, claim } = io;
-  await sweepLeftovers(signal, scoped, host, log);
+  await sweepLeftovers(signal, scoped, host, log, plan.limits.sweepMs);
+  await sweepTempFolders(signal, plan.tempDir, plan.runID, host, log);
   if (signal.aborted) {
     return interruptedBeforeTheRun(stderr);
   }
-  // Toolset volumes of other toolset versions go at the start of every Run.
-  await cleanOtherVersions(signal, {
-    docker: scoped,
-    cacheDir: cacheDir(getenv),
-    limits: plan.limits,
-    logf: (line) => {
-      log.print(line);
-    },
-  });
+  // Toolset volumes of other toolset versions go at the start of every Run,
+  // within their own time limit: a daemon that hangs on a removal costs the
+  // Run that time, not the Budget.
+  const cleanup = withTimeout(signal, ms(plan.limits.oldToolsetCleanupMs));
+  try {
+    await cleanOtherVersions(cleanup.signal, {
+      docker: scoped,
+      image: pinnedImage(),
+      limits: plan.limits,
+      logf: (line) => {
+        // A removal that the limit ended is one warning, below.
+        if (!cleanup.signal.aborted) {
+          log.print(line);
+        }
+      },
+    });
+    if (isDeadline(cleanup.signal) && !isAborted(signal)) {
+      log.print(
+        `warning: the removal of toolset volumes of other versions did not finish within ${durationString(ms(plan.limits.oldToolsetCleanupMs))}; going on`,
+      );
+    }
+  } finally {
+    cleanup.cancel();
+  }
   if (isAborted(signal)) {
     return interruptedBeforeTheRun(stderr);
   }
@@ -427,11 +454,54 @@ async function sweepLeftovers(
   d: Driver,
   host: string,
   log: Logger,
+  limitMs: number,
+): Promise<void> {
+  // The sweep has its own time limit in total. When it ends, the Run goes on.
+  const limit = withTimeout(signal, ms(limitMs));
+  let removed: readonly string[] = [];
+  let error: unknown;
+  try {
+    const res = await d.sweepLeftovers(limit.signal, new Date(), host);
+    removed = res.removed;
+    error = res.error;
+  } catch (err) {
+    error = err;
+  } finally {
+    limit.cancel();
+  }
+  if (removed.length > 0) {
+    log.print(
+      `removed ${String(removed.length)} leftover Docker resource(s) of dead Runs`,
+    );
+  }
+  if (isDeadline(limit.signal) && !signal.aborted) {
+    log.print(
+      `warning: the sweep of leftovers of dead Runs did not finish within ${durationString(ms(limitMs))}; going on`,
+    );
+    return;
+  }
+  if (error !== undefined && !signal.aborted) {
+    log.print(
+      `warning: could not sweep every leftover of dead Runs: ${errorMessage(error)}`,
+    );
+  }
+}
+
+/**
+ * sweepTempFolders removes the temporary folders that dead Runs left. It never
+ * fails the Run: a sweep that cannot finish only warns.
+ */
+async function sweepTempFolders(
+  signal: AbortSignal,
+  tempDir: string,
+  runID: string,
+  host: string,
+  log: Logger,
 ): Promise<void> {
   let removed: readonly string[] = [];
   let error: unknown;
   try {
-    const res = await d.sweepLeftovers(signal, new Date(), host);
+    const res = await sweepTemp(tempDir, signal, new Date(), host, runID);
     removed = res.removed;
     error = res.error;
   } catch (err) {
@@ -439,12 +509,12 @@ async function sweepLeftovers(
   }
   if (removed.length > 0) {
     log.print(
-      `removed ${String(removed.length)} leftover Docker resource(s) of dead Runs`,
+      `removed ${String(removed.length)} leftover temporary folder(s) of dead Runs`,
     );
   }
   if (error !== undefined && !signal.aborted) {
     log.print(
-      `warning: could not sweep every leftover of dead Runs: ${errorMessage(error)}`,
+      `warning: could not sweep every temporary folder of dead Runs: ${errorMessage(error)}`,
     );
   }
 }

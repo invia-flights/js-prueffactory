@@ -1,207 +1,190 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
+import { writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import {
+  LabelDeadline,
+  LabelHost,
+  LabelLock,
+  LabelLockTaken,
+  LabelPID,
+  LabelPIDNamespace,
+  LabelPIDStart,
+  LabelRunID,
+  rfc3339,
+} from "../docker/driver.ts";
+import { ownProcessStart, processNamespace } from "../docker/procid.ts";
 import type { Limits } from "../limits/limits.ts";
-import { type Scenario } from "../testkit/docker.testutil.ts";
+import {
+  type Scenario,
+  type StandInDocker,
+  standInDocker,
+} from "../testkit/docker.testutil.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
-import { type LockKind } from "../toolvolume/lock.ts";
+import { version } from "../toolset/all.ts";
+import { lockName } from "../toolvolume/toolvolume.ts";
+import { interruptedRun } from "./interrupts.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
-import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
+import {
+  assertCleanedUp,
+  reasonOf,
+  standInRun,
+  type StandInRun,
+} from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker of the test kit (spec 23, ticket 13; D14):
-// the host-side lock of the toolset volume, which protects the install of the
-// pinned tools into the shared volume `jspf-toolset-*`. Two Runs of one
-// process stand for two Runs on one host: they share a cache folder and so
-// the lock file, and each has a stand-in docker of its own.
-//
-// The lock has two kinds (internal/toolvolume/lock.ts): a flock on macOS and
-// an owner file with a heartbeat everywhere else. The tests that need no kind
-// run with every kind this system can take; the ones about the owner file run
-// with it, on macOS through a Run that reports the platform linux.
+// Seam A with the stand-in docker of the test kit (spec 16, ticket 17; D5, D4):
+// the lock of the toolset volume is a container in the Docker daemon, so that
+// every Run on one daemon sees it, whatever its cache folder. Two Runs of one
+// process stand for two Runs on one daemon: each has a cache folder of its own
+// and they share the stand-in docker, which is the daemon's state.
 
-const kinds: LockKind[] =
-  process.platform === "darwin" ? ["flock", "owner-file"] : ["owner-file"];
-
-/**
- * useLockKind makes the Runs of this test take a kind of lock. The
- * owner-file kind is the default everywhere but on macOS, where the test
- * lets the process say it is linux for as long as the test lasts. The tests
- * of this file do not run at the same time.
- */
-function useLockKind(t: TestContext, kind: LockKind): void {
-  if (kind === "owner-file" && process.platform === "darwin") {
-    const own = Object.getOwnPropertyDescriptor(process, "platform");
-    assert.ok(own !== undefined);
-    Object.defineProperty(process, "platform", {
-      ...own,
-      value: "linux",
-    });
-    t.after(() => {
-      Object.defineProperty(process, "platform", own);
-    });
-  }
-}
+const lock = lockName(version());
+const hour = 3_600_000;
 
 /**
- * gatedInstall is a scenario with an empty toolset volume, which makes a Run
- * install the tools. The install of a Run with a gate is held until the test
- * creates that file.
+ * emptyToolset is a scenario with an empty toolset volume: the probe of the
+ * volume fails until an install has filled it. The install of a Run with a
+ * gate is held until the test creates that file.
  */
-function gatedInstall(gate?: string): Scenario {
+function emptyToolset(gate?: string): Scenario {
   return {
     containers: [
-      { match: { name: "toolset-probe" }, exit: 1 },
-      ...(gate === undefined
-        ? []
-        : [{ match: { name: "toolset-install" }, gate }]),
+      { match: { name: "toolset-probe" }, exit: 1, filledOnly: true },
+      {
+        match: { name: "toolset-install" },
+        fills: true,
+        ...(gate === undefined ? {} : { gate }),
+      },
     ],
   };
 }
 
-/** A shared cache folder: both Runs read XDG_CACHE_HOME of the test. */
-function cacheOf(t: TestContext): { env: Record<string, string>; dir: string } {
-  const base = tempDir(t);
-  return { env: { XDG_CACHE_HOME: base }, dir: join(base, "js-prueffactory") };
-}
+const lintArgs = (t: TestContext): string[] => [
+  "test",
+  copyProject(t, "typed-js-handlers"),
+  "--only",
+  "lint.correctness",
+];
 
-/** event is one progress line of a Run, with the name of the Run. */
-interface Event {
-  run: string;
-  line: string;
-  /** owner is whether the owner file existed when the line was written. */
-  owner: boolean;
-  /** touched is the modification time of the owner file then, or 0. */
-  touched: number;
-}
-
-class Timeline {
-  readonly events: Event[] = [];
-  readonly ownerFile: string;
-
-  constructor(ownerFile: string) {
-    this.ownerFile = ownerFile;
-  }
-
-  hook(run: string): (line: string) => void {
-    return (line) => {
-      let touched = 0;
-      try {
-        touched = statSync(this.ownerFile).mtimeMs;
-      } catch {
-        // no owner file: flock, or the lock is not held
-      }
-      this.events.push({
-        run,
-        line,
-        owner: touched > 0,
-        touched,
-      });
-    };
-  }
-
-  /** at is the event of a Run with this text in its line. */
-  at(run: string, text: string): Event {
-    const e = this.events.find((x) => x.run === run && x.line.includes(text));
-    assert.ok(
-      e !== undefined,
-      `no line of Run ${run} with ${JSON.stringify(text)} in ${JSON.stringify(
-        this.events.filter((x) => x.run === run).map((x) => x.line),
-      )}`,
-    );
-    return e;
-  }
-
-  index(e: Event): number {
-    return this.events.indexOf(e);
-  }
-}
-
+/** start begins a Run that needs the toolset, ESLint, and nothing else of Docker. */
 function start(
   t: TestContext,
-  scenario: Scenario,
-  env: Record<string, string>,
+  docker: StandInDocker,
   limits: Partial<Limits>,
-  onLine: (line: string) => void,
+  onLine: (line: string) => void = () => undefined,
 ): Promise<StandInRun> {
-  const original = copyProject(t, "typed-js-handlers");
   return standInRun(
     t,
-    ["test", original, "--only", "lint.correctness"],
-    scenario,
+    lintArgs(t),
+    {},
     {
-      env,
-      limits,
+      docker,
+      limits: { cleanupLockWaitMs: 100, daemonLockPollMs: 20, ...limits },
       onStderrLine: onLine,
     },
   );
 }
 
-/**
- * installing resolves when the Run has begun to install, which it does under
- * the lock, and fails when the Run ends without that.
- */
-async function installing(
-  timeline: Timeline,
-  run: Promise<StandInRun>,
-): Promise<void> {
-  let ended = false;
-  void run.then(() => {
-    ended = true;
-  });
+/** reached resolves when a line has been written, and fails after a minute. */
+async function reached(lines: string[], text: string): Promise<void> {
   const until = Date.now() + 60_000;
-  while (!timeline.events.some((e) => e.line.includes("installing toolset"))) {
-    assert.ok(!ended, "the Run ended without installing");
-    assert.ok(Date.now() < until, "the Run did not begin to install");
+  while (!lines.some((l) => l.includes(text))) {
+    assert.ok(
+      Date.now() < until,
+      `no line with "${text}" in ${JSON.stringify(lines)}`,
+    );
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
 
-/** installs says whether the Run's stand-in saw a toolset install. */
-function installed(r: StandInRun): boolean {
-  return r.docker.lines().some((l) => / jspf-\S+-toolset-install /.test(l));
+/** installs are the names of the containers that installed the toolset. */
+function installs(docker: StandInDocker): string[] {
+  return docker
+    .created()
+    .containers.filter((n) => n.endsWith("-toolset-install"));
 }
 
-/** reached resolves when a line of the Run has been written, and fails after a minute. */
-async function reached(
-  timeline: Timeline,
-  run: string,
-  text: string,
-): Promise<void> {
-  const until = Date.now() + 60_000;
-  while (!timeline.events.some((e) => e.run === run && e.line.includes(text))) {
-    assert.ok(Date.now() < until, `Run ${run} never wrote "${text}"`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+/** lockCreates are the `docker create` calls of the toolset lock. */
+function lockCreates(docker: StandInDocker): string[] {
+  return docker.lines().filter((l) => l.startsWith(`create --name ${lock} `));
+}
+
+/** released is the index of the call that removes the lock by its ID, or -1. */
+function released(docker: StandInDocker): number {
+  return docker.lines().indexOf(`rm --force ${lock}`);
+}
+
+/** deadPid is the number of a process that has ended. */
+function deadPid(): number {
+  const r = spawnSync("true");
+  assert.ok(r.pid > 0);
+  return r.pid;
+}
+
+/** Holder is what the labels of a planted lock say about its holder. */
+interface Holder {
+  runID: string;
+  host: string;
+  pid: number;
+  start: string | undefined;
+  namespace: string | undefined;
+  deadline: Date;
+  taken: Date;
+}
+
+/** live is a holder that is this test process, a live Run on this machine. */
+function live(deadline: Date): Holder {
+  return {
+    runID: "20250101T000000Z-holder",
+    host: hostname(),
+    pid: process.pid,
+    start: ownProcessStart(),
+    namespace: processNamespace(),
+    deadline,
+    taken: new Date(Date.now() - 60_000),
+  };
+}
+
+/** plantLock makes the lock container exist as a holder of an earlier time left it. */
+function plantLock(docker: StandInDocker, h: Holder): void {
+  const labels: Record<string, string> = {
+    [LabelRunID]: h.runID,
+    [LabelHost]: h.host,
+    [LabelPID]: String(h.pid),
+    [LabelDeadline]: rfc3339(h.deadline),
+    [LabelLock]: lock,
+    [LabelLockTaken]: rfc3339(h.taken),
+  };
+  if (h.start !== undefined) {
+    labels[LabelPIDStart] = h.start;
   }
-}
-
-interface TwoRuns {
-  timeline: Timeline;
-  cache: ReturnType<typeof cacheOf>;
-  first: StandInRun;
-  second: StandInRun;
+  if (h.namespace !== undefined) {
+    labels[LabelPIDNamespace] = h.namespace;
+  }
+  docker.plant("container", lock, labels);
 }
 
 /**
- * twoRuns starts a Run whose install is held, starts a second Run when the
- * first has the lock, lets the second wait for holdMs after it began to wait
- * and then lets the install of the first end. Both Runs must end.
+ * plantWhenPreparing plants the lock the moment the Run has swept and begins
+ * to prepare, so that the sweep of the Run cannot be what removes it.
  */
-async function twoRuns(
-  t: TestContext,
-  kind: LockKind,
-  limits: Partial<Limits>,
-  holdMs: number,
-): Promise<TwoRuns> {
+function plantWhenPreparing(
+  docker: StandInDocker,
+  h: Holder,
+): (line: string) => void {
+  let planted = false;
+  return (line) => {
+    if (!planted && line.includes("preparing image")) {
+      planted = true;
+      plantLock(docker, h);
+    }
+  };
+}
+
+test("two Runs with different cache folders on one daemon install the toolset once, and both complete", async (t) => {
   // A test that fails before it opens the gate must not leave a Run waiting.
   // The hook is the first of the test, so it runs before the folders go.
   const gates: string[] = [];
@@ -210,207 +193,203 @@ async function twoRuns(
       writeFileSync(g, "");
     }
   });
-  useLockKind(t, kind);
-  const cache = cacheOf(t);
-  const timeline = new Timeline(join(cache.dir, "toolset.lock.owner"));
   const gate = join(tempDir(t), "open");
   gates.push(gate);
-  // The cleanup at the start of the second Run does not wait for the lock.
-  const both = { ...limits, cleanupLockWaitMs: 100 };
-  const first = start(
-    t,
-    gatedInstall(gate),
-    cache.env,
-    both,
-    timeline.hook("first"),
-  );
-  await installing(timeline, first);
-  const second = start(
-    t,
-    gatedInstall(),
-    cache.env,
-    both,
-    timeline.hook("second"),
-  );
-  await reached(timeline, "second", "waiting for the toolset lock");
-  await new Promise((resolve) => setTimeout(resolve, holdMs));
+  const docker = standInDocker(t, emptyToolset(gate));
+  const first: string[] = [];
+  const second: string[] = [];
+  const one = start(t, docker, {}, (l) => first.push(l));
+  await reached(first, "installing toolset");
+  const two = start(t, docker, {}, (l) => second.push(l));
+  await reached(second, "waiting for the toolset lock");
+  // The second Run has had the time to start its own install, if it could.
+  await new Promise((resolve) => setTimeout(resolve, 500));
   writeFileSync(gate, "");
-  return { timeline, cache, first: await first, second: await second };
-}
 
-for (const kind of kinds) {
-  test(`${kind}: an install that takes longer than the stale limit keeps its lock, and a Run that starts meanwhile waits for it`, async (t) => {
-    // The second Run waits for a third longer than the lock may stay
-    // untouched. A holder that stopped showing that it is alive would lose
-    // the lock to it after 6 s. The limit is long next to the pauses of the
-    // test process on a loaded machine: both Runs and the heartbeat share its
-    // event loop, and a pause longer than the limit looks like a dead holder.
-    const { timeline, cache, first, second } = await twoRuns(
-      t,
-      kind,
-      { lockHeartbeatMs: 50, lockStaleAfterMs: 6_000, lockPollMs: 20 },
-      8_000,
-    );
+  const [a, b] = [await one, await two];
 
-    assert.equal(first.code, 0, first.stderr);
-    assert.equal(second.code, 0, second.stderr);
-    const began = timeline.at("first", "installing toolset");
-    const done = timeline.at("first", "installed toolset");
-    const secondInstalling = timeline.at("second", "installing toolset");
-    // The second Run's cleanup found the lock busy and went on.
-    assert.match(
-      second.stderr,
-      /not cleaning up old toolset volumes now: the toolset lock is busy/,
-    );
-    // It waited for the first Run to finish and only then installed itself.
-    assert.ok(
-      timeline.index(done) < timeline.index(secondInstalling),
-      `the second Run installed before the first had finished:\n${timeline.events.map((e) => `${e.run}: ${e.line}`).join("\n")}`,
-    );
-    assert.equal(installed(first) && installed(second), true);
-    // The lock was held from before the install until after it.
-    if (kind === "owner-file") {
-      assert.equal(began.owner, true, "no lock before the install");
-      assert.equal(done.owner, true, "no lock after the install");
-      assert.ok(
-        done.touched > began.touched,
-        "the holder never showed that it is alive during its install",
-      );
-      assert.equal(
-        existsSync(join(cache.dir, "toolset.lock.owner")),
-        false,
-        "the lock is left behind",
-      );
-    }
-  });
-
-  test(`${kind}: a Run that starts while another holds the lock waits and gets it after the first ends`, async (t) => {
-    const { timeline, first, second } = await twoRuns(
-      t,
-      kind,
-      { lockPollMs: 20 },
-      300,
-    );
-
-    assert.equal(first.code, 0, first.stderr);
-    assert.equal(second.code, 0, second.stderr);
-    // The second Run got the lock only after the first had installed. Its own
-    // stand-in has an empty volume, so it installs after that.
-    const waiting = timeline.at("second", "waiting for the toolset lock");
-    const done = timeline.at("first", "installed toolset");
-    const installing = timeline.at("second", "installing toolset");
-    assert.ok(timeline.index(waiting) < timeline.index(done));
-    assert.ok(timeline.index(done) < timeline.index(installing));
-  });
-}
-
-// The rest is about the owner file only: the flock of macOS is released by the
-// kernel when its holder dies, so a left-over lock does not exist there.
-const ownerFile = (dir: string): string => join(dir, "toolset.lock.owner");
-
-function leaveOwner(dir: string, content: string): void {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(ownerFile(dir), content);
-}
-
-test(
-  "owner-file: a lock left by a Run on another host is taken over after the stale limit, not before",
-  { timeout: 60_000 },
-  async (t) => {
-    useLockKind(t, "owner-file");
-    const cache = cacheOf(t);
-    const timeline = new Timeline(ownerFile(cache.dir));
-    // A Run on another host whose lock nobody touches any more; its process
-    // cannot be looked at from here, so only its age tells.
-    const before = Date.now();
-    leaveOwner(cache.dir, "4242 some-other-host 0123456789abcdef\n");
-
-    const r = await start(
-      t,
-      {},
-      cache.env,
-      { lockStaleAfterMs: 1_500, lockPollMs: 20, cleanupLockWaitMs: 100 },
-      timeline.hook("run"),
-    );
-
-    assert.equal(r.code, 0, r.stderr);
-    timeline.at("run", "reusing toolset volume");
-    // The line is written when the Run has the lock. The lock file was written
-    // at `before` at the earliest, so the Run waited for the limit.
-    assert.ok(
-      Date.now() >= before + 1_500,
-      "the Run took the lock before the limit was over",
-    );
-    assert.equal(existsSync(ownerFile(cache.dir)), false);
-  },
-);
-
-test(
-  "owner-file: a lock left by a Run of this host that died is taken over at once",
-  { timeout: 60_000 },
-  async (t) => {
-    useLockKind(t, "owner-file");
-    const cache = cacheOf(t);
-    // The PID of a process that has ended.
-    const dead = spawnSync(process.execPath, ["-e", ""]);
-    assert.ok(dead.pid > 0);
-    leaveOwner(
-      cache.dir,
-      `${String(dead.pid)} ${hostname()} 0123456789abcdef\n`,
-    );
-    // The file is fresh: only the dead process tells that it is abandoned. The
-    // default stale limit is two minutes, so a Run that waited for it would
-    // run into the timeout of this test.
-    const r = await start(
-      t,
-      {},
-      cache.env,
-      { lockPollMs: 20, cleanupLockWaitMs: 100 },
-      () => undefined,
-    );
-
-    assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stderr, /reusing toolset volume/);
-  },
-);
-
-test("owner-file: a lock that its live holder keeps touching is not taken over", async (t) => {
-  useLockKind(t, "owner-file");
-  const cache = cacheOf(t);
-  // A live process of this host, here the test itself, with a fresh lock.
-  leaveOwner(
-    cache.dir,
-    `${String(process.pid)} ${hostname()} 0123456789abcdef\n`,
+  assert.equal(a.code, 0, a.stderr);
+  assert.equal(b.code, 0, b.stderr);
+  assert.equal(installs(docker).length, 1, installs(docker).join("\n"));
+  // The second Run waited, found the volume filled and went on.
+  assert.ok(second.some((l) => l.includes("reusing toolset volume")));
+  assert.ok(
+    lockCreates(docker).length >= 3,
+    "the second Run did not wait for the lock",
   );
-  const touch = setInterval(() => {
-    const now = new Date();
-    utimesSync(ownerFile(cache.dir), now, now);
-  }, 20);
-  t.after(() => {
-    clearInterval(touch);
-  });
-  const abort = new AbortController();
-  const original = copyProject(t, "typed-js-handlers");
-  const run = standInRun(
-    t,
-    ["test", original, "--only", "lint.correctness"],
-    {},
-    {
-      env: cache.env,
-      limits: {
-        lockStaleAfterMs: 3_000,
-        lockPollMs: 20,
-        cleanupLockWaitMs: 100,
+  docker.assertNothingLeft();
+});
+
+test("the holder removes its lock after its install, before the Run's cleanup", async (t) => {
+  const docker = standInDocker(t, emptyToolset());
+
+  const r = await start(t, docker, {});
+
+  assert.equal(r.code, 0, r.stderr);
+  const lines = docker.lines();
+  const rm = released(docker);
+  assert.ok(rm >= 0, `no removal of the lock in ${lines.join("\n")}`);
+  const hold = lines.findIndex((l) =>
+    /^create --name \S+-toolset-hold /.test(l),
+  );
+  assert.ok(rm > hold && hold > 0, "the lock went before the volume was held");
+  // The lock goes in a call of its own, not in the cleanup at the end of the Run.
+  const cleanup = lines.findLastIndex((l) =>
+    l.startsWith("volume ls --quiet --filter label=js-prueffactory.run-id="),
+  );
+  assert.ok(rm < cleanup, "the lock stayed until the cleanup of the Run");
+  assertCleanedUp(r);
+});
+
+test("the holder removes its lock after an install that failed", async (t) => {
+  const docker = standInDocker(t, {
+    containers: [
+      { match: { name: "toolset-probe" }, exit: 1 },
+      {
+        match: { name: "toolset-install" },
+        exit: 1,
+        stderr: "npm error 401\n",
       },
-      signal: abort.signal,
-    },
+    ],
+  });
+
+  const r = await start(t, docker, {});
+
+  const lint = r.report.checks.find((c) => c.check_id === "lint.correctness");
+  assert.equal(lint?.status, "infrastructure_error");
+  assert.equal(lint.reason_code, "toolset_unavailable");
+  assert.match(reasonOf(r, "lint.correctness"), /installing the tools failed/);
+  assert.ok(released(docker) > 0, "the lock was not removed");
+  assertCleanedUp(r);
+});
+
+test("the holder removes its lock when the Run is interrupted during the install", async (t) => {
+  const scenario: Scenario = {
+    containers: [
+      { match: { name: "toolset-probe" }, exit: 1 },
+      { match: { name: "toolset-install" }, hang: true },
+    ],
+  };
+
+  const r = await interruptedRun(t, lintArgs(t), scenario, /toolset-install/, {
+    limits: { cleanupLockWaitMs: 100, daemonLockPollMs: 20 },
+  });
+
+  assert.equal(r.code, 130, r.stderr);
+  assert.ok(released(r.docker) > 0, "the lock was not removed");
+  assertCleanedUp(r);
+});
+
+test("a lock whose deadline has passed is removed and taken over", async (t) => {
+  const docker = standInDocker(t);
+  // A Run on another host whose time ran out: its process cannot be looked at
+  // from here, so its deadline decides.
+  const gone: Holder = {
+    runID: "20250101T000000Z-gone",
+    host: "another-host",
+    pid: 4242,
+    start: "1",
+    namespace: undefined,
+    deadline: new Date(Date.now() - hour),
+    taken: new Date(Date.now() - 2 * hour),
+  };
+
+  const r = await start(t, docker, {}, plantWhenPreparing(docker, gone));
+
+  assert.equal(r.code, 0, r.stderr);
+  // The sweep did not take it: the waiter did.
+  assert.doesNotMatch(r.stderr, /removed \d+ leftover/);
+  const lines = docker.lines();
+  assert.equal(lockCreates(docker).length, 2, lines.join("\n"));
+  const removal = lines.indexOf(`rm --force ${lock}`);
+  assert.ok(removal > 0);
+  assert.ok(
+    lines.indexOf(lockCreates(docker)[0] ?? "") < removal &&
+      removal < lines.lastIndexOf(lockCreates(docker)[1] ?? ""),
+    "the lock was not removed between the two attempts",
   );
-  // Longer than the stale limit later the Run still waits. The limit is long
-  // next to the pauses of the test process on a loaded machine, which touches
-  // the file from the same event loop that the Run polls it from.
-  await new Promise((resolve) => setTimeout(resolve, 4_500));
-  assert.equal(existsSync(ownerFile(cache.dir)), true);
-  abort.abort();
-  const r = await run;
-  assert.notEqual(r.code, 0);
+  assertCleanedUp(r);
+});
+
+test("a lock whose holder is a dead process of this host is taken over before its deadline", async (t) => {
+  const docker = standInDocker(t);
+  const dead: Holder = {
+    ...live(new Date(Date.now() + hour)),
+    pid: deadPid(),
+  };
+
+  // The default step limit is twenty minutes, so a Run that waited for the
+  // deadline would run into the time limit of the test.
+  const r = await start(t, docker, {}, plantWhenPreparing(docker, dead));
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /removed \d+ leftover/);
+  assert.equal(lockCreates(docker).length, 2);
+  assertCleanedUp(r);
+});
+
+test("a lock whose holder is alive is waited for until the step limit, and the Checks end cache_lock_busy naming the holder", async (t) => {
+  const docker = standInDocker(t);
+  const holder = live(new Date(Date.now() + hour));
+
+  const r = await start(
+    t,
+    docker,
+    { toolsetStepMs: 1_500 },
+    plantWhenPreparing(docker, holder),
+  );
+
+  const lint = r.report.checks.find((c) => c.check_id === "lint.correctness");
+  assert.equal(lint?.status, "infrastructure_error");
+  assert.equal(lint.reason_code, "cache_lock_busy");
+  const reason = reasonOf(r, "lint.correctness");
+  assert.ok(reason.includes(lock), reason);
+  assert.ok(reason.includes(hostname()), reason);
+  assert.ok(reason.includes(holder.runID), reason);
+  assert.ok(reason.includes(rfc3339(holder.taken)), reason);
+  // It waited and tried again, and never took the lock.
+  assert.ok(lockCreates(docker).length >= 3, lockCreates(docker).join("\n"));
+  assert.equal(released(docker), -1, "it removed a lock that is not its own");
+  assert.ok(docker.left().containers.includes(lock));
+  assert.equal(installs(docker).length, 0);
+  // The Run itself went on and ended; only the Checks that need the toolset did not run.
+  assert.equal(r.report.run.status, "incomplete");
+});
+
+test("a lock step that fails for another reason is reported with its own cause and never as busy", async (t) => {
+  const docker = standInDocker(t, {
+    calls: [
+      {
+        match: `create --name ${lock} *`,
+        exit: 1,
+        stderr:
+          "Error response from daemon: no space left on device [stand-in]\n",
+      },
+    ],
+  });
+
+  const r = await start(t, docker, {});
+
+  const lint = r.report.checks.find((c) => c.check_id === "lint.correctness");
+  assert.equal(lint?.status, "infrastructure_error");
+  assert.equal(lint.reason_code, "toolset_unavailable");
+  const reason = reasonOf(r, "lint.correctness");
+  assert.match(reason, /cannot create the lock container/);
+  assert.match(reason, /no space left on device/);
+  assert.doesNotMatch(reason, /busy|held/);
+  // It did not retry a failure that waiting does not cure.
+  assert.equal(lockCreates(docker).length, 1);
+});
+
+test("the lock of a Run that died is removed by the sweep of the next Run", async (t) => {
+  const docker = standInDocker(t);
+  plantLock(docker, { ...live(new Date(Date.now() + hour)), pid: deadPid() });
+
+  const r = await start(t, docker, {});
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /removed 1 leftover Docker resource/);
+  // The lock was free when the Run came to take it.
+  assert.equal(lockCreates(docker).length, 1);
+  assertCleanedUp(r);
 });

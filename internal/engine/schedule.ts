@@ -17,6 +17,7 @@ import {
   elapsedMs,
   endReason,
   isTestSuite,
+  containerMemoryBytes,
   parallelism,
   reserveStart,
   timeLimit,
@@ -46,6 +47,38 @@ import type { ReasonCode } from "../resultset/reason_codes.ts";
 /** usesDocker says whether an execution starts a container and so needs the Preparation phase. */
 export function usesDocker(p: Planned): boolean {
   return (p.check.images?.(p.context) ?? []).length > 0;
+}
+
+/**
+ * announceParallelism is how many executions run at once on this daemon, with
+ * the lines that explain it on stderr: when the memory lowered the number, and
+ * when the daemon has less memory than one container may use. Without the
+ * daemon's facts it is one.
+ */
+function announceParallelism(r: RunState): number {
+  const info = r.cfg.dockerInfo;
+  if (info === null) {
+    return 1;
+  }
+  const p = parallelism(info.cpus, info.memoryBytes);
+  const memory = `${gib(info.memoryBytes)} GiB`;
+  if (p.memoryLowered) {
+    r.log.print(
+      `the memory of the Docker daemon (${memory}) lowers the Checks in parallel from ${String(p.byCPUs)} to ${String(p.checks)}: a container may use ${gib(containerMemoryBytes)} GiB`,
+    );
+  }
+  if (p.lowMemory) {
+    r.log.print(
+      `warning: the Docker daemon has ${memory} of memory, less than the ${gib(containerMemoryBytes)} GiB of one container; a container may be stopped for lack of memory`,
+    );
+  }
+  return p.checks;
+}
+
+/** gib writes bytes as GiB: whole when they are, else with one decimal. */
+function gib(bytes: number): string {
+  const n = bytes / 1024 ** 3;
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
 /**
@@ -109,9 +142,9 @@ export async function executeAll(
       );
     }
 
-    const workers =
-      r.cfg.dockerInfo === null ? 1 : parallelism(r.cfg.dockerInfo.cpus);
+    const workers = announceParallelism(r);
     linkAfter(jobs);
+    let executionsStarted = 0;
     const start = async (j: Job): Promise<ExecResult> => {
       let res = blockedByPrerequisite(r, j.p);
       // The Preparation phase has finished when a Docker execution starts.
@@ -125,6 +158,7 @@ export async function executeAll(
       } else if (lostImage !== undefined) {
         res = imagePullFailed(r, j.p, lostImage);
       } else {
+        executionsStarted++;
         res = await execute(r, signal, budget.signal, j.p, j.needsDocker);
       }
       r.finish(j.p, res);
@@ -164,6 +198,15 @@ export async function executeAll(
       skip,
       failed,
     );
+    if (
+      jobs.length > 0 &&
+      executionsStarted === 0 &&
+      budget.signal.aborted &&
+      !signal.aborted
+    ) {
+      // The Report is full of budget_exhausted; say why on screen.
+      r.log.print("warning: the Budget ended during Preparation; no Check ran");
+    }
     jobs.forEach((j, i) => {
       const res = out[i];
       if (res !== undefined) {
@@ -477,6 +520,7 @@ async function safeRun(
       input.workVolume = r.workVolume;
       input.toolsetVolume = r.toolsetVolume;
       input.toolsetError = r.toolsetErr;
+      input.toolsetErrorCode = r.toolsetErrCode;
       input.advisoryVolume = r.advisory.volume;
       input.advisoryDate = r.advisory.date;
       input.advisoryWarning = r.advisory.warning;

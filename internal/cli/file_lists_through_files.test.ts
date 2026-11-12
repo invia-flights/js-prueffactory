@@ -38,14 +38,17 @@ function createLines(r: StandInRun): string[] {
 
 /**
  * containers are the containers of a Run in name order, each with the length of
- * its `docker create` line. What the names of one Run share, its prefix with
+ * its `docker create` line (the toolset lock container left out). What the names of one Run share, its prefix with
  * the run ID, is cut off, because it differs between Runs.
  */
 function containers(r: StandInRun): [string, number][] {
-  const named = createLines(r).map((l): [string, number] => [
-    l.split(" --name ")[1]?.split(" ")[0] ?? "",
-    l.length,
-  ]);
+  const named = createLines(r)
+    .map((l): [string, number] => [
+      l.split(" --name ")[1]?.split(" ")[0] ?? "",
+      l.length,
+    ])
+    // The toolset lock container has a fixed name, not one with the run ID.
+    .filter(([name]) => !name.includes("lock-toolset-"));
   const first = named[0]?.[0] ?? "";
   let shared = first.length;
   for (const [name] of named) {
