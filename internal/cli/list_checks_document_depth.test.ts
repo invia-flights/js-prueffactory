@@ -11,8 +11,7 @@ import {
   noDockerEnv,
   projectWith,
 } from "./listchecks.testutil.ts";
-
-const brackets = (n: number): string => "[".repeat(n) + "]".repeat(n);
+import { brackets } from "../testkit/nesting.testutil.ts";
 
 const schemaFile = JSON.stringify({
   $schema: "http://json-schema.org/draft-07/schema#",

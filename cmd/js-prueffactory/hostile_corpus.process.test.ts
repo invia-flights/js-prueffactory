@@ -24,6 +24,10 @@ import {
 import { standInEnv } from "../../internal/cli/standin_run.testutil.ts";
 import { standInDocker } from "../../internal/testkit/docker.testutil.ts";
 import { startProgram } from "../../internal/testkit/process.testutil.ts";
+import {
+  brackets,
+  nestedDefaults,
+} from "../../internal/testkit/nesting.testutil.ts";
 
 // The limits of the ticket. The time limit is generous against the second or
 // so that a case takes: a reader that stalls takes minutes or never ends.
@@ -43,11 +47,6 @@ interface Hostile {
   /** check asserts the listing. */
   readonly check: (l: ListJSON) => void;
 }
-
-const brackets = (n: number): string => "[".repeat(n) + "]".repeat(n);
-
-const nestedDefaults = (levels: number): string =>
-  "${A:-".repeat(levels) + "redis:7" + "}".repeat(levels);
 
 /** composeImage is a compose file with one service whose image is the value. */
 const composeImage = (image: string): Files => ({

@@ -8,8 +8,7 @@ import { countIndexWork, mostWork } from "../checks/target_index.testutil.ts";
 import { writeFiles } from "../testkit/fs.testutil.ts";
 import { tempDir } from "./cli.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
-
-const brackets = (n: number): string => "[".repeat(n) + "]".repeat(n);
+import { brackets } from "../testkit/nesting.testutil.ts";
 
 // 16 MiB is the read cap; the padding makes the file one byte over it.
 const overTheCap = (head: string): string =>
