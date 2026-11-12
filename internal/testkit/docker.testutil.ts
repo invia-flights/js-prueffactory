@@ -46,6 +46,16 @@ export interface Answer {
    * some output.
    */
   readonly hang?: boolean;
+  /**
+   * lostAttach makes the attach of `docker start --attach` end early, as on a
+   * lost connection to a remote daemon: the CLI prints the stdout and stderr
+   * of the answer (the part of the output that got through), then fails with
+   * "error during connect" and exit code 1, while the container goes on.
+   * stillRunning is for how many `docker inspect` calls the container still
+   * reports Running; after them it has exited with the answer's exit code.
+   * "forever" is a container that never ends until it is stopped or removed.
+   */
+  readonly lostAttach?: { readonly stillRunning: number | "forever" };
   /** oomKilled sets OOMKilled in the container's state. */
   readonly oomKilled?: boolean;
   /**
@@ -236,6 +246,9 @@ function writeAnswer(dir: string, a: Answer, pattern: string): void {
   }
   if (a.hang === true) {
     writeFileSync(join(dir, "hang"), "");
+  }
+  if (a.lostAttach !== undefined) {
+    writeFileSync(join(dir, "lost"), String(a.lostAttach.stillRunning) + "\n");
   }
   if (a.oomKilled === true) {
     writeFileSync(join(dir, "oom"), "");

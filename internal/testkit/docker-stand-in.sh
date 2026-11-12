@@ -441,6 +441,17 @@ start)
     while [ -f "$d/running" ]; do sleep 0.05; done
     exit 137
   fi
+  if [ -f "$ans/lost" ] && [ "$attach" = 1 ]; then
+    # A lost attach: part of the output reaches the CLI, which then fails with
+    # its own error while the container goes on. inspect reports it running
+    # for as many calls as the answer says, then exited with its code.
+    : >"$d/running"
+    cp "$ans/lost" "$d/lost"
+    if [ -f "$ans/stdout" ]; then cat "$ans/stdout"; fi
+    if [ -f "$ans/stderr" ]; then cat "$ans/stderr" >&2; fi
+    echo "error during connect: unexpected EOF" >&2
+    exit 1
+  fi
   read -r code <"$ans/exit"
   echo "$code" >"$d/exit"
   if [ "$attach" = 0 ]; then
@@ -458,6 +469,18 @@ inspect)
   if [ ! -d "$d" ]; then
     echo "Error: No such object: $last" >&2
     exit 1
+  fi
+  if [ -f "$d/lost" ]; then
+    read -r _left <"$d/lost"
+    if [ "$_left" = 0 ]; then
+      # The container of a lost attach ends now.
+      rm -f "$d/lost" "$d/running"
+      read -r _ans <"$d/answer"
+      read -r _code <"$_ans/exit"
+      echo "$_code" >"$d/exit"
+    elif [ "$_left" != forever ]; then
+      echo $((_left - 1)) >"$d/lost"
+    fi
   fi
   code=0
   if [ -f "$d/exit" ]; then read -r code <"$d/exit"; fi
@@ -482,7 +505,7 @@ stop)
     exit 1
   fi
   if [ -f "$d/running" ]; then
-    rm -f "$d/running"
+    rm -f "$d/running" "$d/lost"
     echo 137 >"$d/exit"
   fi
   echo "$last"

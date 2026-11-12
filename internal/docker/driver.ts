@@ -238,6 +238,32 @@ export class ContainerInterrupted extends Error {
   }
 }
 
+// ContainerOutputLost is what runContainer throws when the attach of the CLI
+// ended while the container still ran, such as on a lost connection to a
+// remote daemon: what the container wrote is incomplete, and its exit code
+// says nothing about the tool. The driver waited for the container, bounded by
+// the signal, and stopped it at the limit; the output of a tool that exited 0
+// is never partial. stdout and stderr keep what reached the CLI.
+export class ContainerOutputLost extends Error {
+  readonly stdout: Buffer;
+  readonly stderr: Buffer;
+  constructor(stdout: Buffer, stderr: Buffer, stopped: boolean) {
+    super(
+      "the connection to the container was lost while it was still running, so its output is incomplete" +
+        (stopped
+          ? "; the container did not end within its time limit and was stopped"
+          : ""),
+    );
+    this.name = "ContainerOutputLost";
+    this.stdout = stdout;
+    this.stderr = stderr;
+  }
+}
+
+// lostAttachPollMs is how often the driver asks whether a container whose
+// attach ended has ended.
+const lostAttachPollMs = 250;
+
 // Stdin is what a CLI call reads: bytes, or a function that writes them into
 // the CLI's stdin and resolves when it is done. Without it the CLI reads
 // /dev/null.
@@ -694,19 +720,10 @@ export class Driver {
         // The signal ended the attached CLI: the container did not finish.
         throw new ContainerInterrupted(signal, out.bytes(), errb.bytes());
       }
-      const inspect = await this.output(signal, [
-        "inspect",
-        "--format",
-        "{{json .State}}",
-        name,
-      ]);
-      let state: Record<string, unknown>;
-      try {
-        state = parseJSONObject(inspect, "");
-      } catch (err) {
-        throw new Error(`cannot read container state: ${errorMessage(err)}`, {
-          cause: err,
-        });
+      const state = await this.#containerState(signal, name);
+      if (state.Running === true) {
+        // The attach ended and the container did not: its output is cut.
+        throw await this.#lostOutput(signal, name, out, errb);
       }
       let resOut = out.bytes();
       let resErr = errb.bytes();
@@ -726,6 +743,62 @@ export class Driver {
     } finally {
       await this.removeContainer(name);
     }
+  }
+
+  // containerState reads the State of a container.
+  async #containerState(
+    signal: AbortSignal,
+    name: string,
+  ): Promise<Record<string, unknown>> {
+    const inspect = await this.output(signal, [
+      "inspect",
+      "--format",
+      "{{json .State}}",
+      name,
+    ]);
+    try {
+      return parseJSONObject(inspect, "");
+    } catch (err) {
+      throw new Error(`cannot read container state: ${errorMessage(err)}`, {
+        cause: err,
+      });
+    }
+  }
+
+  // lostOutput is what runContainer throws for a container that still runs
+  // after its attach ended. It waits for the container to end, bounded by the
+  // signal; at the limit it stops the container. A signal that is a
+  // cancellation (and no time limit) ends the wait as an interruption, like
+  // any other point of the container's run.
+  async #lostOutput(
+    signal: AbortSignal,
+    name: string,
+    out: LimitedBuffer,
+    errb: LimitedBuffer,
+  ): Promise<Error> {
+    for (;;) {
+      if (await pause(signal, lostAttachPollMs)) {
+        break;
+      }
+      let state: Record<string, unknown>;
+      try {
+        state = await this.#containerState(signal, name);
+      } catch {
+        if (signal.aborted) {
+          break;
+        }
+        // The daemon cannot be asked either: the output stays lost.
+        return new ContainerOutputLost(out.bytes(), errb.bytes(), false);
+      }
+      if (state.Running !== true) {
+        return new ContainerOutputLost(out.bytes(), errb.bytes(), false);
+      }
+    }
+    await this.#stopContainer(name);
+    if (contextError(signal).message === "context canceled") {
+      return new ContainerInterrupted(signal, out.bytes(), errb.bytes());
+    }
+    return new ContainerOutputLost(out.bytes(), errb.bytes(), true);
   }
 
   // removeContainer removes a container with its anonymous volumes, with its
@@ -974,6 +1047,23 @@ export class Driver {
   ): Promise<SweepResult> {
     return sweepLeftovers(this, signal, now, host, processes);
   }
+}
+
+// pause waits for ms, or until the signal aborts, and says whether it did.
+function pause(signal: AbortSignal, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(true);
+      return;
+    }
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve(signal.aborted);
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
 }
 
 // feed writes stdin into the CLI's stdin and ends it, also after a failure.
