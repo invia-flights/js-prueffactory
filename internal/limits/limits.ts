@@ -24,6 +24,8 @@ export interface Limits {
   oldToolsetCleanupMs: number;
   /** reserveMs is the end of the Budget kept for writing the Report. */
   reserveMs: number;
+  /** minimumWorkMs is the work time that the smallest Budget has beyond the reserve. */
+  minimumWorkMs: number;
   /** exitGraceMs is how long a test process gets to exit after its reporter finished. */
   exitGraceMs: number;
   /** hardStopGraceMs is how long a Run stopped by a second interrupt waits for its work before it cleans up a last time. */
@@ -59,6 +61,7 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   sweepMs: 2 * minute,
   oldToolsetCleanupMs: minute,
   reserveMs: minute,
+  minimumWorkMs: minute,
   exitGraceMs: 30_000,
   hardStopGraceMs: 10_000,
   lockHeartbeatMs: 10_000,

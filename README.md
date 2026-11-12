@@ -125,7 +125,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 |---|---|---|---|
 | `--only <checks>` | all | every Check | Check IDs or family names, comma-separated, repeatable. |
 | `--exclude <checks>` | all | none | Applied after `--only`. Same syntax. |
-| `--budget <duration>` | `test`, `benchmark` | `2h`, `30m` with `--fast` | Maximum time of the whole Run as a Go duration, such as `45m`. Always wins over `--fast`. Given twice, it is a usage error. |
+| `--budget <duration>` | `test`, `benchmark` | `2h`, `30m` with `--fast` | Maximum time of the whole Run as a Go duration, such as `45m`. Always wins over `--fast`. The smallest Budget is 2 minutes: the last 60 seconds of every Budget are kept for writing the Report, and 60 seconds are left for the work. A smaller value is a usage error (exit code 3) that says so, before any other work. Given twice, it is a usage error. |
 | `--fast` | all | off | Lowers the default Budget to 30 minutes. |
 | `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty; the Run creates it at the start and claims it with a marker (see below). An empty value, or the flag given twice, is a usage error. |
 | `--format <list>` | all | both | `json`, `markdown` or `json,markdown`. `list-checks` prints one of them to stdout. Given twice, it is a usage error. |
@@ -487,6 +487,20 @@ docker volume ls --filter label=js-prueffactory.cache
 docker volume rm $(docker volume ls -q --filter label=js-prueffactory.cache)
 ```
 
+A removal that fails prints one warning with the name of the resource, for example `warning: could not remove network jspf-<run-id>-net`. When the tool exits with resources left, the last lines of stderr list them and give the command that removes everything with the Run's label, whatever way the Run ended:
+
+```text
+warning: Docker resources of this Run are left behind:
+  container jspf-<run-id>-toolset-hold
+  network jspf-<run-id>-net
+remove everything with the Run's label with:
+  docker rm --force --volumes $(docker ps --all --quiet --filter label=js-prueffactory.run-id=<run-id>); docker network rm $(docker network ls --quiet --filter label=js-prueffactory.run-id=<run-id>)
+```
+
+The command names only the kinds that are left. The warnings carry names that the tool built itself, never the daemon's own error text. When every removal works, stderr has no such lines.
+
+A job of the scheduler that fails inside the tool ends its own Check as `tool_error` with the reason code `internal_error` and the progress line `internal error in <check id>` with the stack. The other Checks go on and the Run writes its Report.
+
 ## Time limits and resources
 
 | Limit | Value |
@@ -496,6 +510,7 @@ docker volume rm $(docker volume ls -q --filter label=js-prueffactory.cache)
 | Each `docker` call of the Docker setup check at the start of a Run | 30 seconds |
 | Sweep of the leftovers of dead Runs, in total | 2 minutes |
 | Removal of the toolset volumes of other versions at the start of a Run, in total | 1 minute |
+| Smallest Budget (the reserve plus 60 seconds of work) | 2 minutes |
 | Install per package | 15 minutes |
 | One Suite run, including each repeat run | 30 minutes |
 | Registry data | 5 minutes |

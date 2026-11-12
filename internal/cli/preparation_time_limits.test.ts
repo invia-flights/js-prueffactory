@@ -33,7 +33,7 @@ import { standInRun } from "./standin_run.testutil.ts";
 // limits are generous next to it, and every test has its own test timeout so
 // that a limit that does not apply fails the test instead of waiting.
 
-const testTimeout = 60_000;
+const testTimeout = 30_000;
 const limitMs = 1_500;
 
 // A Run of a project with a syntax check and nothing else that needs more
@@ -47,11 +47,24 @@ const args = (t: Parameters<typeof copyProject>[0]): string[] => [
   "syntax.parse",
 ];
 
-// warnings are the lines of stderr that begin with a warning.
+// warnings are the progress lines of stderr that are a warning about the
+// thing, without their time.
 function warnings(stderr: string, about: RegExp): string[] {
   return stderr
     .split("\n")
-    .filter((l) => l.includes("warning") && about.test(l));
+    .map((l) => l.replace(/^\S+Z /, ""))
+    .filter((l) => l.startsWith("warning:") && about.test(l));
+}
+
+// assertWarnedIffNoCheckRan: the warning that the Budget ended during
+// Preparation is on stderr exactly when no Check started. A test that cannot
+// say how far a loaded machine gets before its Budget ends still states this.
+function assertWarnedIffNoCheckRan(stderr: string): void {
+  assert.equal(
+    stderr.includes("no Check ran"),
+    !/^\S+Z running /m.test(stderr),
+    stderr,
+  );
 }
 
 // deadPid is the process ID of a process that has ended.
@@ -126,14 +139,16 @@ test(
   "a sweep that hangs on the removal of a leftover warns once after its limit, goes on and completes the Run",
   { timeout: testTimeout },
   async (t) => {
-    const { docker, name } = plantDeadContainer(t);
+    const name = "jspf-20250101T000000Z-leftover-container";
+    const docker = standInDocker(t, {
+      calls: [{ match: `rm --force --volumes ${name}`, hang: true }],
+    });
+    plantDeadContainer(docker, name);
 
     const r = await standInRun(
       t,
       args(t),
-      {
-        calls: [{ match: `rm --force --volumes ${name}`, hang: true }],
-      },
+      {},
       { docker, limits: { sweepMs: limitMs } },
     );
 
@@ -179,7 +194,9 @@ test(
   "the removal of old toolset volumes that hangs warns once after its limit, goes on and completes the Run",
   { timeout: testTimeout },
   async (t) => {
-    const { docker } = plantDeadContainer(t);
+    const docker = standInDocker(t, {
+      calls: [{ match: "volume rm *jspf-toolset-0.0.0-old", hang: true }],
+    });
     docker.plant("volume", "jspf-toolset-0.0.0-old", {
       [LabelCache]: "toolset",
       [LabelToolsetVersion]: "0.0.0-old",
@@ -195,13 +212,13 @@ test(
         "--only",
         "security.secrets",
       ],
-      { calls: [{ match: "volume rm *jspf-toolset-0.0.0-old", hang: true }] },
+      {},
       { docker, limits: { oldToolsetCleanupMs: limitMs } },
     );
 
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(
-      warnings(r.stderr, /old toolset volumes/),
+      warnings(r.stderr, /toolset volumes/),
       [
         "warning: the removal of toolset volumes of other versions did not finish within 1.5s; going on",
       ],
@@ -217,17 +234,17 @@ test(
   async (t) => {
     const before = performance.now();
 
-    // The Budget is 2m and the reserve 112s, so Checks end 8s after the start
-    // of the process. The check of the daemon takes 4s. A clock that started
-    // after it would end the Check at about 12s.
+    // The Budget is 2m and the reserve 106s, so Checks end 14s after the start
+    // of the process. The check of the daemon takes 6s. A clock that started
+    // after it would end the Check at about 20s.
     const r = await standInRun(
       t,
       [...args(t), "--budget", "2m"],
       {
-        calls: [{ match: "info *", slow: true, delayMs: 4_000 }],
+        calls: [{ match: "info *", slow: true, delayMs: 6_000 }],
         containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }],
       },
-      { limits: { reserveMs: 112_000 } },
+      { limits: { reserveMs: 106_000, minimumWorkMs: 1_000 } },
     );
     const elapsed = performance.now() - before;
 
@@ -236,7 +253,8 @@ test(
     assert.equal(parse?.status, "budget_exhausted");
     assert.equal(parse.reason_code, "budget_exhausted");
     assert.equal(r.report.run.budget_seconds, 120);
-    assert.ok(elapsed < 11_000, `the Run took ${String(elapsed)} ms`);
+    assertWarnedIffNoCheckRan(r.stderr);
+    assert.ok(elapsed < 19_000, `the Run took ${String(elapsed)} ms`);
     r.docker.assertNothingLeft();
     assert.deepEqual(check(r.reportDir), []);
   },
@@ -252,13 +270,13 @@ test(
       t,
       [...args(t), "--budget", "2m"],
       { calls: [{ match: "info *", slow: true, delayMs: 5_500 }] },
-      { limits: { reserveMs: 115_000 } },
+      { limits: { reserveMs: 115_000, minimumWorkMs: 1_000 } },
     );
 
     assert.equal(r.code, 2, r.stderr);
     assert.match(
       r.stderr,
-      /^warning: the Budget ended during Preparation; no Check ran$/m,
+      /Z warning: the Budget ended during Preparation; no Check ran$/m,
     );
     const selected = r.report.checks.filter(
       (c) => c.selected && c.applicability === "applicable",
@@ -269,34 +287,14 @@ test(
       [],
     );
     assert.equal(r.report.run.exit_code, 2);
+    assertWarnedIffNoCheckRan(r.stderr);
     assert.deepEqual(check(r.reportDir), []);
   },
 );
 
-test(
-  "a Budget that ends after a Check started has no such warning",
-  { timeout: testTimeout },
-  async (t) => {
-    const r = await standInRun(
-      t,
-      [...args(t), "--budget", "2m"],
-      { containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }] },
-      { limits: { reserveMs: 117_000 } },
-    );
-
-    assert.equal(r.code, 2, r.stderr);
-    assert.doesNotMatch(r.stderr, /no Check ran/);
-  },
-);
-
 // plantDeadContainer makes a container of a dead Run exist in a stand-in
-// docker and returns both.
-function plantDeadContainer(t: Parameters<typeof copyProject>[0]): {
-  docker: StandInDocker;
-  name: string;
-} {
-  const docker = standInDocker(t);
-  const name = "jspf-20250101T000000Z-leftover-container";
+// docker.
+function plantDeadContainer(docker: StandInDocker, name: string): void {
   const start = ownProcessStart();
   const namespace = processNamespace();
   docker.plant("container", name, {
@@ -307,5 +305,4 @@ function plantDeadContainer(t: Parameters<typeof copyProject>[0]): {
     ...(start === undefined ? {} : { [LabelPIDStart]: start }),
     ...(namespace === undefined ? {} : { [LabelPIDNamespace]: namespace }),
   });
-  return { docker, name };
 }

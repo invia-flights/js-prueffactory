@@ -115,7 +115,7 @@ const exitPaths: ExitPath[] = [
         t,
         ["test", copyProject(t, "typed-js-handlers"), "--budget", "10s"],
         { daemon: { cpus: 2 }, containers: [hangingParse] },
-        { limits: { reserveMs: 2_000 } },
+        { limits: { reserveMs: 2_000, minimumWorkMs: 1_000 } },
       ),
   },
   {

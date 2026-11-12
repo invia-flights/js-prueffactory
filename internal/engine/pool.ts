@@ -32,6 +32,9 @@ type Event = { kind: "done"; i: number } | { kind: "ready" | "budget" };
  * others. When budget ends, jobs that have not started are handed to skip
  * instead, and jobs that are running are left to notice the end themselves,
  * because they run under signals derived from budget.
+ *
+ * A job whose start rejects ends in what failed makes of it, and the others
+ * go on: one job never ends the process. failed must not throw.
  */
 export async function schedule<R>(
   budget: AbortSignal,
@@ -40,6 +43,7 @@ export async function schedule<R>(
   ready: Promise<void> | null,
   start: (j: Job) => Promise<R>,
   skip: (j: Job) => R,
+  failed: (j: Job, err: unknown) => R,
 ): Promise<R[]> {
   const results = new Array<R>(jobs.length);
   const finished = new Array<boolean>(jobs.length).fill(false);
@@ -107,10 +111,13 @@ export async function schedule<R>(
           const i = at(pending, k);
           pending = [...pending.slice(0, k), ...pending.slice(k + 1)];
           running++;
-          void start(at(jobs, i)).then((res) => {
-            results[i] = res;
-            push({ kind: "done", i });
-          });
+          const job = at(jobs, i);
+          void start(job)
+            .catch((err: unknown) => failed(job, err))
+            .then((res) => {
+              results[i] = res;
+              push({ kind: "done", i });
+            });
           continue;
         }
         if (running === 0 && !waitReady && pending.length > 0) {
