@@ -12,13 +12,10 @@ import { scanTargets } from "../checks/target_scan.ts";
 import { discoverAsync } from "../discovery/discovery.ts";
 import { quote } from "../gocompat/fmt.ts";
 import { listChecksJSON, listChecksMarkdown } from "../render/listchecks.ts";
-import {
-  ExitInternalError,
-  ExitInterrupted,
-  ExitOK,
-} from "../resultset/exitcode.ts";
+import { ExitInterrupted, ExitOK } from "../resultset/exitcode.ts";
 import type { Options } from "./options.ts";
 import { resolveOriginal } from "./paths.ts";
+import { failureExit } from "./internal_error.ts";
 import { usageError } from "./usage.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { turnOfTheEventLoop } from "../pace/pace.ts";
@@ -127,8 +124,8 @@ export async function runListChecks(
     if (isAborted(signal)) {
       return ExitInterrupted;
     }
-    stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
-    return ExitInternalError;
+    // A usage error is one line; anything else is an internal error.
+    return failureExit(err, stderr);
   }
   await turnOfTheEventLoop();
   return writeListing(out, stdout, signal);

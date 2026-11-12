@@ -24,6 +24,7 @@ import {
 } from "../gocompat/time.ts";
 import { fromEnv } from "../gitstate/gitstate.ts";
 import { limitsOf, type Limits } from "../limits/limits.ts";
+import { hold } from "../lastresort/lastresort.ts";
 import { Logger } from "../progress/progress.ts";
 import {
   ExitInternalError,
@@ -34,6 +35,11 @@ import { newRunID, randomSuffix } from "../runid/runid.ts";
 import { cleanOtherVersions } from "../toolvolume/toolvolume.ts";
 import { resolveBudget } from "./budget.ts";
 import { cacheDir } from "./cachedir.ts";
+import {
+  failureExit,
+  internalErrorExit,
+  isExpectedFailure,
+} from "./internal_error.ts";
 import { checkNodeVersion } from "./node_guard.js";
 import { hardStop, interruptedBeforeTheRun } from "./interrupt.ts";
 import { ErrHelp, type Formats, type Options, parse } from "./options.ts";
@@ -102,17 +108,32 @@ export function main(
     return Promise.reject(err instanceof Error ? err : new Error(String(err)));
   }
 
+  // An error that nothing below handled ends the command here: a usage error
+  // as one line, any other as an internal error. Both exit with 3.
+  return dispatch(args, getenv, stdout, stderr, signal, table).catch(
+    (err: unknown) => failureExit(err, stderr),
+  );
+}
+
+async function dispatch(
+  args: readonly string[],
+  getenv: (name: string) => string,
+  stdout: Writable,
+  stderr: Writable,
+  signal: AbortSignal,
+  table: Readonly<Limits>,
+): Promise<number> {
   const [command, ...rest] = args;
   if (command === undefined) {
     stderr.write("js-prueffactory: no command given\n" + usage);
-    return Promise.resolve(ExitInternalError);
+    return ExitInternalError;
   }
   switch (command) {
     case "-h":
     case "--help":
     case "help":
       stdout.write(usage);
-      return Promise.resolve(ExitOK);
+      return ExitOK;
     case "test":
     case "benchmark":
       // benchmark runs exactly the Checks test runs, with the same flags and
@@ -124,17 +145,17 @@ export function main(
       stderr.write(
         `js-prueffactory: unknown command ${quote(command)}\n${usage}`,
       );
-      return Promise.resolve(ExitInternalError);
+      return ExitInternalError;
   }
 }
 
-// parseOrExit parses the arguments, or writes the usage text (for -h) or the
-// error and gives the exit code.
+// parseOrExit parses the arguments, or writes the usage text (for -h) and
+// gives the exit code. Any other error goes to the caller: main ends the
+// command on it.
 function parseOrExit(
   command: string,
   args: readonly string[],
   stdout: Writable,
-  stderr: Writable,
 ): Options | number {
   try {
     return parse(command, args);
@@ -143,8 +164,7 @@ function parseOrExit(
       stdout.write(usage);
       return ExitOK;
     }
-    stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
-    return ExitInternalError;
+    throw err;
   }
 }
 
@@ -157,58 +177,56 @@ async function runTest(
   signal: AbortSignal,
   limits: Readonly<Limits>,
 ): Promise<number> {
-  const fail = (err: unknown): number => {
-    stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
-    return ExitInternalError;
-  };
-
-  const opts = parseOrExit(command, args, stdout, stderr);
+  const opts = parseOrExit(command, args, stdout);
   if (typeof opts === "number") {
     return opts;
   }
 
   const log = new Logger(stderr);
-  let budget: { budget: Duration; source: string };
-  let original: string;
-  let id: string;
-  let out: OutputPlan;
-  let tmp: string;
-  let claim: ReportFolderClaim;
   const start = new Date();
   const startMono = performance.now();
-  try {
-    budget = resolveBudget(
-      opts.budgetFlag,
-      opts.fast,
-      getenv,
-      (msg) => {
-        log.print(msg);
-      },
-      limits,
-    );
-    log.print(`budget ${durationString(budget.budget)} (${budget.source})`);
-    original = resolveOriginal(opts.path);
-    id = newRunID(start, base(original), randomSuffix);
-    out = resolveOutput(opts.outputDir, original, id, getenv, (message) => {
+  const budget = resolveBudget(
+    opts.budgetFlag,
+    opts.fast,
+    getenv,
+    (msg) => {
+      log.print(msg);
+    },
+    limits,
+  );
+  log.print(`budget ${durationString(budget.budget)} (${budget.source})`);
+  const original = resolveOriginal(opts.path);
+  const id = newRunID(start, base(original), randomSuffix);
+  const out: OutputPlan = resolveOutput(
+    opts.outputDir,
+    original,
+    id,
+    getenv,
+    (message) => {
       log.print(message);
-    });
-    tmp = getenv("TMPDIR") || tempDir();
-    requireTempOutside(original, tmp);
-    // The report folder exists and is ours before any Docker work: a folder
-    // that cannot be written fails now, not after the last Check.
-    claim = ReportFolderClaim.claim(out.dir, {
-      runID: id,
-      host: hostname(),
-      pid: process.pid,
-      start,
-    });
-  } catch (err) {
-    return fail(err);
-  }
+    },
+  );
+  const tmp = getenv("TMPDIR") || tempDir();
+  requireTempOutside(original, tmp);
+  // The report folder exists and is ours before any Docker work: a folder
+  // that cannot be written fails now, not after the last Check.
+  const claim = ReportFolderClaim.claim(out.dir, {
+    runID: id,
+    host: hostname(),
+    pid: process.pid,
+    start,
+  });
 
   const warn = (message: string): void => {
     log.print(message);
   };
+  // An internal error that no Run of this function catches (an uncaught
+  // exception somewhere else) removes the claim too.
+  const unhold = hold({
+    cleanup: () => {
+      claim.release(warn);
+    },
+  });
   try {
     // A signal that ended before the Run began: no Docker call, no folder left.
     if (signal.aborted) {
@@ -241,6 +259,7 @@ async function runTest(
   } finally {
     // A Run that wrote no Report leaves no marker, and no folder it created.
     claim.release(warn);
+    unhold();
   }
 }
 
@@ -308,13 +327,25 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
       io.log.print(message);
     },
   );
+  // An internal error that ends the process from outside this function
+  // (an uncaught exception) removes the Run's resources too.
+  const unhold = hold({
+    cleanup: () => scoped.removeRunResources(),
+    leftovers: () => scoped.leftoverLines(),
+  });
   try {
     return await startScopedRun(plan, io, scoped, host);
+  } catch (err) {
+    return await internalErrorExit(err, io.stderr);
   } finally {
     // Whatever the Run's end was, the last lines of stderr list what its
-    // cleanup could not remove and how to remove it.
-    for (const line of scoped.leftoverLines()) {
-      io.log.print(line);
+    // cleanup could not remove and how to remove it. An internal error has
+    // printed them already, and its cleanup held nothing back.
+    const stillHeld = unhold();
+    if (stillHeld) {
+      for (const line of scoped.leftoverLines()) {
+        io.log.print(line);
+      }
     }
   }
 }
@@ -372,6 +403,10 @@ async function startScopedRun(
     if (err === ErrInterruptedBeforeTheRun) {
       return interruptedBeforeTheRun(stderr);
     }
+    if (!isExpectedFailure(err)) {
+      // A bug: startRun ends the process's work on it as an internal error.
+      throw err;
+    }
     stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
     return ExitInternalError;
   }
@@ -423,7 +458,7 @@ async function runListChecksCommand(
   stderr: Writable,
   signal: AbortSignal,
 ): Promise<number> {
-  const opts = parseOrExit(command, args, stdout, stderr);
+  const opts = parseOrExit(command, args, stdout);
   if (typeof opts === "number") {
     return opts;
   }
