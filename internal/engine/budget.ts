@@ -100,14 +100,23 @@ export function parallelism(daemonCPUs: number): number {
 
 /**
  * reserveStart is when running executions are cancelled: the Budget minus
- * the reserve for writing the Report, in milliseconds since the epoch.
+ * the reserve for writing the Report, on the monotonic clock. start is the
+ * Run's start on that clock (performance.now()).
  */
 export function reserveStart(
-  start: Date,
+  start: number,
   budget: Duration,
   limits: Readonly<Limits> = defaultLimits,
 ): number {
-  return start.getTime() + Number((budget - ms(limits.reserveMs)) / 1_000_000n);
+  return start + Number((budget - ms(limits.reserveMs)) / 1_000_000n);
+}
+
+/**
+ * elapsedMs is the whole milliseconds since a reading of the monotonic clock
+ * (performance.now()); never below 0, whatever the wall clock did.
+ */
+export function elapsedMs(since: number): number {
+  return Math.max(0, Math.round(performance.now() - since));
 }
 
 /**

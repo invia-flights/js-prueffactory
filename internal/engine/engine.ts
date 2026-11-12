@@ -68,7 +68,14 @@ export interface Config {
   excludeFromSnapshot: string;
   formats: Formats;
   runID: string;
+  /** start is when the Run began, as wall-clock time (the Report's started_at). */
   start: Date;
+  /**
+   * startMono is the same moment on the monotonic clock (performance.now()).
+   * Durations and the Budget are measured from it, so a step of the wall clock
+   * during the Run changes neither.
+   */
+  startMono: number;
   budget: Duration;
   /** budgetSource is "default", "fast_default", "flag" or "ci_job_timeout". */
   budgetSource: string;

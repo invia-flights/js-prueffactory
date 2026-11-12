@@ -57,11 +57,8 @@ test("time limits", () => {
 
 test("work ends when the reserve starts, sixty seconds before the Budget ends", () => {
   // Go: TestWorkEndsWhenTheReserveStartsSixtySecondsBeforeTheBudgetEnds
-  const start = new Date(Date.UTC(2026, 9, 25, 10, 0, 0));
-  assert.equal(
-    reserveStart(start, 30n * minute),
-    start.getTime() + 29 * 60_000,
-  );
+  const start = 1_234_567;
+  assert.equal(reserveStart(start, 30n * minute), start + 29 * 60_000);
 });
 
 test("why an execution ended", async () => {
