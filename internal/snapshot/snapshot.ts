@@ -39,7 +39,7 @@ import {
   GoError,
   pathError,
 } from "../gocompat/os.ts";
-import { evalSymlinks, rel } from "../gocompat/filepath.ts";
+import { rel } from "../gocompat/filepath.ts";
 import { clean, dir, isAbs, join } from "../gocompat/path.ts";
 import { Pace } from "../pace/pace.ts";
 import { TarWriter } from "../tarwriter/tarwriter.ts";
@@ -613,8 +613,9 @@ function entryHash(
 
 // linkTarget decides whether a symlink may be kept. It returns the target as
 // it is written into the copy: relative links stay as they are and absolute
-// links into the root become relative ones. Links that resolve outside the
-// root are refused so the tool never reads files outside the Original.
+// links into the root become relative ones. A link is kept only when the file
+// system, walking it, stays inside the root (see walkLink); any other link is
+// refused so the tool never reads files outside the Original.
 function linkTarget(
   root: string,
   path: string,
@@ -627,28 +628,127 @@ function linkTarget(
       why: "cannot be read: " + pathError("readlink", path, err).message,
     };
   }
-  const abs = clean(isAbs(raw) ? raw : join(dir(path), raw));
-  let check = abs;
-  try {
-    check = evalSymlinks(abs);
-  } catch (err) {
-    if (!(err instanceof GoError)) throw err;
-    if (!err.notExist) return { why: "cannot be resolved: " + err.message };
-  }
-  // A relative link is copied as written, so it must stay inside the root
-  // on its own path too, or the copy would point somewhere else.
-  if (!within(root, check) || (!isAbs(raw) && !within(root, abs))) {
-    return { why: "points outside the project" };
-  }
+  const walked = walkLink(root, dir(path), raw);
+  if ("why" in walked) return walked;
   if (isAbs(raw)) {
     // An absolute link may name the root by another route, such as an alias
     // of it. Inside is decided on the resolved path, and the copy gets a
     // link to that path, relative to the link's own folder.
-    const r = rel(dir(path), check);
+    const r = rel(dir(path), walked.final);
     if (r === undefined) return { why: "cannot be made relative" };
     return { target: r };
   }
   return { target: raw };
+}
+
+// maxLinks is how many links one walk follows before it gives up, as
+// filepath.EvalSymlinks does.
+const maxLinks = 255;
+
+// walkLink resolves the target raw of a link that lies in the real folder
+// from, the way the file system does: element by element, with every link on
+// the way followed before the next element applies, so ".." after a link
+// leaves the folder the link points to, not the folder it lies in. The root
+// is real (it holds no link). A relative link is copied as written, so each
+// place its walk stands in must lie inside the root, or the copy would point
+// somewhere else. The walk of an absolute link starts at "/" and only its
+// final place counts. When a relative walk follows an absolute link on its
+// way, the way down from "/" to the root cannot be inside, so the check starts
+// again with the first place inside the root, and from there on every place
+// counts: a walk that leaves the root again is refused, also when it comes
+// back. A target that does not exist ends the walk, and the rest of it is
+// read as text, place by place under the same rule. final is the resolved
+// path.
+function walkLink(
+  root: string,
+  from: string,
+  raw: string,
+): { final: string } | { why: string } {
+  const outside = { why: "points outside the project" };
+  let dest = isAbs(raw) ? "/" : from;
+  const strict = !isAbs(raw);
+  // entering: the walk follows an absolute link and has not reached the root
+  let entering = false;
+  // stays says whether the walk may stand in p
+  const stays = (p: string): boolean => {
+    if (!strict) return true;
+    if (within(root, p)) {
+      entering = false;
+      return true;
+    }
+    return entering;
+  };
+  let rest = raw;
+  let links = 0;
+  for (;;) {
+    let start = 0;
+    while (start < rest.length && rest[start] === "/") start++;
+    let end = start;
+    while (end < rest.length && rest[end] !== "/") end++;
+    if (end === start) break;
+    const elem = rest.slice(start, end);
+    rest = rest.slice(end);
+    if (elem === ".") continue;
+    if (elem === "..") {
+      dest = parentOf(dest);
+      if (!stays(dest)) return outside;
+      continue;
+    }
+    dest = join(dest, elem);
+    if (!stays(dest)) return outside;
+    let isLink: boolean;
+    let isDir: boolean;
+    try {
+      const st = lstatSync(fsPath(dest));
+      isLink = st.isSymbolicLink();
+      isDir = st.isDirectory();
+    } catch (err) {
+      const e = pathError("lstat", dest, err);
+      if (!e.notExist) return { why: "cannot be resolved: " + e.message };
+      // nothing exists below here, so no link can come: the rest is text
+      for (const tail of rest.split("/")) {
+        if (tail === "" || tail === ".") continue;
+        dest = tail === ".." ? parentOf(dest) : join(dest, tail);
+        if (!stays(dest)) return outside;
+      }
+      return within(root, dest) ? { final: dest } : outside;
+    }
+    if (!isLink) {
+      if (!isDir && rest !== "") {
+        return { why: "cannot be resolved: not a directory" };
+      }
+      continue;
+    }
+    links++;
+    if (links > maxLinks) {
+      return { why: "cannot be resolved: EvalSymlinks: too many links" };
+    }
+    let target: string;
+    try {
+      target = readlinkSync(fsPath(dest), { encoding: "buffer" }).toString(
+        "latin1",
+      );
+    } catch (err) {
+      return {
+        why: "cannot be resolved: " + pathError("readlink", dest, err).message,
+      };
+    }
+    rest = target + rest;
+    if (isAbs(target)) {
+      dest = "/";
+      entering = strict;
+    } else {
+      dest = parentOf(dest);
+    }
+  }
+  const final = clean(dest);
+  return within(root, final) ? { final } : outside;
+}
+
+// parentOf is the folder of an absolute path; "/" has no other.
+function parentOf(p: string): string {
+  const i = p.lastIndexOf("/");
+  return i <= 0 ? "/" : p.slice(0, i);
 }
 
 function within(root: string, p: string): boolean {
