@@ -13,6 +13,7 @@ import {
   type Evidence,
   type Finding,
   KindDefect,
+  type Limitation,
   type PackageTests,
   SeverityError,
   type TestFileCount,
@@ -40,6 +41,8 @@ import {
 } from "./test_events.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
 import { ruleTestFileLoadFailed } from "./names.ts";
+
+const ruleTestFileUnknown = "test_file_unknown";
 import { appendAll } from "../gocompat/append.ts";
 
 const testsExistingID = "tests.existing";
@@ -57,8 +60,37 @@ export interface SuiteResults {
   findings: Finding[];
   testCases: SuiteTestCase[];
   inventory: PackageTests;
-  /** files counts the tests of each test file, for the Benchmark's pass rate. */
+  /**
+   * files counts the tests of each test file, for the Benchmark's pass rate.
+   * A test without a file is in no row: the Inventory may not hold an empty
+   * file name.
+   */
   files: TestFileCount[];
+  /** testsWithoutFile counts the tests that have no test file (test_file_unknown). */
+  testsWithoutFile: number;
+}
+
+/**
+ * testFileUnknownLimitation is the Limitation for tests that the runner
+ * reported without a test file, such as a test that a `--require` file adds
+ * to Mocha's root suite while the Suite runs. They count in the Suite's
+ * results, but no row of the Inventory's test file list can name their file.
+ */
+export function testFileUnknownLimitation(
+  input: Input,
+  n: number,
+): Limitation[] {
+  if (n === 0) {
+    return [];
+  }
+  return [
+    {
+      reason_code: ruleTestFileUnknown,
+      message: `${String(n)} ${n === 1 ? "test has" : "tests have"} no test file, for example because a file that the runner loads first added ${n === 1 ? "it" : "them"} to the root suite. ${n === 1 ? "It counts" : "They count"} in the results of the Suite and is in no row of the Inventory's list of test files, so no per-file count of the Benchmark includes ${n === 1 ? "it" : "them"}.`,
+      check_id: testsExistingID,
+      path: input.manifestPath(),
+    },
+  ];
 }
 
 /** newPackageTests is a zero count row of the Context. */
@@ -97,6 +129,7 @@ export function suiteResults(
     testCases: [],
     inventory: newPackageTests(input.context.id),
     files: [],
+    testsWithoutFile: 0,
   };
 
   const hookIndex = new Map<string, number>();
@@ -158,7 +191,11 @@ export function suiteResults(
     }
     r.testCases.push(tc);
     count(r.inventory, t, tc.testCase.outcome);
-    addFileCount(files, tc.testCase.file, t, tc.testCase.outcome);
+    if (tc.testCase.file === "") {
+      r.testsWithoutFile++;
+    } else {
+      addFileCount(files, tc.testCase.file, t, tc.testCase.outcome);
+    }
   }
   r.files = [...files.values()]
     .map((c) => ({ ...c, context_id: input.context.id }))

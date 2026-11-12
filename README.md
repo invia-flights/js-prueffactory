@@ -217,6 +217,8 @@ The tool reads `scripts.test` from `package.json` and runs the same runner with 
 
 The tool changes a few things and lists each change in the Report. Mocha and `node:test` run with the tool's own reporters, which write every event to a file so results survive a crash. Mocha's `bail` is switched off. c8 wraps the runner for Coverage. The tool stops the process 30 seconds after the last test, and `runtime.warnings` reports what kept it alive.
 
+A test that the runner reports without a test file, such as one that a Mocha root hook adds to the root suite while the Suite runs, counts in the results of the Suite but is in no row of the Inventory's list of test files, because a row needs a file name. The Report holds the Limitation `test_file_unknown` with the number of such tests, and the per-file counts of the Benchmark do not include them.
+
 ### Services
 
 The tool reads the compose files in the project root. A service whose image belongs to a supported family starts empty, at a pinned version, under its compose service name, so tests that expect `REDIS_HOST=redis` work unchanged. Each Suite gets its own fresh Services. `${...}` in a compose value is answered from the project's `.env` file and the defaults in the value, never from the host; a value that nests `${...}` deeper than 32 levels counts as a variable nothing answers.
