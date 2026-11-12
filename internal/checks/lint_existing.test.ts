@@ -1,7 +1,7 @@
 // lint.existing's Applicability. The linters themselves run in Docker
 // (ticket 21 of the port).
 import assert from "node:assert/strict";
-import { symlinkSync } from "node:fs";
+import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
@@ -15,6 +15,7 @@ import {
   impl,
   packageContext,
   projectContext,
+  tempDir,
   tree,
   writeTree,
 } from "./checks.testutil.ts";
@@ -234,16 +235,27 @@ describe("ESLint finds its flat config in the nearest ancestor inside the projec
   }
 });
 
-test("an ESLint config that is no regular file does not count", (t) => {
+test("an ESLint config that is a link out of the project does not count, one inside does (spec 21)", (t) => {
   const dir = writeTree(t, {
     "package.json": eslint,
     "elsewhere.js": "export default [];\n",
   });
-  symlinkSync(join(dir, "elsewhere.js"), join(dir, "eslint.config.js"));
+  const outside = join(tempDir(t), "outside.js");
+  writeFileSync(outside, "export default [];\n");
+  symlinkSync(outside, join(dir, "eslint.config.js"));
+  symlinkSync("elsewhere.js", join(dir, "eslint.config.mjs"));
   const proj = discover(dir);
   const [got, reason] = impl("lint.existing").applicability(
     proj,
     packageContext(proj, "."),
   );
-  assert.equal(got, NotApplicable, reason);
+  assert.equal(got, Applicable, reason);
+
+  rmSync(join(dir, "eslint.config.mjs"));
+  const alone = discover(dir);
+  const [got2, reason2] = impl("lint.existing").applicability(
+    alone,
+    packageContext(alone, "."),
+  );
+  assert.equal(got2, NotApplicable, reason2);
 });
