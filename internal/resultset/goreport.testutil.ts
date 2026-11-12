@@ -1,6 +1,7 @@
 // The Go build wrote the report schema 0.4.0, in which a Finding has no
-// in_documentation and the Docker facts of the Run have no parallel_checks
-// (spec 16, ticket 20). Its recorded answers (oracle files that may not be
+// in_documentation, the Docker facts of the Run have no parallel_checks
+// (spec 16, ticket 20) and report_completeness has no trusted_text_repaired
+// (spec 21, ticket 10). Its recorded answers (oracle files that may not be
 // edited) hold Reports of that shape. The oracle tests read them through
 // these helpers, so that everything else a recording says is still compared
 // as recorded: the Go Report is upgraded to the current schema before this
@@ -60,6 +61,8 @@ export function asGoReport(json: string): string {
       // parallel_checks is the last field of the Docker facts: take it and the
       // comma of the line before it.
       .replace(/,\n *"parallel_checks": \d+\n/, "\n")
+      // trusted_text_repaired is the last field of report_completeness.
+      .replace(/,\n *"trusted_text_repaired": \d+\n/, "\n")
       .replace(
         `"schema_version": "${schemaVersion}"`,
         `"schema_version": "${goSchemaVersion}"`,
@@ -88,6 +91,14 @@ export function upgradeGoDocument(doc: unknown): unknown {
     if (typeof docker === "object" && docker !== null) {
       (docker as Record<string, unknown>).parallel_checks ??= 0;
     }
+  }
+  const completeness = report.report_completeness;
+  if (
+    typeof completeness === "object" &&
+    completeness !== null &&
+    !Array.isArray(completeness)
+  ) {
+    (completeness as Record<string, unknown>).trusted_text_repaired ??= 0;
   }
   if (Array.isArray(report.findings)) {
     for (const f of report.findings as unknown[]) {
@@ -136,6 +147,15 @@ export function upgradeGoText(text: string): UpgradedText {
       add: `,\n${m[1] ?? ""}"parallel_checks": 0`,
     });
   }
+  // The closing brace of the redaction object is the last thing in
+  // report_completeness: the new field follows it, after a comma.
+  const redaction = redactionEnd(text);
+  if (redaction !== null) {
+    inserts.push({
+      at: redaction.at,
+      add: `,\n${redaction.indent}"trusted_text_repaired": 0`,
+    });
+  }
   inserts.sort((a, b) => a.at - b.at);
   let out = "";
   let last = 0;
@@ -161,21 +181,60 @@ export function upgradeGoText(text: string): UpgradedText {
 
 /**
  * shiftOfCurrentGolden is UpgradedText.shift for a golden report.json of this
- * build, which already has the field parallel_checks: it maps a byte offset
- * recorded in the golden Report of the Go build, which had none, to the same
- * place in the current text.
+ * build, which already has the fields parallel_checks and
+ * trusted_text_repaired: it maps a byte offset recorded in the golden Report
+ * of the Go build, which had neither, to the same place in the current text.
  */
 export function shiftOfCurrentGolden(
   text: string,
 ): (offset: number, isEnd?: boolean) => number {
+  // Every place where this build's text holds something the Go text did not:
+  // where it starts in the current text and how long it is.
+  const added: { at: number; length: number }[] = [];
   const m = /^( *)"memory_bytes": \d+(,\n *"parallel_checks": \d+)$/m.exec(
     text,
   );
-  if (m === null) {
-    return (offset) => offset;
+  if (m !== null) {
+    const length = (m[2] ?? "").length;
+    added.push({ at: m.index + m[0].length - length, length });
   }
-  const at = m.index + m[0].length - (m[2] ?? "").length;
-  const length = (m[2] ?? "").length;
+  const redaction = redactionEnd(text);
+  const field = /^,\n *"trusted_text_repaired": \d+/.exec(
+    text.slice(redaction?.at ?? text.length),
+  );
+  if (redaction !== null && field !== null) {
+    added.push({ at: redaction.at, length: field[0].length });
+  }
+  added.sort((a, b) => a.at - b.at);
+  // The places in the Go text: what an earlier addition inserted is not there.
+  let before = 0;
+  const places = added.map((a) => {
+    const place = { at: a.at - before, length: a.length };
+    before += a.length;
+    return place;
+  });
   return (offset, isEnd = false) =>
-    (isEnd ? offset > at : offset >= at) ? offset + length : offset;
+    offset +
+    places.reduce(
+      (n, p) => ((isEnd ? offset > p.at : offset >= p.at) ? n + p.length : n),
+      0,
+    );
+}
+
+/**
+ * redactionEnd finds where the "redaction" object of report_completeness ends
+ * in the text of a report.json: the offset after its closing brace, and the
+ * indentation of its key.
+ */
+function redactionEnd(text: string): { at: number; indent: string } | null {
+  const m = /^( *)"redaction": \{$/m.exec(text);
+  if (m === null) {
+    return null;
+  }
+  const indent = m[1] ?? "";
+  const close = text.indexOf(`\n${indent}}`, m.index);
+  if (close < 0) {
+    return null;
+  }
+  return { at: close + 1 + indent.length + 1, indent };
 }

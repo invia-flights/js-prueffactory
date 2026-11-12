@@ -1,6 +1,6 @@
 {
   "format": "js-prueffactory.report",
-  "schema_version": "0.7.0",
+  "schema_version": "0.8.0",
   "producer": {
     "name": "js-prueffactory",
     "version": "test",
@@ -1635,6 +1635,7 @@
       "applied": false,
       "count": 0,
       "reason": "secrets scan not available"
-    }
+    },
+    "trusted_text_repaired": 0
   }
 }
