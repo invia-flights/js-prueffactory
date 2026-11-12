@@ -3,7 +3,13 @@
 // which no test that calls cli.main in-process can reach. The hung container
 // stands for a Check that is still running when the user presses Ctrl-C.
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -153,6 +159,75 @@ test("a second SIGINT while the first is being handled is the hard stop: exit 13
   assert.ok(listings() >= 2, "the record shows one cleanup only");
   assertCleanedUp(s);
 });
+
+// ---- an interrupt before the Run started ----
+
+const earlyLine =
+  "js-prueffactory: interrupted before the Run started, no Report was written\n";
+
+// startEarly starts a Run whose stand-in hangs on the first call that matches
+// hangOn, with the report folder at a place the test knows. The folder either
+// does not exist yet or exists empty (beforehand).
+function startEarly(
+  t: TestContext,
+  hangOn: string,
+  beforehand: boolean,
+): Started & { out: string } {
+  const original = copyProject(t, "typed-js-handlers");
+  const docker = standInDocker(t, { calls: [{ match: hangOn, hang: true }] });
+  const tmp = tempDir(t);
+  const out = join(tempDir(t), "reports", "run");
+  if (beforehand) {
+    mkdirSync(out, { recursive: true });
+  }
+  const program = startProgram(t, {
+    args: ["test", original, "--output-dir", out],
+    env: standInEnv(t, docker, tmp),
+    timeoutMs: 120_000,
+  });
+  return { docker, program, tmp, out };
+}
+
+const early = [
+  { when: "the Docker check", hangOn: "info *", call: "info" },
+  { when: "the sweep", hangOn: "ps --all --filter *", call: "ps" },
+] as const;
+
+for (const e of early) {
+  for (const beforehand of [false, true]) {
+    test(`SIGINT during ${e.when}${beforehand ? " into a folder that existed" : ""} exits 130 without a Report and leaves nothing behind`, async (t) => {
+      const s = startEarly(t, e.hangOn, beforehand);
+
+      await s.program.signalWhen(
+        "SIGINT",
+        () =>
+          s.docker.calls().some((c) => c[0] === e.call) &&
+          existsSync(join(s.out, ".js-prueffactory-run")),
+        `the Run to hang in ${e.when} with its report folder claimed`,
+        waitMs,
+      );
+      const r = await s.program.result;
+
+      assert.equal(r.timedOut, false, r.stderr);
+      assert.equal(r.code, 130, r.stderr);
+      assert.equal(r.signal, null);
+      assert.equal(r.stdout, "", "a Report was announced");
+      assert.ok(r.stderr.endsWith(earlyLine), r.stderr);
+      if (beforehand) {
+        assert.deepEqual(readdirSync(s.out), [], "the folder holds a file");
+      } else {
+        assert.ok(!existsSync(s.out), "the folder the Run created is left");
+      }
+      assert.deepEqual(readdirSync(s.tmp), [], "a temporary folder is left");
+      assert.deepEqual(s.docker.created(), {
+        containers: [],
+        networks: [],
+        volumes: [],
+      });
+      s.docker.assertNothingLeft();
+    });
+  }
+}
 
 // The cancel kills the `docker create` of a Check that is still being created.
 // A real daemon can finish that create after the client is gone, and the

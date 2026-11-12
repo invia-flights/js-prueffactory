@@ -38,6 +38,20 @@ export function withAPlannedCheck(t: TestContext): Entry[] {
   return entries;
 }
 
+/**
+ * longListingProject is a project of `packages` packages (60 by default): its
+ * listing is about 3 KB per package. 60 packages are more than five chunks of
+ * the output; a test that needs the output to outgrow the buffers of a pipe
+ * (a few hundred KB) asks for 400.
+ */
+export function longListingProject(t: TestContext, packages = 60): string {
+  const files: Record<string, string> = { "package.json": '{"name":"root"}' };
+  for (let i = 0; i < packages; i++) {
+    files[`p${String(i)}/package.json`] = `{"name":"p${String(i)}"}`;
+  }
+  return projectWith(t, files);
+}
+
 /** listChecksJSON runs list-checks with the arguments and parses its JSON. */
 export async function listChecksJSON(
   t: TestContext,
