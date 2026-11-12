@@ -125,10 +125,16 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 |---|---|---|---|
 | `--only <checks>` | all | every Check | Check IDs or family names, comma-separated, repeatable. |
 | `--exclude <checks>` | all | none | Applied after `--only`. Same syntax. |
-| `--budget <duration>` | `test`, `benchmark` | `2h`, `30m` with `--fast` | Maximum time of the whole Run as a Go duration, such as `45m`. Always wins over `--fast`. |
+| `--budget <duration>` | `test`, `benchmark` | `2h`, `30m` with `--fast` | Maximum time of the whole Run as a Go duration, such as `45m`. Always wins over `--fast`. Given twice, it is a usage error. |
 | `--fast` | all | off | Lowers the default Budget to 30 minutes. |
-| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty; the Run creates it at the start and claims it with a marker (see below). |
-| `--format <list>` | all | both | `json`, `markdown` or `json,markdown`. `list-checks` prints one of them to stdout. |
+| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty; the Run creates it at the start and claims it with a marker (see below). An empty value, or the flag given twice, is a usage error. |
+| `--format <list>` | all | both | `json`, `markdown` or `json,markdown`. `list-checks` prints one of them to stdout. Given twice, it is a usage error. |
+
+The rules for all flags:
+
+- Only `--only` and `--exclude` may be given more than once. `--format`, `--output-dir` and `--budget` given twice are usage errors that name the flag, even when both values are the same.
+- The project path and `--output-dir` may not be empty. `test ""` is a usage error and never checks the current folder, so an empty shell variable cannot send the Run to the wrong place.
+- Flags may stand before or after the path, with one dash or two. After a `--`, every argument is read as the path, so `test -- --odd-name` checks a folder of that name, and a second argument after it is an error. Error texts print flags with two dashes.
 
 ### Selecting Checks
 
@@ -145,9 +151,13 @@ js-prueffactory test . --only tests.existing,lint.existing
 
 ### Where the Report goes
 
-Without `--output-dir`, every Run gets a new folder `${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/`. The run ID is the UTC start time, the project folder name and four random characters, such as `20261025T101500Z-my-service-k3f9`. The folder name is reduced to lowercase letters, digits and hyphens and cut to its first 40 characters, so a run ID is at most 62 characters long. No Run overwrites an earlier Report.
+Without `--output-dir`, every Run gets a new folder `${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/`. The run ID is the UTC start time, the project folder name and four random characters, such as `20261025T101500Z-my-service-k3f9`. The folder name is reduced to lowercase ASCII letters, digits and hyphens and cut to its first 40 characters, so a run ID is at most 62 characters long. Letters outside ASCII are dropped like any other character, so a folder name without a single ASCII letter or digit becomes `project`. No Run overwrites an earlier Report.
+
+`XDG_STATE_HOME` counts only when it is an absolute path. A relative one is ignored with a warning on stderr, and the folder below the home folder is used. A home folder that is empty or relative leaves the tool without a default folder: that is a usage error that asks for `--output-dir`, and with `--output-dir` the Run goes on.
 
 A report folder inside the project is allowed only when you pass it with `--output-dir`, as CI jobs do. The tool then leaves it out of the Snapshot and the unchanged-check.
+
+The temporary folder of a Run (`TMPDIR`, else `/tmp`) holds the Snapshot. A temporary folder that lies inside the project, compared after symbolic links are resolved, is a usage error in the first second, so that the Snapshot never copies itself and the tool never writes into the project: `the temporary folder <path> lies inside the project; set TMPDIR to a folder outside it`.
 
 The tool creates the report folder with its parents right after it has read the arguments, before it calls Docker, for `--output-dir` and for the default folder alike. A folder that cannot be created is a usage error with exit code 3 that carries the system's reason, so a read-only volume or an `XDG_STATE_HOME` that points at a file fails in the first second and not after the last Check.
 

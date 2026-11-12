@@ -36,10 +36,26 @@ const boolValues = new Map<string, boolean>([
   ["False", false],
 ]);
 
+/** FlagSetOptions are the ways a FlagSet departs from Go's flag package. */
+export interface FlagSetOptions {
+  /**
+   * prefix is what error texts put before a flag's name. Go's package prints
+   * "-name"; this tool shows its flags as "--name".
+   */
+  prefix?: string;
+}
+
 export class FlagSet {
   readonly #formal = new Map<string, Flag>();
   readonly #actual = new Set<string>();
+  readonly #given = new Map<string, number>();
+  readonly #prefix: string;
   #args: string[] = [];
+  #terminated = false;
+
+  constructor(options: FlagSetOptions = {}) {
+    this.#prefix = options.prefix ?? "-";
+  }
 
   /** string defines a string flag; a repeated flag keeps the last value. */
   string(name: string, defaultValue: string): Ref<string> {
@@ -80,6 +96,16 @@ export class FlagSet {
     return this.#actual.has(name);
   }
 
+  /** given says how many times the flag was given, over every call of parse. */
+  given(name: string): number {
+    return this.#given.get(name) ?? 0;
+  }
+
+  /** terminated says whether the last call of parse ended at a "--". */
+  terminated(): boolean {
+    return this.#terminated;
+  }
+
   /** args are the arguments left after the flags. */
   args(): string[] {
     return [...this.#args];
@@ -91,6 +117,7 @@ export class FlagSet {
    */
   parse(args: readonly string[]): void {
     this.#args = [...args];
+    this.#terminated = false;
     while (this.#parseOne()) {
       // next flag
     }
@@ -106,6 +133,7 @@ export class FlagSet {
       minuses = 2;
       if (s.length === 2) {
         this.#args = this.#args.slice(1);
+        this.#terminated = true;
         return false;
       }
     }
@@ -128,7 +156,7 @@ export class FlagSet {
       if (name === "help" || name === "h") {
         throw ErrHelp;
       }
-      throw new Error(`flag provided but not defined: -${name}`);
+      throw new Error(`flag provided but not defined: ${this.#prefix}${name}`);
     }
 
     if (flag.isBool) {
@@ -138,7 +166,7 @@ export class FlagSet {
       } catch (err) {
         throw new Error(
           hasValue
-            ? `invalid boolean value ${quote(v)} for -${name}: ${errorMessage(err)}`
+            ? `invalid boolean value ${quote(v)} for ${this.#prefix}${name}: ${errorMessage(err)}`
             : `invalid boolean flag ${name}: ${errorMessage(err)}`,
           { cause: err },
         );
@@ -147,7 +175,7 @@ export class FlagSet {
       if (!hasValue) {
         const [next] = this.#args;
         if (next === undefined) {
-          throw new Error(`flag needs an argument: -${name}`);
+          throw new Error(`flag needs an argument: ${this.#prefix}${name}`);
         }
         value = next;
         this.#args = this.#args.slice(1);
@@ -156,12 +184,13 @@ export class FlagSet {
         flag.set(value);
       } catch (err) {
         throw new Error(
-          `invalid value ${quote(value)} for flag -${name}: ${errorMessage(err)}`,
+          `invalid value ${quote(value)} for flag ${this.#prefix}${name}: ${errorMessage(err)}`,
           { cause: err },
         );
       }
     }
     this.#actual.add(name);
+    this.#given.set(name, this.given(name) + 1);
     return true;
   }
 }
