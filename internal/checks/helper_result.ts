@@ -19,7 +19,7 @@ import { errorMessage } from "../gocompat/errors.ts";
 export function toolsetUnavailable(input: Input, tool: string): Result {
   return {
     status: StatusInfrastructureError,
-    reasonCode: "toolset_unavailable",
+    reasonCode: input.toolsetErrorCode,
     reason: `the toolset volume with ${tool} could not be prepared: ${input.toolsetError}`,
   };
 }

@@ -29,6 +29,7 @@ import type { Reader } from "../gitstate/gitstate.ts";
 import { defaultLimits, type Limits } from "../limits/limits.ts";
 import type { Logger } from "../progress/progress.ts";
 import { newRedactor, type Redactor } from "../redact/redact.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { finalize } from "../resultset/resultset.ts";
 import type {
   GitState,
@@ -169,6 +170,7 @@ export class RunState {
   /** The toolset volume with the pinned npm tools, or the reason it is not available. */
   toolsetVolume = "";
   toolsetErr = "";
+  toolsetErrCode: ReasonCode = "toolset_unavailable";
   advisory: AdvisoryDB = { volume: "", date: null, warning: "", err: "" };
   /** The volume with the Kubernetes schemas, or the reason it is not available. */
   kubernetesSchemas = { volume: "", err: "" };

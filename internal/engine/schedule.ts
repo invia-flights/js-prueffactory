@@ -509,6 +509,7 @@ async function safeRun(
       input.workVolume = r.workVolume;
       input.toolsetVolume = r.toolsetVolume;
       input.toolsetError = r.toolsetErr;
+      input.toolsetErrorCode = r.toolsetErrCode;
       input.advisoryVolume = r.advisory.volume;
       input.advisoryDate = r.advisory.date;
       input.advisoryWarning = r.advisory.warning;

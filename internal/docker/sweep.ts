@@ -161,7 +161,7 @@ export interface SweepResult {
 
 // ResourceOwner is what the labels of a resource say about the Run behind it.
 // start and namespace are empty for a label that is absent.
-interface ResourceOwner {
+export interface ResourceOwner {
   readonly host: string;
   readonly pid: number;
   readonly deadline: string;
@@ -202,7 +202,7 @@ function judge(
 // is known to be dead, or its deadline has passed and its process is not known
 // to be alive. A deadline that cannot be read never makes a resource look
 // abandoned on its own.
-function abandoned(
+export function abandoned(
   o: ResourceOwner,
   now: Date,
   host: string,
