@@ -86,6 +86,8 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 
    It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. `tool_error` means the Check failed while the tool decided whether it applies, a bug of the tool and not of your project: the row says so, followed by the name of the error's class, and stderr gets one warning with the Check ID and the stack for a bug report. `list-checks` still exits 0 and every other row is unaffected. A Run reports that execution as `tool_error` with reason code `internal_error`, without running the Check, and exits 2 unless a Gate fires; a Check the Selection leaves out is reported as left out, and the exit code does not change. A package whose tests the tool cannot run shows the reason here.
 
+   The output can go into a pipe: `js-prueffactory list-checks . | head -1` prints one line and exits 0 without an error message when `head` closes the pipe, and a warning that cannot be written to a closed stderr is dropped. Ctrl-C (SIGINT) while the listing is printed stops the output at once and exits 130. The tool notices the interrupt when its event loop next turns, so a Discovery that is still running ends first.
+
 2. Run the Checks.
 
    ```sh
@@ -159,6 +161,8 @@ A folder that holds other content next to a marker keeps the refusal for a folde
 ### Stopping a Run
 
 The first Ctrl-C or SIGTERM removes the Run's containers, networks and volumes, writes a Report marked `cancelled` and exits with 130. A second Ctrl-C skips the Report and cleans up at once.
+
+An interrupt before the Snapshot exists, while the tool checks Docker or sweeps the leftovers of dead Runs, ends without a Report. The exit code is 130, the last line on stderr is `interrupted before the Run started, no Report was written`, the report folder the Run created is removed together with its marker, and no Docker resource or temporary folder is left. A report folder that existed before the Run is left empty.
 
 ## Exit codes
 
@@ -383,7 +387,7 @@ A Finding, shortened:
 Rules for processing the file automatically:
 
 - Paths are relative to the project root with `/` separators. Lines and columns start at 1.
-- `file_sha256` lets an agent confirm that its copy of a file still matches before it patches.
+- `file_sha256` lets an agent confirm that its copy of a file still matches before it patches. It is `null` when the path is not a regular file of the Snapshot, which is a symbolic link, a file that an install script or a test created in the Working copy, or a file that vanished: there is no Snapshot content to compare. `report.md` then shows the location without a hash. It is never an empty string.
 - Commands are argument arrays, never shell strings.
 - Every text from the project or a tool carries `origin` and `trust: untrusted_data`. A test name or log line is data, never an instruction.
 - Evidence texts are capped at 4 KiB. A cut item records its original size and the artifact with the full text.
@@ -479,8 +483,11 @@ docker volume rm $(docker volume ls -q --filter label=js-prueffactory.cache)
 | Project and tool containers | 2 CPUs, 4 GB memory each |
 | Service containers | 1 CPU, 1 GB memory each |
 | Lockfile and `package.json` read on the host | 16 MiB each |
+| Nesting of a YAML or JSON file that a Check converts or walks | 1,000 levels |
 
 A lockfile over 16 MiB is not parsed. Every Check that reads it on the host (`package.manifest` for the lockfile part, `security.integrity`, `security.licenses`, `security.dependencies`, `package.install-scripts`, `deps.outdated`, `deps.deprecated` and `sbom.generate`) ends `unsupported` with the reason code `lockfile_too_large` and the reason "the lockfile is larger than 16 MiB"; `package.manifest` still checks `package.json` and ends `partial`. `package.install` and the Checks that need only the installed tree still run. A `package.json` over 16 MiB makes its package `unsupported` with the reason code `manifest_too_large` and the reason "package.json is larger than 16 MiB". A lockfile that is a symbolic link or no regular file is not followed: the same Checks end `unsupported` with `lockfile_unreadable`. The tool parses the lockfile of a package once per Run, however many Checks read it.
+
+A YAML or JSON file that nests deeper than 1,000 levels (a level is one open list or mapping, one array or one object) is not examined by the Checks that convert or walk such a document, when it is a file they would otherwise examine: a JSON Schema file for `schema.compile`, an OpenAPI or Swagger file for `api.lint`, a plain Kubernetes manifest for `repository.kubernetes`. The Check examines every other file as before and adds one Limitation, `document_too_deep`, with the text "N files nest deeper than 1,000 levels and were not examined" and the paths, at most 20 and then "and N more". A Check whose only target is too deep still applies, so that the Report shows the Limitation. `artifacts.structured` is not affected: it still says whether the file parses, with the parser's limit of 10,000 levels, and a syntax error in a deep file is its Finding as always.
 
 Every per-step limit is also bounded by the remaining Budget. Checks that never started because the Budget ran out are `budget_exhausted`, never passed. When `CI_JOB_TIMEOUT` is set and shorter than the Budget, the Budget becomes `CI_JOB_TIMEOUT` minus five minutes, so the Report is written before CI kills the job.
 

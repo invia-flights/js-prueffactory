@@ -1,6 +1,7 @@
 import { join as joinPath } from "node:path";
 
-import { clean, ext, isAbs, match } from "../gocompat/path.ts";
+import { clean, ext, isAbs } from "../gocompat/path.ts";
+import { globMatch } from "../glob/glob.ts";
 import { stringsOf, trimSpace } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
 import * as yaml from "../yamlv3/yaml.ts";
@@ -460,31 +461,6 @@ function matchSpec(
     }
   }
   return { files: out, tooComplex: expansion.tooMany };
-}
-
-// globMatch matches path segments against pattern segments. `**` matches any
-// number of segments, and `*`, `?` and `[…]` follow path.Match.
-export function globMatch(
-  pat0: readonly string[],
-  segs0: readonly string[],
-): boolean {
-  let pat = pat0;
-  let segs = segs0;
-  while (pat.length > 0) {
-    if (pat[0] === "**") {
-      while (pat.length > 0 && pat[0] === "**") pat = pat.slice(1);
-      if (pat.length === 0) return true;
-      for (let i = 0; i <= segs.length; i++) {
-        if (globMatch(pat, segs.slice(i))) return true;
-      }
-      return false;
-    }
-    if (segs.length === 0) return false;
-    if (match(pat[0] ?? "", segs[0] ?? "") !== true) return false;
-    pat = pat.slice(1);
-    segs = segs.slice(1);
-  }
-  return segs.length === 0;
 }
 
 // MaxBracePatterns is how many patterns the brace groups of one test file

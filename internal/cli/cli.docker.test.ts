@@ -3,7 +3,7 @@
 // cli_docker_test.go). Every test copies its project, so the checked-in files
 // stay untouched.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -180,6 +180,44 @@ test("a syntax error is a Gate in Source code and a note in Test data", async (t
   for (const want of ["exit code 1", gate.id, "src/broken.js"]) {
     assert.ok(md.includes(want), `report.md does not show the Gate: ${want}`);
   }
+  assertNothingLeft(r);
+});
+
+test("a syntax error behind a symbolic link gives a valid Report with a null file hash", async (t) => {
+  // Spec 15, finding M1: the location of a link has no Snapshot content to
+  // hash. The Report used to fail its own validation (exit code 3).
+  const original = copyProject(t, "linked-syntax-error");
+
+  const r = await realRun(t, ["test", original, "--exclude", "tests.existing"]);
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.ok(!existsSync(join(r.reportDir, "report.invalid.json")));
+  const s = whole(r);
+  const byPath = new Map(
+    wholeFindingsOf(s, "syntax.parse").map((f) => [f.locations[0]?.path, f]),
+  );
+  const real = byPath.get("src/broken.js")?.locations[0];
+  const link = byPath.get("main-link.js")?.locations[0];
+  assert.ok(real, `no Finding for src/broken.js: ${[...byPath.keys()].join()}`);
+  assert.ok(link, `no Finding for main-link.js: ${[...byPath.keys()].join()}`);
+  assert.equal(
+    real.file_sha256,
+    createHash("sha256")
+      .update(readFileSync(join(original, "src", "broken.js")))
+      .digest("hex"),
+  );
+  assert.equal(link.file_sha256, null);
+  assert.ok(s.summary.gates >= 1, "the exit code comes from the Gates");
+
+  const check = spawnSync(
+    process.execPath,
+    [
+      join(import.meta.dirname, "..", "..", "dev", "reportcheck", "main.ts"),
+      r.reportDir,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(check.status, 0, check.stdout + check.stderr);
   assertNothingLeft(r);
 });
 

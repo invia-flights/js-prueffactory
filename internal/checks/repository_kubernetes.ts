@@ -28,6 +28,7 @@ import { imageRef } from "../toolset/toolset.ts";
 import { KubernetesSchemaMountPath } from "../toolvolume/kubernetesschemas.ts";
 import { type Check, register } from "./check.ts";
 import { tail } from "./cut_text.ts";
+import { tooDeepLimitation } from "./document_depth.ts";
 import {
   type HelmRendering,
   lookupRender,
@@ -81,8 +82,8 @@ export const kubernetesCheck: Check = {
       ];
     }
     if (helmCharts(p).length === 0) {
-      const [manifests, tooLarge] = kubernetesManifests(p);
-      if (manifests.length + tooLarge.length === 0) {
+      const [manifests, tooLarge, tooDeep] = kubernetesManifests(p);
+      if (manifests.length + tooLarge.length + tooDeep.length === 0) {
         return [
           NotApplicable,
           "the project has no Helm chart and no YAML file with a top-level apiVersion and kind outside node_modules, Test data and Build output",
@@ -175,7 +176,7 @@ async function runKubernetes(
   }
 
   const charts = helmCharts(input.project);
-  const [manifests, tooLarge] = kubernetesManifests(input.project);
+  const [manifests, tooLarge, tooDeep] = kubernetesManifests(input.project);
   const inputs: KubeFile[] = manifests.map((rel) => ({
     file: snapshotPath(rel),
     content: null,
@@ -205,6 +206,7 @@ async function runKubernetes(
     appendAll(limitations, left);
   }
   appendAll(limitations, tooLargeLimitation(kubernetesID, tooLarge));
+  appendAll(limitations, tooDeepLimitation(kubernetesID, tooDeep));
 
   const analysis = newKubeAnalysis();
   const outputs = new ToolOutputs(kubernetesID, input.context.id);

@@ -37,6 +37,7 @@ import {
 import { fragmentCopy } from "./api_fragments.ts";
 import { type Check, register } from "./check.ts";
 import { tail } from "./cut_text.ts";
+import { tooDeepLimitation } from "./document_depth.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { readProjectFile } from "./readcap.ts";
@@ -81,7 +82,8 @@ export const apiLint: Check = {
         "api.lint examines the whole project, not one package",
       ];
     }
-    if (openAPITargets(p).length === 0) {
+    const tooDeep: string[] = [];
+    if (openAPITargets(p, tooDeep).length + tooDeep.length === 0) {
       return [
         NotApplicable,
         "the project has no OpenAPI or Swagger file outside node_modules and Test data",
@@ -206,7 +208,9 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     findings,
     limitations,
   };
-  const targets = openAPITargets(input.project);
+  const tooDeep: string[] = [];
+  const targets = openAPITargets(input.project, tooDeep);
+  appendAll(limitations, tooDeepLimitation(apiLintID, tooDeep));
   const env = { REDOCLY_TELEMETRY: "off" };
   res.command = [
     "redocly",
