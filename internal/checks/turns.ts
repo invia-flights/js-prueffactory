@@ -2,12 +2,10 @@
 // loop a turn, so that an interrupt, the end of the Budget and the time limit
 // of the Check get through while the loop works.
 import { contextError } from "../docker/common.ts";
+import { Pace } from "../pace/pace.ts";
 
 /** turnEveryMs is how often a loop gives the event loop a turn. */
 const turnEveryMs = 50;
-
-/** aborted reads signal.aborted anew (TypeScript keeps a narrowing across awaits). */
-const aborted = (signal: AbortSignal): boolean => signal.aborted;
 
 /**
  * Turns is the pace of one loop. Call next() once per item: it ends the
@@ -19,28 +17,19 @@ const aborted = (signal: AbortSignal): boolean => signal.aborted;
  * of the Budget or the time limit, whichever ended it.
  */
 export class Turns {
-  readonly #signal: AbortSignal;
-  #last = Date.now();
+  readonly #pace: Pace;
 
   constructor(signal: AbortSignal) {
-    this.#signal = signal;
+    this.#pace = new Pace(signal, turnEveryMs, () => contextError(signal));
   }
 
   /** stop throws when the signal has ended. */
   stop(): void {
-    if (aborted(this.#signal)) {
-      throw contextError(this.#signal);
-    }
+    this.#pace.stop();
   }
 
   /** next is the call of a loop, once per item. */
-  async next(): Promise<void> {
-    this.stop();
-    if (Date.now() - this.#last < turnEveryMs) {
-      return;
-    }
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    this.#last = Date.now();
-    this.stop();
+  next(): Promise<void> {
+    return this.#pace.next();
   }
 }
