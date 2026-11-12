@@ -11,7 +11,7 @@ import { verifyOriginal } from "./source.ts";
 // that changed. So the branch for a pass that fails is tested here, with a
 // Snapshot whose compare throws.
 
-test("a final hash pass that fails gives original_not_verified, no changed paths and a warning", (t) => {
+test("a final hash pass that fails gives original_not_verified, no changed paths and a warning", async (t) => {
   const lines = new Lines();
   const r = runState(t, { log: new Logger(lines) });
   const snap = {
@@ -21,7 +21,7 @@ test("a final hash pass that fails gives original_not_verified, no changed paths
   } as unknown as Snapshot;
   r.changed = ["left-over.js"];
 
-  verifyOriginal(r, snap);
+  await verifyOriginal(r, snap, new AbortController().signal);
 
   assert.deepEqual(r.limitations, [
     {
@@ -41,12 +41,12 @@ test("a final hash pass that fails gives original_not_verified, no changed paths
   assert.doesNotMatch(lines.text, /the Original is unchanged/);
 });
 
-test("a final hash pass that finds nothing says that the Original is unchanged and adds no Limitation", (t) => {
+test("a final hash pass that finds nothing says that the Original is unchanged and adds no Limitation", async (t) => {
   const lines = new Lines();
   const r = runState(t, { log: new Logger(lines) });
   const snap = { compare: () => [] } as unknown as Snapshot;
 
-  verifyOriginal(r, snap);
+  await verifyOriginal(r, snap, new AbortController().signal);
 
   assert.deepEqual(r.limitations, []);
   assert.equal(r.unverified, false);

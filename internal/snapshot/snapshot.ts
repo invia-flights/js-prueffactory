@@ -2,6 +2,13 @@
 // copy of its files that Checks work from, and the final re-hash that proves
 // the Original was not modified. It never writes to the Original.
 //
+// The copy and the final comparison are asynchronous: they look at the signal
+// of the Run between files and after every 8 MiB inside a file, and they give
+// the event loop a turn there, so an interrupt or the end of the Budget stops
+// them within a fraction of a second. Before a byte is copied, a walk adds up
+// the sizes of the files that will be copied and refuses a project above the
+// limit.
+//
 // Paths are held as byte strings (see gocompat/os.ts): Go keeps file names as
 // bytes, hashes those bytes and sorts by them, and a name that is not valid
 // UTF-8 must not be lost. Texts leave this module as Go would print them.
@@ -45,6 +52,45 @@ export interface Options {
   // an explicit report folder. The caller resolves symlinks before passing
   // them.
   readonly excludeAbs?: readonly string[];
+  // signal ends the copy or the comparison: it rejects with an
+  // AbortedError. Without one, nothing stops them.
+  readonly signal?: AbortSignal;
+  // maxBytes is the most that take copies, in bytes of regular files without
+  // node_modules and .git. Without one, take copies any size.
+  readonly maxBytes?: number;
+}
+
+// AbortedError is what take and compare reject with when the signal of the
+// options ended. The caller says why it ended.
+export class AbortedError extends Error {
+  constructor() {
+    super("the Snapshot work was stopped by its signal");
+    this.name = "AbortedError";
+  }
+}
+
+// TooLargeError is what take rejects with when the project holds more than
+// the limit. Nothing was copied.
+export class TooLargeError extends Error {
+  readonly bytes: number;
+  readonly limit: number;
+  constructor(bytes: number, limit: number) {
+    super(
+      `the project holds ${gibibytes(bytes)} GiB without node_modules and .git; a Run copies it and accepts at most ${gibibytes(limit)} GiB`,
+    );
+    this.name = "TooLargeError";
+    this.bytes = bytes;
+    this.limit = limit;
+  }
+}
+
+// gibibytes writes a size in GiB with two significant digits, rounded up: a
+// project that is over the limit never reads as exactly the limit.
+function gibibytes(bytes: number): string {
+  const n = bytes / 1024 ** 3;
+  if (n <= 0) return "0";
+  const scale = 10 ** (1 - Math.floor(Math.log10(n)));
+  return String(Number((Math.ceil(n * scale) / scale).toPrecision(2)));
 }
 
 // Limitation is something the Snapshot could not take over.
@@ -81,8 +127,8 @@ export class Snapshot {
 
   // compare re-hashes the Original with the same algorithm and exclusions
   // and returns the relative paths that differ from the Snapshot, sorted.
-  compare(root: string, opts: Options = {}): string[] {
-    const now = scan(root, opts, "").entries;
+  async compare(root: string, opts: Options = {}): Promise<string[]> {
+    const now = (await scan(root, opts, "")).entries;
     const changed = new Set<string>();
     for (const [p, h] of this.#entries) {
       if (now.get(p) !== h) changed.add(p);
@@ -150,7 +196,20 @@ export class Snapshot {
 
 // take copies the files of root into dest, which must not exist yet or be
 // empty. The root must already be resolved (no symlinks in its own path).
-export function take(root: string, dest: string, opts: Options = {}): Snapshot {
+// With maxBytes it first adds up the sizes of the files it would copy and
+// rejects with a TooLargeError, before anything is written, when they are
+// more. It rejects with an AbortedError when the signal ends, and then
+// removes what it copied.
+export async function take(
+  root: string,
+  dest: string,
+  opts: Options = {},
+): Promise<Snapshot> {
+  const pacer = new Pacer(opts.signal);
+  if (opts.maxBytes !== undefined) {
+    const bytes = await measure(root, opts, pacer);
+    if (bytes > opts.maxBytes) throw new TooLargeError(bytes, opts.maxBytes);
+  }
   try {
     mkdirSync(dest, { recursive: true, mode: 0o755 });
   } catch (err) {
@@ -158,7 +217,7 @@ export function take(root: string, dest: string, opts: Options = {}): Snapshot {
   }
   let sc: ScanResult;
   try {
-    sc = scan(root, opts, dest);
+    sc = await scan(root, opts, dest);
   } catch (err) {
     rmSync(dest, { recursive: true, force: true });
     throw err instanceof GoError
@@ -208,10 +267,19 @@ function kindOf(d: Dirent<Buffer> | Stats): Kind {
 
 const skipDir = Symbol("skipDir");
 
+// checkEveryBytes is how much of one file is read between two looks at the
+// signal.
+const checkEveryBytes = 8 * 1024 * 1024;
+
 // scan walks root once, in the order of filepath.WalkDir (each folder's
 // names sorted by their bytes). With a non-empty dest it also copies what it
 // keeps.
-function scan(rootText: string, opts: Options, destText: string): ScanResult {
+async function scan(
+  rootText: string,
+  opts: Options,
+  destText: string,
+): Promise<ScanResult> {
+  const pacer = new Pacer(opts.signal);
   const root = byteString(rootText);
   const dest = destText === "" ? "" : byteString(destText);
   const entries = new Map<string, string>();
@@ -223,11 +291,8 @@ function scan(rootText: string, opts: Options, destText: string): ScanResult {
     limitations.push({ code, message, path });
   };
 
-  const visit = (
-    path: string,
-    d: Kind | null,
-    err: GoError | null,
-  ): typeof skipDir | undefined => {
+  const visit: Visit = async (path, d, err) => {
+    await pacer.check();
     const r = rel(root, path) ?? path;
     if (err !== null) {
       limit("unreadable_path", `cannot read ${r}: ${err.message}`, r);
@@ -267,7 +332,7 @@ function scan(rootText: string, opts: Options, destText: string): ScanResult {
         }
       }
     } else if (d.regular) {
-      addFile(path, r, dest, entries, limit);
+      await addFile(path, r, dest, entries, limit, pacer);
     } else {
       limit(
         "special_file",
@@ -278,7 +343,7 @@ function scan(rootText: string, opts: Options, destText: string): ScanResult {
     return undefined;
   };
 
-  walkDir(root, visit);
+  await walkDir(root, visit);
 
   const paths = [...entries.keys()].sort(byteOrder);
   const h = createHash("sha256");
@@ -299,22 +364,22 @@ type Visit = (
   path: string,
   d: Kind | null,
   err: GoError | null,
-) => typeof skipDir | undefined;
+) => Promise<typeof skipDir | undefined>;
 
 // walkDir is filepath.WalkDir over byte-string paths.
-function walkDir(root: string, visit: Visit): void {
+async function walkDir(root: string, visit: Visit): Promise<void> {
   let st: Stats;
   try {
     st = lstatSync(fsPath(root));
   } catch (err) {
-    visit(root, null, pathError("lstat", root, err));
+    await visit(root, null, pathError("lstat", root, err));
     return;
   }
-  walkEntry(root, kindOf(st), visit);
+  await walkEntry(root, kindOf(st), visit);
 }
 
-function walkEntry(path: string, d: Kind, visit: Visit): void {
-  if (visit(path, d, null) === skipDir || !d.dir) return;
+async function walkEntry(path: string, d: Kind, visit: Visit): Promise<void> {
+  if ((await visit(path, d, null)) === skipDir || !d.dir) return;
   let list: Dirent<Buffer>[];
   try {
     list = readdirSync(fsPath(path), {
@@ -322,12 +387,77 @@ function walkEntry(path: string, d: Kind, visit: Visit): void {
       encoding: "buffer",
     });
   } catch (err) {
-    if (visit(path, d, pathError("open", path, err)) === skipDir) return;
+    if ((await visit(path, d, pathError("open", path, err))) === skipDir)
+      return;
     list = [];
   }
   const named = list.map((e) => [e.name.toString("latin1"), e] as const);
   named.sort(([a], [b]) => byteOrder(a, b));
-  for (const [name, e] of named) walkEntry(join(path, name), kindOf(e), visit);
+  for (const [name, e] of named) {
+    await walkEntry(join(path, name), kindOf(e), visit);
+  }
+}
+
+// measure adds up the sizes of the regular files that take would copy: the
+// same walk and the same exclusions, but no content is read.
+async function measure(
+  rootText: string,
+  opts: Options,
+  pacer: Pacer,
+): Promise<number> {
+  const root = byteString(rootText);
+  const excluded = new Set(
+    (opts.excludeAbs ?? []).map((abs) => byteString(clean(abs))),
+  );
+  let total = 0;
+  await walkDir(root, async (path, d, err) => {
+    await pacer.check();
+    if (err !== null || d === null) return d?.dir ? skipDir : undefined;
+    const r = rel(root, path) ?? path;
+    if (r === ".") return undefined;
+    if (d.dir) {
+      return basename(path) === "node_modules" ||
+        r === ".git" ||
+        excluded.has(path)
+        ? skipDir
+        : undefined;
+    }
+    if (d.regular && r !== ".git") {
+      try {
+        total += lstatSync(fsPath(path)).size;
+      } catch {
+        // the copy reports a file it cannot read
+      }
+    }
+    return undefined;
+  });
+  return total;
+}
+
+// Pacer is how the copy and the comparison look at their signal. check gives
+// the event loop a turn when it has been more than a few milliseconds since
+// the last one (always with force) and rejects when the signal ended.
+class Pacer {
+  readonly #signal: AbortSignal | undefined;
+  #last = performance.now();
+
+  constructor(signal: AbortSignal | undefined) {
+    this.#signal = signal;
+  }
+
+  async check(force = false): Promise<void> {
+    this.#throwIfAborted();
+    if (!force && performance.now() - this.#last < 5) return;
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+    this.#last = performance.now();
+    this.#throwIfAborted();
+  }
+
+  #throwIfAborted(): void {
+    if (this.#signal?.aborted === true) throw new AbortedError();
+  }
 }
 
 // walkCopy lists the entries below dir (a byte string), sorted, with their
@@ -386,13 +516,14 @@ async function writeFileEntry(
   }
 }
 
-function addFile(
+async function addFile(
   path: string,
   r: string,
   dest: string,
   entries: Map<string, string>,
   limit: (code: string, message: string, path: string) => void,
-): void {
+  pacer: Pacer,
+): Promise<void> {
   const unreadable = (err: GoError) => {
     limit("unreadable_path", `cannot read ${r}: ${err.message}`, r);
   };
@@ -425,7 +556,12 @@ function addFile(
     }
     let copyErr: GoError | undefined;
     const buf = Buffer.alloc(64 << 10);
+    let sinceCheck = 0;
     for (;;) {
+      if (sinceCheck >= checkEveryBytes) {
+        sinceCheck = 0;
+        await pacer.check(true);
+      }
       let n: number;
       try {
         n = readSync(fd, buf);
@@ -434,6 +570,7 @@ function addFile(
         break;
       }
       if (n === 0) break;
+      sinceCheck += n;
       sum.update(buf.subarray(0, n));
       if (out >= 0) {
         try {

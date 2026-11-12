@@ -46,6 +46,8 @@ import {
 } from "./redaction.ts";
 import { executeAll } from "./schedule.ts";
 import { takeSnapshot, verifyOriginal } from "./source.ts";
+
+export { ErrInterruptedBeforeTheRun } from "./source.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 /** Config is everything a Run needs. The front end validates it first. */
@@ -327,7 +329,7 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     r.shared = new Shared();
     await executeAll(r, signal);
     collectNpmrcSecrets(r);
-    verifyOriginal(r, snap);
+    await verifyOriginal(r, snap, signal);
     await r.cleanup();
 
     const set = assemble(r, signal, snap, proj, sel);
