@@ -38,6 +38,10 @@ export interface Limits {
   serviceReadyMs: number;
   /** servicePollMs is how often the probe of a test Service runs. */
   servicePollMs: number;
+  /** pullRetryFirstMs is the wait after the first failed attempt to pull an image. */
+  pullRetryFirstMs: number;
+  /** pullRetrySecondMs is the wait after the second failed attempt to pull an image. */
+  pullRetrySecondMs: number;
   /** snapshotMaxBytes is the most that a Run copies of the Original, node_modules and .git not counted. */
   snapshotMaxBytes: number;
 }
@@ -62,6 +66,8 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   cleanupLockWaitMs: 5_000,
   serviceReadyMs: minute,
   servicePollMs: 250,
+  pullRetryFirstMs: 2_000,
+  pullRetrySecondMs: 10_000,
   snapshotMaxBytes: 4 * 1024 ** 3,
 });
 

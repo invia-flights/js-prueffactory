@@ -22,6 +22,7 @@ import {
   timeLimit,
 } from "./budget.ts";
 import { prepare } from "./docker.ts";
+import { failedImage, imagePullFailed } from "./images.ts";
 import type { RunState } from "./engine.ts";
 import {
   deselectedResult,
@@ -113,12 +114,16 @@ export async function executeAll(
     linkAfter(jobs);
     const start = async (j: Job): Promise<ExecResult> => {
       let res = blockedByPrerequisite(r, j.p);
+      // The Preparation phase has finished when a Docker execution starts.
+      const lostImage = j.needsDocker ? failedImage(r, j.p) : undefined;
       if (res !== null) {
         r.log.print(
           `not running ${j.p.entry.id} in ${j.p.context.id}: ${res.exec.reason ?? ""}`,
         );
       } else if (j.needsDocker && prepareErr !== null) {
         res = failedPreparation(r, signal, budget.signal, j.p, prepareErr);
+      } else if (lostImage !== undefined) {
+        res = imagePullFailed(r, j.p, lostImage);
       } else {
         res = await execute(r, signal, budget.signal, j.p, j.needsDocker);
       }
@@ -478,6 +483,7 @@ async function safeRun(
       input.advisoryError = r.advisory.err;
       input.kubernetesSchemaVolume = r.kubernetesSchemas.volume;
       input.kubernetesSchemaError = r.kubernetesSchemas.err;
+      input.imagePullFailures = r.pullFailures;
     }
     return await p.check.run(signal, input);
   } catch (v) {

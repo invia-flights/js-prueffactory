@@ -234,11 +234,17 @@ export async function startServices(
   for (const s of services) {
     const family = serviceFamilyNamed(s.family);
     let name: string;
+    const image = family === undefined ? "" : imageRef(family.image);
     try {
+      // The Preparation phase could not pull this image: the Service cannot
+      // start, which ends the suite as any other Service that does not start.
+      if (input.imagePullFailures.has(image)) {
+        throw new Error(`the image ${image} could not be pulled`);
+      }
       name = await drv.startService(signal, {
         name: "svc-" + suffix + "-" + s.name,
         alias: s.name,
-        image: family === undefined ? "" : imageRef(family.image),
+        image,
         env: Object.fromEntries(s.env ?? []),
         network: net,
         cpus: ServiceCPUs,
