@@ -164,6 +164,10 @@ export class Project {
   dotEnv = new Map<string, string>();
   // composeProblems lists the compose files that could not be read.
   composeProblems: ComposeProblem[] = [];
+  // runKey stands for the Run that discovered the project. The views that
+  // withTestFiles makes copy it, so they share what is kept per Run (the
+  // target index of the checks folder), and another Run has another key.
+  readonly runKey: object = {};
 
   constructor(root: string) {
     this.root = root;

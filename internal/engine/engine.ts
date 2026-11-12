@@ -19,6 +19,7 @@ import { catalog } from "../checks/catalog.ts";
 import { applicabilityWarning } from "../checks/placement.ts";
 import { resolve, type Selection } from "../checks/selection.ts";
 import { Shared } from "../checks/shared.ts";
+import { releaseTargetIndex } from "../checks/target_index.ts";
 import { discover, type Project } from "../discovery/discovery.ts";
 import type { Driver, Info } from "../docker/driver.ts";
 import { withCancel, done } from "../gocompat/context.ts";
@@ -342,6 +343,10 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     return { exitCode: set.run.exit_code, reportDir: cfg.reportDir };
   } finally {
     await r.cleanup();
+    // The target index lives for the length of the Run.
+    if (r.proj !== null) {
+      releaseTargetIndex(r.proj);
+    }
   }
 }
 
