@@ -494,6 +494,8 @@ The tool never compares a Run against an earlier version of the project or a ref
 
 **The network.** `npm ci` runs in the Preparation phase with internet access, **including the project's lifecycle scripts**. Treat a Run like `npm ci` of that project in Docker. In the Execution phase every container runs on a Docker network created with `--internal`, so project code reaches only the Run's own Services. A probe checks this in every Run. If the probe gets out, the Report adds the Limitation `network_not_isolated` and stderr warns. Containers get no environment variables from your machine.
 
+**Resources of a container.** Every container that runs project or tool code has a limit on CPUs and memory (see Time limits and resources) and two more: a swap limit equal to its memory limit (`--memory-swap`), so a program that allocates without end is stopped at its memory limit instead of pushing the host into swap, and the `json-file` log driver with a size cap of 64 MiB in two files (`--log-opt max-size=64m --log-opt max-file=2`), so a Suite that prints for half an hour cannot fill the disk of the Docker daemon. What the tool reads is unchanged: it reads the output of a container through the attached stream, which the log cap does not touch, and it reads the tail of a Service's log with `docker logs`, which shows the newest lines. A host whose kernel has no swap accounting makes Docker print a warning when it creates the container; the limit is then not enforced by the kernel, and the Run goes on.
+
 **Secrets.** gitleaks scans every Run. Each value it flags, every credential in the project's `.npmrc`, and secret-looking values in `.env` files and compose `environment` sections become `[REDACTED]` in every file the tool writes. The Report counts the redactions and lists the env variables it left readable.
 
 **Docker images.** Each image is pulled on its own, with up to three attempts and waits of 2 and 10 seconds between them. An answer that says the image does not exist or that access is denied is not tried again. An image that still cannot be pulled costs only the Checks that need it (reason code `image_pull_failed`); the Snapshot is streamed into its volume with any image that was pulled, and only when no image could be pulled does Docker setup fail for every Check that needs a container. The progress lines of a failed pull carry no text of the registry; its last line is the artifact `image-pull.txt` of the Checks that needed the image, and it passes the redaction like other tool text.
@@ -540,8 +542,8 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 | Any other Check | 10 minutes |
 | Wait for a Service to become healthy | 60 seconds |
 | Checks in parallel | the smallest of half the Docker daemon's CPUs, its memory divided by 4 GiB (rounded down) and 4, and at least 1. A daemon that reports no memory is judged by its CPUs. When memory lowers the number, stderr says so; with less than 4 GiB it warns that a container may be stopped for lack of memory. `report.json` holds the number in `run.docker.parallel_checks` and `report.md` shows it |
-| Project and tool containers | 2 CPUs, 4 GB memory each |
-| Service containers | 1 CPU, 1 GB memory each |
+| Project and tool containers | 2 CPUs, 4 GB memory each, swap equal to the memory limit (none beyond it), log of at most 64 MiB in two files |
+| Service containers | 1 CPU, 1 GB memory each, swap equal to the memory limit, log of at most 64 MiB in two files |
 | Size of the project that a Run copies (Snapshot), `node_modules` and `.git` not counted | 4 GiB |
 | Lockfile and `package.json` read on the host | 16 MiB each |
 | YAML or JSON file read to find targets | 16 MiB |

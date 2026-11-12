@@ -43,6 +43,7 @@ import {
   LimitedBuffer,
   maxCapture,
   NetworkNone,
+  resourceLimits,
   trimSpace,
   volumeName,
 } from "./common.ts";
@@ -765,7 +766,7 @@ export class Driver {
     if (memoryMB <= 0 || memoryMB > ContainerMemoryMB) {
       memoryMB = ContainerMemoryMB;
     }
-    args.push("--cpus", String(cpus), "--memory", `${String(memoryMB)}m`);
+    appendAll(args, resourceLimits(cpus, memoryMB));
     if (spec.workDir !== undefined && spec.workDir !== "") {
       args.push("--workdir", spec.workDir);
     }
