@@ -3,9 +3,12 @@
 // (config/depcruise.json), no Docker. The answer goes through the reader the
 // Run uses and the Check's interpretation. Needs `npm run test:toolset`.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { tempDir } from "../testkit/fs.testutil.ts";
 import { runHelper, toolsetModules } from "../testkit/toolset.testutil.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import "./all.ts";
@@ -81,3 +84,62 @@ test("the helper with the Check's rules finds a cycle and an import of a package
   );
   assert.match(unresolved?.message ?? "", /left-pad-not-declared/);
 });
+
+test(
+  "the helper cruises 25,000 files whose names together are longer than a command line can be",
+  { timeout: 300_000 },
+  (t) => {
+    // Two folders with long names and a long file name: about 300 bytes per
+    // path, 7.5 MB for the list, more than any system accepts as arguments.
+    const folder = join("a".repeat(110), "b".repeat(110));
+    const names: string[] = [];
+    const root = tempDir(t, "jspf-cruise-");
+    mkdirSync(join(root, folder), { recursive: true });
+    writeFileSync(
+      join(root, "package.json"),
+      '{"name":"many-files","version":"1.0.0"}\n',
+    );
+    for (let i = 0; i < 25_000; i++) {
+      const rel = join(
+        folder,
+        `f${String(i).padStart(5, "0")}${"c".repeat(70)}.js`,
+      );
+      writeFileSync(join(root, rel), `module.exports = ${String(i)};\n`);
+      names.push(rel);
+    }
+    // The names do not fit on the command line of this system, which is what
+    // makes the test say something.
+    const probe = spawnSync(
+      process.execPath,
+      ["-e", "0", "--", ...names.map((n) => "./" + n)],
+      { cwd: root },
+    );
+    assert.equal(
+      (probe.error as NodeJS.ErrnoException | undefined)?.code,
+      "E2BIG",
+      "the names are too short to pass the limit of this system",
+    );
+
+    const answer = runHelper(
+      t,
+      "depcruise.js",
+      JSON.stringify({
+        depcruise: join(
+          toolsetModules(),
+          "dependency-cruiser",
+          "bin",
+          "dependency-cruiser.mjs",
+        ),
+        config: rules,
+        root,
+        files: names,
+      }),
+    );
+    assert.equal(answer.status, 0, answer.stderr);
+    const out = parseCruiseResult(answer.stdout);
+
+    assert.equal(out.error, "");
+    assert.equal(out.total_cruised, 25_000);
+    assert.deepEqual(out.violations, []);
+  },
+);

@@ -11,7 +11,9 @@
 // The names in `files` come from the project. dependency-cruiser reads its
 // arguments as globs, and the Go side only passes names that are not globs. The
 // `./` prefix and `--` keep a name such as "-x.js" from ever reading as an
-// option. The tool reads no configuration of the project: the rule file is
+// option. The names do not travel on a command line, whose length the system
+// limits: they are a file in a folder of ours, and file-list-tool.js (in the
+// folder of this script) starts the tool with them as its arguments. The tool reads no configuration of the project: the rule file is
 // ours, and only package.json (for the dependency types) and the installed
 // dependencies are looked at.
 
@@ -41,9 +43,14 @@ const files = input.files.filter((f) => {
   }
 });
 
+const listFile = path.join(work, "files.json");
+fs.writeFileSync(listFile, JSON.stringify(files.map((f) => "./" + f)));
+
 const run = spawnSync(
   process.execPath,
   [
+    path.join(__dirname, "file-list-tool.js"),
+    listFile,
     input.depcruise,
     "--config",
     input.config,
@@ -52,7 +59,6 @@ const run = spawnSync(
     "--output-to",
     outFile,
     "--",
-    ...files.map((f) => "./" + f),
   ],
   {
     cwd: input.root,

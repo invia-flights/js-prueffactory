@@ -105,6 +105,7 @@ export default defineConfig(
       sourceType: "commonjs",
       globals: {
         Buffer: "readonly",
+        __dirname: "readonly",
         console: "readonly",
         process: "readonly",
         setTimeout: "readonly",

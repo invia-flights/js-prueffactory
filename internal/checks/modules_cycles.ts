@@ -34,6 +34,7 @@ import { newFinding, newLimitation } from "../resultset/zero.ts";
 import { ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { cutList } from "./cut_text.ts";
+import { fileListHelper } from "./file_list_tool.ts";
 import {
   failedToRun,
   helperFailed,
@@ -359,6 +360,7 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
         "cruise",
         res.command ?? [],
         { path: "/jspf/depcruise.js", mode: 0o644, content: cruiseScript },
+        fileListHelper,
         { path: "/jspf/depcruise.json", mode: 0o644, content: cruiseRules },
         { path: "/jspf/input.json", mode: 0o644, content: helperIn },
       ),
