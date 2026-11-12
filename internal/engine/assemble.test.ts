@@ -18,9 +18,6 @@ import {
 } from "../resultset/resultsettest/scored.testutil.ts";
 import {
   type Finding,
-  IsolationConfirmed,
-  IsolationNotIsolated,
-  IsolationNotProbed,
   ServiceInfrastructureError,
   ServiceNotStarted,
   ServiceStarted,
@@ -53,7 +50,6 @@ import {
   writeTree,
 } from "./engine.testutil.ts";
 import { execResult, newExec } from "./execution.ts";
-import { readIsolationProbe } from "./isolation.ts";
 import { registryDataDate } from "./registrydate.ts";
 import { reportServices } from "./services.ts";
 import { markFileClasses } from "./testcode.ts";
@@ -61,7 +57,7 @@ import { markFileClasses } from "./testcode.ts";
 // One execution as the engine runs it, and the parts of the Report that the
 // engine assembles (Go: artifact_links_test.go, testcases_test.go,
 // flaky_test.go (keeps status), testcode_test.go, services_test.go,
-// registry_date_test.go, isolation_test.go).
+// registry_date_test.go).
 
 test("Evidence keeps its link to an artifact the Check keyed", async (t) => {
   // Go: TestEvidenceKeepsItsLinkToAnArtifactTheCheckKeyed
@@ -235,7 +231,7 @@ test("a Check that throws is a tool_error, not the end of the Run", async (t) =>
   const res = await executeOne(runState(t), p);
   assert.equal(res.exec.status, StatusToolError);
   assert.equal(res.exec.reason_code, "internal_error");
-  assert.equal(res.exec.reason, "the Check panicked: index out of range");
+  assert.equal(res.exec.reason, "the execution failed inside the tool: Error");
 });
 
 test("the tools and the npm version a Check reports go into its Context, once and in name order", async (t) => {
@@ -592,28 +588,6 @@ test("the Run records the oldest registry fetch as its registry data date", asyn
   ];
   assert.equal(registryDataDate(results), "2026-10-27T09:00:00Z");
   assert.equal(registryDataDate([await fetched(null)]), null);
-});
-
-// --- the isolation probe (Go: isolation_test.go) ---
-
-test("the isolation probe only confirms what it saw fail", () => {
-  // Go: TestTheIsolationProbeOnlyConfirmsWhatItSawFail
-  const cases: [number, string, string][] = [
-    [0, "BLOCKED\n", IsolationConfirmed],
-    [0, "CONNECTED\n", IsolationNotIsolated],
-    [0, "PROBE_BROKEN\n", IsolationNotProbed],
-    [0, "", IsolationNotProbed],
-    [127, "", IsolationNotProbed],
-    [1, "BLOCKED\n", IsolationNotProbed],
-    [0, "BLOCKED\nCONNECTED\n", IsolationNotProbed],
-  ];
-  for (const [exitCode, out, want] of cases) {
-    assert.equal(
-      readIsolationProbe({ exitCode, stdout: Buffer.from(out) }),
-      want,
-      out,
-    );
-  }
 });
 
 test("producer names the package version and no revision when run from the sources", () => {

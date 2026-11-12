@@ -42,7 +42,7 @@ import {
 import { imageRef } from "../toolset/toolset.ts";
 import { failedToRun } from "./helper_result.ts";
 import { shownService } from "./service_not_started.ts";
-import { shownEnvName } from "./shown_text.ts";
+import { shownEnvName, shownImage } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";
 
 /**
@@ -73,7 +73,7 @@ function serviceReport(
     compose_service: s.name,
     image: null,
     image_digest: null,
-    declared_image: s.declared,
+    declared_image: shownImage(s.declared),
     context_ids: [ctxID],
     status,
     reason: reason === "" ? null : reason,

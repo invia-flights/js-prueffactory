@@ -1,16 +1,18 @@
 // The test Services in the Preparation phase and in the Report (Go:
 // services.go).
+import { shorten } from "../checks/cut_text.ts";
 import {
   initServiceNotStarted,
   shownService,
 } from "../checks/service_not_started.ts";
-import { shownCommand } from "../checks/shown_text.ts";
+import { shownCommand, shownImage, shownPath } from "../checks/shown_text.ts";
 import {
   type InitService,
   type Project,
   startable,
 } from "../discovery/discovery.ts";
 import { sortStrings } from "../gocompat/strings.ts";
+import { quote } from "../resultset/quote.ts";
 import type { Limitation, Service } from "../resultset/types.ts";
 import {
   ServiceBlocked,
@@ -110,7 +112,7 @@ export function reportServices(
           reason_code: "service_version_differs",
           check_id: "tests.existing",
           path: s.file,
-          message: `The compose file declares ${s.declared} for Service ${s.name}, but the Run starts the pinned ${f === undefined ? "" : `${f.image.repo}:${f.image.tag}`}, so tests that depend on the declared version may behave differently.`,
+          message: `The compose file declares ${shownImage(s.declared)} for Service ${s.name}, but the Run starts the pinned ${f === undefined ? "" : `${f.image.repo}:${f.image.tag}`}, so tests that depend on the declared version may behave differently.`,
         });
       }
       continue;
@@ -120,7 +122,7 @@ export function reportServices(
       compose_service: s.name,
       image: null,
       image_digest: null,
-      declared_image: s.declared,
+      declared_image: shownImage(s.declared),
       context_ids: [],
       status: ServiceNotStarted,
       reason: notStartedReason(s.notStarted?.reason, inits.get(s.name)),
@@ -131,10 +133,22 @@ export function reportServices(
       reason_code: "compose_file_unreadable",
       check_id: null,
       path: p.path,
-      message: `The compose file ${p.path} was not read: ${p.reason}. Services it declares are missing from this Run.`,
+      message: `The compose file ${shownPath(p.path)} was not read: ${composeProblemText(p.reason)}. Services it declares are missing from this Run.`,
     });
   }
   return [services, limits];
+}
+
+/**
+ * composeProblemText is why a compose file was not read, for a Limitation. The
+ * reasons of discovery name no path of the host. What the YAML parser says
+ * quotes text of the file, so it stands in a capped code span.
+ */
+function composeProblemText(reason: string): string {
+  const lead = "it is not valid YAML of the compose format: ";
+  return reason.startsWith(lead)
+    ? lead + quote(shorten(reason.slice(lead.length), 200))
+    : reason;
 }
 
 /**
