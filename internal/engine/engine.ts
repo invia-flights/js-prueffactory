@@ -20,7 +20,8 @@ import { applicabilityWarning } from "../checks/placement.ts";
 import { resolve, type Selection } from "../checks/selection.ts";
 import { Shared } from "../checks/shared.ts";
 import { releaseTargetIndex } from "../checks/target_index.ts";
-import { discover, type Project } from "../discovery/discovery.ts";
+import { scanTargets } from "../checks/target_scan.ts";
+import { discoverAsync, type Project } from "../discovery/discovery.ts";
 import type { Driver, Info } from "../docker/driver.ts";
 import { withCancel, done } from "../gocompat/context.ts";
 import type { Duration } from "../gocompat/time.ts";
@@ -46,7 +47,11 @@ import {
   type SecretScan,
 } from "./redaction.ts";
 import { executeAll } from "./schedule.ts";
-import { takeSnapshot, verifyOriginal } from "./source.ts";
+import {
+  ErrInterruptedBeforeTheRun,
+  takeSnapshot,
+  verifyOriginal,
+} from "./source.ts";
 
 export { ErrInterruptedBeforeTheRun } from "./source.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -310,8 +315,7 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
   // once, and the normal path calls it before the Report is written.
   try {
     const snap = await takeSnapshot(r, signal);
-    const proj = discover(snap.dir);
-    r.proj = proj;
+    const proj = await discoverBeforeTheRun(snap.dir, signal, r);
     // Known before any container runs, so that Checks can redact what a
     // Service logs before they put it in a reason.
     collectServiceSecrets(r, proj);
@@ -349,6 +353,32 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     if (r.proj !== null) {
       releaseTargetIndex(r.proj);
     }
+  }
+}
+
+/**
+ * discoverBeforeTheRun is Discovery and the scan of the target files, which
+ * give the event loop a turn at least every 50 ms. An interrupt that ends them
+ * is an interrupt before the Run started, as one during the Snapshot copy:
+ * no Report is written. The Project is kept in r.proj as soon as it exists, so
+ * that the end of the Run releases its target index also when the scan was
+ * interrupted.
+ */
+async function discoverBeforeTheRun(
+  dir: string,
+  signal: AbortSignal,
+  r: RunState,
+): Promise<Project> {
+  try {
+    const proj = await discoverAsync(dir, signal);
+    r.proj = proj;
+    await scanTargets(proj, signal);
+    return proj;
+  } catch (err) {
+    if (signal.aborted) {
+      throw ErrInterruptedBeforeTheRun;
+    }
+    throw err;
   }
 }
 

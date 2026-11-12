@@ -11,13 +11,17 @@ import {
 } from "../lockfile/load.ts";
 import { type Manifest, parseManifest } from "../lockfile/manifest.ts";
 import type { Package } from "./discovery.ts";
+import type { Steps } from "./steps.ts";
 import { readConfig } from "./tsemit.ts";
 
 // readInstallInfo decides how the dependencies of every package get
 // installed: with npm, from a lockfile or without, or not at all because the
 // package uses another package manager or sits in an npm workspace. npm is
 // the only package manager the tool installs with.
-export function readInstallInfo(root: string, pkgs: readonly Package[]): void {
+export function* readInstallInfo(
+  root: string,
+  pkgs: readonly Package[],
+): Steps<void> {
   const manifests = new Map<string, Manifest | null>();
   for (const pkg of pkgs) {
     const dir = joinPath(root, pkg.path);
@@ -59,6 +63,7 @@ export function readInstallInfo(root: string, pkgs: readonly Package[]): void {
           "the package.json is a symbolic link to a file outside the project, and js-prueffactory does not read it",
       };
     }
+    yield;
   }
   for (const pkg of pkgs) {
     if (pkg.installUnsupported !== null) continue;
@@ -69,6 +74,7 @@ export function readInstallInfo(root: string, pkgs: readonly Package[]): void {
         reason: `the package is a member of the npm workspace of ${workspaceName(ws)}, and js-prueffactory does not support npm workspaces`,
       };
     }
+    yield;
   }
 }
 

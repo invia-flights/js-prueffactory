@@ -3,6 +3,7 @@ import { join as joinPath } from "node:path";
 import { clean, ext, isAbs } from "../gocompat/path.ts";
 import { type ComposeService, startable } from "./compose.ts";
 import type { Package, Project } from "./discovery.ts";
+import type { Steps } from "./steps.ts";
 import { readMain, readScripts } from "./testfiles.ts";
 import { splitSteps } from "./testchain.ts";
 import { assignment } from "./testcommand.ts";
@@ -262,8 +263,15 @@ function sameImage(a: ComposeService, b: ComposeService): boolean {
  * service with a `build:` section and no command, which runs the image's own
  * start command. Its image still counts as the project's own for the others.
  */
-export function findInitServices(root: string, proj: Project): InitService[] {
-  const facts = proj.packages.map((p) => packageFacts(root, p));
+export function* findInitServices(
+  root: string,
+  proj: Project,
+): Steps<InitService[]> {
+  const facts: PackageFacts[] = [];
+  for (const p of proj.packages) {
+    facts.push(packageFacts(root, p));
+    yield;
+  }
   const byName = new Map(proj.services.map((s) => [s.name, s]));
 
   // packageOf is the package a command's script or file belongs to, or null.

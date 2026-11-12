@@ -8,7 +8,8 @@ import { implementation } from "../checks/check.ts";
 import { list } from "../checks/listing.ts";
 import { resolveFast } from "../checks/selection.ts";
 import { releaseTargetIndex } from "../checks/target_index.ts";
-import { discover } from "../discovery/discovery.ts";
+import { scanTargets } from "../checks/target_scan.ts";
+import { discoverAsync } from "../discovery/discovery.ts";
 import { quote } from "../gocompat/fmt.ts";
 import { listChecksJSON, listChecksMarkdown } from "../render/listchecks.ts";
 import {
@@ -90,10 +91,9 @@ export async function runListChecks(
   stderr: Writable,
   signal: AbortSignal,
 ): Promise<number> {
-  // The interrupt is seen when the event loop next turns: here, before
-  // Discovery, and again after it, because Discovery itself does not return to
-  // the event loop. Reacting inside a long Discovery is the work of
-  // survive-hostile-input ticket 09.
+  // Discovery and the scan of the target files give the event loop a turn at
+  // least every 50 ms and end as soon as the signal has ended; the listing
+  // that follows reads answers the scan has found.
   if (signal.aborted) {
     return ExitInterrupted;
   }
@@ -103,9 +103,10 @@ export async function runListChecks(
       throw new Error("the Selection was not resolved");
     }
     const original = resolveOriginal(opts.path);
-    const proj = discover(original);
+    const proj = await discoverAsync(original, signal);
     let listing;
     try {
+      await scanTargets(proj, signal);
       listing = list(
         proj,
         catalogEntries(),
@@ -122,12 +123,19 @@ export async function runListChecks(
         ? listChecksJSON(listing)
         : listChecksMarkdown(listing);
   } catch (err) {
+    if (isAborted(signal)) {
+      return ExitInterrupted;
+    }
     stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
     return ExitInternalError;
   }
   await turnOfTheEventLoop();
   return writeListing(out, stdout, signal);
 }
+
+// isAborted reads the flag through a call, so that TypeScript does not keep
+// the value it had before an await.
+const isAborted = (s: AbortSignal): boolean => s.aborted;
 
 // A chunk of the listing is at most this long, so that a long listing is
 // written in turns of the event loop and an interrupt is seen between them.

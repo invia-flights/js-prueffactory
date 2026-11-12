@@ -36,6 +36,7 @@ import {
   readServiceRefs,
   type ServiceRef,
 } from "./service_refs.ts";
+import { finish, finishAsync, type Steps } from "./steps.ts";
 import type { TestSetup, Unsupported } from "./testcommand.ts";
 import { readTestInfo, usesMocha } from "./testfiles.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -191,22 +192,44 @@ export class Project {
 
 // discover reads root. It never follows symlinks and never reads outside it.
 // It throws an Error "discovery: <Go's error text>" when a folder cannot be
-// read.
+// read. It works without a turn of the event loop: a Run and `list-checks`
+// use discoverAsync, which gives the same Project.
 export function discover(root: string): Project {
+  return finish(discovering(root));
+}
+
+// discoverAsync is discover that gives the event loop a turn at least every
+// 50 ms and stops when signal ends: it rejects as a Docker call does for a
+// signal that has ended, with "context canceled" or "context deadline
+// exceeded".
+export function discoverAsync(
+  root: string,
+  signal: AbortSignal,
+): Promise<Project> {
+  return finishAsync(discovering(root), signal);
+}
+
+// discovering is the work of discover and discoverAsync, which yield between
+// the items it loops over.
+function* discovering(root: string): Steps<Project> {
   const files: File[] = [];
   try {
-    walk(root, (rel) => {
-      files.push({
-        path: rel,
-        packageRel: "",
-        class: classify(rel),
-        contextID: "",
-      });
-    });
+    for (const rel of walk(root)) {
+      if (rel !== undefined) {
+        files.push({
+          path: rel,
+          packageRel: "",
+          class: classify(rel),
+          contextID: "",
+        });
+      }
+      yield;
+    }
   } catch (e) {
     throw new Error("discovery: " + errorMessage(e), { cause: e });
   }
   files.sort((a, b) => compareBytes(a.path, b.path));
+  yield;
 
   const proj = new Project(root);
   for (const f of files) {
@@ -234,29 +257,32 @@ export function discover(root: string): Project {
   proj.packages.forEach((pkg, i) => {
     pkg.contextID = "C-" + String(i + 2).padStart(4, "0");
   });
+  yield;
 
   for (const f of files) {
     const pkg = nearestPackage(proj.packages, f.path);
     if (pkg === null) {
       f.contextID = "C-0001";
       f.packageRel = f.path;
-      continue;
+    } else {
+      f.contextID = pkg.contextID;
+      f.packageRel =
+        pkg.path === "." ? f.path : trimPrefix(f.path, pkg.path + "/");
+      pkg.files.push({ ...f });
     }
-    f.contextID = pkg.contextID;
-    f.packageRel =
-      pkg.path === "." ? f.path : trimPrefix(f.path, pkg.path + "/");
-    pkg.files.push({ ...f });
+    yield;
   }
   proj.files = files;
 
   [proj.services, proj.composeProblems] = readCompose(root);
   proj.dotEnv = readDotEnv(join(root, ".env"));
-  readInstallInfo(root, proj.packages);
-  readNodeInfo(root, proj.packages);
-  readTestInfo(root, proj);
-  readServiceRefs(root, proj);
-  proj.initServices = findInitServices(root, proj);
-  readInitServiceRefs(root, proj);
+  yield;
+  yield* readInstallInfo(root, proj.packages);
+  yield* readNodeInfo(root, proj.packages);
+  yield* readTestInfo(root, proj);
+  yield* readServiceRefs(root, proj);
+  proj.initServices = yield* findInitServices(root, proj);
+  yield* readInitServiceRefs(root, proj);
   for (const pkg of proj.packages) {
     pkg.buildStepReason = buildStepReason(root, pkg, pkg.files);
     proj.contexts.push({
@@ -269,6 +295,7 @@ export function discover(root: string): Project {
       limits: containerLimits(),
       package: pkg,
     });
+    yield;
   }
   return proj;
 }
@@ -277,11 +304,12 @@ function trimPrefix(s: string, prefix: string): string {
   return s.startsWith(prefix) ? s.slice(prefix.length) : s;
 }
 
-// walk is filepath.WalkDir without following symbolic links: fn gets the
+// walk is filepath.WalkDir without following symbolic links: it yields the
 // root-relative "/" path of every entry that is not a folder, in byte order
-// of names. node_modules and .git folders are skipped at any depth. A folder
-// that cannot be read stops the walk with Go's error text.
-function walk(root: string, fn: (rel: string) => void): void {
+// of names, and undefined for every folder it has read. node_modules and .git
+// folders are skipped at any depth. A folder that cannot be read stops the
+// walk with Go's error text.
+function* walk(root: string): Generator<string | undefined, void, undefined> {
   let rootInfo;
   try {
     rootInfo = lstatSync(root);
@@ -289,7 +317,7 @@ function walk(root: string, fn: (rel: string) => void): void {
     throw pathError("lstat", root, e);
   }
   if (!rootInfo.isDirectory()) {
-    fn(".");
+    yield ".";
     return;
   }
   const rootName = base(root);
@@ -314,9 +342,10 @@ function walk(root: string, fn: (rel: string) => void): void {
         dirs.push(p);
         continue;
       }
-      fn(p);
+      yield p;
     }
     for (let i = dirs.length - 1; i >= 0; i--) stack.push(dirs[i] ?? "");
+    yield undefined;
   }
 }
 

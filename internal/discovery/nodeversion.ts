@@ -18,6 +18,7 @@ import { BuildOutput, TestData } from "./classify.ts";
 import type { Package } from "./discovery.ts";
 import { type NodeRange, parseNodeRange } from "./nodeengines.ts";
 import { cut } from "./nodetestargs.ts";
+import type { Steps } from "./steps.ts";
 import type { Unsupported } from "./testcommand.ts";
 
 // Sources of a Node version, as the Report's `node.source` names them.
@@ -82,7 +83,10 @@ function declString(d: NodeDecl): string {
 // It runs after readInstallInfo: a package whose Node version is unsupported
 // gets the same reason for everything that needs installed dependencies,
 // unless the package is already unsupported for another reason.
-export function readNodeInfo(root: string, pkgs: readonly Package[]): void {
+export function* readNodeInfo(
+  root: string,
+  pkgs: readonly Package[],
+): Steps<void> {
   for (const pkg of pkgs) {
     const dir = joinPath(root, pkg.path);
     pkg.nodeChoice = chooseNode(root, dir, pkg);
@@ -90,6 +94,7 @@ export function readNodeInfo(root: string, pkgs: readonly Package[]): void {
     if (u !== null && pkg.installUnsupported === null) {
       pkg.installUnsupported = u;
     }
+    yield;
   }
 }
 

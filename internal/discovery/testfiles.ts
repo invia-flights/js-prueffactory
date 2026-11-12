@@ -9,6 +9,7 @@ import { Source, TestCode } from "./classify.ts";
 import type { File, Package, Project } from "./discovery.ts";
 import { generatorScripts } from "./generators.ts";
 import { cut, parseNodeTestArgs } from "./nodetestargs.ts";
+import type { Steps } from "./steps.ts";
 import { resolveTestScript } from "./testchain.ts";
 import {
   placeholderTest,
@@ -36,9 +37,10 @@ const mochaConfigNames = [
 // readTestInfo reads how every package runs its own tests, and marks the
 // files the runner loads as Test code. It reads `scripts.test` and the Mocha
 // config file as text and never runs either.
-export function readTestInfo(root: string, proj: Project): void {
+export function* readTestInfo(root: string, proj: Project): Steps<void> {
   const loaded = new Set<string>();
   for (const pkg of proj.packages) {
+    yield;
     const dir = joinPath(root, pkg.path);
     pkg.tests = testCommandOf(root, dir, pkg);
     pkg.mochaDependency = readMochaDependency(root, dir);
@@ -69,7 +71,11 @@ export function readTestInfo(root: string, proj: Project): void {
     }
   };
   reclassify(proj.files);
-  for (const pkg of proj.packages) reclassify(pkg.files);
+  yield;
+  for (const pkg of proj.packages) {
+    reclassify(pkg.files);
+    yield;
+  }
 }
 
 // testCommandOf decides how a package runs its tests: its `scripts.test`, or
