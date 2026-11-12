@@ -188,7 +188,7 @@ async function executeAfterBudget(
   keeps: boolean,
   run: AbortSignal,
 ) {
-  const budget = withDeadline(run, Date.now() - 1000);
+  const budget = withDeadline(run, performance.now() - 1000);
   t.after(() => {
     budget.cancel();
   });

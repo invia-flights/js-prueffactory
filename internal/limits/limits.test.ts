@@ -113,12 +113,12 @@ test("only the own limits of the table are limits: a name that every object inhe
 });
 
 test("a Run's work ends the reserve before its Budget ends", () => {
-  const start = new Date(Date.UTC(2026, 10, 11, 10, 0, 0));
+  const start = 1_234_567;
   const budget = 30n * minute;
-  assert.equal(reserveStart(start, budget), start.getTime() + 29 * 60_000);
+  assert.equal(reserveStart(start, budget), start + 29 * 60_000);
   assert.equal(
     reserveStart(start, budget, limitsOf({ reserveMs: 5_000 })),
-    start.getTime() + 30 * 60_000 - 5_000,
+    start + 30 * 60_000 - 5_000,
   );
 });
 

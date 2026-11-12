@@ -50,6 +50,7 @@ export function config(t: TestContext, fields: Partial<Config> = {}): Config {
     formats: { json: true, markdown: true },
     runID: "20261026T100000Z-demo-aaaa",
     start: new Date(),
+    startMono: performance.now(),
     budget: 30n * minute,
     budgetSource: "default",
     selection: null,

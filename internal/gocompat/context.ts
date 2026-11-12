@@ -39,13 +39,15 @@ export function isDeadline(signal: AbortSignal): boolean {
 }
 
 // deadlines records the deadline of every signal derived here, in
-// milliseconds since the epoch: its own or its parent's, whichever is sooner.
+// milliseconds on the monotonic clock (performance.now()): its own or its
+// parent's, whichever is sooner. A step of the wall clock neither shortens nor
+// lengthens a deadline.
 const deadlines = new WeakMap<AbortSignal, number>();
 
 /**
  * deadline is Go's ctx.Deadline: when the signal ends at the latest because
- * of its own or an ancestor's deadline, in milliseconds since the epoch, or
- * undefined when nothing sets one.
+ * of its own or an ancestor's deadline, in milliseconds on the monotonic
+ * clock (performance.now()), or undefined when nothing sets one.
  */
 export function deadline(signal: AbortSignal): number | undefined {
   return deadlines.get(signal);
@@ -63,7 +65,7 @@ export function withCancel(parent?: AbortSignal): Context {
 
 /**
  * withDeadline is Go's context.WithDeadline: the signal ends at deadline
- * (milliseconds since the epoch) with "context deadline exceeded", or with
+ * (milliseconds on the monotonic clock, performance.now()) with "context deadline exceeded", or with
  * the parent. A deadline in the past ends it at once.
  */
 export function withDeadline(parent: AbortSignal, deadline: number): Context {
@@ -72,7 +74,7 @@ export function withDeadline(parent: AbortSignal, deadline: number): Context {
 
 /** withTimeout is Go's context.WithTimeout for a Duration. */
 export function withTimeout(parent: AbortSignal, d: Duration): Context {
-  return derive(parent, Date.now() + Number(d / millisecond));
+  return derive(parent, performance.now() + Number(d / millisecond));
 }
 
 function derive(parent: AbortSignal | undefined, deadline?: number): Context {
@@ -109,7 +111,7 @@ function derive(parent: AbortSignal | undefined, deadline?: number): Context {
   parent?.addEventListener("abort", onParent, { once: true });
   if (deadline !== undefined) {
     const arm = (): void => {
-      const left = deadline - Date.now();
+      const left = deadline - performance.now();
       if (left <= 0) {
         end(deadlineReason());
         return;
