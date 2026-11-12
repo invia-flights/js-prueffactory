@@ -1067,8 +1067,8 @@ export class Driver {
     const left: Leftover[] = [];
     const unlisted: ResourceKind[] = [];
     // --format names the resources: warnings and the leftover list carry
-    // names, not IDs. --quiet stays so that the listing is one name per line
-    // on any CLI.
+    // names, not IDs. There is no --quiet next to it: the CLI ignores
+    // --format when --quiet is set and prints IDs, which this loop would skip.
     const filter = this.runFilter();
     const kinds: [ResourceKind, string[], string[]][] = [
       [
@@ -1076,7 +1076,6 @@ export class Driver {
         [
           "ps",
           "--all",
-          "--quiet",
           "--filter",
           filter,
           "--format",
@@ -1089,7 +1088,6 @@ export class Driver {
         [
           "network",
           "ls",
-          "--quiet",
           "--filter",
           filter,
           "--format",
@@ -1102,7 +1100,6 @@ export class Driver {
         [
           "volume",
           "ls",
-          "--quiet",
           "--filter",
           filter,
           "--format",

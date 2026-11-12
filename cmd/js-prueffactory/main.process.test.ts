@@ -238,7 +238,11 @@ test("a second SIGINT while the first is being handled is the hard stop: exit 13
   );
   // Every cleanup lists the Run's containers first.
   const listings = (): number =>
-    s.docker.lines().filter((l) => l.startsWith("ps --all --quiet ")).length;
+    s.docker
+      .lines()
+      .filter((l) =>
+        l.startsWith("ps --all --filter label=js-prueffactory.run-id="),
+      ).length;
   await s.program.waitFor(
     () => s.docker.lines().some((l) => l.startsWith("network rm ")),
     "the cleanup of the first signal to remove the network",

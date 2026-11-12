@@ -144,7 +144,7 @@ test("the holder removes its lock after its install, before the Run's cleanup", 
   assert.ok(rm > hold && hold > 0, "the lock went before the volume was held");
   // The lock goes in a call of its own, not in the cleanup at the end of the Run.
   const cleanup = lines.findLastIndex((l) =>
-    l.startsWith("volume ls --quiet --filter label=js-prueffactory.run-id="),
+    l.startsWith("volume ls --filter label=js-prueffactory.run-id="),
   );
   assert.ok(rm < cleanup, "the lock stayed until the cleanup of the Run");
   assertCleanedUp(r);

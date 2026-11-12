@@ -117,7 +117,7 @@ function serviceContainers(r: StandInRun): string[] {
 function assertServiceGone(r: StandInRun, container = true): void {
   const lines = r.docker.lines();
   const sweep = lines.findIndex((l) =>
-    l.startsWith("network ls --quiet --filter label=js-prueffactory.run-id="),
+    l.startsWith("network ls --filter label=js-prueffactory.run-id="),
   );
   assert.ok(sweep >= 0, "the Run did not sweep its resources");
   const made = r.docker.created();

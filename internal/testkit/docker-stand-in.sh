@@ -136,9 +136,14 @@ list_kind() {
   shift
   filter=
   fmt=
+  quiet=0
   while [ $# -gt 0 ]; do
     case "$1" in
-    --quiet | -q | --all | -a) shift ;;
+    --quiet | -q)
+      quiet=1
+      shift
+      ;;
+    --all | -a) shift ;;
     --filter)
       filter=$2
       shift 2
@@ -150,6 +155,13 @@ list_kind() {
     *) uncovered ;;
     esac
   done
+  # The real CLI ignores --format when --quiet is also set: it says so on
+  # stderr and prints IDs (a volume's ID is its name). A caller that passes
+  # both gets IDs here too, so a test sees the mistake.
+  if [ "$quiet" = 1 ] && [ -n "$fmt" ]; then
+    echo "WARNING: Ignoring custom format, because both --format and --quiet are set." >&2
+    fmt=
+  fi
   for d in "$S/$kind"/*; do
     [ -d "$d" ] || continue
     n=${d##*/}
@@ -193,6 +205,10 @@ list_kind() {
         esac
       done
       echo "$out$rest"
+    elif [ "$quiet" = 1 ] && [ "$kind" != v ]; then
+      # A container or network ID: twelve hex digits that are not the name.
+      set -- $(printf '%s' "$n" | cksum)
+      printf '%012x\n' "$1"
     else
       echo "$n"
     fi
