@@ -81,7 +81,8 @@ export const apiLint: Check = {
         "api.lint examines the whole project, not one package",
       ];
     }
-    if (openAPITargets(p).length === 0) {
+    const tooDeep: string[] = [];
+    if (openAPITargets(p, tooDeep).length + tooDeep.length === 0) {
       return [
         NotApplicable,
         "the project has no OpenAPI or Swagger file outside node_modules and Test data",

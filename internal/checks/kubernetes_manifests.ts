@@ -25,8 +25,8 @@ import {
  * document whose top level is a mapping with a string `apiVersion` and a
  * string `kind`. Files below a Helm chart's `templates/` folder are
  * templates, not manifests, and Test data, Build output and node_modules are
- * left out. A YAML file that nests deeper than the depth guard allows is not
- * examined: it is no manifest here, and its path is the third answer.
+ * left out. A manifest that nests deeper than the depth guard allows is not
+ * examined: it is not in the first answer, and its path is the third.
  */
 export function kubernetesManifests(
   p: Project,
@@ -52,8 +52,7 @@ export function kubernetesManifests(
  * caller that reads the manifests parses each of them once. The documents are
  * the ones before the first that does not parse; deep says that one of them
  * nests deeper than the depth guard allows. charts are the project's Helm
- * charts. Every YAML file that is that deep, a manifest or not, is added to
- * tooDeep. It returns the YAML files left out because of their size, sorted.
+ * charts. Every plain manifest that is that deep is added to tooDeep. It returns the YAML files left out because of their size, sorted.
  */
 export function visitKubernetesManifests(
   p: Project,
@@ -84,11 +83,11 @@ export function visitKubernetesManifests(
       continue;
     }
     const docs = yamlDocuments(data);
-    const deep = nodesTooDeep(docs);
-    if (deep) {
-      tooDeep.push(f.path);
-    }
     if (hasKubernetesDocument(docs)) {
+      const deep = nodesTooDeep(docs);
+      if (deep) {
+        tooDeep.push(f.path);
+      }
       visit(f.path, docs, deep);
     }
   }

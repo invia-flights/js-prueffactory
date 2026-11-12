@@ -93,9 +93,11 @@ test("the schema targets leave a deep file out wherever it lies, Test data inclu
   const draft07 = '{"$schema":"http://json-schema.org/draft-07/schema#"}';
   const proj = tree(t, {
     "schema.json": draft07,
-    "deep.yaml": brackets(1001) + "\n",
-    "test/fixtures/deep.json": brackets(1001),
-    "test/fixtures/fine.yaml": brackets(1000) + "\n",
+    "deep.yaml": `$schema: https://json-schema.org/draft/2020-12/schema\nx: ${brackets(1001)}\n`,
+    "test/fixtures/deep.json": `{"$schema":"http://json-schema.org/draft-07/schema#","x":${brackets(1001)}}`,
+    "test/fixtures/fine.yaml": `$schema: https://json-schema.org/draft/2020-12/schema\nx: ${brackets(998)}\n`,
+    // Not a schema: nothing is said about it.
+    "plain.yaml": brackets(1001) + "\n",
     // Not read at all: below node_modules.
     "node_modules/x/deep.yaml": brackets(1001) + "\n",
   });
@@ -104,7 +106,7 @@ test("the schema targets leave a deep file out wherever it lies, Test data inclu
 
   assert.deepEqual(
     targets.map((x) => x.path),
-    ["schema.json"],
+    ["schema.json", "test/fixtures/fine.yaml"],
   );
   assert.deepEqual(over, []);
   assert.deepEqual(tooDeep, ["deep.yaml", "test/fixtures/deep.json"]);

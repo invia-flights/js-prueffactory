@@ -45,8 +45,11 @@ const ajvAnswer = (path: string) => ({
 test("schema.compile does not examine two deep files, names them in one Limitation and keeps the Findings of the other schema", async (t) => {
   const dir = project(t, {
     "schemas/user.schema.json": draft07,
-    "data/deep.yaml": brackets(5000) + "\n",
-    "data/deep.json": brackets(5000),
+    "data/deep.yaml": `$schema: https://json-schema.org/draft/2020-12/schema\nx: ${brackets(5000)}\n`,
+    "data/deep.json": `{"$schema":"http://json-schema.org/draft-07/schema#","x":${brackets(5000)}}`,
+    // Not schemas, so nobody claims to have left them out.
+    "data/plain.yaml": brackets(5000) + "\n",
+    "data/plain.json": brackets(5000),
   });
 
   const r = await standInRun(t, ["test", dir, "--only", "schema.compile"], {
@@ -144,7 +147,7 @@ test("repository.kubernetes does not hand a deep manifest to kubeconform, names 
     tooDeepOf(r, "repository.kubernetes").map((l) => [l.message, l.path]),
     [
       [
-        "2 files nest deeper than 1,000 levels and were not examined: data/deep.yaml, k8s/deep.yaml",
+        "1 files nest deeper than 1,000 levels and were not examined: k8s/deep.yaml",
         null,
       ],
     ],
@@ -190,4 +193,68 @@ test("api.lint does not lint a deep OpenAPI file and names it in a Limitation", 
     .filter((l) => l.includes("create") && l.includes("redocly"));
   assert.equal(linted.length, 1, linted.join("\n"));
   assert.ok(linted[0]?.includes("ok.yaml"));
+});
+
+test("schema.compile runs no container and shows the Limitation for a project whose only schema is too deep", async (t) => {
+  const dir = project(t, {
+    "schema.yaml": `$schema: https://json-schema.org/draft/2020-12/schema\nx: ${brackets(5000)}\n`,
+  });
+
+  const r = await standInRun(t, ["test", dir, "--only", "schema.compile"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const c = r.report.checks.find((e) => e.check_id === "schema.compile");
+  assert.equal(c?.applicability, "applicable");
+  assert.equal(c.status, "completed");
+  assert.deepEqual(
+    tooDeepOf(r, "schema.compile").map((l) => l.message),
+    [
+      "1 files nest deeper than 1,000 levels and were not examined: schema.yaml",
+    ],
+  );
+  assert.deepEqual(
+    r.docker.lines().filter((l) => l.includes("schema-compile")),
+    [],
+  );
+});
+
+test("repository.kubernetes shows the Limitation for a project whose only manifest is too deep", async (t) => {
+  const dir = project(t, {
+    "deep.yaml": `apiVersion: v1\nkind: ConfigMap\ndata: ${brackets(5000)}\n`,
+  });
+
+  const r = await standInRun(t, [
+    "test",
+    dir,
+    "--only",
+    "repository.kubernetes",
+  ]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const c = r.report.checks.find((e) => e.check_id === "repository.kubernetes");
+  assert.equal(c?.applicability, "applicable");
+  assert.equal(c.status, "completed");
+  assert.deepEqual(
+    tooDeepOf(r, "repository.kubernetes").map((l) => l.message),
+    ["1 files nest deeper than 1,000 levels and were not examined: deep.yaml"],
+  );
+});
+
+test("api.lint shows the Limitation for a project whose only OpenAPI file is too deep", async (t) => {
+  const dir = project(t, {
+    "openapi.json": `{"openapi":"3.0.3","x-deep":${brackets(5000)}}`,
+  });
+
+  const r = await standInRun(t, ["test", dir, "--only", "api.lint"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const c = r.report.checks.find((e) => e.check_id === "api.lint");
+  assert.equal(c?.applicability, "applicable");
+  assert.equal(c.status, "completed");
+  assert.deepEqual(
+    tooDeepOf(r, "api.lint").map((l) => l.message),
+    [
+      "1 files nest deeper than 1,000 levels and were not examined: openapi.json",
+    ],
+  );
 });

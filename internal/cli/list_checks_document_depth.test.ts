@@ -65,3 +65,44 @@ test("list-checks exits 0 and prints no warning for the 10 KB file of 5,000 brac
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stderr, "");
 });
+
+test("list-checks shows a Check as applicable when its only target is nested too deep, so that the Run can name the file", async (t) => {
+  const deepFiles: [string, string, Record<string, string>][] = [
+    [
+      "schema.compile",
+      "schema",
+      {
+        "schema.yaml": `$schema: https://json-schema.org/draft/2020-12/schema\nx: ${brackets(5000)}\n`,
+      },
+    ],
+    [
+      "repository.kubernetes",
+      "manifest",
+      {
+        "deploy.yaml": `apiVersion: v1\nkind: ConfigMap\ndata: ${brackets(5000)}\n`,
+      },
+    ],
+    [
+      "api.lint",
+      "OpenAPI file",
+      { "openapi.json": `{"openapi":"3.0.3","x":${brackets(5000)}}` },
+    ],
+  ];
+  for (const [id, what, files] of deepFiles) {
+    const l = await listChecksJSON(
+      t,
+      projectWith(t, {
+        "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+        ...files,
+      }),
+      "--format",
+      "json",
+    );
+
+    assert.deepEqual(
+      applicabilityAt(l, id, "project"),
+      ["applicable", ""],
+      `${id} with a ${what} that is too deep`,
+    );
+  }
+});

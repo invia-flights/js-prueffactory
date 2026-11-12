@@ -81,8 +81,8 @@ export const kubernetesCheck: Check = {
       ];
     }
     if (helmCharts(p).length === 0) {
-      const [manifests, tooLarge] = kubernetesManifests(p);
-      if (manifests.length + tooLarge.length === 0) {
+      const [manifests, tooLarge, tooDeep] = kubernetesManifests(p);
+      if (manifests.length + tooLarge.length + tooDeep.length === 0) {
         return [
           NotApplicable,
           "the project has no Helm chart and no YAML file with a top-level apiVersion and kind outside node_modules, Test data and Build output",

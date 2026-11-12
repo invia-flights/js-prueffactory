@@ -70,8 +70,8 @@ export const schemaCompile: Check = {
         "schema.compile examines the whole project, not one package",
       ];
     }
-    const [targets] = schemaTargets(p);
-    if (targets.length === 0) {
+    const [targets, , tooDeep] = schemaTargets(p);
+    if (targets.length + tooDeep.length === 0) {
       return [
         NotApplicable,
         "the project has no JSON or YAML file whose top-level $schema names a known JSON Schema draft",
@@ -168,23 +168,27 @@ export function schemaTargets(
     if (doc === undefined) {
       continue;
     }
-    if (doc === tooDeepDocument) {
-      tooDeep.push(f.path);
-      continue;
-    }
     const draft = draftOf(doc.uri);
     if (draft === "") {
       continue;
     }
+    const json = doc.json();
+    if (json === undefined) {
+      continue;
+    }
+    if (json === tooDeepDocument) {
+      tooDeep.push(f.path);
+      continue;
+    }
     if (
       targets.length >= maxSchemaFiles ||
-      total + doc.json.length > maxSchemaTotalBytes
+      total + json.length > maxSchemaTotalBytes
     ) {
       over.push(f.path);
       continue;
     }
-    total += doc.json.length;
-    targets.push({ path: f.path, draft, class: f.class, schema: doc.json });
+    total += json.length;
+    targets.push({ path: f.path, draft, class: f.class, schema: json });
   }
   return [targets, over, tooDeep];
 }
@@ -192,7 +196,13 @@ export function schemaTargets(
 interface SchemaDoc {
   /** uri is the top-level $schema. */
   uri: string;
-  json: Uint8Array;
+  /**
+   * json is the document as JSON, which is converted only for a file that
+   * names a known draft. It is undefined for a file that JSON cannot hold
+   * (Go's Marshal fails) and tooDeepDocument for one nested deeper than the
+   * depth guard allows.
+   */
+  json(): Uint8Array | typeof tooDeepDocument | undefined;
 }
 
 const rawMap: Schema = {
@@ -201,27 +211,21 @@ const rawMap: Schema = {
   elem: { kind: "raw" },
 };
 
-/** tooDeepDocument is what schemaDocument answers for a file that nests deeper than the depth guard allows. */
+/** tooDeepDocument is what SchemaDoc.json answers for a file that nests deeper than the depth guard allows. */
 const tooDeepDocument = Symbol("too deep");
 
 /**
  * schemaDocument reads a JSON or YAML file whose top level is an object with
  * a string `$schema`.
  */
-function schemaDocument(
-  e: string,
-  data: Uint8Array,
-): SchemaDoc | typeof tooDeepDocument | undefined {
+function schemaDocument(e: string, data: Uint8Array): SchemaDoc | undefined {
   if (e === ".json") {
-    if (jsonTooDeep(data)) {
-      return tooDeepDocument;
-    }
     try {
       const top = unmarshal(data, rawMap) as Map<string, Uint8Array> | null;
       // Go unmarshals a missing key's nil RawMessage, which is an error.
       const raw = top?.get("$schema") ?? new Uint8Array();
       const uri = unmarshal(raw, { kind: "string" }) as string;
-      return { uri, json: data };
+      return { uri, json: () => (jsonTooDeep(data) ? tooDeepDocument : data) };
     } catch {
       return undefined;
     }
@@ -232,22 +236,39 @@ function schemaDocument(
   } catch {
     return undefined;
   }
-  const top = jsonValue(v);
-  if (top === undefined) {
-    return tooDeepDocument;
-  }
-  if (!(top instanceof Map)) {
+  const uri = topLevelSchema(v);
+  if (uri === undefined) {
     return undefined;
   }
-  const uri: unknown = top.get("$schema");
-  if (typeof uri !== "string") {
+  return {
+    uri,
+    json() {
+      const top = jsonValue(v);
+      if (top === undefined) {
+        return tooDeepDocument;
+      }
+      const json = marshalValue(top);
+      return json === undefined ? undefined : Buffer.from(json, "utf8");
+    },
+  };
+}
+
+/**
+ * topLevelSchema returns the string `$schema` of a decoded YAML mapping, with
+ * the keys formatted as they are in the JSON the helper gets, or undefined
+ * for any other document.
+ */
+function topLevelSchema(v: unknown): string | undefined {
+  if (!(v instanceof Map)) {
     return undefined;
   }
-  const json = marshalValue(top);
-  if (json === undefined) {
-    return undefined;
+  let uri: unknown;
+  for (const [k, e] of v as Map<unknown, unknown>) {
+    if ((v instanceof yaml.AnyMap ? yaml.sprint(k) : k) === "$schema") {
+      uri = e;
+    }
   }
-  return { uri, json: Buffer.from(json, "utf8") };
+  return typeof uri === "string" ? uri : undefined;
 }
 
 function schemaCompileImage(): string {
@@ -461,6 +482,17 @@ async function runSchemaCompile(
 
   const [targets, over, tooDeep] = schemaTargets(input.project);
   res.command = ["node", "/jspf/schema-compile.js", "/jspf/input.json"];
+  if (targets.length === 0) {
+    // Every schema file was nested too deep: there is nothing to compile, and
+    // the Report says so in the Limitation.
+    return interpretSchemaCompileTargets(
+      input,
+      { version: npmTool("ajv")?.version ?? "", schemas: [] },
+      [],
+      over,
+      tooDeep,
+    );
+  }
   const docker = input.docker;
   if (docker === null) {
     // Go dereferenced the nil driver here and panicked.
