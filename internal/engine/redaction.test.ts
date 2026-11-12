@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { lookup } from "../checks/catalog.ts";
 import { SecretsCheckID } from "../checks/security_secrets.ts";
-import { type ComposeService, Project } from "../discovery/discovery.ts";
+import { Project } from "../discovery/discovery.ts";
 import { Logger } from "../progress/progress.ts";
 import { EnvRule } from "../redact/redact.ts";
 import {
@@ -30,8 +32,11 @@ import {
   runState,
 } from "./engine.testutil.ts";
 import { type ExecResult, execResult, newExec } from "./execution.ts";
+import { ErrInterruptedBeforeTheRun } from "./source.ts";
 import {
+  collectEnvFileSecrets,
   collectServiceSecrets,
+  envRuleLimitation,
   explainInvalid,
   redactionOutcome,
   redactSet,
@@ -147,25 +152,6 @@ test("a failed scan warns on stderr and leaves redaction not applied", (t) => {
   assert.match(lines.text, /warning: secret redaction is incomplete/);
 });
 
-function service(fields: Partial<ComposeService>): ComposeService {
-  return {
-    name: "",
-    file: "compose.yaml",
-    declared: "",
-    family: "",
-    notStarted: null,
-    env: null,
-    unresolved: [],
-    versionDiffers: false,
-    definedIn: "compose.yaml",
-    build: false,
-    command: null,
-    entrypoint: null,
-    dependsOn: [],
-    ...fields,
-  };
-}
-
 function projectWithEnv(): Project {
   const p = new Project("/demo");
   p.dotEnv = new Map([
@@ -173,16 +159,15 @@ function projectWithEnv(): Project {
     ["DB_HOST", "db.internal.example"],
     ["DB_PASSWORD", "pw-for-tests"],
   ]);
-  p.services = [
-    service({
-      name: "billing",
-      family: "postgres",
+  p.serviceEnvironments = [
+    {
+      service: "billing",
       env: new Map([
         ["POSTGRES_PASSWORD", "pw-for-tests"],
         ["POSTGRES_DB", "billing"],
         ["GREETING", "hello"],
       ]),
-    }),
+    },
   ];
   return p;
 }
@@ -314,4 +299,61 @@ test("an invalid Report names the rules that rewrote its fields", (t) => {
 
 test("the secret scan's entry is in the Catalog", () => {
   assert.equal(lookup(SecretsCheckID)?.scope, "project");
+});
+
+test("the environment of a Service the Run does not start is redacted too", (t) => {
+  const { r } = withLog(t);
+  const proj = new Project("/demo");
+  proj.serviceEnvironments = [
+    { service: "worker", env: new Map([["WORKER_TOKEN", "sk_prod_7b13e9f2"]]) },
+  ];
+  collectServiceSecrets(r, proj);
+  assert.equal(
+    r.redactText("worker said sk_prod_7b13e9f2"),
+    "worker said [REDACTED]",
+  );
+});
+
+test("env files are redacted from the Snapshot and the Report counts the ones it did not read", async (t) => {
+  const { r } = withLog(t);
+  const dir = r.snap?.dir ?? "";
+  writeFileSync(join(dir, ".env.production"), "DB_PASSWORD=sk_prod_e1a4b7c3\n");
+  mkdirSync(join(dir, "packages/api"), { recursive: true });
+  writeFileSync(join(dir, "packages/api/.env"), "API_TOKEN=sk_prod_2f8e4a76\n");
+  writeFileSync(
+    join(dir, "huge.env"),
+    "HUGE_TOKEN=sk_prod_9c8d7e6f\n#" + "x".repeat(1024 * 1024),
+  );
+
+  await collectEnvFileSecrets(r, new AbortController().signal);
+  const set = newSet();
+  redactSet(r, set);
+
+  assert.equal(
+    r.redactText("a sk_prod_e1a4b7c3 b sk_prod_2f8e4a76 c sk_prod_9c8d7e6f"),
+    "a [REDACTED] b [REDACTED] c sk_prod_9c8d7e6f",
+  );
+  const got = set.limitations.filter(
+    (l) => l.reason_code === "env_files_not_read",
+  );
+  assert.equal(got.length, 1);
+  assert.match(got[0]?.message ?? "", /^1 env file was not read/);
+});
+
+test("the Limitation of the env rule names the values the cap left readable", () => {
+  const l = envRuleLimitation(["LAST_TOKEN"], 3);
+  assert.match(l?.message ?? "", /LAST_TOKEN/);
+  assert.match(l?.message ?? "", /3 secret-looking values were left readable/);
+  assert.match(l?.message ?? "", /10000/);
+});
+
+test("an interrupt during the walk of the env files ends the Run before it starts", async (t) => {
+  const { r } = withLog(t);
+  writeFileSync(join(r.snap?.dir ?? "", ".env"), "A_TOKEN=sk_prod_1d2e3f4a\n");
+  const ac = new AbortController();
+  ac.abort();
+  await assert.rejects(
+    collectEnvFileSecrets(r, ac.signal),
+    (err) => err === ErrInterruptedBeforeTheRun,
+  );
 });

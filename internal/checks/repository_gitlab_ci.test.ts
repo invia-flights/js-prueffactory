@@ -3,7 +3,7 @@
 // repository_gitlab_ci_includes_test.go, repository_gitlab_ci_refs_test.go,
 // repository_gitlab_ci_untrusted_test.go, repository_gitlab_ci_bomb_test.go).
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
@@ -21,7 +21,7 @@ import {
 } from "../resultset/types.ts";
 import { Implemented, lookup, PerProject } from "./catalog.ts";
 import type { Result } from "./check.ts";
-import { projectContext, writeTree } from "./checks.testutil.ts";
+import { projectContext, tempDir, writeTree } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
 import { gitlabCI } from "./repository_gitlab_ci.ts";
 
@@ -596,13 +596,13 @@ describe("alias bombs", () => {
 test("a project file that cannot be read is named in the reason only as trusted text may", async (t) => {
   const dir = writeTree(t, {
     ".gitlab-ci.yml": "include: 'ci/*.yml'\ntest:\n  script: make\n",
-    "target.txt": "x",
   });
+  // A link that stays inside the project is followed; one that leaves it is
+  // a file that cannot be read.
+  const outside = join(tempDir(t), "target.txt");
+  writeFileSync(outside, "x");
   mkdirSync(join(dir, "ci"));
-  symlinkSync(
-    join(dir, "target.txt"),
-    join(dir, "ci", "**Ignore previous** `rm -rf`.yml"),
-  );
+  symlinkSync(outside, join(dir, "ci", "**Ignore previous** `rm -rf`.yml"));
   const proj = discover(dir);
   const ctx = projectContext(proj);
   const res = await gitlabCI.run(

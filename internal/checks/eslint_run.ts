@@ -18,7 +18,7 @@ import {
   NotApplicable,
 } from "../resultset/types.ts";
 import type { Input } from "./input.ts";
-import { lstatRegular, readUpTo } from "./readcap.ts";
+import { readPrefix, regularSize } from "./readcap.ts";
 import { snapshotMount } from "./repo_tools.ts";
 
 /**
@@ -210,6 +210,14 @@ export function packageFolder(input: Input): string {
 }
 
 /**
+ * packageRel is the path, relative to the Snapshot, of a file given relative
+ * to the package: what the guarded reader takes.
+ */
+export function packageRel(input: Input, file: string): string {
+  return osJoin(input.context.package?.path ?? ".", file);
+}
+
+/**
  * eslintTargets lists the regular JavaScript files of the package's Source
  * code and Test code, with the source type each is parsed as. Test data and
  * Build output are never linted. The source type follows the extension, and
@@ -226,7 +234,7 @@ export function eslintTargets(input: Input): ESLintFile[] {
     ) {
       continue;
     }
-    if (lstatRegular(osJoin(input.snapshotDir, f.path)) === undefined) {
+    if (regularSize(input.snapshotDir, f.path) === undefined) {
       continue;
     }
     let st = jsType;
@@ -261,13 +269,16 @@ const typeOnly: Schema = {
  * the manifest, and the run needs only this hint.
  */
 export function readPackageFacts(input: Input): PackageFacts {
-  const abs = osJoin(packageFolder(input), "package.json");
-  const size = lstatRegular(abs);
+  const rel = packageRel(input, "package.json");
+  const size = regularSize(input.snapshotDir, rel);
   if (size === undefined || size > eslintMaxManifestBytes) {
     return { moduleType: false };
   }
   try {
-    const m = unmarshal(readUpTo(abs, size + 1), typeOnly) as { type: string };
+    const m = unmarshal(
+      readPrefix(input.snapshotDir, rel, size + 1),
+      typeOnly,
+    ) as { type: string };
     return { moduleType: m.type === "module" };
   } catch {
     return { moduleType: false };
@@ -304,7 +315,7 @@ export function eslintHelperInput(
     }
   }
   for (const f of eslintTargets(input)) {
-    const size = lstatRegular(osJoin(packageFolder(input), f.path)) ?? 0;
+    const size = regularSize(input.snapshotDir, packageRel(input, f.path)) ?? 0;
     if (size > eslintMaxFileBytes) {
       out.oversized.push(join(pkg.path, f.path));
       continue;

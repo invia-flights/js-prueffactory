@@ -15,7 +15,7 @@ import {
 } from "./lockfile_support.ts";
 import { metricInstallScripts } from "./names.ts";
 import { Turns } from "./turns.ts";
-import { maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { maxProjectFileBytes, readCapped, relIn } from "./readcap.ts";
 
 export const packageInstallScriptsID = "package.install-scripts";
 
@@ -98,7 +98,11 @@ const allowScriptsDoc: Schema = {
 export function declaresAllowScripts(input: Input, pkgDir: string): boolean {
   let data: Uint8Array | null;
   try {
-    data = readCapped(join(pkgDir, "package.json"), maxProjectFileBytes);
+    data = readCapped(
+      input.snapshotDir,
+      relIn(input.snapshotDir, join(pkgDir, "package.json")),
+      maxProjectFileBytes,
+    );
   } catch {
     data = null;
   }

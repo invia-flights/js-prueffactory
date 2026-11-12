@@ -29,7 +29,6 @@
 // project_tsconfig_not_used.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join as osJoin } from "node:path";
 
 import type { ContainerResult, File } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
@@ -58,14 +57,14 @@ import { cutList, tail } from "./cut_text.ts";
 import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
 import {
   eslintMaxFileBytes,
-  packageFolder,
+  packageRel,
   readPackageFacts,
 } from "./eslint_run.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { eslintMaxFindings, plural } from "./lint_correctness.ts";
 import { workMount, workPath } from "./package_install.ts";
-import { lstatRegular } from "./readcap.ts";
+import { regularSize } from "./readcap.ts";
 import { cutTitle, repoFinding } from "./repo_findings.ts";
 import { shownPath } from "./shown_text.ts";
 import {
@@ -260,7 +259,7 @@ export function typedLintFiles(input: Input): {
   const program: string[] = [];
   const oversized: string[] = [];
   for (const f of all) {
-    const size = lstatRegular(osJoin(packageFolder(input), f)) ?? 0;
+    const size = regularSize(input.snapshotDir, packageRel(input, f)) ?? 0;
     if (size > eslintMaxFileBytes) {
       oversized.push(f);
       continue;

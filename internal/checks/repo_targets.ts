@@ -2,12 +2,10 @@
 // api.lint Checks examine. Selection works on the Snapshot's file list and on
 // the first bytes of files, never on Docker or project code. Paths are
 // literal project-relative paths and are never expanded as globs.
-import { join } from "node:path";
-
 import type { File, Project } from "../discovery/discovery.ts";
 import { TestData } from "../discovery/discovery.ts";
 import { base, ext } from "../gocompat/path.ts";
-import { readRegular as readSafely } from "../safefile/safefile.ts";
+import { readGuarded } from "./readcap.ts";
 import { targetIndex } from "./target_index.ts";
 
 export { shebangShell } from "./shebang.ts";
@@ -35,7 +33,7 @@ export function readRegular(
   rel: string,
   n: number,
 ): Uint8Array | undefined {
-  const r = readSafely(join(root, rel), { limit: n, over: "truncate" });
+  const r = readGuarded(root, rel, { limit: n, over: "truncate" });
   return r.kind === "ok" ? r.data : undefined;
 }
 
