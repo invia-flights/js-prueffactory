@@ -1,6 +1,7 @@
 import { clean, ext, isAbs, split } from "../gocompat/path.ts";
 import { parseNodeTestArgs } from "./nodetestargs.ts";
-import { expandBraces, globMatch, mochaExtensions } from "./testfiles.ts";
+import { globMatch } from "../glob/glob.ts";
+import { expandBraces, mochaExtensions } from "./testfiles.ts";
 import { trim } from "../gocompat/strings.ts";
 
 // nodeTestName is Node's documented naming rule for test files outside a
