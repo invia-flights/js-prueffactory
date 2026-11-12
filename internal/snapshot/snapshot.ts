@@ -652,10 +652,13 @@ const maxLinks = 255;
 // is real (it holds no link). A relative link is copied as written, so each
 // place its walk stands in must lie inside the root, or the copy would point
 // somewhere else. The walk of an absolute link starts at "/" and only its
-// final place counts, as does the rest of a walk after an absolute link on
-// its way (that link is held to its own rule where it lies). A target that
-// does not exist ends the walk, and the rest of it is read as text. final is
-// the resolved path.
+// final place counts. When a relative walk follows an absolute link on its
+// way, the way down from "/" to the root cannot be inside, so the check starts
+// again with the first place inside the root, and from there on every place
+// counts: a walk that leaves the root again is refused, also when it comes
+// back. A target that does not exist ends the walk, and the rest of it is
+// read as text, place by place under the same rule. final is the resolved
+// path.
 function walkLink(
   root: string,
   from: string,
@@ -664,6 +667,17 @@ function walkLink(
   const outside = { why: "points outside the project" };
   let dest = isAbs(raw) ? "/" : from;
   let strict = !isAbs(raw);
+  // entering: the walk follows an absolute link and has not reached the root
+  let entering = false;
+  // stays says whether the walk may stand in p
+  const stays = (p: string): boolean => {
+    if (!strict) return true;
+    if (within(root, p)) {
+      entering = false;
+      return true;
+    }
+    return entering;
+  };
   let rest = raw;
   let links = 0;
   for (;;) {
@@ -677,11 +691,11 @@ function walkLink(
     if (elem === ".") continue;
     if (elem === "..") {
       dest = parentOf(dest);
-      if (strict && !within(root, dest)) return outside;
+      if (!stays(dest)) return outside;
       continue;
     }
     dest = join(dest, elem);
-    if (strict && !within(root, dest)) return outside;
+    if (!stays(dest)) return outside;
     let isLink: boolean;
     let isDir: boolean;
     try {
@@ -692,8 +706,12 @@ function walkLink(
       const e = pathError("lstat", dest, err);
       if (!e.notExist) return { why: "cannot be resolved: " + e.message };
       // nothing exists below here, so no link can come: the rest is text
-      const final = clean(dest + rest);
-      return within(root, final) ? { final } : outside;
+      for (const tail of rest.split("/")) {
+        if (tail === "" || tail === ".") continue;
+        dest = tail === ".." ? parentOf(dest) : join(dest, tail);
+        if (!stays(dest)) return outside;
+      }
+      return within(root, dest) ? { final: dest } : outside;
     }
     if (!isLink) {
       if (!isDir && rest !== "") {
@@ -718,7 +736,7 @@ function walkLink(
     rest = target + rest;
     if (isAbs(target)) {
       dest = "/";
-      strict = false;
+      entering = strict;
     } else {
       dest = parentOf(dest);
     }

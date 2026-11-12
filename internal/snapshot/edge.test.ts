@@ -231,6 +231,44 @@ test("links that stay inside the root are kept, also through other inside links"
   }
 });
 
+// A relative link is copied as written, so every place its walk stands in
+// must be inside the root. Leaving the root and coming back in is not enough:
+// in the copy the root has another name and another parent.
+test("a walk that follows an absolute link and then leaves the root and comes back is left out", async (t) => {
+  const root = join(tempDir(t), "project");
+  write(root, "a.txt", "a");
+  write(root, "real/x.txt", "x");
+  symlinkSync(join(root, "real"), join(root, "abs-dir")); // absolute, inside
+  symlinkSync("abs-dir/../a.txt", join(root, "stays"));
+  symlinkSync("abs-dir/../../project/a.txt", join(root, "returns"));
+  symlinkSync("abs-dir/../../outside", join(root, "leaves"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual([...limitedPaths(s)].sort(), [
+    ["leaves", "symlink_outside_root"],
+    ["returns", "symlink_outside_root"],
+  ]);
+  assert.equal(readlinkSync(join(s.dir, "stays")), "abs-dir/../a.txt");
+  assert.equal(readlinkSync(join(s.dir, "abs-dir")), "real");
+});
+
+test("a link to a missing file whose tail leaves the root and comes back is left out", async (t) => {
+  const root = join(tempDir(t), "project");
+  write(root, "a.txt", "a");
+  symlinkSync("missing/../a.txt", join(root, "stays"));
+  symlinkSync("missing/../../project/a.txt", join(root, "returns"));
+  symlinkSync("missing/../../project/gone.txt", join(root, "returns-missing"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual([...limitedPaths(s)].sort(), [
+    ["returns", "symlink_outside_root"],
+    ["returns-missing", "symlink_outside_root"],
+  ]);
+  assert.equal(readlinkSync(join(s.dir, "stays")), "missing/../a.txt");
+});
+
 test("the symlinks test project keeps its inside links and leaves the outside link out", async (t) => {
   const root = new URL("../../testdata/projects/symlinks", import.meta.url)
     .pathname;
