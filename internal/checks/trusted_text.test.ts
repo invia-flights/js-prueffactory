@@ -108,12 +108,17 @@ test("syntax.parse names a hostile file only by placeholder in its reason", asyn
     "package.json": '{"name":"demo"}',
     "src/a.js": "module.exports = 1;\n",
   });
-  const out = JSON.stringify({
-    node_version: "v24.0.0",
-    checked: 1,
-    failures: [],
-    errors: [{ path: `src/${hostile}.js`, message: "spawn failed" }],
-  });
+  const out =
+    JSON.stringify({ node_version: "v24.0.0" }) +
+    "\n" +
+    JSON.stringify({
+      path: `src/${hostile}.js`,
+      state: "error",
+      message: "spawn failed",
+    }) +
+    "\n" +
+    JSON.stringify({ done: true }) +
+    "\n";
   const res = await runCheck(
     "syntax.parse",
     new Input({

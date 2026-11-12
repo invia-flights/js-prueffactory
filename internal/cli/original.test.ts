@@ -49,8 +49,7 @@ test("a file of the Original that changes during the Run is reported as original
         {
           match: { cmd: "/jspf/syntax-parse.js" },
           delayMs: 300,
-          stdout:
-            '{"node_version":"v24.0.0","checked":0,"failures":[],"errors":[]}',
+          stdout: '{"node_version":"v24.0.0"}\n{"done":true}\n',
         },
       ],
     },

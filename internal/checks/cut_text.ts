@@ -49,3 +49,35 @@ export function cutList(list: readonly string[], n: number): string[] {
   }
   return [...list.slice(0, n), `and ${String(list.length - n)} more`];
 }
+
+/**
+ * aroundColumn cuts the long lines of a compiler message. The message has the
+ * place of the error in its first line, the source line below it and a caret
+ * line below that. A source line over twice reach characters keeps reach
+ * characters on each side of the column, and the caret line is moved with it;
+ * "..." marks each cut. Any other line over that length keeps its start. A
+ * column of 0 means that it is not known.
+ */
+export function aroundColumn(
+  text: string,
+  column: number,
+  reach: number,
+): string {
+  const lines = text.split("\n");
+  const long = (l: string): boolean => l.length > 2 * reach + 6;
+  const source = lines[1];
+  if (column > 0 && source !== undefined && long(source)) {
+    const chars = Array.from(source);
+    const start = Math.max(0, column - 1 - reach);
+    const end = Math.min(chars.length, column - 1 + reach);
+    const pad = (start > 0 ? 3 : 0) + (column - 1 - start);
+    lines[1] =
+      (start > 0 ? "..." : "") +
+      chars.slice(start, end).join("") +
+      (end < chars.length ? "..." : "");
+    lines[2] = " ".repeat(pad) + (lines[2] ?? "").trim().slice(0, reach);
+  }
+  return lines
+    .map((l) => (long(l) ? l.slice(0, 2 * reach) + "..." : l))
+    .join("\n");
+}
