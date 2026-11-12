@@ -156,16 +156,19 @@ export class Input implements InputFields {
   /**
    * fileSHA256 returns the SHA-256 of a project file in the Snapshot. The
    * path is relative to the project root. The file is streamed and the result
-   * cached per file state. It returns "" when the path is not a regular file
-   * or cannot be read.
+   * cached per file state. It returns null when the path is not a regular
+   * file of the Snapshot (a link, a folder, a path the Snapshot lacks) or
+   * cannot be read.
    */
-  fileSHA256(rel: string): string {
+  fileSHA256(rel: string): string | null {
     return sha256File(join(this.snapshotDir, rel));
   }
 
   /**
    * location builds a location in the project with the SHA-256 of its file,
-   * so an agent can tell whether its copy still matches before it patches. A
+   * so an agent can tell whether its copy still matches before it patches. The
+   * hash is null when the path is not a regular file of the Snapshot: there is
+   * no Snapshot content to compare. A
    * zero line means the position is unknown; a zero column means the column
    * is.
    */

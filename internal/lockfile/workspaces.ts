@@ -1,5 +1,6 @@
 import * as json from "../gocompat/unmarshal.ts";
-import { clean, match } from "../gocompat/path.ts";
+import { clean } from "../gocompat/path.ts";
+import { globMatch } from "../glob/glob.ts";
 
 const listSchema: json.Schema = {
   kind: "slice",
@@ -52,20 +53,7 @@ export function isWorkspaceMember(
     pattern = clean(pattern);
     if (pattern.startsWith("./")) pattern = pattern.slice(2);
     if (pattern.endsWith("/")) pattern = pattern.slice(0, -1);
-    if (matchSegments(pattern.split("/"), rel.split("/"))) member = !negate;
+    if (globMatch(pattern.split("/"), rel.split("/"))) member = !negate;
   }
   return member;
-}
-
-function matchSegments(pattern: string[], parts: string[]): boolean {
-  if (pattern.length === 0) return parts.length === 0;
-  if (pattern[0] === "**") {
-    for (let skip = 0; skip <= parts.length; skip++) {
-      if (matchSegments(pattern.slice(1), parts.slice(skip))) return true;
-    }
-    return false;
-  }
-  if (parts.length === 0) return false;
-  if (match(pattern[0] ?? "", parts[0] ?? "") !== true) return false;
-  return matchSegments(pattern.slice(1), parts.slice(1));
 }

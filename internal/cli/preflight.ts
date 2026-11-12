@@ -6,8 +6,9 @@
 import type { Writable } from "node:stream";
 
 import { Driver, env, type Info, locate } from "../docker/driver.ts";
-import { ExitInternalError, ExitInterrupted } from "../resultset/exitcode.ts";
+import { ExitInternalError } from "../resultset/exitcode.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { interruptedBeforeTheRun } from "./interrupt.ts";
 
 export interface DockerSetup {
   // base is the Driver without a Run scope; withScope gives the Run's.
@@ -37,8 +38,7 @@ export async function preflightDocker(
     return { base, info: await base.preflight(signal) };
   } catch (err) {
     if (signal.aborted) {
-      stderr.write("js-prueffactory: interrupted\n");
-      return ExitInterrupted;
+      return interruptedBeforeTheRun(stderr);
     }
     return fail(err);
   }

@@ -96,7 +96,7 @@ test("sha256File streams huge files and never follows links", (t) => {
   );
   assert.equal(
     sha256File(join(dir, "link.txt")),
-    "",
+    null,
     "through a symbolic link",
   );
 });

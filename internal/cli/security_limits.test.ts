@@ -97,6 +97,54 @@ test("more hits than the cap give a partial security.patterns that keeps the fir
   );
 });
 
+test("5,000 hits of the tool-owned rules in one file keep the first 2,000 and say that 3,000 were cut", async (t) => {
+  let source = "";
+  const results: unknown[] = [];
+  for (let i = 1; i <= 5000; i++) {
+    source += `run(x${String(i)});\n`;
+    results.push({
+      check_id: "jspf.eval-non-literal",
+      path: "/code/src/app.js",
+      start: { line: i, col: 1 },
+      end: { line: i, col: 10 },
+      extra: {
+        message: "Code is evaluated from a value that is not a literal.",
+      },
+    });
+  }
+  const r = await standInRun(
+    t,
+    [
+      "test",
+      project(t, { "src/app.js": source }),
+      "--only",
+      "security.patterns",
+    ],
+    {
+      containers: [
+        {
+          match: { image: "njsscan", cmd: "scan --config" },
+          stdout: JSON.stringify({ results, errors: [] }),
+        },
+      ],
+    },
+  );
+
+  const c = checkOf(r, "security.patterns");
+  assert.equal(c.status, "partial", r.stderr);
+  const found = r.report.findings.filter(
+    (f) => f.check_id === "security.patterns",
+  );
+  assert.equal(found.length, 2000);
+  assert.equal(found[0]?.locations[0]?.start?.line, 1);
+  assert.equal(found[1999]?.locations[0]?.start?.line, 2000);
+  const cut = r.report.limitations.filter(
+    (l) => l.reason_code === "findings_cut",
+  );
+  assert.equal(cut.length, 1, JSON.stringify(r.report.limitations));
+  assert.match(cut[0]?.message ?? "", /3000 more were found/);
+});
+
 test("a file above the size limit is not scanned: security.patterns is partial with the Limitation files_too_large", async (t) => {
   // The limit is 1,000,000 bytes.
   const big = "// " + "x".repeat(1_000_000) + "\n";

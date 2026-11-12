@@ -85,6 +85,29 @@ test("a JSON-only Report is accepted when the Markdown is not expected", (t) => 
   assert.deepEqual(checkFiles(dir, false), []);
 });
 
+// Spec 15 (finding M1): a location without Snapshot content has a null hash.
+// The hashes that are present are still checked.
+describe("the file hash of a location", () => {
+  const hash = `"file_sha256": "${"ab".repeat(32)}"`;
+  function goldenCopy(t: TestContext): string {
+    const dir = join(tempDir(t), "run");
+    cpSync(join(golden, "hostile"), dir, { recursive: true });
+    return dir;
+  }
+  test("null is accepted", (t) => {
+    const dir = goldenCopy(t);
+    replaceInReport(dir, hash, `"file_sha256": null`);
+    assert.deepEqual(check(dir), []);
+  });
+  for (const bad of ['""', '"abc"', '"' + "AB".repeat(32) + '"', "7"]) {
+    test(`${bad.slice(0, 12)} is rejected`, (t) => {
+      const dir = goldenCopy(t);
+      replaceInReport(dir, hash, `"file_sha256": ${bad}`);
+      assert.match(check(dir).join("\n"), /file_sha256/);
+    });
+  }
+});
+
 class Capture extends Writable {
   text = "";
   override _write(
@@ -110,7 +133,7 @@ function folder(t: TestContext, c: FolderCase): string {
   const dir = join(tempDir(t), "run");
   const base = oracle.bases[c.base];
   // The Go build wrote the schema 0.4.0: its base Report is read as the
-  // schema 0.5.0 holds it, and the byte offsets of the cases move with it.
+  // the current schema holds it, and the byte offsets of the cases move with it.
   let upgraded: UpgradedText | undefined;
   if (base === undefined) {
     cpSync(join(golden, c.base), dir, { recursive: true });

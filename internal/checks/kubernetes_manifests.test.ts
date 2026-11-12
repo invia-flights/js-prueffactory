@@ -63,7 +63,7 @@ test("a huge manifest is named and not read", (t) => {
     "big.yaml": podManifest + "# " + "x".repeat(maxProjectFileBytes) + "\n",
     "ok.yaml": podManifest,
   });
-  assert.deepEqual(kubernetesManifests(proj), [["ok.yaml"], ["big.yaml"]]);
+  assert.deepEqual(kubernetesManifests(proj), [["ok.yaml"], ["big.yaml"], []]);
 });
 
 describe("repository.kubernetes applies to a chart or a plain manifest and nothing else", () => {

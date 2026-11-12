@@ -12,7 +12,7 @@
   ],
   "properties": {
     "format": { "const": "js-prueffactory.report" },
-    "schema_version": { "const": "0.5.0" },
+    "schema_version": { "const": "0.6.0" },
     "producer": {
       "type": "object", "additionalProperties": false,
       "required": ["name", "version", "vcs_revision"],
@@ -640,7 +640,10 @@
               "path": { "type": "string" },
               "start": { "$ref": "#/$defs/position" },
               "end": { "$ref": "#/$defs/position" },
-              "file_sha256": { "$ref": "#/$defs/sha256" },
+              "file_sha256": {
+                "description": "The SHA-256 of the file in the Snapshot, so an agent can tell whether its copy still matches. null when the path is not a regular file of the Snapshot (a symbolic link, a file that an install script or a test created in the Working copy, a file that vanished): there is no Snapshot content to compare. Never an empty string.",
+                "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }]
+              },
               "snippet": {
                 "oneOf": [
                   { "type": "null" },
