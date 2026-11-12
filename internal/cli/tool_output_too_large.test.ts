@@ -75,7 +75,7 @@ test("output of exactly 32 MiB is parsed as before", async (t) => {
   );
 
   const e = oneExecution(lintReport(r), "quality.clones");
-  assert.equal(e.status, "completed", `${reasonOf(r, "quality.clones")}`);
+  assert.equal(e.status, "completed", reasonOf(r, "quality.clones"));
   assert.equal(e.reason_code, null);
 });
 
@@ -117,7 +117,7 @@ test("a stderr beyond 32 MiB does not make a Check that reads only stdout too la
   );
 
   const e = oneExecution(lintReport(r), "quality.clones");
-  assert.equal(e.status, "completed", `${reasonOf(r, "quality.clones")}`);
+  assert.equal(e.status, "completed", reasonOf(r, "quality.clones"));
   assert.equal(e.reason_code, null);
 });
 

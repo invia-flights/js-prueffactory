@@ -14,6 +14,7 @@ import {
 } from "./common.ts";
 import type { ContainerResult, Driver } from "./driver.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 // ServiceSpec describes a Service container: a long-running container, such as
 // Valkey, that stays up while the tests of a suite use it.
@@ -48,9 +49,10 @@ export async function startService(
   }
   const name = d.name(spec.name);
   const args = ["create", "--name", name, "--pull", "never"];
-  args.push(...d.labels(), ...hardening());
+  appendAll(args, d.labels());
+  appendAll(args, hardening());
   args.push("--network", spec.network, "--network-alias", spec.alias);
-  args.push(...fastLookupFailure());
+  appendAll(args, fastLookupFailure());
   let cpus = spec.cpus ?? 0;
   let memoryMB = spec.memoryMB ?? 0;
   if (cpus <= 0 || cpus > ServiceCPUs) {

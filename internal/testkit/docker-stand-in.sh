@@ -430,6 +430,9 @@ start)
   if [ -f "$ans/hang" ]; then
     : >"$d/running"
     [ "$attach" = 1 ] || exit 0
+    # What the container wrote before it hung reaches the attached CLI.
+    if [ -f "$ans/stdout" ]; then cat "$ans/stdout"; fi
+    if [ -f "$ans/stderr" ]; then cat "$ans/stderr" >&2; fi
     # Ends when stop or rm takes the marker away.
     while [ -f "$d/running" ]; do sleep 0.05; done
     exit 137

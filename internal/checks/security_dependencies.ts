@@ -75,6 +75,7 @@ import {
   tooLargeResult,
 } from "./tool_output.ts";
 import { evidenceAdvisorySeverity, evidenceDependencyScope } from "./names.ts";
+import { Turns } from "./turns.ts";
 
 export const depsSecurityID = "security.dependencies";
 
@@ -245,6 +246,10 @@ async function runDependencies(
   } catch (err) {
     return failedToRun(res, err);
   }
+  // The report and the lockfile are read and put into Findings below, which
+  // is work of a time that depends on how many advisories there are.
+  const turns = new Turns(signal);
+  turns.stop();
   const exit = c.exitCode;
   res.tool = {
     name: OSVScanner.name,
@@ -307,9 +312,12 @@ async function runDependencies(
     return res;
   }
 
-  res.findings = verdict.advisories.map((a) =>
-    dependencyFinding(input, a, src, date),
-  );
+  await src.located?.prepareLocations(signal);
+  res.findings = [];
+  for (const a of verdict.advisories) {
+    await turns.next();
+    res.findings.push(dependencyFinding(input, a, src, date));
+  }
   res.metrics = [
     newMetric({
       name: "not_covered_by_advisory_data",

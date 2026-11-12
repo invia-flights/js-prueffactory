@@ -7,7 +7,6 @@
 import { join as joinPath, resolve } from "node:path";
 
 import type { Context } from "../discovery/discovery.ts";
-import { quoteJSONString } from "../gocompat/json.ts";
 import { join } from "../gocompat/path.ts";
 import { compareBytes, toLower, trimQuotes } from "../gocompat/strings.ts";
 import { toByteString } from "../gocompat/neturl.ts";
@@ -30,8 +29,10 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { unsupportedInstallReason } from "./package_install.ts";
+import { type LineIndex, scanKeyLines } from "./lockfile_lines.ts";
 import { readCapped } from "./readcap.ts";
 import { shownLockKey } from "./shown_text.ts";
+import { Turns } from "./turns.ts";
 
 /**
  * lockfileApplicability is the Applicability of the lockfile Checks: they
@@ -119,6 +120,8 @@ export class PackageLockfile {
   readonly lockfilePath: string;
   /** rawLock is the lockfile as read, or null when it could not be read. */
   readonly rawLock: Uint8Array | null;
+  /** #lines is the line index of the lockfile, once there is one. */
+  #lines: LineIndex | null = null;
 
   constructor(
     input: Input,
@@ -185,27 +188,74 @@ export class PackageLockfile {
   }
 
   /**
+   * prepareLocations makes the line index of the lockfile, which location
+   * reads. The Run keeps one per Context, however many Checks ask. The scan
+   * gives the event loop a turn now and then and ends with the signal. A
+   * Check that reports Findings calls it before the first one; without it,
+   * location builds the index without a pause.
+   */
+  async prepareLocations(signal: AbortSignal): Promise<void> {
+    const raw = this.rawLock;
+    if (this.#lines !== null || raw === null) {
+      return;
+    }
+    const build = async (s: AbortSignal): Promise<LineIndex> => {
+      const turns = new Turns(s);
+      const scan = scanKeyLines(raw, this.packages.keys());
+      for (let step = scan.next(); ; step = scan.next()) {
+        if (step.done === true) {
+          return step.value;
+        }
+        await turns.next();
+      }
+    };
+    const shared = this.input.shared;
+    this.#lines =
+      shared === null
+        ? await build(signal)
+        : await shared.do(signal, this.#sharedKey(), async (s) => [
+            await build(s),
+            true,
+          ]);
+  }
+
+  #sharedKey(): string {
+    return "lockfile-line-index:" + this.input.context.id;
+  }
+
+  /**
    * location points at the entry's line in the lockfile: the first place
    * the key appears as a JSON object key, with a byte column.
    */
   location(key: string): Location {
-    let line = 0;
-    let col = 0;
-    const raw = this.rawLock;
-    if (raw !== null) {
-      // Go marshals the key with HTML escaping, which npm never writes: a
-      // key with < > & is then not found, as in Go.
-      const needle = Buffer.from(quoteJSONString(key, true) + ":", "utf8");
-      const i = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength).indexOf(
-        needle,
-      );
-      if (i >= 0) {
-        const before = raw.subarray(0, i);
-        line = 1 + before.filter((b) => b === 0x0a).length;
-        col = i - before.lastIndexOf(0x0a);
-      }
+    const at = this.#index()?.get(key);
+    return this.input.location(
+      "primary",
+      this.lockfilePath,
+      at?.[0] ?? 0,
+      at?.[1] ?? 0,
+    );
+  }
+
+  #index(): LineIndex | null {
+    if (this.#lines !== null || this.rawLock === null) {
+      return this.#lines;
     }
-    return this.input.location("primary", this.lockfilePath, line, col);
+    const shared = this.input.shared;
+    const [known, ok] = shared?.get(this.#sharedKey()) ?? [undefined, false];
+    if (ok) {
+      this.#lines = known as LineIndex;
+      return this.#lines;
+    }
+    // Nobody prepared the locations: scan to the end without a pause.
+    const scan = scanKeyLines(this.rawLock, this.packages.keys());
+    let step = scan.next();
+    while (step.done !== true) {
+      step = scan.next();
+    }
+    this.#lines = step.value;
+    shared?.put(this.#sharedKey(), this.#lines);
+    return this.#lines;
   }
 }
 

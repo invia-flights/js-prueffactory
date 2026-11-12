@@ -15,7 +15,7 @@
 //   // once per tool call; `parse` is the adapter's reader and throws for
 //   // output it cannot read. An unreadable call is recorded, not rethrown.
 //   const found = outputs.read("hadolint", "hadolint-1", c, () => hadolintFindings(input, c.stdout));
-//   if (found !== undefined) findings.push(...found);
+//   if (found !== undefined) appendAll(findings, found);
 //   ...
 //   res.status = StatusCompleted;
 //   outputs.apply(res); // tool_error, or partial when some call was read

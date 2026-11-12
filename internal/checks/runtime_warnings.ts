@@ -51,6 +51,7 @@ import {
   unsupportedTests,
 } from "./tests_existing.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const runtimeWarningsID = "runtime.warnings";
 
@@ -207,7 +208,7 @@ export const runtimeWarnings: Check = {
         // failed lookups and sockets open because of it.
         noteServicesNotStarted(f, name, p.mayNeed ?? []);
       }
-      (out.findings ??= []).push(...findings);
+      appendAll((out.findings ??= []), findings);
       for (const l of warningLimitations(bound, run, cut)) {
         limitations.add(l, name, several);
       }
@@ -442,7 +443,7 @@ export function suppressedWarnings(input: Input): string {
   }
   const words = fields(tc.env.get("NODE_OPTIONS") ?? "");
   for (const a of parseMochaArgs(tc.args)) {
-    words.push(...a.words);
+    appendAll(words, a.words);
   }
   for (const flag of ["--no-warnings", "--no-deprecation"]) {
     if (words.includes(flag) || tc.args.includes(flag)) {

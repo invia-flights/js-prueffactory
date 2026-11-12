@@ -25,6 +25,7 @@ import {
 } from "./service_not_started.ts";
 import { sharedCoverage, withCoverageLocation } from "./tests_coverage.ts";
 import { unsupportedTests } from "./tests_existing.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 const testsExistingID = "tests.existing";
 
@@ -103,7 +104,7 @@ export async function runSuites(
   }
   const res = n > 1 ? mergeSuiteResults(parts, names) : first;
   serviceNotStartedStatus(res, marked, names);
-  (res.limitations ??= []).push(...setupLimitations(run));
+  appendAll((res.limitations ??= []), setupLimitations(run));
   res.coverage = await sharedCoverage(signal, run, parts);
   return res;
 }
@@ -229,7 +230,7 @@ export function mergeSuiteResults(
     }
     const findings = out.findings ?? [];
     const offset = findings.length;
-    findings.push(...(p.findings ?? []));
+    appendAll(findings, p.findings ?? []);
     for (const tc of p.testCases ?? []) {
       out.testCases?.push({
         testCase: { ...tc.testCase },
@@ -239,10 +240,10 @@ export function mergeSuiteResults(
     for (const l of p.limitations ?? []) {
       limitations.add(l, names[pi] ?? "", isOverride(l));
     }
-    out.artifacts?.push(...(p.artifacts ?? []));
-    out.toolRefs?.push(...(p.toolRefs ?? []));
-    out.contextTools?.push(...(p.contextTools ?? []));
-    out.redact?.push(...(p.redact ?? []));
+    if (out.artifacts) appendAll(out.artifacts, p.artifacts ?? []);
+    if (out.toolRefs) appendAll(out.toolRefs, p.toolRefs ?? []);
+    if (out.contextTools) appendAll(out.contextTools, p.contextTools ?? []);
+    if (out.redact) appendAll(out.redact, p.redact ?? []);
     if ((out.npmVersion ?? "") === "") {
       out.npmVersion = p.npmVersion ?? "";
     }
@@ -252,8 +253,8 @@ export function mergeSuiteResults(
       continue;
     }
     inventory ??= zero<Inventory>(InventoryShape);
-    inventory.test_files.push(...inv.test_files);
-    inventory.test_suites.push(...inv.test_suites);
+    appendAll(inventory.test_files, inv.test_files);
+    appendAll(inventory.test_suites, inv.test_suites);
     for (const t of inv.tests) {
       if (counts === null) {
         counts = { ...t };

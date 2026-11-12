@@ -17,6 +17,7 @@ import {
   type TestSetup,
 } from "./testcommand.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 // MaxScriptDepth is how many levels of `npm run` references a script may
 // nest, for a test script and for the script of a deployment file. The
@@ -234,7 +235,7 @@ class ChainResolver {
             subject,
           );
           if ("problem" in inner) return inner;
-          suites.push(...inner.suites);
+          appendAll(suites, inner.suites);
           break;
         }
       }

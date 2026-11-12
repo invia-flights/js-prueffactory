@@ -63,6 +63,7 @@ import {
 import { type PidAlive, type SweepResult, sweepLeftovers } from "./sweep.ts";
 import { type File, tarFiles } from "./tar.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export {
   LabelDeadline,
@@ -205,6 +206,23 @@ export interface ContainerResult {
   // work with the spec's endMarker, kept running for the whole grace period
   // and was stopped by the driver.
   readonly stoppedAfterGrace: boolean;
+}
+
+// ContainerInterrupted is what runContainer throws when the signal ended the
+// container's run: the Check's time limit, the Budget or a cancellation. It
+// reads as the context error ("context deadline exceeded", "context
+// canceled") and keeps what the container had written until then, so that a
+// Check that prints its results as it goes can use them.
+export class ContainerInterrupted extends Error {
+  readonly stdout: Buffer;
+  readonly stderr: Buffer;
+  constructor(signal: AbortSignal, stdout: Buffer, stderr: Buffer) {
+    const ctx = contextError(signal);
+    super(`docker start: ${ctx.message}`, { cause: ctx });
+    this.name = "ContainerInterrupted";
+    this.stdout = stdout;
+    this.stderr = stderr;
+  }
 }
 
 // Stdin is what a CLI call reads: bytes, or a function that writes them into
@@ -535,7 +553,8 @@ export class Driver {
     if (internal) {
       args.push("--internal");
     }
-    args.push(...this.labels(), name);
+    appendAll(args, this.labels());
+    args.push(name);
     await this.output(signal, args);
     return name;
   }
@@ -569,7 +588,9 @@ export class Driver {
     const name = this.name(suffix);
 
     const args = ["create", "--name", name, "--pull", "never"];
-    args.push(...this.labels(), ...hardening(), ...netArgs);
+    appendAll(args, this.labels());
+    appendAll(args, hardening());
+    appendAll(args, netArgs);
     // Every container is limited, whatever the caller asks for.
     let cpus = spec.cpus ?? 0;
     let memoryMB = spec.memoryMB ?? 0;
@@ -595,7 +616,8 @@ export class Driver {
     if (spec.entrypoint !== undefined && spec.entrypoint !== "") {
       args.push("--entrypoint", spec.entrypoint);
     }
-    args.push(spec.image, ...(spec.cmd ?? []));
+    args.push(spec.image);
+    appendAll(args, spec.cmd ?? []);
 
     await this.output(signal, args);
     try {
@@ -640,8 +662,17 @@ export class Driver {
       }
       try {
         await this.run(signal, ["start", "--attach", name], { stdout, stderr });
+      } catch (err) {
+        if (signal.aborted) {
+          throw new ContainerInterrupted(signal, out.bytes(), errb.bytes());
+        }
+        throw err;
       } finally {
         await grace?.cancel();
+      }
+      if (signal.aborted) {
+        // The signal ended the attached CLI: the container did not finish.
+        throw new ContainerInterrupted(signal, out.bytes(), errb.bytes());
       }
       const inspect = await this.output(signal, [
         "inspect",
@@ -726,7 +757,8 @@ export class Driver {
     }
     const name = this.name(`loader${String(this.nextSeq())}`);
     const args = ["create", "--name", name, "--pull", "never"];
-    args.push(...this.labels(), ...hardening());
+    appendAll(args, this.labels());
+    appendAll(args, hardening());
     args.push(
       "--network",
       NetworkNone,

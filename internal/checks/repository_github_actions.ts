@@ -47,6 +47,7 @@ import {
   toolRef,
 } from "./repo_tools.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export { githubActionsID };
 
@@ -158,7 +159,7 @@ async function runGithubActions(
           "it reports errors but prints none",
         );
       }
-      found.push(...actionlintFindings(input, c.stdout));
+      appendAll(found, actionlintFindings(input, c.stdout));
     },
   );
   res.findings = found;
@@ -262,7 +263,7 @@ async function runZizmor(
       return false;
     }
     outputs.read("zizmor", `zizmor-${String(n + 1)}`, c, () => {
-      found.push(...zizmorFindings(input, c.stdout));
+      appendAll(found, zizmorFindings(input, c.stdout));
     });
   }
   return true;

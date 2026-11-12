@@ -40,7 +40,11 @@ export interface Answer {
    * guess of how long that takes.
    */
   readonly gate?: string;
-  /** hang never answers: a container runs until the Run stops or removes it. */
+  /**
+   * hang never answers: a container runs until the Run stops or removes it.
+   * Its stdout and stderr are written first, as a container that hangs after
+   * some output.
+   */
   readonly hang?: boolean;
   /** oomKilled sets OOMKilled in the container's state. */
   readonly oomKilled?: boolean;
@@ -137,7 +141,8 @@ const defaultContainers: readonly ContainerAnswer[] = [
   { match: { cmd: "npm --version" }, stdout: "10.9.2\n" },
   {
     match: { cmd: "/jspf/syntax-parse.js" },
-    stdout: '{"node_version":"v24.0.0","checked":0,"failures":[],"errors":[]}',
+    // The lines of the syntax.parse helper: it checked no file.
+    stdout: '{"node_version":"v24.0.0"}\n{"done":true}\n',
   },
   {
     match: { cmd: "/jspf/eslint-run.js" },
