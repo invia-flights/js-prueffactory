@@ -2,11 +2,18 @@
 // registers and from where, the secret scan as a prerequisite of redaction,
 // and what the Report says about it.
 import { SecretsCheckID } from "../checks/security_secrets.ts";
+import { shownEnvName } from "../checks/shown_text.ts";
 import { Turns } from "../checks/turns.ts";
 import type { Project } from "../discovery/discovery.ts";
-import { MaxTextOnlyValues } from "../redact/envregistry.ts";
+import { MaxEnvNames, MaxTextOnlyValues } from "../redact/envregistry.ts";
 import { MaxEnvFiles, snapshotEnvFiles } from "../redact/envfiles.ts";
-import { EnvRule, snapshotNpmrcValues } from "../redact/redact.ts";
+import { sortStrings } from "../gocompat/strings.ts";
+import {
+  EnvRule,
+  MinLength,
+  snapshotNpmrcValues,
+  WholeWordBelow,
+} from "../redact/redact.ts";
 import {
   type ExecStatus,
   type Limitation,
@@ -134,31 +141,93 @@ export function envFilesNotReadLimitation(count: number): Limitation | null {
 /** maxNamedEnv is how many variable names the Limitation lists. */
 const maxNamedEnv = 10;
 
+/** shownNames shows variable names the way a trusted text may, sorted and without duplicates. */
+function shownNames(names: readonly string[]): string[] {
+  return sortStrings([...new Set(names.map((n) => shownEnvName(n)))]);
+}
+
+/** listNames is the first maxNamedEnv names, comma separated, and how many more there are. */
+function listNames(names: readonly string[]): string {
+  const more =
+    names.length > maxNamedEnv
+      ? ` and ${String(names.length - maxNamedEnv)} more`
+      : "";
+  return names.slice(0, maxNamedEnv).join(", ") + more;
+}
+
+/** EnvLeft is what the registry says about the variables whose values it left readable or replaced in part. */
+export interface EnvLeft {
+  /** left are the names of the variables whose values stay readable, sorted. */
+  left: readonly string[];
+  /** capped is the number of values beyond the cap on text-only values. */
+  capped?: number;
+  /** wholeWord are the names of the variables whose short value is replaced as a whole word only. */
+  wholeWord?: readonly string[];
+  /** unlisted is the number of names the registry did not keep. */
+  unlisted?: number;
+}
+
 /**
  * envRuleLimitation tells the reader which rule decided what was redacted of
  * the project's environment values, when it left some readable. It returns
- * null when it left none.
+ * null when it left none. The message names ten variables; the full list is
+ * report_completeness.redaction.env_names_left_readable.
  */
 export function envRuleLimitation(
-  left: readonly string[],
+  left: readonly string[] | EnvLeft,
   capped = 0,
 ): Limitation | null {
-  if (left.length === 0) {
+  const info: EnvLeft = Array.isArray(left)
+    ? { left: left as readonly string[], capped }
+    : (left as EnvLeft);
+  const names = shownNames(info.left);
+  const wholeWord = shownNames(info.wholeWord ?? []);
+  const cappedValues = info.capped ?? 0;
+  if (names.length === 0 && cappedValues === 0) {
     return null;
   }
-  let names = left;
-  let more = "";
-  if (names.length > maxNamedEnv) {
-    more = ` and ${String(names.length - maxNamedEnv)} more`;
-    names = names.slice(0, maxNamedEnv);
-  }
   const cap =
-    capped === 0
+    cappedValues === 0
       ? ""
-      : ` ${String(capped)} secret-looking value${capped === 1 ? " was" : "s were"} left readable because the tool redacts at most ${String(MaxTextOnlyValues)} values of env files and Service environments.`;
+      : ` ${String(cappedValues)} secret-looking value${cappedValues === 1 ? " was" : "s were"} left readable because the tool redacts at most ${String(MaxTextOnlyValues)} values of env files and Service environments.`;
+  const word =
+    wholeWord.length === 0
+      ? ""
+      : ` A value of fewer than ${String(WholeWordBelow)} bytes made of letters alone is replaced only as a whole word, so that ordinary words stay intact, and stays readable inside a longer word; this concerns the variables ${listNames(wholeWord)}.`;
+  const unlisted =
+    (info.unlisted ?? 0) === 0
+      ? ""
+      : ` The tool keeps at most ${String(MaxEnvNames)} variable names of each kind; ${String(info.unlisted)} more were not kept and are not listed.`;
   return {
     reason_code: "env_values_left_readable",
-    message: `${EnvRule} Values of these variables were left readable: ${names.join(", ")}${more}.${cap} Secrets found by the secret scan and in .npmrc files are always redacted.`,
+    message: `${EnvRule} Values of these variables were left readable: ${listNames(names)}.${cap}${word}${unlisted} Secrets found by the secret scan and in .npmrc files are always redacted.`,
+    check_id: null,
+    path: null,
+  };
+}
+
+/**
+ * shortSecretsLimitation tells the reader how many values that the secret
+ * scan, an .npmrc file or a URL named as secrets were too short to redact
+ * (under MinLength bytes) and so stay readable, with the count per source and
+ * never a value. It returns null when there were none.
+ */
+export function shortSecretsLimitation(
+  sources: readonly { source: string; count: number }[],
+): Limitation | null {
+  const total = sources.reduce((n, s) => n + s.count, 0);
+  if (total === 0) {
+    return null;
+  }
+  const lead =
+    total === 1
+      ? "1 value named as a secret is"
+      : `${String(total)} values named as secrets are`;
+  const were = total === 1 ? "was" : "were";
+  const per = sources.map((s) => `${s.source}: ${String(s.count)}`).join(", ");
+  return {
+    reason_code: "short_secrets_left_readable",
+    message: `${lead} shorter than ${String(MinLength)} bytes and ${were} left readable, because replacing them would garble the Report. Count per source: ${per}.`,
     check_id: null,
     path: null,
   };
@@ -173,14 +242,25 @@ export function redactSet(r: RunState, s: ResultSet): void {
   const count = r.redactor.apply(s);
   for (const l of [
     envFilesNotReadLimitation(r.envFilesNotRead),
-    envRuleLimitation(r.env.left, r.env.cappedValues),
+    envRuleLimitation({
+      left: r.env.left,
+      capped: r.env.cappedValues,
+      wholeWord: r.env.wholeWord,
+      unlisted: r.env.unlistedNames,
+    }),
+    shortSecretsLimitation(r.redactor.shortSecrets()),
   ]) {
     if (l !== null) {
       s.limitations.push(l);
     }
   }
   const [reason] = r.redactor.string(r.scan.reason);
-  s.report_completeness.redaction = redactionOutcome(r.scan, reason, count);
+  s.report_completeness.redaction = redactionOutcome(
+    r.scan,
+    reason,
+    count,
+    shownNames(r.env.left),
+  );
   if (!s.report_completeness.redaction.applied) {
     r.log.print(
       `warning: secret redaction is incomplete: ${s.report_completeness.redaction.reason ?? ""}`,
@@ -212,9 +292,16 @@ export function redactionOutcome(
   scan: SecretScan,
   redactedReason: string,
   count: number,
+  envNamesLeftReadable: readonly string[] = [],
 ): Redaction {
+  const names = [...envNamesLeftReadable];
   if (scan.seen && scan.status === StatusCompleted) {
-    return { applied: true, count, reason: null };
+    return {
+      applied: true,
+      count,
+      reason: null,
+      env_names_left_readable: names,
+    };
   }
   let reason: string;
   if (!scan.seen) {
@@ -226,5 +313,5 @@ export function redactionOutcome(
       reason += ": " + redactedReason;
     }
   }
-  return { applied: false, count, reason };
+  return { applied: false, count, reason, env_names_left_readable: names };
 }

@@ -1,7 +1,8 @@
 // The Go build wrote the report schema 0.4.0, in which a Finding has no
 // in_documentation, the Docker facts of the Run have no parallel_checks
-// (spec 16, ticket 20) and report_completeness has no trusted_text_repaired
-// (spec 21, ticket 10). Its recorded answers (oracle files that may not be
+// (spec 16, ticket 20), report_completeness has no trusted_text_repaired
+// (spec 21, ticket 10) and its redaction has no env_names_left_readable
+// (spec 21, ticket 05). Its recorded answers (oracle files that may not be
 // edited) hold Reports of that shape. The oracle tests read them through
 // these helpers, so that everything else a recording says is still compared
 // as recorded: the Go Report is upgraded to the current schema before this
@@ -54,7 +55,7 @@ export function goFindingsJSON(fs: readonly Finding[]): string {
  */
 export function asGoReport(json: string): string {
   return (
-    json
+    withoutNamesField(json)
       .split("\n")
       .filter((line) => !line.trimStart().startsWith('"in_documentation":'))
       .join("\n")
@@ -99,6 +100,14 @@ export function upgradeGoDocument(doc: unknown): unknown {
     !Array.isArray(completeness)
   ) {
     (completeness as Record<string, unknown>).trusted_text_repaired ??= 0;
+    const redaction = (completeness as Record<string, unknown>).redaction;
+    if (
+      typeof redaction === "object" &&
+      redaction !== null &&
+      !Array.isArray(redaction)
+    ) {
+      (redaction as Record<string, unknown>).env_names_left_readable ??= [];
+    }
   }
   if (Array.isArray(report.findings)) {
     for (const f of report.findings as unknown[]) {
@@ -151,6 +160,10 @@ export function upgradeGoText(text: string): UpgradedText {
   // report_completeness: the new field follows it, after a comma.
   const redaction = redactionEnd(text);
   if (redaction !== null) {
+    inserts.push({
+      at: redaction.inner,
+      add: `,\n${redaction.indent}  "env_names_left_readable": []`,
+    });
     inserts.push({
       at: redaction.at,
       add: `,\n${redaction.indent}"trusted_text_repaired": 0`,
@@ -205,6 +218,10 @@ export function shiftOfCurrentGolden(
   if (redaction !== null && field !== null) {
     added.push({ at: redaction.at, length: field[0].length });
   }
+  const names = redaction === null ? -1 : namesFieldStart(text, redaction);
+  if (redaction !== null && names >= 0) {
+    added.push({ at: names, length: redaction.inner - names });
+  }
   added.sort((a, b) => a.at - b.at);
   // The places in the Go text: what an earlier addition inserted is not there.
   let before = 0;
@@ -222,11 +239,39 @@ export function shiftOfCurrentGolden(
 }
 
 /**
- * redactionEnd finds where the "redaction" object of report_completeness ends
- * in the text of a report.json: the offset after its closing brace, and the
- * indentation of its key.
+ * namesFieldStart is where the field env_names_left_readable, which this
+ * build writes as the last field of the redaction object, starts in the text
+ * (at the comma and line break before it; the field ends where the object's
+ * last field ends, redaction.inner), or -1 when the text has none, as the Go
+ * build's has not.
  */
-function redactionEnd(text: string): { at: number; indent: string } | null {
+function namesFieldStart(
+  text: string,
+  redaction: { from: number; inner: number; indent: string },
+): number {
+  const head = `,\n${redaction.indent}  "env_names_left_readable": [`;
+  const start = text.lastIndexOf(head, redaction.inner);
+  return start > redaction.from ? start : -1;
+}
+
+/** withoutNamesField takes the field env_names_left_readable out of the text of a report.json of this build. */
+function withoutNamesField(json: string): string {
+  const redaction = redactionEnd(json);
+  if (redaction === null) {
+    return json;
+  }
+  const start = namesFieldStart(json, redaction);
+  return start < 0 ? json : json.slice(0, start) + json.slice(redaction.inner);
+}
+
+/**
+ * redactionEnd finds where the "redaction" object of report_completeness ends
+ * in the text of a report.json: the offset after its closing brace (at), the
+ * offset where its last field ends (inner), and the indentation of its key.
+ */
+function redactionEnd(
+  text: string,
+): { at: number; inner: number; from: number; indent: string } | null {
   const m = /^( *)"redaction": \{$/m.exec(text);
   if (m === null) {
     return null;
@@ -236,5 +281,10 @@ function redactionEnd(text: string): { at: number; indent: string } | null {
   if (close < 0) {
     return null;
   }
-  return { at: close + 1 + indent.length + 1, indent };
+  return {
+    at: close + 1 + indent.length + 1,
+    inner: close,
+    from: m.index,
+    indent,
+  };
 }

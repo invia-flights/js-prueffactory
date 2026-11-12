@@ -55,9 +55,52 @@ function endsWithWordRune(b: Uint8Array, i: number): boolean {
   return false;
 }
 
-/** onWordBoundary says whether b[start:end] has no letter or digit directly before and after it. */
+function isHex(c: number | undefined): boolean {
+  return (
+    c !== undefined &&
+    ((c >= 0x30 && c <= 0x39) ||
+      (c >= 0x41 && c <= 0x46) ||
+      (c >= 0x61 && c <= 0x66))
+  );
+}
+
+/**
+ * endsWithEscape says whether what ends at i in b is an escape sequence of a
+ * JSON string (\n, \t, \uXXXX and the like) or a percent-encoded byte (%20):
+ * it ends with a letter or a digit, but in the text it stands for, the
+ * character is not one, so it is no part of a word.
+ */
+function endsWithEscape(b: Uint8Array, i: number): boolean {
+  const c = b[i - 1];
+  if (
+    b[i - 2] === 0x5c &&
+    c !== undefined &&
+    "nrtbf".includes(String.fromCharCode(c))
+  ) {
+    return true;
+  }
+  if (b[i - 3] === 0x25 && isHex(b[i - 2]) && isHex(c)) {
+    return true;
+  }
+  return (
+    b[i - 6] === 0x5c &&
+    b[i - 5] === 0x75 &&
+    isHex(b[i - 4]) &&
+    isHex(b[i - 3]) &&
+    isHex(b[i - 2]) &&
+    isHex(c)
+  );
+}
+
+/**
+ * onWordBoundary says whether b[start:end] has no letter or digit directly
+ * before and after it. An escape sequence before it counts as no letter.
+ */
 function onWordBoundary(b: Uint8Array, start: number, end: number): boolean {
-  return !endsWithWordRune(b, start) && !startsWithWordRune(b, end);
+  return (
+    (!endsWithWordRune(b, start) || endsWithEscape(b, start)) &&
+    !startsWithWordRune(b, end)
+  );
 }
 
 /** Notes tells, for each stretch found, the sources of the patterns in it. */

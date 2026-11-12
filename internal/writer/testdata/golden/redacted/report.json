@@ -327,7 +327,8 @@
     "redaction": {
       "applied": true,
       "count": 3,
-      "reason": null
+      "reason": null,
+      "env_names_left_readable": []
     },
     "trusted_text_repaired": 0
   }

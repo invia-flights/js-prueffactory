@@ -21,6 +21,7 @@ No Benchmark score computed in test mode.
 - `api.fuzz` in C-0001 (project): **deselected**
 - `tests.mutation` in C-0002 (package `.`): **deselected**
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary

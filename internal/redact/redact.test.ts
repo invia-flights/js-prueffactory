@@ -398,14 +398,45 @@ describe("the word rule for short text-only values", () => {
 
   test("a value of 8 bytes or more is replaced inside a longer string", () => {
     const r = newRedactor();
-    r.addTextOnlyFrom("env", "hunter22");
-    assert.deepEqual(r.string("xhunter22x"), ["x[REDACTED]x", 1]);
+    r.addTextOnlyFrom("env", "hunterab");
+    assert.deepEqual(r.string("xhunterabx"), ["x[REDACTED]x", 1]);
   });
 
-  test("a value of 7 bytes is still a whole-word value", () => {
+  test("a word of 7 letters is still a whole-word value", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "hunters");
+    assert.deepEqual(r.string("xhunterss hunters"), [
+      "xhunterss [REDACTED]",
+      1,
+    ]);
+  });
+
+  test("a short value with a digit or a symbol is no word and is replaced inside longer strings", () => {
     const r = newRedactor();
     r.addTextOnlyFrom("env", "hunter2");
-    assert.deepEqual(r.string("xhunter2x hunter2"), ["xhunter2x [REDACTED]", 1]);
+    r.addTextOnlyFrom("env", "p@ss");
+    assert.deepEqual(r.string("mysql -phunter2 userhunter2x"), [
+      "mysql -p[REDACTED] user[REDACTED]x",
+      2,
+    ]);
+    assert.deepEqual(r.string("xp@ssx"), ["x[REDACTED]x", 1]);
+  });
+
+  test("a whole-word value stays a whole word behind a JSON escape and a percent-encoded byte", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "admin");
+    assert.deepEqual(r.string('{"log":"user\\nadmin\\tadmin\\u0020admin"}'), [
+      '{"log":"user\\n[REDACTED]\\t[REDACTED]\\u0020[REDACTED]"}',
+      3,
+    ]);
+    assert.deepEqual(r.string("?u=x%20admin&v=%2Fadmin"), [
+      "?u=x%20[REDACTED]&v=%2F[REDACTED]",
+      2,
+    ]);
+    assert.deepEqual(r.string("administrator\\nadministrator"), [
+      "administrator\\nadministrator",
+      0,
+    ]);
   });
 
   test("a value of any length from gitleaks or .npmrc is replaced inside a longer string", () => {

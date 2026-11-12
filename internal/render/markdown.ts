@@ -345,6 +345,9 @@ export class Md {
         "- Redaction was not applied: " + text(ptrStr(rc.redaction.reason)),
       );
     }
+    items.push(
+      `- Report completeness: redactions made: ${String(rc.redaction.count)}.`,
+    );
     if (rc.truncated_evidence_items > 0) {
       items.push(
         `- Report completeness: truncated evidence items: ${String(rc.truncated_evidence_items)}. The full text is in the linked artifacts.`,

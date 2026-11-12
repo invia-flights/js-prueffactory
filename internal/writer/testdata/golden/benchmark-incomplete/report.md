@@ -117,6 +117,7 @@ Fingerprint: `0a511154caf3`
 - `security.secrets` in C-0001 (project): **deselected**
 - `tests.existing` in C-0002 (package `.`): **unsupported**: `test_runner_not_implemented`
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary

@@ -283,7 +283,12 @@ export function populated(): Set {
       all_findings_included: true,
       truncated_evidence_items: 0,
       missing_artifacts: [],
-      redaction: { applied: false, count: 0, reason: "secrets scan not run" },
+      redaction: {
+        applied: false,
+        count: 0,
+        reason: "secrets scan not run",
+        env_names_left_readable: [],
+      },
       trusted_text_repaired: 0,
     },
   });

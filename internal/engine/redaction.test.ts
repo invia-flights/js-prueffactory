@@ -106,7 +106,7 @@ test("redaction outcome", () => {
       "",
       3,
     ),
-    { applied: true, count: 3, reason: null },
+    { applied: true, count: 3, reason: null, env_names_left_readable: [] },
   );
   const failed = redactionOutcome(
     { seen: true, status: StatusToolError, reason: "" },
@@ -345,6 +345,79 @@ test("the Limitation of the env rule names the values the cap left readable", ()
   assert.match(l?.message ?? "", /LAST_TOKEN/);
   assert.match(l?.message ?? "", /3 secret-looking values were left readable/);
   assert.match(l?.message ?? "", /10000/);
+});
+
+// Spec 21, finding S9: what the tool leaves readable on purpose, it lists.
+
+function limitation(set: ReturnType<typeof newSet>, code: string) {
+  return set.limitations.filter((l) => l.reason_code === code);
+}
+
+test("values named as secrets that are too short are left readable and the Report counts them per source", (t) => {
+  const { r } = withLog(t);
+  const proj = new Project("/demo");
+  proj.dotEnv = new Map([
+    ["DATABASE_URL", "postgres://app:pw1@db.example.test/app"],
+  ]);
+  collectServiceSecrets(r, proj);
+  r.redactor.addAllFrom("gitleaks (security.secrets)", ["pw1", "ab"]);
+  r.redactor.addFrom(".npmrc", "xyz", testSecret);
+  const set = newSet({
+    findings: [newFinding({ title: "login pw1 failed for " + testSecret })],
+  });
+  redactSet(r, set);
+  assert.equal(set.findings[0]?.title, "login pw1 failed for [REDACTED]");
+  const got = limitation(set, "short_secrets_left_readable");
+  assert.equal(got.length, 1);
+  const m = got[0]?.message ?? "";
+  assert.match(
+    m,
+    /^4 values named as secrets are shorter than 4 bytes and were left readable, because replacing them would garble the Report\. /,
+  );
+  assert.match(m, /gitleaks \(security\.secrets\): 2/);
+  assert.match(m, /\.npmrc: 1/);
+  assert.match(m, /env files and Service environments: 1/);
+  for (const value of ["pw1", "xyz", " ab", testSecret]) {
+    assert.ok(!m.includes(value), value);
+  }
+});
+
+test("no Limitation for short values when no source named one", (t) => {
+  const { r } = withLog(t);
+  r.redactor.addFrom(".npmrc", testSecret);
+  const set = newSet();
+  redactSet(r, set);
+  assert.deepEqual(limitation(set, "short_secrets_left_readable"), []);
+});
+
+test("report_completeness.redaction lists every variable name left readable, sorted, and the Limitation names ten", (t) => {
+  const { r } = withLog(t);
+  const proj = new Project("/demo");
+  const names = Array.from(
+    { length: 15 },
+    (_, i) => `PLAIN_${String(14 - i).padStart(2, "0")}`,
+  );
+  proj.dotEnv = new Map(names.map((n) => [n, "hello world"]));
+  collectServiceSecrets(r, proj);
+  const set = newSet();
+  redactSet(r, set);
+  assert.deepEqual(
+    set.report_completeness.redaction.env_names_left_readable,
+    [...names].sort(),
+  );
+  const m = limitation(set, "env_values_left_readable")[0]?.message ?? "";
+  assert.ok(m.includes("PLAIN_09") && !m.includes("PLAIN_10"));
+  assert.ok(m.includes("and 5 more"));
+});
+
+test("the list of names left readable is empty when the rule left none", (t) => {
+  const { r } = withLog(t);
+  const set = newSet();
+  redactSet(r, set);
+  assert.deepEqual(
+    set.report_completeness.redaction.env_names_left_readable,
+    [],
+  );
 });
 
 test("an interrupt during the walk of the env files ends the Run before it starts", async (t) => {

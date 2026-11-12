@@ -113,6 +113,7 @@ Fingerprint: `0a511154caf3`
 ## Gaps
 
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary

@@ -22,6 +22,7 @@ No Benchmark score computed in test mode.
 - `tests.existing` in C-0002 (package `.`): **blocked**: `missing_registry_credentials`: registry said 401 line1 line2 tabbed | pipe &lt;script&gt;alert(1)&lt;/script&gt; \`\`\` fence \`\`\`\` bell 😀 # not a heading - not a list \[link\](http\://example.invalid)
 - Limitation `build_output_skipped` in `syntax.parse` at `dist`: 3 files skipped line1 line2 tabbed | pipe &lt;script&gt;alert(1)&lt;/script&gt; \`\`\` fence \`\`\`\` bell 😀 # not a heading - not a list \[link\](http\://example.invalid)
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Report completeness: truncated evidence items: 3. The full text is in the linked artifacts.
 - Network isolation: `not_probed`
 

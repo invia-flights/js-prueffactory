@@ -20,6 +20,7 @@ No Benchmark score computed in test mode.
 
 - `tests.existing` in C-0003 (package `api`): **blocked**: `service_variable_unresolved`: Service mongo needs MONGO_URL, and neither the project's .env file nor a default in the compose file answers
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary

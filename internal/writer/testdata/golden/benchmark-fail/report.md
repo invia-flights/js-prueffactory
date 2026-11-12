@@ -115,6 +115,7 @@ Fingerprint: `0a511154caf3`
 - `deps.tree` in C-0002 (package `.`): **blocked**: `prerequisite_failed_project`
 - `tests.existing` in C-0002 (package `.`): **blocked**: `prerequisite_failed_project`
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary
