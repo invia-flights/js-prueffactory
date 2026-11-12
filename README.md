@@ -205,7 +205,7 @@ The tool changes a few things and lists each change in the Report. Mocha and `no
 
 ### Services
 
-The tool reads the compose files in the project root. A service whose image belongs to a supported family starts empty, at a pinned version, under its compose service name, so tests that expect `REDIS_HOST=redis` work unchanged. Each Suite gets its own fresh Services.
+The tool reads the compose files in the project root. A service whose image belongs to a supported family starts empty, at a pinned version, under its compose service name, so tests that expect `REDIS_HOST=redis` work unchanged. Each Suite gets its own fresh Services. `${...}` in a compose value is answered from the project's `.env` file and the defaults in the value, never from the host; a value that nests `${...}` deeper than 32 levels counts as a variable nothing answers.
 
 Other compose services are not started. When a Suite seems to need one, because env files or Test code name it as a host or a test fails with a lookup or connection error for it, the Report adds the Limitation `service_not_started`. That Suite's test failures are then not Gates, `tests.existing` is `partial`, and the exit code is 2 unless another Gate fires.
 

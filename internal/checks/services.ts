@@ -6,6 +6,7 @@ import {
   type Project,
   startable,
 } from "../discovery/discovery.ts";
+import { nestedTooDeep } from "../discovery/compose_env.ts";
 import { contextError } from "../docker/common.ts";
 import { withTimeout } from "../gocompat/context.ts";
 import {
@@ -84,6 +85,15 @@ function withImage(r: Service, f: ServiceFamily | undefined): Service {
 }
 
 /**
+ * shownUnresolved is how a variable that nothing answers reads in a message: a
+ * name through the shown-text helper, and the fixed text for a value that nests
+ * ${...} too deep.
+ */
+function shownUnresolved(name: string): string {
+  return name === nestedTooDeep ? name : shownEnvName(name);
+}
+
+/**
  * unresolvedServices is the Result of a suite that cannot start because a
  * Service needs a variable nothing answers, or null when every variable is
  * resolved. It needs no Docker.
@@ -111,10 +121,10 @@ export function unresolvedServices(input: Input): Result | null {
       );
       continue;
     }
-    const why = `the compose entry uses ${s.unresolved.map(shownEnvName).join(", ")}, which neither the project's .env file nor a default answers; the host environment is never used`;
+    const why = `the compose entry uses ${s.unresolved.map(shownUnresolved).join(", ")}, which neither the project's .env file nor a default answers; the host environment is never used`;
     res.services?.push(serviceReport(input.context.id, s, ServiceBlocked, why));
     parts.push(
-      `Service ${shownService(s.name)} needs ${s.unresolved.map(shownEnvName).join(", ")}`,
+      `Service ${shownService(s.name)} needs ${s.unresolved.map(shownUnresolved).join(", ")}`,
     );
   }
   res.reason =
