@@ -105,6 +105,18 @@ describe("the smallest Budget is two minutes: 60 seconds of work and the 60 seco
     );
   });
 
+  test("a minimum that is not a whole second is written in milliseconds", async (t) => {
+    const r = await runMain(["test", project(t), "--budget", "1s"], {
+      env: noDocker(t),
+      limits: { reserveMs: 1_500, minimumWorkMs: 250 },
+    });
+    assert.equal(r.exitCode, 3);
+    assert.equal(
+      r.stderr.toString("utf8"),
+      "js-prueffactory: the Budget must be at least 1750ms; 1500ms of it are kept for writing the Report\n",
+    );
+  });
+
   test("the default Budget and the default of --fast lie above the minimum", () => {
     const minimum =
       BigInt(defaultLimits.reserveMs + defaultLimits.minimumWorkMs) *
