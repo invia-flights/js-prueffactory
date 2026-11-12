@@ -38,7 +38,7 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { packageInstallID, workMount, workPath } from "./package_install.ts";
@@ -53,7 +53,6 @@ import { eventLimitations } from "./test_visibility.ts";
 import {
   firstErrorLine,
   locate,
-  oneLine,
   projectFrames,
   relativeStack,
   runnerName,
@@ -579,9 +578,13 @@ export function capitalize(s: string): string {
 }
 
 /** outputText is what a finished container printed, for Evidence. */
-export function outputText(c: ContainerResult): string {
+export function outputText(input: Input, c: ContainerResult): string {
   return relativeStack(
-    tail(trimSpace(goString(c.stderr) + "\n" + goString(c.stdout)), 6000),
+    redactedTail(
+      input.redactor,
+      trimSpace(goString(c.stderr) + "\n" + goString(c.stdout)),
+      6000,
+    ),
   );
 }
 
@@ -675,9 +678,14 @@ export function stopFinding(
     confidence: ConfidenceConfirmed,
     gate: true,
     title,
-    message: message + " " + oneLine(firstErrorLine(text), 300),
+    message:
+      message +
+      " " +
+      redactedOneLine(input.redactor, firstErrorLine(text), 300),
     locations: [input.location("primary", at.path, at.line, at.col)],
-    evidence: [untrusted("tool_output", outputText(c), runnerName(input))],
+    evidence: [
+      untrusted("tool_output", outputText(input, c), runnerName(input)),
+    ],
     reproduction: input.reproduction(testsExistingID),
     limitations: [],
   });

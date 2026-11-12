@@ -12,6 +12,7 @@ import {
   ServiceNotStarted,
   StatusBlocked,
 } from "../resultset/types.ts";
+import { newRedactor, type Redactor } from "../redact/redact.ts";
 import { newContext } from "../resultset/zero.ts";
 import { Input } from "./input.ts";
 import {
@@ -47,11 +48,10 @@ function inputWithServices(...services: ComposeService[]): Input {
   return new Input({ project, context });
 }
 
-function redactWith(...secrets: string[]): (s: string) => string {
-  return (s) => {
-    for (const v of secrets) s = s.replaceAll(v, "[REDACTED]");
-    return s;
-  };
+function redactWith(...secrets: string[]): Redactor {
+  const r = newRedactor();
+  r.add(...secrets);
+  return r;
 }
 
 // The log is redacted whole, before it is cut and its whitespace is
@@ -109,7 +109,7 @@ test("a long last line is still shortened after redaction", () => {
 test("a cut inside a character keeps Go's bytes, one U+FFFD per byte cut off", () => {
   // Go: text[len(text)-max:] of "ä" + 399 x's starts with the second byte of ä.
   assert.equal(
-    redactedLogTail("ä" + "x".repeat(399), null, 400),
+    redactedLogTail("ä" + "x".repeat(399), redactWith(), 400),
     "�" + "x".repeat(399),
   );
 });
