@@ -61,6 +61,7 @@ import {
   rejectedVersions,
 } from "./registry_data.ts";
 import { readRegistryAnswers, RegistryAnswers } from "./registry_answers.ts";
+import { unsupportedLockfileReason } from "./lockfile_support.ts";
 import { dependencyLockfile } from "./security_dependencies.ts";
 import {
   type RawCall,
@@ -117,7 +118,7 @@ export function registryDataApplicability(
   if (c.package.npmLockfile === "") {
     return [Applicable, unsupportedInstallReason(c)];
   }
-  return [Applicable, ""];
+  return [Applicable, unsupportedLockfileReason(c)];
 }
 
 /**
@@ -139,6 +140,7 @@ export function registryDataImages(c: Context): string[] {
   if (
     c.package === null ||
     c.node === null ||
+    c.package.lockfileUnsupported !== null ||
     (c.package.npmLockfile === "" && c.package.installUnsupported != null)
   ) {
     return [];

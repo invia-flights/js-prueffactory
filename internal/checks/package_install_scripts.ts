@@ -1,6 +1,5 @@
 import { join } from "node:path";
 
-import { readFile } from "../gocompat/os.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
 import { trimBOM } from "../lockfile/lockfile.ts";
@@ -15,6 +14,7 @@ import {
   readNpmrc,
 } from "./lockfile_support.ts";
 import { metricInstallScripts } from "./names.ts";
+import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 
 export const packageInstallScriptsID = "package.install-scripts";
 
@@ -94,7 +94,7 @@ const allowScriptsDoc: Schema = {
 export function declaresAllowScripts(input: Input, pkgDir: string): boolean {
   let data: Uint8Array | null;
   try {
-    data = readFile(join(pkgDir, "package.json"));
+    data = readCapped(join(pkgDir, "package.json"), maxProjectFileBytes);
   } catch {
     data = null;
   }
