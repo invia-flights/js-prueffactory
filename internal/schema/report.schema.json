@@ -12,7 +12,7 @@
   ],
   "properties": {
     "format": { "const": "js-prueffactory.report" },
-    "schema_version": { "const": "0.7.0" },
+    "schema_version": { "const": "0.8.0" },
     "producer": {
       "type": "object", "additionalProperties": false,
       "required": ["name", "version", "vcs_revision"],
@@ -327,7 +327,7 @@
     },
     "report_completeness": {
       "type": "object", "additionalProperties": false,
-      "required": ["all_findings_included", "truncated_evidence_items", "missing_artifacts", "redaction"],
+      "required": ["all_findings_included", "truncated_evidence_items", "missing_artifacts", "redaction", "trusted_text_repaired"],
       "properties": {
         "all_findings_included": { "type": "boolean" },
         "truncated_evidence_items": { "type": "integer", "minimum": 0 },
@@ -340,7 +340,8 @@
             "count": { "type": "integer", "minimum": 0 },
             "reason": { "type": ["string", "null"] }
           }
-        }
+        },
+        "trusted_text_repaired": { "type": "integer", "minimum": 0 }
       }
     }
   },

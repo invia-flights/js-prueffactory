@@ -103,6 +103,7 @@ export function minimal(): Set {
         count: 0,
         reason: "secrets scan not available",
       },
+      trusted_text_repaired: 0,
     },
   });
   s.summary.network_isolation = IsolationNotProbed;

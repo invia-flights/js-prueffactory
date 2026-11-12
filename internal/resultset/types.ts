@@ -22,7 +22,7 @@ import {
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.7.0";
+export const SchemaVersion = "0.8.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
@@ -123,6 +123,19 @@ export type RunStatus =
 
 /** MaxEvidenceBytes is the cap of one evidence text, in UTF-8 bytes. */
 export const MaxEvidenceBytes = 4096;
+/** MaxTrustedTitleBytes is the cap of a Finding's title, in UTF-8 bytes. */
+export const MaxTrustedTitleBytes = 300;
+/**
+ * MaxTrustedTextBytes is the cap of the other trusted fields: a Finding's
+ * message, a reason of an execution or a Service, a Limitation's message.
+ */
+export const MaxTrustedTextBytes = 2000;
+/**
+ * MaxProjectTextBytes is the cap of the fields that are project text by
+ * definition: expected, actual, a snippet's text, a test case's full title
+ * and an attempt's error.
+ */
+export const MaxProjectTextBytes = 4096;
 /** MaxStackFrames is how many frames of a stack trace the Report keeps. */
 export const MaxStackFrames = 30;
 
@@ -738,6 +751,14 @@ export interface ReportCompleteness {
   truncated_evidence_items: number;
   missing_artifacts: string[];
   redaction: Redaction;
+  /**
+   * trusted_text_repaired counts the trusted fields (title, message, reason,
+   * a Limitation's message) the engine had to change when it assembled the
+   * Report: control and format characters dropped, line breaks made spaces,
+   * the text cut to its cap. A Check that writes project text into one of
+   * them makes it count. 0 when every trusted field was fine.
+   */
+  trusted_text_repaired: number;
 }
 
 /** Redaction records whether secrets were redacted. */
@@ -1199,6 +1220,7 @@ export const ReportCompletenessShape = object<ReportCompleteness>([
   ["truncated_evidence_items", number],
   ["missing_artifacts", strings, "identifier"],
   ["redaction", RedactionShape],
+  ["trusted_text_repaired", number],
 ]);
 
 /** ReportShape is the whole of report.json. */

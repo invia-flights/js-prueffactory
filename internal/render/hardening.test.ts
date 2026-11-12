@@ -321,6 +321,14 @@ test("cut evidence links to its full text artifact", () => {
   assert.ok(out.includes("truncated evidence items: 1"));
 });
 
+test("report.md shows the repaired trusted fields only when there are some", () => {
+  const s = minimal();
+  finalize(s);
+  assert.ok(!md(s).includes("trusted fields repaired"));
+  s.report_completeness.trusted_text_repaired = 3;
+  assert.ok(md(s).includes("trusted fields repaired: 3"));
+});
+
 // Go: TestJSONAndMarkdownAgreeOnIDsCountsAndStatuses.
 test("report.json and report.md agree on IDs, counts and statuses", () => {
   const back = parseReport(json(handMade()));
