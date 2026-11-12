@@ -14,6 +14,10 @@ export const LabelDeadline = "js-prueffactory.deadline";
 // build has neither.
 export const LabelPIDStart = "js-prueffactory.pid-start";
 export const LabelPIDNamespace = "js-prueffactory.pid-namespace";
+// LabelLock names the lock that a lock container stands for, and LabelLockTaken
+// is the time its holder took it. Both are on lock containers only.
+export const LabelLock = "js-prueffactory.lock";
+export const LabelLockTaken = "js-prueffactory.lock-taken";
 
 // volumeName is a resource this tool names: jspf-<run-id>-<suffix> or a cache
 // volume. Mounts, networks and tar targets must match it, so no host path and
