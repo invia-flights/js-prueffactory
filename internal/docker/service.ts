@@ -9,6 +9,7 @@ import {
   hardening,
   LimitedBuffer,
   maxCapture,
+  resourceLimits,
   trimSpace,
   volumeName,
 } from "./common.ts";
@@ -62,7 +63,7 @@ export async function startService(
   if (memoryMB <= 0 || memoryMB > ServiceMemoryMB) {
     memoryMB = ServiceMemoryMB;
   }
-  args.push("--cpus", String(cpus), "--memory", `${String(memoryMB)}m`);
+  appendAll(args, resourceLimits(cpus, memoryMB));
   const envs = spec.env ?? {};
   const keys = Object.keys(envs);
   for (const k of keys) {
