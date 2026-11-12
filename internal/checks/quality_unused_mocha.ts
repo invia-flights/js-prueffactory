@@ -194,11 +194,18 @@ const scriptsSchema: Schema = {
  * readScripts returns the `scripts` of a package.json, left empty when the
  * file is missing, unreadable or not JSON.
  */
-export function readScripts(folder: string): Map<string, string> {
+export function readScripts(
+  root: string,
+  packagePath: string,
+): Map<string, string> {
   const out = new Map<string, string>();
   let data: Uint8Array;
   try {
-    data = readCapped(osJoin(folder, "package.json"), maxProjectFileBytes);
+    data = readCapped(
+      root,
+      osJoin(packagePath, "package.json"),
+      maxProjectFileBytes,
+    );
   } catch {
     return out;
   }
@@ -233,7 +240,6 @@ const localRequire =
 /** newMochaFacts reads what the package says about Mocha from the Snapshot. */
 export function newMochaFacts(input: Input): MochaFacts {
   const pkg = input.pkg();
-  const folder = osJoin(input.snapshotDir, pkg.path);
   const have = new Set<string>();
   const names: string[] = [];
   for (const f of pkg.files) {
@@ -248,12 +254,19 @@ export function newMochaFacts(input: Input): MochaFacts {
   };
   const read = (rel: string): Uint8Array => {
     try {
-      return readCapped(osJoin(folder, rel), maxProjectFileBytes);
+      return readCapped(
+        input.snapshotDir,
+        osJoin(pkg.path, rel),
+        maxProjectFileBytes,
+      );
     } catch {
       return new Uint8Array();
     }
   };
-  const configs = mochaConfigFiles(readScripts(folder), names);
+  const configs = mochaConfigFiles(
+    readScripts(input.snapshotDir, pkg.path),
+    names,
+  );
   for (const c of configs) {
     m.configs.add(c);
   }

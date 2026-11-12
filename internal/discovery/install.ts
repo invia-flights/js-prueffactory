@@ -2,7 +2,7 @@ import { join as joinPath } from "node:path";
 
 import { clean } from "../gocompat/path.ts";
 import { detect } from "../lockfile/detect.ts";
-import { lstatRegular, maxProjectFileBytes } from "../checks/readcap.ts";
+import { maxProjectFileBytes, regularSize } from "../checks/readcap.ts";
 import {
   lockfileNotRegular,
   lockfileTooLarge,
@@ -42,7 +42,7 @@ export function* readInstallInfo(
     const d = detect(dir, m);
     pkg.npmLockfile = d.npmLockfile;
     if (d.npmLockfile !== "") {
-      const size = lstatRegular(joinPath(dir, d.npmLockfile));
+      const size = regularSize(root, joinPath(pkg.path, d.npmLockfile));
       if (size === undefined) {
         pkg.lockfileUnsupported = lockfileNotRegular(d.npmLockfile);
       } else if (size > maxProjectFileBytes) {

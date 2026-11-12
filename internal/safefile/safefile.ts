@@ -55,16 +55,75 @@ export interface ReadOptions {
   root?: string;
 }
 
-/** readRegular reads the regular file at path (a path or the bytes of one) as the options allow. */
-export function readRegular(
+/** Refused is every outcome of readRegular that has no content. */
+export type Refused = Exclude<ReadOutcome, { kind: "ok" }>;
+
+/** Opened is a regular file that openRegular opened; the caller closes fd. */
+export interface Opened {
+  kind: "opened";
+  fd: number;
+  /** size is the size in bytes when the file was looked at. */
+  size: number;
+  /** resolved is the real path that was opened (with a root only). */
+  resolved: string | Buffer;
+}
+
+/** Looked is what lookRegular found: a regular file, by its real path and state. */
+export interface Looked {
+  kind: "regular";
+  resolved: string | Buffer;
+  size: bigint;
+  mtimeNs: bigint;
+}
+
+/**
+ * lookRegular resolves path as openRegular does and looks at the file
+ * without opening it, so a caller can find out whether it knows the file in
+ * this state already (the hash cache does).
+ */
+export function lookRegular(
   path: string | Buffer,
-  opts: ReadOptions,
-): ReadOutcome {
+  opts: { root?: string },
+): Looked | Refused {
   let target = path;
   if (opts.root !== undefined) {
     const resolved = resolveInside(path, opts.root);
     if ("refused" in resolved) {
-      return resolved.refused;
+      return resolved.refused as Refused;
+    }
+    target = resolved.path;
+  }
+  let st;
+  try {
+    st = lstatSync(target, { bigint: true });
+  } catch (error) {
+    return { kind: "failed", op: "lstat", error };
+  }
+  if (!st.isFile()) {
+    return { kind: "not_regular" };
+  }
+  return {
+    kind: "regular",
+    resolved: target,
+    size: st.size,
+    mtimeNs: st.mtimeNs,
+  };
+}
+
+/**
+ * openRegular opens the regular file at path for reading, by the rules in the
+ * header, and leaves the reading to the caller (a hash streams the file, a
+ * read takes a number of bytes). The caller closes fd.
+ */
+export function openRegular(
+  path: string | Buffer,
+  opts: { root?: string },
+): Opened | Refused {
+  let target = path;
+  if (opts.root !== undefined) {
+    const resolved = resolveInside(path, opts.root);
+    if ("refused" in resolved) {
+      return resolved.refused as Refused;
     }
     target = resolved.path;
   }
@@ -77,9 +136,6 @@ export function readRegular(
   if (!st.isFile()) {
     return { kind: "not_regular" };
   }
-  if (opts.over === "refuse" && st.size > opts.limit) {
-    return { kind: "too_large" };
-  }
   let fd: number;
   try {
     fd = openSync(
@@ -89,19 +145,35 @@ export function readRegular(
   } catch (error) {
     return { kind: "failed", op: "open", error };
   }
+  let regular = false;
   try {
-    let regular = false;
-    try {
-      regular = fstatSync(fd).isFile();
-    } catch {
-      // read as not regular
-    }
-    if (!regular) {
-      return { kind: "not_regular" };
-    }
-    return readUpTo(fd, opts);
-  } finally {
+    regular = fstatSync(fd).isFile();
+  } catch {
+    // read as not regular
+  }
+  if (!regular) {
     closeSync(fd);
+    return { kind: "not_regular" };
+  }
+  return { kind: "opened", fd, size: st.size, resolved: target };
+}
+
+/** readRegular reads the regular file at path (a path or the bytes of one) as the options allow. */
+export function readRegular(
+  path: string | Buffer,
+  opts: ReadOptions,
+): ReadOutcome {
+  const opened = openRegular(path, opts);
+  if (opened.kind !== "opened") {
+    return opened;
+  }
+  try {
+    if (opts.over === "refuse" && opened.size > opts.limit) {
+      return { kind: "too_large" };
+    }
+    return readUpTo(opened.fd, opts);
+  } finally {
+    closeSync(opened.fd);
   }
 }
 

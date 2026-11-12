@@ -3,7 +3,6 @@ import type { Writable } from "node:stream";
 import { dir, join } from "../gocompat/path.ts";
 import { type Finding } from "../resultset/types.ts";
 import { TarWriter } from "../tarwriter/tarwriter.ts";
-import { packageFolder } from "./eslint_run.ts";
 import { type Input } from "./input.ts";
 import {
   errNotRegular,
@@ -214,7 +213,7 @@ export async function writePatternsTar(
     const project = join(pkgPath, rel);
     let data: Uint8Array;
     try {
-      data = readCapped(join(packageFolder(input), rel), patternsMaxFileBytes);
+      data = readCapped(input.snapshotDir, project, patternsMaxFileBytes);
     } catch (err) {
       if (err === errNotRegular) {
         continue;
