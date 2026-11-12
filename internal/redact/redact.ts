@@ -100,6 +100,15 @@ export const IdentifierTag = "identifier";
  */
 export const VocabularyTag = "vocabulary";
 
+/**
+ * WholeWordBelow is the length in UTF-8 bytes below which a text-only value is
+ * replaced as a whole word only: such a value is likely an ordinary word
+ * (`admin`), and replacing it inside "administrator" would garble the Report.
+ * Longer text-only values and every value of add are replaced inside longer
+ * strings too.
+ */
+export const WholeWordBelow = 8;
+
 /** maxSourcesPerValue bounds the names kept for one value. */
 const maxSourcesPerValue = 3;
 
@@ -119,6 +128,8 @@ interface Form {
   bytes: Buffer;
   sources: string[];
   raw: boolean;
+  /** wholeWord: replaced only where no letter or digit is next to it. */
+  wholeWord: boolean;
 }
 
 /**
@@ -377,11 +388,14 @@ export class Redactor {
       text: string,
       sources: readonly string[],
       raw?: Buffer,
+      wholeWord = false,
     ): void => {
       const key = raw === undefined ? text : "\u0000raw\u0000" + text;
       const f = seen.get(key);
       if (f !== undefined) {
         mergeSources(f.sources, sources);
+        // One value that is replaced everywhere decides for the spelling.
+        f.wholeWord &&= wholeWord;
         return;
       }
       seen.set(key, {
@@ -389,6 +403,7 @@ export class Redactor {
         bytes: raw ?? utf8Bytes(text),
         sources: [...sources],
         raw: raw !== undefined,
+        wholeWord,
       });
     };
     // The values that are not UTF-8 are replaced everywhere, like those of
@@ -415,8 +430,9 @@ export class Redactor {
     for (const [values, everywhere] of sets) {
       for (const v of values) {
         const sources = this.#sources.get(v) ?? [];
+        const wholeWord = !everywhere && utf8Length(v) < WholeWordBelow;
         for (const spelling of valueSpellings(v, everywhere)) {
-          add(spelling, sources);
+          add(spelling, sources, undefined, wholeWord);
         }
       }
     }
