@@ -17,6 +17,14 @@
 // add up to gigabytes. For a file beyond the budget the question that needs
 // the large part reads and parses the file again.
 //
+// The index also keeps the shell that the shebang of a file names, for
+// repository.shell, which asks it of every file of the project.
+//
+// The applicability functions of the Checks are synchronous and ask the index
+// at once. scanTargets (target_scan.ts) asks it for every file first, in
+// turns of the event loop, so that an interrupt gets through while a big
+// project is scanned and the applicability functions find their answers.
+//
 // What counts as a target stays with each Check; the index only answers the
 // questions the Checks put to it, and its answers are what each Check's own
 // reader found before. The index is found through the Project (targetIndex):
@@ -42,6 +50,7 @@ import {
   readCapped,
 } from "./readcap.ts";
 import { draftOf, maxSchemaBytes } from "./schema_drafts.ts";
+import { shebangShell } from "./shebang.ts";
 import {
   decodeYAMLDocuments,
   type ParseError,
@@ -159,6 +168,7 @@ export class TargetIndex {
   readonly root: string;
   readonly #files = new Map<string, FileFacts>();
   readonly #heavy = new Map<string, Heavy>();
+  readonly #shebangs = new Map<string, string>();
   readonly #budget: number;
   #retained = 0;
 
@@ -191,6 +201,20 @@ export class TargetIndex {
     return facts;
   }
 
+  /**
+   * shebang returns the shell the shebang of a file of the project names, or
+   * "" (see shebangShell), reading the first bytes of the file at the first
+   * call. It is not limited to YAML and JSON files.
+   */
+  shebang(rel: string): string {
+    let shell = this.#shebangs.get(rel);
+    if (shell === undefined) {
+      shell = shebangShell(this.root, rel);
+      this.#shebangs.set(rel, shell);
+    }
+    return shell;
+  }
+
   /** manifestDocs returns the documents of a file whose facts say manifest. */
   manifestDocs(rel: string): yaml.Node[] {
     return this.#heavyOf(rel).docs ?? [];
@@ -216,6 +240,7 @@ export class TargetIndex {
     held -= this.#files.size;
     this.#files.clear();
     this.#heavy.clear();
+    this.#shebangs.clear();
     this.#retained = 0;
   }
 

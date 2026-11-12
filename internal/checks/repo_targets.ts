@@ -7,10 +7,10 @@ import { join } from "node:path";
 import type { File, Project } from "../discovery/discovery.ts";
 import { TestData } from "../discovery/discovery.ts";
 import { base, ext } from "../gocompat/path.ts";
-import { fields } from "../gocompat/strings.ts";
-import { goString } from "../gocompat/utf8.ts";
 import { readRegular as readSafely } from "../safefile/safefile.ts";
 import { targetIndex } from "./target_index.ts";
+
+export { shebangShell } from "./shebang.ts";
 
 /**
  * candidates returns the project files a repository Check may look at: not
@@ -64,9 +64,6 @@ export interface ShellTarget {
   dialect: string;
 }
 
-// shellDialects are the dialects ShellCheck accepts that a shebang can name.
-const shellDialects = new Set(["sh", "bash", "dash", "ksh"]);
-
 /**
  * shellTargets returns `*.sh` and `*.bash` files and files with an sh or bash
  * shebang. The dialect comes from the shebang, then from the extension.
@@ -74,7 +71,7 @@ const shellDialects = new Set(["sh", "bash", "dash", "ksh"]);
 export function shellTargets(p: Project): ShellTarget[] {
   const out: ShellTarget[] = [];
   for (const f of candidates(p)) {
-    const fromShebang = shebangShell(p.root, f.path);
+    const fromShebang = targetIndex(p).shebang(f.path);
     let byExt = "";
     switch (ext(f.path)) {
       case ".sh":
@@ -95,40 +92,6 @@ export function shellTargets(p: Project): ShellTarget[] {
     });
   }
   return out;
-}
-
-/** shebangShell returns the shell a file's shebang names, or "". */
-export function shebangShell(root: string, rel: string): string {
-  const data = readRegular(root, rel, 256);
-  if (data === undefined) {
-    return "";
-  }
-  // Go's string(buf[:n]): invalid bytes read as U+FFFD, which is no space.
-  let line = goString(data);
-  if (!line.startsWith("#!")) {
-    return "";
-  }
-  const end = line.search(/[\r\n]/);
-  if (end >= 0) {
-    line = line.slice(0, end);
-  }
-  const words = fields(line.slice(2));
-  const first = words[0];
-  if (first === undefined) {
-    return "";
-  }
-  let interpreter = base(first);
-  if (interpreter === "env") {
-    interpreter = "";
-    for (const a of words.slice(1)) {
-      if (a.startsWith("-") || a.includes("=")) {
-        continue;
-      }
-      interpreter = base(a);
-      break;
-    }
-  }
-  return shellDialects.has(interpreter) ? interpreter : "";
 }
 
 /** OpenAPITarget is an OpenAPI or Swagger description file. */

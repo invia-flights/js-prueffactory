@@ -7,6 +7,7 @@ import { TestCode } from "./classify.ts";
 import { dotEnvValue } from "./compose_env.ts";
 import type { File, Package, Project } from "./discovery.ts";
 import { cut } from "./nodetestargs.ts";
+import type { Steps } from "./steps.ts";
 import { quoteMeta } from "../gocompat/quotemeta.ts";
 
 // ServiceRef says that a package's test environment refers to a compose
@@ -52,7 +53,7 @@ const maxServiceRefFileBytes = 512 << 10;
 // hosts only. The Services considered are the ones the Run does not start for
 // a reason of the compose file; the project's own startable Services never
 // are.
-export function readServiceRefs(root: string, proj: Project): void {
+export function* readServiceRefs(root: string, proj: Project): Steps<void> {
   const names = proj.services
     .filter(
       (s) =>
@@ -63,6 +64,7 @@ export function readServiceRefs(root: string, proj: Project): void {
   sortStrings(names);
   for (const pkg of proj.packages) {
     pkg.serviceRefs = serviceRefsOf(root, pkg, names);
+    yield;
   }
 }
 
@@ -70,7 +72,7 @@ export function readServiceRefs(root: string, proj: Project): void {
 // an Init service prepares: the packages whose env files or Test code refer to
 // the prepared Service, found with the search of readServiceRefs, or, when no
 // package does, every package. It needs Project.initServices.
-export function readInitServiceRefs(root: string, proj: Project): void {
+export function* readInitServiceRefs(root: string, proj: Project): Steps<void> {
   if (proj.initServices.length === 0) return;
   // One search per package over the Services of all Init services; the
   // references of one Init service are the ones to its own Services, in the
@@ -78,7 +80,11 @@ export function readInitServiceRefs(root: string, proj: Project): void {
   const names = sortStrings([
     ...new Set(proj.initServices.flatMap((i) => i.prepares)),
   ]);
-  const refs = proj.packages.map((pkg) => serviceRefsOf(root, pkg, names));
+  const refs: ServiceRef[][] = [];
+  for (const pkg of proj.packages) {
+    refs.push(serviceRefsOf(root, pkg, names));
+    yield;
+  }
   for (const init of proj.initServices) {
     const prepares = sortStrings([...init.prepares]);
     const found = refs.map((r) =>
