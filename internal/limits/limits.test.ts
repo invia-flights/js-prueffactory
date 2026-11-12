@@ -192,7 +192,6 @@ test("no environment variable changes a limit: the sources read exactly these na
     "PATH",
     "PWD",
     "TMPDIR",
-    "XDG_CACHE_HOME",
     "XDG_STATE_HOME",
   ]);
 });

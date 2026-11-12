@@ -72,15 +72,25 @@ export interface InputFields {
   /**
    * advisoryVolume names the volume with the offline advisory database;
    * advisoryDate is when it was downloaded, advisoryWarning is set when it is
-   * older than a day, advisoryError says why there is none.
+   * older than a day, advisoryError says why there is none, and
+   * advisoryErrorCode is the reason code of the Checks that need it:
+   * "advisory_database_unavailable", or "cache_lock_busy" when the lock of the
+   * volume stayed held by another Run.
    */
   advisoryVolume: string;
   advisoryDate: Date | null;
   advisoryWarning: string;
   advisoryError: string;
-  /** kubernetesSchemaVolume names the volume with the Kubernetes schemas, or kubernetesSchemaError says why there is none. */
+  advisoryErrorCode: ReasonCode;
+  /**
+   * kubernetesSchemaVolume names the volume with the Kubernetes schemas, or
+   * kubernetesSchemaError says why there is none, and
+   * kubernetesSchemaErrorCode is the reason code: "kubernetes_schemas_unavailable",
+   * or "cache_lock_busy" when the lock of the volume stayed held by another Run.
+   */
   kubernetesSchemaVolume: string;
   kubernetesSchemaError: string;
+  kubernetesSchemaErrorCode: ReasonCode;
   /**
    * redactText removes the secret values the Run knows from a text, such as
    * the log of a Service that echoes a value of the project's .env file.
@@ -119,8 +129,10 @@ export class Input implements InputFields {
   advisoryDate: Date | null = null;
   advisoryWarning = "";
   advisoryError = "";
+  advisoryErrorCode: ReasonCode = "advisory_database_unavailable";
   kubernetesSchemaVolume = "";
   kubernetesSchemaError = "";
+  kubernetesSchemaErrorCode: ReasonCode = "kubernetes_schemas_unavailable";
   redactText: ((s: string) => string) | null = null;
   selection: Selection | null = null;
   shared: Shared | null = null;

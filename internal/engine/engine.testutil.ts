@@ -55,7 +55,6 @@ export function config(t: TestContext, fields: Partial<Config> = {}): Config {
     budgetSource: "default",
     selection: null,
     tempDir: tempDir(t),
-    cacheDir: tempDir(t),
     docker: null,
     dockerInfo: null,
     git: new Reader(),

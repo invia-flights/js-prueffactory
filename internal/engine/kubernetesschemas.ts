@@ -1,5 +1,6 @@
 // The Kubernetes schemas of the Preparation phase (Go: kubernetesschemas.go).
 import { contextError } from "../docker/common.ts";
+import { LockBusyError } from "../docker/lock.ts";
 import { Alpine } from "../toolset/helm.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { ensureKubernetesSchemas } from "../toolvolume/kubernetesschemas.ts";
@@ -37,20 +38,30 @@ export async function prepareKubernetesSchemas(
     // The Alpine image is pulled with the Checks' images.
     const schemas = await ensureKubernetesSchemas(signal, {
       docker,
-      cacheDir: r.cfg.cacheDir,
       limits: r.limits,
       helper: imageRef(Alpine),
       logf: (message) => {
         r.log.print(message);
       },
     });
-    r.kubernetesSchemas = { volume: schemas.name, err: "" };
+    r.kubernetesSchemas = {
+      volume: schemas.name,
+      err: "",
+      errCode: "kubernetes_schemas_unavailable",
+    };
   } catch (err) {
     if (signal.aborted) {
       throw contextError(signal);
     }
     const text = errorMessage(err);
     r.log.print(`Kubernetes schema preparation failed: ${text}`);
-    r.kubernetesSchemas = { volume: "", err: text };
+    r.kubernetesSchemas = {
+      volume: "",
+      err: text,
+      errCode:
+        err instanceof LockBusyError
+          ? "cache_lock_busy"
+          : "kubernetes_schemas_unavailable",
+    };
   }
 }

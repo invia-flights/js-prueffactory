@@ -1,7 +1,7 @@
 // The table of limits: every limit that a fast test needs to shorten (a time
 // in milliseconds, or the size of the Snapshot in bytes), in one place. Production code never passes a table, so every Run uses
 // defaultLimits. A test hands main a partial table as its last parameter and
-// reaches `timed_out`, a Budget that ends or a stale lock in milliseconds.
+// reaches `timed_out`, a Budget that ends or a lock that stays held in milliseconds.
 // No environment variable and no flag changes a limit.
 
 /** Limits are the time limits of a Run, in milliseconds. */
@@ -24,14 +24,6 @@ export interface Limits {
   exitGraceMs: number;
   /** hardStopGraceMs is how long a Run stopped by a second interrupt waits for its work before it cleans up a last time. */
   hardStopGraceMs: number;
-  /** lockHeartbeatMs is how often the holder of the cache volume lock shows that it is alive. */
-  lockHeartbeatMs: number;
-  /** lockStaleAfterMs is how old an untouched lock may get before it counts as abandoned. */
-  lockStaleAfterMs: number;
-  /** lockBreakerStaleAfterMs is the same for the short-lived file of a waiter that breaks a stale lock. */
-  lockBreakerStaleAfterMs: number;
-  /** lockPollMs is how often a waiter tries the cache volume lock again. */
-  lockPollMs: number;
   /** cleanupLockWaitMs is how long the cleanup at the start of a Run waits for the lock. */
   cleanupLockWaitMs: number;
   /** daemonLockPollMs is how often a waiter tries a lock container of the Docker daemon again. */
@@ -42,6 +34,13 @@ export interface Limits {
    * lies. The install under it has 15 minutes.
    */
   toolsetStepMs: number;
+  /**
+   * cacheStepMs is the limit of the step that takes the lock of the advisory
+   * database volume or of the Kubernetes schema volume: how long a Run waits
+   * for it, and how long after it took the lock its deadline lies. The
+   * download under it has 15 minutes.
+   */
+  cacheStepMs: number;
   /** serviceReadyMs is how long a test Service has to pass its family's probe. */
   serviceReadyMs: number;
   /** servicePollMs is how often the probe of a test Service runs. */
@@ -67,13 +66,10 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   minimumWorkMs: minute,
   exitGraceMs: 30_000,
   hardStopGraceMs: 10_000,
-  lockHeartbeatMs: 10_000,
-  lockStaleAfterMs: 120_000,
-  lockBreakerStaleAfterMs: 10_000,
-  lockPollMs: 100,
   cleanupLockWaitMs: 5_000,
   daemonLockPollMs: 2_000,
   toolsetStepMs: 20 * minute,
+  cacheStepMs: 20 * minute,
   serviceReadyMs: minute,
   servicePollMs: 250,
   pullRetryFirstMs: 2_000,

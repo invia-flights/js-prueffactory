@@ -195,7 +195,10 @@ async function runDependencies(
   }
   if (input.advisoryError !== "" || input.advisoryVolume === "") {
     res.status = StatusInfrastructureError;
-    res.reasonCode = "advisory_database_unavailable";
+    res.reasonCode =
+      input.advisoryError !== ""
+        ? input.advisoryErrorCode
+        : "advisory_database_unavailable";
     res.reason =
       input.advisoryError !== ""
         ? input.advisoryError

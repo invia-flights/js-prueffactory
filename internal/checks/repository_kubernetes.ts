@@ -165,7 +165,10 @@ async function runKubernetes(
   };
   if (input.kubernetesSchemaVolume === "") {
     res.status = StatusInfrastructureError;
-    res.reasonCode = reasonKubernetesSchemasGone;
+    res.reasonCode =
+      input.kubernetesSchemaError !== ""
+        ? input.kubernetesSchemaErrorCode
+        : reasonKubernetesSchemasGone;
     res.reason = "the Preparation phase did not provide the Kubernetes schemas";
     if (input.kubernetesSchemaError !== "") {
       res.reason =

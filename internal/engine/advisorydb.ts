@@ -1,5 +1,6 @@
 // The offline advisory database of the Preparation phase (Go: advisorydb.go).
 import { contextError } from "../docker/common.ts";
+import { LockBusyError } from "../docker/lock.ts";
 import { Alpine } from "../toolset/helm.ts";
 import { OSVScanner } from "../toolset/osvscanner.ts";
 import { imageRef } from "../toolset/toolset.ts";
@@ -18,7 +19,7 @@ export function needsAdvisoryDB(r: RunState): boolean {
 /**
  * prepareAdvisoryDB makes the offline advisory database available to the
  * Execution phase: it downloads it when the volume has none or the one it
- * has is older than 24 hours, under the host-side lock, and otherwise reuses
+ * has is older than 24 hours, under the lock container of the Docker daemon, and otherwise reuses
  * it. A failure does not stop the Run: the Checks that need the database end
  * as infrastructure_error with the reason, and every other Check goes on.
  * Only a cancelled Run throws.
@@ -40,7 +41,6 @@ export async function prepareAdvisoryDB(
     await docker.pull(signal, imageRef(Alpine));
     const db = await ensureAdvisoryDB(signal, {
       docker,
-      cacheDir: r.cfg.cacheDir,
       limits: r.limits,
       scanner: imageRef(OSVScanner.image),
       helper: imageRef(Alpine),
@@ -53,6 +53,7 @@ export async function prepareAdvisoryDB(
       date: db.date,
       warning: db.warning,
       err: "",
+      errCode: "advisory_database_unavailable",
     };
   } catch (err) {
     if (signal.aborted) {
@@ -60,6 +61,15 @@ export async function prepareAdvisoryDB(
     }
     const text = errorMessage(err);
     r.log.print(`advisory database preparation failed: ${text}`);
-    r.advisory = { volume: "", date: null, warning: "", err: text };
+    r.advisory = {
+      volume: "",
+      date: null,
+      warning: "",
+      err: text,
+      errCode:
+        err instanceof LockBusyError
+          ? "cache_lock_busy"
+          : "advisory_database_unavailable",
+    };
   }
 }

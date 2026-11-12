@@ -84,11 +84,6 @@ export interface Config {
   selection: Selection | null;
   /** tempDir holds the host-side copy of the Snapshot for the length of the Run. */
   tempDir: string;
-  /**
-   * cacheDir is the host folder of js-prueffactory's caches. It holds the
-   * lock that protects the shared Docker cache volumes.
-   */
-  cacheDir: string;
   /** docker creates resources owned by this Run; dockerInfo is the daemon's answer to the preflight. */
   docker: Driver | null;
   dockerInfo: Info | null;
@@ -125,6 +120,8 @@ export interface AdvisoryDB {
   warning: string;
   /** err is why the database is not available, when it is not. */
   err: string;
+  /** errCode is the reason code of the Checks that need the database when err is set. */
+  errCode: ReasonCode;
 }
 
 /** RunState holds the state of one Run (Go: the run struct). */
@@ -171,9 +168,19 @@ export class RunState {
   toolsetVolume = "";
   toolsetErr = "";
   toolsetErrCode: ReasonCode = "toolset_unavailable";
-  advisory: AdvisoryDB = { volume: "", date: null, warning: "", err: "" };
+  advisory: AdvisoryDB = {
+    volume: "",
+    date: null,
+    warning: "",
+    err: "",
+    errCode: "advisory_database_unavailable",
+  };
   /** The volume with the Kubernetes schemas, or the reason it is not available. */
-  kubernetesSchemas = { volume: "", err: "" };
+  kubernetesSchemas: {
+    volume: string;
+    err: string;
+    errCode: ReasonCode;
+  } = { volume: "", err: "", errCode: "kubernetes_schemas_unavailable" };
 
   results: ExecResult[] = [];
   /**

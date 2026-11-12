@@ -42,7 +42,7 @@ async function schemaConfig(
 ): Promise<KubernetesSchemasConfig & { d: Driver }> {
   const { d } = await realDriver(t, "k8s-schemas");
   await d.pull(never, imageRef(Alpine));
-  return { d, docker: d, cacheDir: tempDir(t), kind, helper: imageRef(Alpine) };
+  return { d, docker: d, kind, helper: imageRef(Alpine) };
 }
 
 /** inVolume runs a shell script in the volume, read-only, and returns its output and exit code. */
@@ -78,6 +78,37 @@ test("the Kubernetes schemas are fetched once and verified before use", async (t
 
   const second = await ensureKubernetesSchemas(never, cfg);
   assert.deepEqual(second, { name: first.name, fetched: false });
+});
+
+test("two Runs that fetch at the same time on one daemon take the lock in turn and fetch once", async (t) => {
+  // Spec 16, ticket 18 (D5): the lock is a container of the daemon, so two
+  // Runs exclude each other whatever their host. Each Run has its own driver
+  // and so its own run ID.
+  const kind = testKind(t);
+  const configs = [await schemaConfig(t, kind), await schemaConfig(t, kind)];
+
+  const both = await Promise.all(
+    configs.map((cfg) => ensureKubernetesSchemas(never, cfg)),
+  );
+
+  assert.deepEqual(
+    both.map((v) => v.name),
+    ["jspf-cache-" + kind, "jspf-cache-" + kind],
+  );
+  assert.equal(
+    both.filter((v) => v.fetched).length,
+    1,
+    "the download ran in both Runs",
+  );
+  // Neither Run left the lock container behind.
+  const locks = docker(
+    "ps",
+    "-a",
+    "--filter",
+    "name=jspf-lock-kubernetes-schemas",
+    "-q",
+  );
+  assert.equal(locks.stdout.trim(), "", "the lock container is left");
 });
 
 test("a file that no longer matches its checksum is fetched again", async (t) => {
@@ -176,7 +207,6 @@ test("the schema volume the Go build filled is reused without a new fetch", asyn
   await d.pull(never, imageRef(Alpine));
   const got = await ensureKubernetesSchemas(never, {
     docker: d,
-    cacheDir: tempDir(t),
     helper: imageRef(Alpine),
   });
   assert.deepEqual(got, { name, fetched: false });
