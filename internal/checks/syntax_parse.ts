@@ -356,7 +356,7 @@ async function runSyntaxParse(
   res.tool = { name: "node --check", version: null, exit_code: exit };
 
   if (exit !== 0 && !interrupted) {
-    return helperFailed(res, "syntax", container, 400);
+    return helperFailed(res, "syntax", container, 400, input.redactor);
   }
   const tooLarge = tooLargeResult(
     res,

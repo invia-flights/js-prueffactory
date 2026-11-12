@@ -373,7 +373,7 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
     res.tool.exit_code = c.exitCode;
   }
   if (c.exitCode !== 0) {
-    return helperFailed(res, "dependency-cruiser", c, 800);
+    return helperFailed(res, "dependency-cruiser", c, 800, input.redactor);
   }
   const tooLarge = tooLargeResult(
     res,

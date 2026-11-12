@@ -7,7 +7,8 @@ import {
   StatusTimedOut,
   StatusToolError,
 } from "../resultset/types.ts";
-import { tail } from "./cut_text.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedTail } from "./cut_redacted.ts";
 import type { Input, Result } from "./input.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -98,17 +99,19 @@ export function failedToRun(res: Result, err: unknown): Result {
 /**
  * helperFailed marks res as the Result of a helper script that did not leave
  * usable output: it exited with an error, or printed something that is not
- * its JSON document. tailLen is how much of its stderr goes into the reason.
+ * its JSON document. tailLen is how much of its stderr goes into the reason,
+ * after the Run's known secrets are taken out of it.
  */
 export function helperFailed(
   res: Result,
   helper: string,
   c: ContainerResult,
   tailLen: number,
+  redactor: Redactor,
 ): Result {
   res.status = StatusToolError;
   res.reasonCode = "helper_failed";
-  res.reason = `the ${helper} helper exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), tailLen)}`;
+  res.reason = `the ${helper} helper exited with ${String(c.exitCode)}: ${redactedTail(redactor, goString(c.stderr), tailLen)}`;
   if (c.oomKilled) {
     res.reason = `the ${helper} helper ran out of memory: ${res.reason}`;
   }

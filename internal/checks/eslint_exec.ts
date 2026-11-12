@@ -525,6 +525,7 @@ async function defaultRunESLintContainer(
         "ESLint",
         container,
         800,
+        input.redactor,
       ),
     ];
   }

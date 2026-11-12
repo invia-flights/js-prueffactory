@@ -432,7 +432,7 @@ async function runSchemaCompile(
   res.tool = { name: "ajv", version: null, exit_code: exit };
 
   if (exit !== 0) {
-    return helperFailed(res, "Ajv", container, 800);
+    return helperFailed(res, "Ajv", container, 800, input.redactor);
   }
   // A helper that exits cleanly but prints something else than its answer is
   // a tool problem: nothing is said about the schema files.

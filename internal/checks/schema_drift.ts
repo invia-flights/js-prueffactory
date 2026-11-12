@@ -262,7 +262,7 @@ async function runSchemaDrift(
     return failedToRun(res, err);
   }
   if (c.exitCode !== 0) {
-    return helperFailed(res, "working copy", c, 400);
+    return helperFailed(res, "working copy", c, 400, input.redactor);
   }
 
   // What the copy holds before the generators run, so that a file the
@@ -282,7 +282,7 @@ async function runSchemaDrift(
     return failedToRun(res, err);
   }
   if (before.exitCode !== 0) {
-    return helperFailed(res, "schema drift", before, 400);
+    return helperFailed(res, "schema drift", before, 400, input.redactor);
   }
   const manifestCut = tooLargeResult(
     res,
@@ -371,7 +371,7 @@ async function runSchemaDrift(
     return failedToRun(res, err);
   }
   if (after.exitCode !== 0) {
-    return helperFailed(res, "schema drift", after, 400);
+    return helperFailed(res, "schema drift", after, 400, input.redactor);
   }
   const compareCut = tooLargeResult(
     res,

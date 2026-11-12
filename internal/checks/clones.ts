@@ -348,7 +348,7 @@ async function runClones(signal: AbortSignal, input: Input): Promise<Result> {
   res.tool = { name: "jscpd", version: null, exit_code: exit };
 
   if (exit !== 0) {
-    return helperFailed(res, "jscpd", container, 800);
+    return helperFailed(res, "jscpd", container, 800, input.redactor);
   }
   const tooLarge = tooLargeResult(
     res,

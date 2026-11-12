@@ -22,6 +22,8 @@ import {
   utf8Length,
 } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redacted } from "./cut_redacted.ts";
 import {
   type Service,
   ServiceBlocked,
@@ -373,7 +375,7 @@ async function serviceLogs(input: Input, container: string): Promise<string> {
   if (trimSpace(logs) === "") {
     return "it printed nothing";
   }
-  return redactedLogTail(logs, input.redactText, 400);
+  return redactedLogTail(logs, input.redactor, 400);
 }
 
 /**
@@ -381,16 +383,14 @@ async function serviceLogs(input: Input, container: string): Promise<string> {
  * bytes. The raw log is redacted first, whole, because a secret that a cut
  * or the whitespace normalising has changed no longer matches the value the
  * Run knows. Only then does it keep the last whole lines that fit and join
- * them. redact may be null.
+ * them. The Redactor is required: the Run's own.
  */
 export function redactedLogTail(
   logs: string,
-  redact: ((s: string) => string) | null,
+  redactor: Redactor,
   max: number,
 ): string {
-  if (redact !== null) {
-    logs = redact(logs);
-  }
+  logs = redacted(redactor, logs);
   const lines = trimSpace(logs).split("\n");
   let size = 0;
   let from = lines.length;

@@ -1,6 +1,6 @@
 {
   "format": "js-prueffactory.report",
-  "schema_version": "0.7.0",
+  "schema_version": "0.8.0",
   "producer": {
     "name": "js-prueffactory",
     "version": "test",
@@ -328,6 +328,7 @@
       "applied": true,
       "count": 3,
       "reason": null
-    }
+    },
+    "trusted_text_repaired": 0
   }
 }
