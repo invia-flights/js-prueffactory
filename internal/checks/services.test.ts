@@ -156,6 +156,43 @@ test("a suite with an unresolved variable is blocked without Docker", () => {
   assert.deepEqual(byName.get("db")?.context_ids, ["C-0002"]);
 });
 
+test("a value nested deeper than 32 levels blocks the suite and says so", () => {
+  const input = inputWithServices(
+    service({
+      name: "db",
+      family: "postgres",
+      declared: "postgres:17",
+      unresolved: ["a value nested deeper than 32 levels", "DB_PASSWORD"],
+    }),
+  );
+
+  const res = unresolvedServices(input);
+
+  assert.ok(res);
+  assert.equal(res.status, StatusBlocked);
+  assert.ok(res.reason?.includes("a value nested deeper than 32 levels"));
+  assert.ok(res.reason?.includes("DB_PASSWORD"));
+  const why = res.services?.[0]?.reason ?? "";
+  assert.ok(why.includes("a value nested deeper than 32 levels"), why);
+});
+
+test("a variable name with unusual characters is still replaced by a placeholder", () => {
+  const input = inputWithServices(
+    service({
+      name: "db",
+      family: "postgres",
+      declared: "postgres:17",
+      unresolved: ["a value nested `deeper` than 32 levels"],
+    }),
+  );
+
+  const res = unresolvedServices(input);
+
+  assert.ok(res);
+  assert.ok(!res.reason?.includes("`"), res.reason);
+  assert.ok(res.reason?.includes("(variable name with unusual characters)"));
+});
+
 test("a suite with resolved Services is not blocked", () => {
   const input = inputWithServices(service({ name: "redis", family: "valkey" }));
   assert.equal(unresolvedServices(input), null);
