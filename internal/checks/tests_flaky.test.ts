@@ -133,7 +133,10 @@ test("a test that passes, fails and passes is one Flaky test with the outcome of
   assert.equal(f.confidence, "confirmed");
   assert.equal(f.gate, false);
   assert.equal(f.suite, "scripts.test");
-  assert.equal(f.title, "Flaky test: add adds (runs: passed, failed, passed)");
+  assert.equal(
+    f.title,
+    "Flaky test: `add adds` (runs: passed, failed, passed)",
+  );
   // The test title is the project's text: it stands in the Message as a code span.
   assert.ok(
     f.message.startsWith("The test `add adds` passed in run 1, 3 and failed"),

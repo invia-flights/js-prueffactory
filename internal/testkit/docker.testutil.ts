@@ -163,8 +163,11 @@ export const sharedCacheVolume = /^jspf-(cache|toolset)-/;
  * and finds nothing. A test's own answers come first and win.
  */
 const defaultContainers: readonly ContainerAnswer[] = [
-  // The network isolation probe: the outbound connection is blocked.
-  { match: { cmd: "nc -l" }, stdout: "BLOCKED\n" },
+  // The network isolation probe: on the internal network the outbound
+  // connection is blocked and a lookup gets no answer, and the control on the
+  // default bridge connects.
+  { match: { cmd: "nc -l" }, stdout: "BLOCKED\nDNS_FAILED\n" },
+  { match: { name: "isolation-control" }, stdout: "CONNECTED\n" },
   { match: { cmd: "npm --version" }, stdout: "10.9.2\n" },
   {
     match: { cmd: "/jspf/syntax-parse.js" },

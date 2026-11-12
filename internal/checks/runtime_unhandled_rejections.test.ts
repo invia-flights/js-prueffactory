@@ -178,7 +178,7 @@ test("a test that passed normally and fails in the strict run is one likely warn
   assert.equal(f.suite, "scripts.test");
   assert.equal(
     f.title,
-    "Test fails with strict unhandled rejections: add adds",
+    "Test fails with strict unhandled rejections: `add adds`",
   );
   assert.equal(
     f.message,
