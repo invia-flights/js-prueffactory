@@ -9,6 +9,7 @@ import type { TestContext } from "node:test";
 import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { Driver, env, locate, rfc3339 } from "./driver.ts";
+import { ownProcessStart, processNamespace } from "./procid.ts";
 
 const getenv = (k: string): string => process.env[k] ?? "";
 
@@ -53,6 +54,8 @@ export async function realDriver(
     runID,
     host: "test-host",
     pid: process.pid,
+    pidStart: ownProcessStart(),
+    pidNamespace: processNamespace(),
     deadline: new Date(Date.now() + 3_600_000),
   });
   t.after(async () => {

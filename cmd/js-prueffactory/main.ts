@@ -7,21 +7,38 @@ import { main } from "../../internal/cli/cli.ts";
 import { withInterrupts } from "../../internal/cli/interrupt.ts";
 import { ExitInterrupted } from "../../internal/resultset/exitcode.ts";
 
-// The first SIGINT or SIGTERM cancels the Run, which cleans up and still
-// writes a Report. The second one skips the Report.
+// The first SIGINT, SIGTERM or SIGHUP (a closed terminal, a dropped SSH
+// session) cancels the Run, which cleans up and still writes a Report. The
+// second one, of any of the three, skips the Report.
 const interrupts = withInterrupts();
 const onSignal = (): void => {
   interrupts.interrupt();
 };
-process.on("SIGINT", onSignal);
-process.on("SIGTERM", onSignal);
+const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+for (const signal of signals) {
+  process.on(signal, onSignal);
+}
 
 // A reader that closes the pipe (`js-prueffactory list-checks . | head -1`)
-// makes the next write fail. The output stops, and the failed write changes
-// neither the exit code nor stderr: nothing here is an error of the tool.
+// makes the next write fail. The output stops, and the failed write is not an
+// error of the tool: it changes neither the exit code nor stderr.
 const ignoreStreamError = (): void => undefined;
 process.stdout.on("error", ignoreStreamError);
-process.stderr.on("error", ignoreStreamError);
+
+// The one exception is the stderr of a Run (`js-prueffactory test . 2>&1 |
+// head`). Nobody reads the progress any more, so the first failed write counts
+// as the first interrupt: the Run cancels, cleans up, writes its Report and
+// exits 130. Later writes fail and are dropped. An interrupt that came
+// earlier stays the first one, so that a closed stderr never turns a Ctrl-C
+// into the hard stop that skips the Report.
+const startsRun = ["test", "benchmark"].includes(process.argv[2] ?? "");
+let stderrFailed = false;
+process.stderr.on("error", () => {
+  if (startsRun && !stderrFailed && !interrupts.signal.aborted) {
+    interrupts.interrupt();
+  }
+  stderrFailed = true;
+});
 
 const code = await main(
   process.argv.slice(2),
@@ -31,8 +48,9 @@ const code = await main(
   interrupts.signal,
 );
 interrupts.stop();
-process.off("SIGINT", onSignal);
-process.off("SIGTERM", onSignal);
+for (const signal of signals) {
+  process.off(signal, onSignal);
+}
 // exitCode instead of process.exit, so that output still queued for a pipe
 // is written before the process ends.
 process.exitCode = code;

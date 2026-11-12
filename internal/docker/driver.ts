@@ -37,6 +37,8 @@ import {
   LabelDeadline,
   LabelHost,
   LabelPID,
+  LabelPIDNamespace,
+  LabelPIDStart,
   LabelRunID,
   lastLine,
   LimitedBuffer,
@@ -60,7 +62,8 @@ import {
   type ServiceSpec,
   startService,
 } from "./service.ts";
-import { type PidAlive, type SweepResult, sweepLeftovers } from "./sweep.ts";
+import type { ProcessView } from "./procid.ts";
+import { type SweepResult, sweepLeftovers } from "./sweep.ts";
 import { type File, tarFiles } from "./tar.ts";
 import { TarFileStream } from "./tarread.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -70,13 +73,16 @@ export {
   LabelDeadline,
   LabelHost,
   LabelPID,
+  LabelPIDNamespace,
+  LabelPIDStart,
   LabelRunID,
   NetworkNone,
 } from "./common.ts";
 export { LabelCache, LabelToolsetVersion } from "./cache.ts";
 export type { EndMarker } from "./marker.ts";
 export type { ServiceSpec } from "./service.ts";
-export { type PidAlive, processRunning, type SweepResult } from "./sweep.ts";
+export type { ProcessLook, ProcessView } from "./procid.ts";
+export type { SweepResult } from "./sweep.ts";
 export { type File, tarFiles } from "./tar.ts";
 
 // Scope identifies the Run that owns what a Driver creates.
@@ -84,8 +90,14 @@ export interface Scope {
   readonly runID: string;
   readonly host: string;
   readonly pid: number;
+  // pidStart and pidNamespace identify the process behind pid for a sweep that
+  // runs later: its start time and, on Linux, its process namespace. A Scope
+  // without them labels nothing of the kind, as a build that did not know them.
+  readonly pidStart?: string | undefined;
+  readonly pidNamespace?: string | undefined;
   // deadline is the start time plus the Budget plus ten minutes. Leftovers of
-  // other Runs are removed once it has passed.
+  // other Runs are removed once it has passed, unless their process is known
+  // to run.
   readonly deadline: Date;
 }
 
@@ -374,7 +386,7 @@ export class Driver {
 
   // labels are the --label flags of a run-owned resource.
   labels(): string[] {
-    return [
+    const args = [
       "--label",
       LabelRunID + "=" + this.scope.runID,
       "--label",
@@ -384,6 +396,13 @@ export class Driver {
       "--label",
       LabelDeadline + "=" + rfc3339(this.scope.deadline),
     ];
+    if (this.scope.pidStart !== undefined) {
+      args.push("--label", LabelPIDStart + "=" + this.scope.pidStart);
+    }
+    if (this.scope.pidNamespace !== undefined) {
+      args.push("--label", LabelPIDNamespace + "=" + this.scope.pidNamespace);
+    }
+    return args;
   }
 
   // runFilter is the label filter that selects every resource of this Run.
@@ -1063,9 +1082,9 @@ export class Driver {
     signal: AbortSignal,
     now: Date,
     host: string,
-    pidAlive?: PidAlive,
+    processes?: ProcessView,
   ): Promise<SweepResult> {
-    return sweepLeftovers(this, signal, now, host, pidAlive);
+    return sweepLeftovers(this, signal, now, host, processes);
   }
 }
 
