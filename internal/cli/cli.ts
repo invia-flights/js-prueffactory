@@ -176,9 +176,15 @@ async function runTest(
   const start = new Date();
   const startMono = performance.now();
   try {
-    budget = resolveBudget(opts.budgetFlag, opts.fast, getenv, (msg) => {
-      log.print(msg);
-    });
+    budget = resolveBudget(
+      opts.budgetFlag,
+      opts.fast,
+      getenv,
+      (msg) => {
+        log.print(msg);
+      },
+      limits,
+    );
     log.print(`budget ${durationString(budget.budget)} (${budget.source})`);
     original = resolveOriginal(opts.path);
     id = newRunID(start, base(original), randomSuffix);

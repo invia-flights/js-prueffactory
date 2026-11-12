@@ -4,7 +4,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { call, noDocker, project } from "./cli.testutil.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import { defaultLimits } from "../limits/limits.ts";
+import { defaultBudget, fastBudget } from "./budget.ts";
+import { call, noDocker, project, runMain, tempDir } from "./cli.testutil.ts";
 
 // budgetLine returns the progress line that announces the Budget.
 function budgetLine(stderr: string): string {
@@ -32,6 +37,84 @@ describe("a --budget that is not a positive Go duration is a usage error", () =>
   });
 });
 
+describe("the smallest Budget is two minutes: 60 seconds of work and the 60 second reserve for the Report", () => {
+  const text =
+    "js-prueffactory: the Budget must be at least 2m; 60s of it are kept for writing the Report\n";
+
+  for (const small of ["500ms", "1ns", "30s", "90s", "119s", "119999ms"]) {
+    test(`${small} is a usage error, before any other work`, async (t) => {
+      const reportDir = join(tempDir(t), "report");
+      const r = await call(
+        noDocker(t),
+        "test",
+        project(t),
+        "--output-dir",
+        reportDir,
+        "--budget",
+        small,
+      );
+      assert.equal(r.code, 3);
+      assert.equal(r.stderr, text);
+      assert.equal(r.stdout, "");
+      assert.ok(!existsSync(reportDir), "the Run claimed its report folder");
+    });
+  }
+
+  test("benchmark refuses it the same way", async (t) => {
+    const r = await call(
+      noDocker(t),
+      "benchmark",
+      project(t),
+      "--budget",
+      "500ms",
+    );
+    assert.equal(r.code, 3);
+    assert.equal(r.stderr, text);
+  });
+
+  for (const [flag, want] of [
+    ["2m", "budget 2m0s (flag)"],
+    ["120s", "budget 2m0s (flag)"],
+    ["120000ms", "budget 2m0s (flag)"],
+    ["121s", "budget 2m1s (flag)"],
+  ] as const) {
+    test(`${flag} is accepted`, async (t) => {
+      const r = await call(noDocker(t), "test", project(t), "--budget", flag);
+      assert.ok(budgetLine(r.stderr).includes(want), r.stderr);
+      assert.ok(!r.stderr.includes("must be at least"), r.stderr);
+    });
+  }
+
+  test("the minimum is the reserve plus the work time of the table of limits, so that a test can shorten both", async (t) => {
+    const limits = { reserveMs: 2_000, minimumWorkMs: 1_000 };
+    const small = await runMain(["test", project(t), "--budget", "2900ms"], {
+      env: noDocker(t),
+      limits,
+    });
+    assert.equal(small.exitCode, 3);
+    assert.equal(
+      small.stderr.toString("utf8"),
+      "js-prueffactory: the Budget must be at least 3s; 2s of it are kept for writing the Report\n",
+    );
+    const ok = await runMain(["test", project(t), "--budget", "3s"], {
+      env: noDocker(t),
+      limits,
+    });
+    assert.ok(
+      budgetLine(ok.stderr.toString("utf8")).includes("budget 3s (flag)"),
+    );
+  });
+
+  test("the default Budget and the default of --fast lie above the minimum", () => {
+    const minimum =
+      BigInt(defaultLimits.reserveMs + defaultLimits.minimumWorkMs) *
+      1_000_000n;
+    assert.equal(minimum, 120_000_000_000n);
+    assert.ok(fastBudget > minimum);
+    assert.ok(defaultBudget > minimum);
+  });
+});
+
 test("the Budget defaults to two hours and accepts Go durations", async (t) => {
   const dir = project(t);
   const cases: [string[], string][] = [
@@ -39,7 +122,7 @@ test("the Budget defaults to two hours and accepts Go durations", async (t) => {
     [["--budget", "45m"], "budget 45m0s (flag)"],
     [["--budget", "1h30m"], "budget 1h30m0s (flag)"],
     [["--budget", "1.5h"], "budget 1h30m0s (flag)"],
-    [["--budget", "90s"], "budget 1m30s (flag)"],
+    [["--budget", "150s"], "budget 2m30s (flag)"],
     [["-budget=+2h0.5s"], "budget 2h0m0.5s (flag)"],
     [["--budget", "600h"], "budget 600h0m0s (flag)"],
   ];
