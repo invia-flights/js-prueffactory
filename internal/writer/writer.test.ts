@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -8,10 +9,11 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import { describe, test } from "node:test";
+import { dirname, join } from "node:path";
+import { describe, type TestContext, test } from "node:test";
 
 import { tempDir } from "../testkit/fs.testutil.ts";
+import { errorMessage } from "../gocompat/errors.ts";
 import { checkValid } from "../gocompat/unmarshal.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { ExitInternalError } from "../resultset/exitcode.ts";
@@ -422,7 +424,7 @@ test("a finished file that cannot be moved into place is reported and its tempor
     },
     {
       message:
-        /^cannot write report\.json: rename .*\/\.report\.json\.tmp-[0-9]+ .*\/report\.json: is a directory$/,
+        /^cannot write report\.json: rename .*\/\.report\.json\.tmp-[0-9]+ .*\/report\.json: is a directory\n/,
     },
   );
   assert.ok(statSync(join(dir, JSONFile)).isDirectory());
@@ -431,5 +433,140 @@ test("a finished file that cannot be moved into place is reported and its tempor
     names(dir).filter((n) => n.includes(".tmp-")),
     [],
   );
-  assert.ok(!names(dir).includes(MarkdownFile), "report.md was written");
 });
+
+// A Report is whole or absent: report.json (or report.md without JSON) is the
+// last file, and a failure at any file removes every file the call created.
+describe("a Report is whole or absent", () => {
+  // blocked runs write into a folder where a folder stands in the way of one
+  // report file, so that the write of that file fails. The folder of the
+  // test stays; everything the writer made must go.
+  function blockedAt(
+    t: TestContext,
+    file: string,
+    formats: { json: boolean; markdown: boolean },
+    s: Set = withLongEvidence(),
+  ) {
+    const dir = join(tempDir(t), "run");
+    mkdirSync(join(dir, file), { recursive: true });
+    let message = "";
+    try {
+      write(dir, s, formats);
+    } catch (err) {
+      message = errorMessage(err);
+    }
+    assert.notEqual(message, "", "the write did not fail");
+    return { dir, message };
+  }
+
+  test("a failure at report.md leaves none of the files the writer created", (t) => {
+    const s = withLongEvidence();
+    const a = s.artifacts[0];
+    assert.ok(a);
+    const { dir, message } = blockedAt(
+      t,
+      MarkdownFile,
+      { json: true, markdown: true },
+      s,
+    );
+    assert.deepEqual(names(dir), [MarkdownFile], "only the test's own folder");
+    assert.match(
+      message,
+      /^cannot write report\.md: rename .*: is a directory\n/,
+    );
+    assert.ok(
+      message.includes(`removed:\n  ${a.path}\n  report.schema.json`),
+      message,
+    );
+    assert.ok(!message.includes(JSONFile + "\n"), message);
+    assert.equal(
+      readdirSync(dir, { recursive: true, encoding: "utf8" }).some(
+        (p) => p === JSONFile || p.startsWith("artifacts"),
+      ),
+      false,
+      "a file of the Report is left",
+    );
+  });
+
+  test("with both formats report.json is the last file: a failure there lists report.md among the removed files", (t) => {
+    const { dir, message } = blockedAt(t, JSONFile, {
+      json: true,
+      markdown: true,
+    });
+    assert.deepEqual(names(dir), [JSONFile]);
+    assert.match(message, /\n {2}report\.schema\.json\n {2}report\.md\n/);
+  });
+
+  test("with --format markdown report.md is the last file and nothing else but the artifacts is written before it", (t) => {
+    const { dir, message } = blockedAt(t, MarkdownFile, {
+      json: false,
+      markdown: true,
+    });
+    assert.deepEqual(names(dir), [MarkdownFile]);
+    assert.ok(!message.includes("report.schema.json"), message);
+    assert.match(message, /removed:\n {2}artifacts\/evidence\/[^\n]*\.txt\n/);
+  });
+
+  test("a failure at an artifact removes the artifacts written before it and the folder the call created", (t) => {
+    const s = withLongEvidence();
+    const first = s.artifacts[0];
+    assert.ok(first);
+    // A second artifact under the path of the first one's file: its folder
+    // cannot be created.
+    const dir = join(tempDir(t), "run");
+    const content = Buffer.from("x");
+    first.path = "artifacts/evidence";
+    s.artifacts.push({
+      ...first,
+      id: "A-0002",
+      path: "artifacts/evidence/x.txt",
+      content,
+      sha256: createHash("sha256").update(content).digest("hex"),
+      size: content.length,
+    });
+    const err = captured(() => {
+      write(dir, s, { json: true, markdown: true });
+    });
+    assert.match(
+      err,
+      /^cannot create the folder for artifact artifacts\/evidence\/x\.txt: /,
+    );
+    assert.ok(err.includes("removed:\n  artifacts/evidence\n"), err);
+    assert.equal(existsSync(dir), false, "the report folder is left");
+    assert.equal(existsSync(dirname(dir)), true, "the parent was there");
+  });
+
+  test("a file that was there before the call is not listed as removed", (t) => {
+    const dir = join(tempDir(t), "run");
+    mkdirSync(join(dir, MarkdownFile), { recursive: true });
+    writeFileSync(join(dir, "mine.txt"), "x");
+    const err = captured(() => {
+      write(dir, minimal(), { json: true, markdown: true });
+    });
+    assert.deepEqual(names(dir), ["mine.txt", MarkdownFile]);
+    assert.ok(!err.includes("mine.txt"), err);
+  });
+
+  test("a failure with nothing written yet names no removed files", (t) => {
+    const dir = join(tempDir(t), "run");
+    mkdirSync(dir);
+    chmodSync(dir, 0o555);
+    try {
+      const err = captured(() => {
+        write(dir, minimal(), { json: true, markdown: true });
+      });
+      assert.ok(!err.includes("\n"), err);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+  });
+});
+
+function captured(fn: () => void): string {
+  try {
+    fn();
+  } catch (err) {
+    return errorMessage(err);
+  }
+  return assert.fail("the call did not fail");
+}

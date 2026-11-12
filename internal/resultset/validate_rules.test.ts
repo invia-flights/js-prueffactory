@@ -251,3 +251,38 @@ describe("validate rejects every broken rule with the Go build's messages", () =
     );
   });
 });
+
+// A case-insensitive file system writes two paths that differ only in case to
+// one file. No producer builds such paths; the rules guard the folder.
+describe("artifact paths are compared without regard to case", () => {
+  function twoPaths(first: string, second: string): Set {
+    const s = fullSet();
+    s.selection.effective_checks = ["syntax.parse"];
+    at(s.artifacts, 0).path = first;
+    at(s.artifacts, 1).path = second;
+    return s;
+  }
+
+  test("two paths that differ only in case fail, and the message names both", () => {
+    const s = twoPaths("artifacts/Log.txt", "artifacts/log.txt");
+    const a = at(s.artifacts, 0).id;
+    const b = at(s.artifacts, 1).id;
+    assert.deepEqual(validate(s), [
+      `artifacts ${a} and ${b} have paths that differ only in case: "artifacts/Log.txt" and "artifacts/log.txt"`,
+    ]);
+  });
+
+  test("paths that differ in more than case pass", () => {
+    assert.deepEqual(
+      validate(twoPaths("artifacts/Log.txt", "artifacts/log2.txt")),
+      [],
+    );
+  });
+
+  test("a path that differs from a report file only in case would overwrite it", () => {
+    const s = twoPaths("Report.JSON", "artifacts/log.txt");
+    assert.deepEqual(validate(s), [
+      `artifact ${at(s.artifacts, 0).id} would overwrite report.json`,
+    ]);
+  });
+});

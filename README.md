@@ -329,6 +329,8 @@ Secret and vulnerability Findings have severity `error` but are never Gates. Pac
 
 `--format` decides which of `report.json` and `report.md` are written. Every file the tool writes passes through secret redaction first. If the Report fails its own validation, the tool writes `report.invalid.json` instead, prints the problems on stderr and exits with 3.
 
+A Report is whole or absent. The tool writes the artifacts and `report.schema.json` first, then `report.md`, and `report.json` last; with `--format markdown` the last file is `report.md`. The last file marks a complete Report: a folder that holds `report.json` holds all the other files too, and its `run.exit_code` is the exit code the process returned. When a file cannot be written, the tool removes every file and folder it created in that Run, prints the cause and the list of removed files on stderr, and exits with 3.
+
 `report.md` puts the most important parts first:
 
 1. The result line: exit code, Gate count, Scope completeness, and whether the Original stayed unchanged.

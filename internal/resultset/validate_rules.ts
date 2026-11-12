@@ -142,8 +142,14 @@ const reportFiles = new globalThis.Set([
   "report.invalid.json",
 ]);
 
+/**
+ * artifactRules checks the artifact paths. Paths are compared without regard
+ * to case: a case-insensitive file system writes two paths that differ only in
+ * case into one file, and a path that differs from a Report file only in case
+ * replaces it.
+ */
 export function artifactRules(v: Validator, s: Set): void {
-  const paths = new Map<string, string>();
+  const paths = new Map<string, { id: string; path: string }>();
   for (const a of s.artifacts) {
     const p = a.path;
     if (
@@ -157,14 +163,19 @@ export function artifactRules(v: Validator, s: Set): void {
       v.add(
         `artifact ${a.id} has the path ${quote(p)}, which is not a clean relative path inside the report folder`,
       );
-    } else if (reportFiles.has(p)) {
-      v.add(`artifact ${a.id} would overwrite ${p}`);
+    } else if (reportFiles.has(p.toLowerCase())) {
+      v.add(`artifact ${a.id} would overwrite ${p.toLowerCase()}`);
     }
-    const other = paths.get(p);
+    const folded = p.toLowerCase();
+    const other = paths.get(folded);
     if (other !== undefined) {
-      v.add(`artifacts ${other} and ${a.id} share the path ${quote(p)}`);
+      v.add(
+        other.path === p
+          ? `artifacts ${other.id} and ${a.id} share the path ${quote(p)}`
+          : `artifacts ${other.id} and ${a.id} have paths that differ only in case: ${quote(other.path)} and ${quote(p)}`,
+      );
     }
-    paths.set(p, a.id);
+    paths.set(folded, { id: a.id, path: p });
     if (a.content !== null) {
       const sum = createHash("sha256").update(a.content).digest("hex");
       if (sum !== a.sha256 || a.content.length !== a.size) {
