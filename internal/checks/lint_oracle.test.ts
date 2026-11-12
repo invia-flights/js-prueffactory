@@ -10,6 +10,7 @@ import { describe, test, type TestContext } from "node:test";
 import { discover } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
+import { goHash } from "../resultset/goreport.testutil.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
 import type { Finding } from "../resultset/types.ts";
 import { ToolBin } from "../toolvolume/toolvolume.ts";
@@ -167,7 +168,7 @@ function findingsOf(fs: Finding[]): unknown {
     const l = f.locations[0];
     if (l !== undefined) {
       m.path = l.path;
-      m.sha = l.file_sha256;
+      m.sha = goHash(l.file_sha256);
       if (l.start !== null) {
         m.line = l.start.line;
         if (l.start.column !== null) {

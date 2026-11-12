@@ -25,8 +25,28 @@ test("fileSHA256 streams huge files and never follows links", (t) => {
   const want = createHash("sha256").update(huge).digest("hex");
   assert.equal(input.fileSHA256("huge.bin"), want);
   assert.equal(input.fileSHA256("huge.bin"), want, "the cached answer");
-  assert.equal(input.fileSHA256("link.txt"), "");
-  assert.equal(input.fileSHA256("missing.js"), "");
+  assert.equal(input.fileSHA256("link.txt"), null);
+  assert.equal(input.fileSHA256("missing.js"), null);
+});
+
+test("location has a null hash for a link, a path the Snapshot lacks and a folder", (t) => {
+  // Spec 15 (finding M1): no Snapshot content to compare, never "".
+  const dir = writeTree(t, { "src/a.js": "x\n", "real.js": "let = ;\n" });
+  symlinkSync("real.js", join(dir, "main-link.js"));
+  const input = new Input({
+    project: new Project(dir),
+    context: null as never,
+    snapshotDir: dir,
+  });
+  for (const rel of ["main-link.js", "generated/made-by-install.js", "src"]) {
+    const loc = input.location("primary", rel, 1, 1);
+    assert.equal(loc.path, rel);
+    assert.equal(loc.file_sha256, null, rel);
+  }
+  assert.equal(
+    input.location("primary", "real.js", 1, 1).file_sha256?.length,
+    64,
+  );
 });
 
 test("location and reproduction", (t) => {
@@ -40,7 +60,7 @@ test("location and reproduction", (t) => {
   const loc = input.location("primary", "a.js", 3, 0);
   assert.deepEqual(loc.start, { line: 3, column: null });
   assert.equal(loc.path_base, "project_root");
-  assert.equal(loc.file_sha256.length, 64);
+  assert.equal(loc.file_sha256?.length, 64);
   assert.equal(input.location("primary", "a.js", 0, 5).start, null);
   assert.deepEqual(input.reproduction("x.y"), {
     rerun_command: ["js-prueffactory", "test", "/work/demo", "--only", "x.y"],

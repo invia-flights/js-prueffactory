@@ -85,3 +85,4 @@ The rules for tests and the commands are in [AGENTS.md](../../AGENTS.md).
 | `typescript-build-step` | TypeScript compiled to `dist/` needs a build step and is unsupported |
 | `needs-build` | A Babel config means a build step |
 | `symlinks` | A link inside the project is kept, a link outside is left out with a Limitation |
+| `linked-syntax-error` | `main-link.js` is a symbolic link to `src/broken.js`, a Source file with a syntax error: `syntax.parse` reports both paths. The location of the link has `file_sha256: null` (no Snapshot content to compare), the location of the real file has its hash, the Report is valid and the exit code comes from the Gates (1). `reportcheck` accepts the report folder |
