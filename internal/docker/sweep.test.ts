@@ -3,20 +3,38 @@ import { test } from "node:test";
 
 import { standInDocker } from "../testkit/docker.testutil.ts";
 import { never } from "./docker.testutil.ts";
-import { Driver } from "./driver.ts";
+import { Driver, type ProcessView } from "./driver.ts";
 import { goneAlready } from "./sweep.ts";
+
+// The processes of the sweep's machine in these tests: process 77 does not
+// run, every other process started at "100".
+const processes: ProcessView = {
+  namespace: "ns",
+  look: (pid) =>
+    pid === 77 ? { running: false } : { running: true, start: "100" },
+};
 
 // One abandoned resource of this Run and one of another Run per kind, then
 // the resources whose labels are unreadable or still alive.
 function listing(id: string): string {
-  // id | run id | host | pid | deadline
+  // id | run id | host | pid | deadline | pid start | namespace
+  const past = "2020-01-01T00:00:00Z";
+  const future = "2999-01-01T00:00:00Z";
   return [
-    `${id}-own|RUN-SELF|h|1|2020-01-01T00:00:00Z`,
-    `${id}-other|RUN-OTHER|h|1|2020-01-01T00:00:00Z`,
-    `${id}-alive|RUN-ALIVE|h|1|2999-01-01T00:00:00Z`,
-    `${id}-deadpid|RUN-DEAD|h|77|2999-01-01T00:00:00Z`,
-    `${id}-elsewhere|RUN-AWAY|other-host|77|2999-01-01T00:00:00Z`,
-    `${id}-unreadable|RUN-X|h|not-a-pid|yesterday`,
+    `${id}-own|RUN-SELF|h|1|${past}|100|ns`,
+    `${id}-other|RUN-OTHER|h|1|${past}|99|ns`,
+    // Past its deadline, but its process runs here.
+    `${id}-alive|RUN-ALIVE|h|1|${past}|100|ns`,
+    `${id}-deadpid|RUN-DEAD|h|77|${future}|100|ns`,
+    // The number runs, but it is another process.
+    `${id}-reused|RUN-REUSED|h|1|${future}|99|ns`,
+    // Another host or namespace: judged by the deadline only.
+    `${id}-elsewhere|RUN-AWAY|other-host|77|${future}|100|ns`,
+    `${id}-elsewhere-late|RUN-AWAY2|other-host|1|${past}|100|ns`,
+    `${id}-other-ns|RUN-NS|h|77|${future}|100|other-ns`,
+    // An older build labelled no start time: judged by the deadline only.
+    `${id}-old|RUN-OLD|h|77|${future}||`,
+    `${id}-unreadable|RUN-X|h|not-a-pid|yesterday||`,
     `${id}-short|RUN-X|h|1`,
   ]
     .map((l) => l + "\n")
@@ -50,26 +68,21 @@ test("the sweep spares the resources of its own Run", async (t) => {
     never,
     new Date(),
     "h",
-    (pid) => pid !== 77,
+    processes,
   );
 
   assert.equal(error, undefined);
-  assert.deepEqual(removed, [
-    "c-other",
-    "c-deadpid",
-    "n-other",
-    "n-deadpid",
-    "v-other",
-    "v-deadpid",
-  ]);
+  // Whose process is known to be dead, in the order of the listing.
+  const doomed = ["other", "deadpid", "reused", "elsewhere-late"];
+  assert.deepEqual(
+    removed,
+    ["c", "n", "v"].flatMap((k) => doomed.map((d) => `${k}-${d}`)),
+  );
   const removals = rec.lines().filter((l) => l.includes("rm "));
   assert.deepEqual(removals, [
-    "rm --force --volumes c-other",
-    "rm --force --volumes c-deadpid",
-    "network rm n-other",
-    "network rm n-deadpid",
-    "volume rm --force v-other",
-    "volume rm --force v-deadpid",
+    ...doomed.map((d) => `rm --force --volumes c-${d}`),
+    ...doomed.map((d) => `network rm n-${d}`),
+    ...doomed.map((d) => `volume rm --force v-${d}`),
   ]);
 });
 
@@ -79,7 +92,7 @@ test("a sweep that cannot remove one leftover still removes the rest and says wh
       {
         match: "ps --all*",
         stdout:
-          "c1|R1|h|1|2020-01-01T00:00:00Z\nc2|R2|h|1|2020-01-01T00:00:00Z\nc3|R3|h|1|2020-01-01T00:00:00Z\n",
+          "c1|R1|h|1|2020-01-01T00:00:00Z||\nc2|R2|h|1|2020-01-01T00:00:00Z||\nc3|R3|h|1|2020-01-01T00:00:00Z||\n",
       },
       {
         match: "rm --force --volumes c1",
