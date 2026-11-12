@@ -916,14 +916,19 @@ test("deps.outdated: an answer that is read is still read, and a helper that exi
 // --- node --check (syntax.parse; its failures are Gates) ---
 
 const syntaxGood =
-  '{"node_version":"v24.0.0","checked":1,"failures":[],"errors":[]}';
+  '{"node_version":"v24.0.0"}\n{"path":"index.js","state":"ok"}\n{"done":true}\n';
 const syntaxBad: Record<string, string> = {
-  "a changed JSON shape": '{"results":[{"file":"index.js","ok":false}]}',
-  "failures with other keys":
-    '{"node_version":"v24.0.0","checked":1,"failures":[{"file":"index.js","error":"x"}],"errors":[]}',
-  "failures of another type":
-    '{"node_version":"v24.0.0","checked":1,"failures":"index.js","errors":[]}',
-  "truncated output": syntaxGood.slice(0, 40),
+  "a changed JSON shape": '{"results":[{"file":"index.js","ok":false}]}\n',
+  "the old single document":
+    '{"node_version":"v24.0.0","checked":1,"failures":[],"errors":[]}',
+  "a result without its state":
+    '{"node_version":"v24.0.0"}\n{"path":"index.js"}\n{"done":true}\n',
+  "a failure that lacks its position":
+    '{"node_version":"v24.0.0"}\n{"path":"index.js","state":"failed","error":"x"}\n{"done":true}\n',
+  "a result of another type":
+    '{"node_version":"v24.0.0"}\n{"path":["index.js"],"state":"ok"}\n{"done":true}\n',
+  "truncated output": syntaxGood.slice(0, 60),
+  "no last line": syntaxGood.slice(0, syntaxGood.lastIndexOf("{")),
   "plain text": "node: bad option: --check",
 };
 
@@ -960,7 +965,7 @@ test("syntax.parse: a document that is read is still read, and a helper that exi
   );
   const broken = await runInPackage(t, "syntax.parse", pkg, () => ({
     stdout:
-      '{"node_version":"v24.0.0","checked":1,"failures":[{"path":"index.js","line":1,"column":1,"rule":"syntax-error","message":"Unexpected token","output":"SyntaxError"}],"errors":[]}',
+      '{"node_version":"v24.0.0"}\n{"path":"index.js","state":"failed","line":1,"column":1,"rule":"syntax-error","message":"Unexpected token","output":"SyntaxError"}\n{"done":true}\n',
   }));
   assert.equal(broken.findings?.length, 1);
   assert.equal(broken.findings[0]?.gate, true, "a real failure is a Gate");

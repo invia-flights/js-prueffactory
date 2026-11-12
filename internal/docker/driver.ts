@@ -203,6 +203,23 @@ export interface ContainerResult {
   readonly stoppedAfterGrace: boolean;
 }
 
+// ContainerInterrupted is what runContainer throws when the signal ended the
+// container's run: the Check's time limit, the Budget or a cancellation. It
+// reads as the context error ("context deadline exceeded", "context
+// canceled") and keeps what the container had written until then, so that a
+// Check that prints its results as it goes can use them.
+export class ContainerInterrupted extends Error {
+  readonly stdout: Buffer;
+  readonly stderr: Buffer;
+  constructor(signal: AbortSignal, stdout: Buffer, stderr: Buffer) {
+    const ctx = contextError(signal);
+    super(`docker start: ${ctx.message}`, { cause: ctx });
+    this.name = "ContainerInterrupted";
+    this.stdout = stdout;
+    this.stderr = stderr;
+  }
+}
+
 // Stdin is what a CLI call reads: bytes, or a function that writes them into
 // the CLI's stdin and resolves when it is done. Without it the CLI reads
 // /dev/null.
@@ -640,8 +657,17 @@ export class Driver {
       }
       try {
         await this.run(signal, ["start", "--attach", name], { stdout, stderr });
+      } catch (err) {
+        if (signal.aborted) {
+          throw new ContainerInterrupted(signal, out.bytes(), errb.bytes());
+        }
+        throw err;
       } finally {
         await grace?.cancel();
+      }
+      if (signal.aborted) {
+        // The signal ended the attached CLI: the container did not finish.
+        throw new ContainerInterrupted(signal, out.bytes(), errb.bytes());
       }
       const inspect = await this.output(signal, [
         "inspect",
