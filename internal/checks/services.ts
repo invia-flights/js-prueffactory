@@ -172,7 +172,8 @@ export class SuiteServices {
       try {
         await drv.removeService(name);
       } catch {
-        // as Go: the error is dropped, the sweep catches what is left
+        // removeService has warned; the cleanup at the end of the Run
+        // tries again and lists what is left
       }
     }
     this.started = [];

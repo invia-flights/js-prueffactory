@@ -254,7 +254,10 @@ export class RunState {
         try {
           rmSync(this.tmpDir, { recursive: true, force: true });
         } catch {
-          // as Go's os.RemoveAll, whose error the engine ignores
+          // The copy of the project, its .env included, is still on disk.
+          this.log.print(
+            `warning: could not remove the temporary folder ${this.tmpDir}`,
+          );
         }
       }
     });

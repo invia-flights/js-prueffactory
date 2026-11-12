@@ -285,18 +285,41 @@ const isAborted = (s: AbortSignal): boolean => s.aborted;
 // startRun sweeps what dead Runs left in Docker, removes the toolset volumes
 // of other toolset versions and runs the engine (Go: the rest of runTest).
 async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
-  const { getenv, stdout, stderr, signal, log, claim } = io;
   const host = hostname();
-  const scoped = plan.docker.base.withScope({
-    runID: plan.runID,
-    host,
-    pid: process.pid,
-    pidStart: ownProcessStart(),
-    pidNamespace: processNamespace(),
-    deadline: new Date(
-      plan.start.getTime() + milliseconds(plan.budget + 10n * minute),
-    ),
-  });
+  // A cleanup call of the Run that fails is a warning on stderr.
+  const scoped = plan.docker.base.withScope(
+    {
+      runID: plan.runID,
+      host,
+      pid: process.pid,
+      pidStart: ownProcessStart(),
+      pidNamespace: processNamespace(),
+      deadline: new Date(
+        plan.start.getTime() + milliseconds(plan.budget + 10n * minute),
+      ),
+    },
+    (message) => {
+      io.log.print(message);
+    },
+  );
+  try {
+    return await startScopedRun(plan, io, scoped, host);
+  } finally {
+    // Whatever the Run's end was, the last lines of stderr list what its
+    // cleanup could not remove and how to remove it.
+    for (const line of scoped.leftoverLines()) {
+      io.log.print(line);
+    }
+  }
+}
+
+async function startScopedRun(
+  plan: RunPlan,
+  io: RunIO,
+  scoped: Driver,
+  host: string,
+): Promise<number> {
+  const { getenv, stdout, stderr, signal, log, claim } = io;
   await sweepLeftovers(signal, scoped, host, log);
   if (signal.aborted) {
     return interruptedBeforeTheRun(stderr);
