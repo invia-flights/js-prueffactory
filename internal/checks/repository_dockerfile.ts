@@ -23,6 +23,7 @@ import {
   toolRef,
 } from "./repo_tools.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const dockerfileID = "repository.dockerfile";
 
@@ -96,7 +97,7 @@ async function runDockerfile(
         { path: "/jspf/hadolint.yaml", mode: 0o644, content: hadolintConfig },
       ),
     (_chunk, c) => {
-      findings.push(...hadolintFindings(input, c.stdout));
+      appendAll(findings, hadolintFindings(input, c.stdout));
     },
   );
   if (ok) {

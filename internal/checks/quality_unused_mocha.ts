@@ -28,6 +28,7 @@ import { isScannableSource } from "./quality_unused.ts";
 import { probedTestFiles } from "./test_files_probe.ts";
 import type { Package } from "../discovery/discovery.ts";
 import { manifestString } from "./modules_entrypoints.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** envAssignment is a `NAME=value` word that comes in front of a command. */
 export const envAssignment = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -448,7 +449,7 @@ export function commandBinaries(line: string): string[] {
     }
     const first = words[i] ?? "";
     if (first === "npx") {
-      out.push(...npxBinary(words.slice(i + 1)));
+      appendAll(out, npxBinary(words.slice(i + 1)));
       continue;
     }
     if (
@@ -456,13 +457,13 @@ export function commandBinaries(line: string): string[] {
       i + 1 < words.length &&
       (words[i + 1] === "exec" || words[i + 1] === "x")
     ) {
-      out.push(...npxBinary(words.slice(i + 2)));
+      appendAll(out, npxBinary(words.slice(i + 2)));
       continue;
     }
     out.push(base(first));
     for (let j = i + 1; j < words.length; j++) {
       if (words[j] === "npx") {
-        out.push(...npxBinary(words.slice(j + 1)));
+        appendAll(out, npxBinary(words.slice(j + 1)));
       }
     }
   }

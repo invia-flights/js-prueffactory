@@ -8,6 +8,7 @@
 // The texts are byte strings (one character per byte, as Buffer's latin1
 // decoding gives them), so that a file that is not UTF-8 is diffed and
 // written back byte for byte, as Go's strings do.
+import { appendAll } from "../gocompat/append.ts";
 
 /** driftMaxEdits bounds the work and the memory of the line diff. */
 const driftMaxEdits = 1000;
@@ -64,7 +65,7 @@ function diffLines(a: string[], b: string[]): DiffEdit[] {
     ...midA.map((l): DiffEdit => ({ op: "-", line: l })),
     ...midB.map((l): DiffEdit => ({ op: "+", line: l })),
   ];
-  out.push(...mid);
+  appendAll(out, mid);
   for (const l of a.slice(a.length - suffix)) {
     out.push({ op: " ", line: l });
   }

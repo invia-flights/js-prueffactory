@@ -31,6 +31,7 @@ import type { SuiteEvents, TestRecord } from "./test_events.ts";
 import { explainNeverRun } from "./test_report.ts";
 import { testLogName } from "./test_suites.ts";
 import { testsExistingID } from "./tests_existing.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
  * SuiteRunTimeout is the time limit of one run of a suite, a repeat run
@@ -336,7 +337,7 @@ export function serviceLimitations(suites: readonly SuiteRuns[]): Limitation[] {
   const out: Limitation[] = [];
   for (const s of suites) {
     if (s.noted) {
-      out.push(...s.serviceLimits);
+      appendAll(out, s.serviceLimits);
     }
   }
   return out;

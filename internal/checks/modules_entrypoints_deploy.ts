@@ -33,6 +33,7 @@ import {
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { candidates, dockerfileTargets } from "./repo_targets.ts";
 import { chartFile, helmCharts, templatesPrefix } from "./repository_helm.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** isYAMLString says whether a node is a scalar that YAML reads as a string. */
 export function isYAMLString(n: yaml.Node): boolean {
@@ -263,7 +264,7 @@ function scriptFiles(
   for (const words of steps) {
     const inner = npmRunScript(words);
     if (inner !== "") {
-      out.push(...scriptFiles(inner, scripts, inStack));
+      appendAll(out, scriptFiles(inner, scripts, inStack));
       continue;
     }
     const f = nodeCommandFile(words);
@@ -361,7 +362,7 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
 
   const out: DeploymentCommand[] = [];
   for (const f of sortStrings([...byFile.keys()])) {
-    out.push(...(byFile.get(f) ?? []));
+    appendAll(out, byFile.get(f) ?? []);
   }
   return out;
 }

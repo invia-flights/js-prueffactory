@@ -13,6 +13,7 @@ import {
   type Value,
 } from "../jsonschema/jsonschema.ts";
 import { pointerOf } from "./gitlab_ci_yaml.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
  * gitlabCISchema is GitLab's published CI JSON Schema, copied unchanged from
@@ -75,7 +76,7 @@ function failingLeaves(root: ValidationError): ValidationError[] {
     }
     const open = e.causes.filter((c) => !done.has(c));
     if (open.length > 0) {
-      todo.push(...open);
+      appendAll(todo, open);
       continue;
     }
     todo.pop();

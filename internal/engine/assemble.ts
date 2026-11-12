@@ -25,6 +25,7 @@ import { registryDataDate } from "./registrydate.ts";
 import { reportServices } from "./services.ts";
 import { markFileClasses, probedTestFilesOf } from "./testcode.ts";
 import { recordContextTools } from "./tools.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 let build: Producer | undefined;
 
@@ -147,29 +148,30 @@ export function assemble(
   }
   s.contexts = proj.contexts.map(contextOf);
   s.run.registry_data_date = registryDataDate(r.results);
-  s.limitations.push(...r.snapLimits, ...r.limitations);
+  appendAll(s.limitations, r.snapLimits);
+  appendAll(s.limitations, r.limitations);
   for (const res of r.results) {
     s.checks.push(res.exec);
-    s.findings.push(...res.findings);
-    s.metrics.push(...res.metrics);
-    s.limitations.push(...res.limitations);
-    s.artifacts.push(...res.artifacts);
-    s.test_cases.push(...res.testCases);
+    appendAll(s.findings, res.findings);
+    appendAll(s.metrics, res.metrics);
+    appendAll(s.limitations, res.limitations);
+    appendAll(s.artifacts, res.artifacts);
+    appendAll(s.test_cases, res.testCases);
     const inv = res.inventory;
     if (inv !== null) {
-      s.inventory.suppressions.push(...inv.suppressions);
-      s.inventory.file_hashes.push(...inv.file_hashes);
-      s.inventory.size.push(...inv.size);
-      s.inventory.tests.push(...inv.tests);
-      s.inventory.test_suites.push(...inv.test_suites);
-      s.inventory.test_files.push(...inv.test_files);
-      s.inventory.moved_test_files.push(...inv.moved_test_files);
+      appendAll(s.inventory.suppressions, inv.suppressions);
+      appendAll(s.inventory.file_hashes, inv.file_hashes);
+      appendAll(s.inventory.size, inv.size);
+      appendAll(s.inventory.tests, inv.tests);
+      appendAll(s.inventory.test_suites, inv.test_suites);
+      appendAll(s.inventory.test_files, inv.test_files);
+      appendAll(s.inventory.moved_test_files, inv.moved_test_files);
     }
   }
   markFileClasses(proj, probedTestFilesOf(r, proj), s.findings);
   const [services, serviceLimits] = reportServices(r.results, proj);
   s.services = services;
-  s.limitations.push(...serviceLimits);
+  appendAll(s.limitations, serviceLimits);
   for (const pkg of proj.packages) {
     for (const l of pkg.limitations) {
       s.limitations.push({
