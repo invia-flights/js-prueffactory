@@ -12,10 +12,16 @@ import {
 } from "../gocompat/strings.ts";
 import { longestBacktickRun, quote } from "../resultset/quote.ts";
 
+// invisible is a character a reader cannot see and a program can: the Unicode
+// format class Cf (bidi controls, zero-width characters, the byte order mark,
+// the soft hyphen) and the line and paragraph separators U+2028 and U+2029.
+const invisible = /^[\p{Cf}\u2028\u2029]$/u;
+
 /**
- * clean removes control characters other than tab and newline and turns CRLF
- * and CR into LF. A lone surrogate, which is what invalid UTF-8 becomes, is
- * written as U+FFFD, as Go's strings.Map wrote an invalid byte.
+ * clean removes control characters other than tab and newline, the format
+ * characters of category Cf, U+2028 and U+2029, and turns CRLF and CR into LF.
+ * A lone surrogate, which is what invalid UTF-8 becomes, is written as U+FFFD,
+ * as Go's strings.Map wrote an invalid byte.
  */
 export function clean(s: string): string {
   s = s.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
@@ -26,7 +32,7 @@ export function clean(s: string): string {
       out += ch;
     } else if (c >= 0xd800 && c <= 0xdfff) {
       out += "\ufffd";
-    } else if (!isControl(c)) {
+    } else if (!isControl(c) && !invisible.test(ch)) {
       out += ch;
     }
   }
@@ -43,10 +49,25 @@ function htmlEscape(s: string): string {
  * text escapes project or tool text for running Markdown outside code:
  * control characters are removed, &, < and > are escaped so the text cannot
  * inject HTML, and Markdown syntax is backslash-escaped so the text cannot
- * make headings, lists, links, emphasis or code. Line breaks become spaces.
+ * make headings, lists, links, emphasis or code. Line breaks become spaces. A
+ * URL with a scheme, a host that starts with www. and a mail address stay
+ * readable but are not links in GitHub-flavoured Markdown, see noAutolink.
  */
 export function text(s: string): string {
-  return mdEscape(fields(htmlEscape(clean(s))).join(" "));
+  return noAutolink(mdEscape(fields(htmlEscape(clean(s))).join(" ")));
+}
+
+/**
+ * noAutolink backslash-escapes the colon of "://", the dot after a www that
+ * starts a word and every "@". A renderer for GitHub-flavoured Markdown
+ * shows the escaped character and makes no link from the URL or the mail
+ * address.
+ */
+function noAutolink(s: string): string {
+  return s
+    .replaceAll("://", "\\://")
+    .replace(/(?<![\p{L}\p{N}])www\./giu, (m) => m.slice(0, 3) + "\\.")
+    .replaceAll("@", "\\@");
 }
 
 const wordRune = /^[\p{L}\p{Nd}]$/u;
@@ -113,14 +134,20 @@ export function cell(s: string): string {
   return text(s).replaceAll("|", "\\|");
 }
 
+/** lineMark starts every line of quoted text inside a code fence. */
+export const lineMark = "| ";
+
 /**
  * fence puts project or tool text into a code fence that is longer than the
- * longest backtick run inside the text.
+ * longest backtick run inside the text. Every line of the text starts with
+ * lineMark, an empty line too: a line of the text can then not be taken for a
+ * line of the Report, whatever it imitates.
  */
 export function fence(s: string): string {
   s = trimRight(clean(s), "\n");
   const f = "`".repeat(Math.max(3, longestBacktickRun(s) + 1));
-  return f + "\n" + s + "\n" + f + "\n";
+  const lines = s.split("\n").map((line) => lineMark + line);
+  return f + "\n" + lines.join("\n") + "\n" + f + "\n";
 }
 
 /**
