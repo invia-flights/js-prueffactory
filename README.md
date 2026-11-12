@@ -86,7 +86,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 
    It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. `tool_error` means the Check failed while the tool decided whether it applies, a bug of the tool and not of your project: the row says so, followed by the name of the error's class, and stderr gets one warning with the Check ID and the stack for a bug report. `list-checks` still exits 0 and every other row is unaffected. A Run reports that execution as `tool_error` with reason code `internal_error`, without running the Check, and exits 2 unless a Gate fires; a Check the Selection leaves out is reported as left out, and the exit code does not change. A package whose tests the tool cannot run shows the reason here.
 
-   The output can go into a pipe: `js-prueffactory list-checks . | head -1` prints one line and exits 0 without an error message when `head` closes the pipe, and a warning that cannot be written to a closed stderr is dropped. Ctrl-C (SIGINT) while the listing is printed stops the output at once and exits 130. The tool notices the interrupt when its event loop next turns, so a Discovery that is still running ends first.
+   The output can go into a pipe: `js-prueffactory list-checks . | head -1` prints one line and exits 0 without an error message when `head` closes the pipe, and a warning that cannot be written to a closed stderr is dropped. Ctrl-C (SIGINT) stops `list-checks` within a second and exits 130: while the listing is printed, and also while Discovery and the scan of the project's YAML and JSON files are still running, which give the event loop a turn at least every 50 ms.
 
 2. Run the Checks.
 
@@ -162,7 +162,7 @@ A folder that holds other content next to a marker keeps the refusal for a folde
 
 The first Ctrl-C or SIGTERM removes the Run's containers, networks and volumes, writes a Report marked `cancelled` and exits with 130. A second Ctrl-C skips the Report and cleans up at once.
 
-An interrupt before the Snapshot exists, while the tool checks Docker or sweeps the leftovers of dead Runs, ends without a Report. The exit code is 130, the last line on stderr is `interrupted before the Run started, no Report was written`, the report folder the Run created is removed together with its marker, and no Docker resource or temporary folder is left. A report folder that existed before the Run is left empty.
+An interrupt before the Snapshot exists, while the tool checks Docker or sweeps the leftovers of dead Runs, ends without a Report. An interrupt while Discovery or the scan of the YAML and JSON files works on the Snapshot ends the same way, within a second. The exit code is 130, the last line on stderr is `interrupted before the Run started, no Report was written`, the report folder the Run created is removed together with its marker, and no Docker resource or temporary folder is left. A report folder that existed before the Run is left empty.
 
 ## Exit codes
 
