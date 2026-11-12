@@ -6,7 +6,6 @@ import { sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
 import {
   Applicable,
-  type Finding,
   type Limitation,
   NotApplicable,
   StatusCompleted,
@@ -23,18 +22,19 @@ import { type Input, type Result } from "./input.ts";
 import { plural } from "./lint_correctness.ts";
 import { shownPath } from "./shown_text.ts";
 import {
-  addFindingsOf,
+  addHitsOf,
   patternsRetryFiles,
   writePatternsTar,
 } from "./security_patterns_opener.ts";
 import { patternsIgnoreLines } from "./security_patterns_ignore.ts";
 import {
-  mergeOverlappingHits,
+  keptFindings,
   mergeSorted,
   njsscanReportShape,
   type Reading,
   readNjsscan,
   readSemgrep,
+  type ScannedHit,
   semgrepReportShape,
 } from "./security_patterns_reports.ts";
 import {
@@ -183,7 +183,7 @@ async function runPatterns(signal: AbortSignal, input: Input): Promise<Result> {
   if (first.fail !== null) {
     return first.fail(res);
   }
-  let found = first.findings;
+  let found = first.hits;
   let unparsed = first.unparsed;
   let notes = first.notes;
 
@@ -223,18 +223,18 @@ async function runPatterns(signal: AbortSignal, input: Input): Promise<Result> {
       }
     }
     sortStrings(rewritten);
-    found = addFindingsOf(found, again.findings, parsed);
+    found = addHitsOf(found, again.hits, parsed);
     const stay = unparsed.filter((p) => !parsed.has(p));
     unparsed = mergeSorted(stay, again.unparsed);
     notes = mergeSorted(notes, again.notes);
   }
 
-  res.findings = mergeOverlappingHits(found);
+  const kept = keptFindings(input, found, patternsMaxFindings);
+  res.findings = kept.findings;
   res.limitations = [];
   res.status = StatusCompleted;
-  if (res.findings.length > patternsMaxFindings) {
-    const cut = res.findings.length - patternsMaxFindings;
-    res.findings = res.findings.slice(0, patternsMaxFindings);
+  if (kept.cut > 0) {
+    const cut = kept.cut;
     res.limitations.push(
       limitation(
         "findings_cut",
@@ -326,7 +326,7 @@ function limitation(code: string, message: string): Limitation {
 
 /** ScanOutcome is what patternsScan hands back. */
 interface ScanOutcome {
-  findings: Finding[];
+  hits: ScannedHit[];
   unparsed: string[];
   /** notes are the entries of unparsed that are the tools' own text, no paths. */
   notes: string[];
@@ -353,7 +353,7 @@ async function patternsScan(
   const mounts = [{ volume, path: patternsMount, readOnly: true }];
   const docker = input.docker;
   const failed = (err: unknown, njsExit: number | null): ScanOutcome => ({
-    findings: [],
+    hits: [],
     unparsed: [],
     notes: [],
     njsExit,
@@ -378,7 +378,7 @@ async function patternsScan(
   const exit = njs.exitCode;
   if (exit !== 0 && exit !== 1) {
     return {
-      findings: [],
+      hits: [],
       unparsed: [],
       notes: [],
       njsExit: exit,
@@ -391,7 +391,7 @@ async function patternsScan(
     njsFound = readNjsscan(input, njs.stdout, rewritten);
   } catch (err) {
     return {
-      findings: [],
+      hits: [],
       unparsed: [],
       notes: [],
       njsExit: exit,
@@ -418,7 +418,7 @@ async function patternsScan(
     const code = sg.exitCode;
     const stderr = sg.stderr;
     return {
-      findings: [],
+      hits: [],
       unparsed: [],
       notes: [],
       njsExit: exit,
@@ -432,7 +432,7 @@ async function patternsScan(
   } catch (err) {
     const raw = sg;
     return {
-      findings: [],
+      hits: [],
       unparsed: [],
       notes: [],
       njsExit: exit,
@@ -441,7 +441,7 @@ async function patternsScan(
     };
   }
   return {
-    findings: [...njsFound.findings, ...sgFound.findings],
+    hits: [...njsFound.hits, ...sgFound.hits],
     unparsed: mergeSorted(
       njsFound.paths,
       njsFound.notes,
