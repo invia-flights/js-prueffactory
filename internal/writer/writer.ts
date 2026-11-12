@@ -2,15 +2,28 @@
 // report.schema.json and report.md into the report folder, each file
 // atomically. A set that fails validation is never written as a Report: it is
 // kept as report.invalid.json for debugging.
+//
+// A Report is whole or absent. The files are written in this order, and it is
+// stated here and nowhere else:
+//   1. the artifacts,
+//   2. report.schema.json (with JSON),
+//   3. every chosen format except the completion file (report.md with JSON);
+//      a format added later, such as the summary.md of spec 4, goes here,
+//   4. the completion file: report.json, or report.md when JSON is not chosen.
+// A reader that finds the completion file finds a complete Report. When a
+// write fails, every file and folder this call created is removed again and
+// the error lists them.
 
 import {
   closeSync,
+  existsSync,
   fchmodSync,
   renameSync,
+  rmdirSync,
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 
 import {
   createTemp,
@@ -92,9 +105,82 @@ export class InvalidReportError extends Error {
 }
 
 /**
+ * Created is what one call of write made in the file system: the files in the
+ * order they were finished and the folders in the order they were made. A file
+ * that existed before the call is not recorded.
+ */
+class Created {
+  readonly #files: string[] = [];
+  readonly #folders: string[] = [];
+
+  /** folder makes dir and its missing parents and records the ones it made. */
+  folder(dir: string): void {
+    const missing: string[] = [];
+    for (let p = dir; p !== dirname(p) && !existsSync(p); p = dirname(p)) {
+      missing.push(p);
+    }
+    try {
+      mkdirAll(dir, 0o755);
+    } finally {
+      // What was made is recorded even when a later folder failed.
+      for (const p of missing.reverse()) {
+        if (existsSync(p)) {
+          this.#folders.push(p);
+        }
+      }
+    }
+  }
+
+  /** file writes data atomically and records the file. */
+  file(path: string, data: Uint8Array): void {
+    const existed = existsSync(path);
+    writeAtomic(path, data);
+    if (!existed) {
+      this.#files.push(path);
+    }
+  }
+
+  /**
+   * undo removes the files, last first, then the folders, deepest first. A
+   * folder that holds something else stays. It returns what is gone, in the
+   * order it was made and relative to dir, and what could not be removed.
+   */
+  undo(dir: string): { removed: string[]; stuck: string[] } {
+    const removed: string[] = [];
+    const stuck: string[] = [];
+    const shown = (p: string, folder: boolean): string => {
+      const rel = relative(dir, p);
+      if (rel === "") {
+        return dir + "/";
+      }
+      return folder ? rel + "/" : rel;
+    };
+    for (const p of [...this.#files].reverse()) {
+      try {
+        unlinkSync(p);
+        removed.push(shown(p, false));
+      } catch {
+        stuck.push(shown(p, false));
+      }
+    }
+    removed.reverse();
+    for (const p of [...this.#folders].reverse()) {
+      try {
+        rmdirSync(p);
+        removed.push(shown(p, true));
+      } catch {
+        // It holds something that is not ours: it stays.
+      }
+    }
+    return { removed, stuck };
+  }
+}
+
+/**
  * write validates s and writes the selected files into dir, creating it. It
  * throws an InvalidReportError when the set is not a valid Report, and a
- * GoError with Go's text when a file cannot be written.
+ * GoError with Go's text when a file cannot be written; then no file or
+ * folder this call created is left, and the message lists them.
  *
  * Every string leaves the process through here, so the set must already be
  * redacted: the engine runs the Redactor before finalize and write.
@@ -109,9 +195,11 @@ export function write(dir: string, s: Set, f: Formats): void {
   }
   const problems = [...validateSchema(doc), ...validateRules(s)];
 
+  const made = new Created();
   try {
-    mkdirAll(dir, 0o755);
+    made.folder(dir);
   } catch (err) {
+    made.undo(dir);
     throw new GoError(`cannot create the report folder: ${errorMessage(err)}`);
   }
   if (problems.length > 0) {
@@ -125,6 +213,30 @@ export function write(dir: string, s: Set, f: Formats): void {
     }
     throw new InvalidReportError(problems, path);
   }
+  try {
+    writeFiles(dir, s, f, doc, made);
+  } catch (err) {
+    const { removed, stuck } = made.undo(dir);
+    let msg = errorMessage(err);
+    if (removed.length > 0) {
+      msg += "\nremoved:\n  " + removed.join("\n  ");
+    }
+    if (stuck.length > 0) {
+      msg += "\ncould not remove:\n  " + stuck.join("\n  ");
+    }
+    throw new GoError(msg);
+  }
+}
+
+// writeFiles writes the files of a valid Report in the order stated at the top
+// of this file.
+function writeFiles(
+  dir: string,
+  s: Set,
+  f: Formats,
+  doc: Uint8Array,
+  made: Created,
+): void {
   for (const a of s.artifacts) {
     if (a.content === null) {
       continue; // the producer saved this one itself
@@ -132,20 +244,25 @@ export function write(dir: string, s: Set, f: Formats): void {
     // eslint-disable-next-line no-restricted-syntax -- the segments of one artifact path
     const target = join(dir, ...a.path.split("/"));
     try {
-      mkdirAll(dirname(target), 0o755);
+      made.folder(dirname(target));
     } catch (err) {
       throw new GoError(
         `cannot create the folder for artifact ${a.path}: ${errorMessage(err)}`,
       );
     }
-    writeAtomic(target, a.content);
+    made.file(target, a.content);
   }
   if (f.json) {
-    writeAtomic(join(dir, FileName), report());
-    writeAtomic(join(dir, JSONFile), doc);
+    made.file(join(dir, FileName), report());
   }
-  if (f.markdown) {
-    writeAtomic(join(dir, MarkdownFile), markdown(s));
+  if (f.markdown && f.json) {
+    made.file(join(dir, MarkdownFile), markdown(s));
+  }
+  // The completion file is the last one.
+  if (f.json) {
+    made.file(join(dir, JSONFile), doc);
+  } else if (f.markdown) {
+    made.file(join(dir, MarkdownFile), markdown(s));
   }
 }
 
