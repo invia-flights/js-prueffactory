@@ -8,7 +8,10 @@ import {
   StatusInfrastructureError,
   StatusToolError,
 } from "../resultset/types.ts";
-import { classifyInstall } from "./package_install_npm.ts";
+import {
+  classifyInstall,
+  classifyLifecycleScripts,
+} from "./package_install_npm.ts";
 
 // Seam A cannot reach a refusing or unreachable registry cheaply, so how
 // npm's answers map to an Execution status, a reason code and a fault is
@@ -304,6 +307,56 @@ test("classifyInstall: the evidence drops the usage dump", () => {
       `evidence holds ${noise}:\n${v.evidence}`,
     );
   }
+});
+
+test("classifyLifecycleScripts: a script that fails is the project's fault, whatever code npm names", () => {
+  // No code at all: the script's own output is the evidence.
+  let v = classifyLifecycleScripts(1, false, "Error: boom\n\n  at x.js:1\n");
+  assert.equal(v.status, StatusCompleted);
+  assert.equal(v.projectFault, true);
+  assert.equal(v.rule, "lifecycle-script-failed");
+  assert.equal(v.evidence, "Error: boom\nat x.js:1");
+  assert.equal(v.reasonCode, "");
+  // A code classifyInstall does not know.
+  v = classifyLifecycleScripts(
+    7,
+    false,
+    "npm error code EWHATEVER\nnpm error something odd\n",
+  );
+  assert.equal(v.projectFault, true);
+  assert.equal(v.rule, "lifecycle-script-failed");
+  assert.equal(v.npmCode, "EWHATEVER");
+  assert.equal(v.evidence, "code EWHATEVER\nsomething odd");
+  // A long output keeps its last lines only.
+  v = classifyLifecycleScripts(
+    1,
+    false,
+    Array.from({ length: 50 }, (_, i) => `line ${String(i)}`).join("\n"),
+  );
+  assert.equal(v.evidence.split("\n").length, 10);
+  assert.ok(v.evidence.endsWith("line 49"), v.evidence);
+});
+
+test("classifyLifecycleScripts: what classifyInstall knows keeps its meaning", () => {
+  assert.equal(classifyLifecycleScripts(0, false, "").status, StatusCompleted);
+  assert.equal(classifyLifecycleScripts(0, false, "").projectFault, false);
+  const oom = classifyLifecycleScripts(137, true, "");
+  assert.equal(oom.status, StatusInfrastructureError);
+  assert.equal(oom.reasonCode, "install_out_of_memory");
+  const refused = classifyLifecycleScripts(
+    1,
+    false,
+    "npm error code E401\nnpm error Unable to authenticate\n",
+  );
+  assert.equal(refused.status, StatusBlocked);
+  assert.equal(refused.reasonCode, "missing_registry_credentials");
+  const lifecycle = classifyLifecycleScripts(
+    1,
+    false,
+    "npm error code ELIFECYCLE\nnpm error command failed\n",
+  );
+  assert.equal(lifecycle.projectFault, true);
+  assert.equal(lifecycle.rule, "lifecycle-script-failed");
 });
 
 // RE2 and V8 read line starts and spaces differently. npm's output is

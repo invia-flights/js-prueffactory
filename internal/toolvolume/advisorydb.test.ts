@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { Driver } from "../docker/driver.ts";
+import { withoutSwapAndLogLimits } from "../docker/limits.testutil.ts";
 import { formatTime } from "../gocompat/json.ts";
 import { quote } from "../gocompat/fmt.ts";
 import {
@@ -129,7 +130,7 @@ for (const want of oracle.cases) {
       (c[0] === "create" && c[2] === advisoryLockName) ||
       (c[0] === "rm" && (c.at(-1) ?? "") === advisoryLockName);
     assert.deepEqual(
-      calls.filter((c) => !lockCall(c)),
+      calls.filter((c) => !lockCall(c)).map(withoutSwapAndLogLimits),
       want.calls ?? [],
     );
     // The lock was taken once and given up again, whatever the download did.

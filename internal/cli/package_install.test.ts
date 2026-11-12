@@ -76,7 +76,13 @@ test("an install that succeeds shows its command and result, and the Checks that
   const e = oneExecution(s, install);
   assert.equal(e.status, "completed");
   assert.equal(e.outcome, "passed");
-  assert.deepEqual(e.command, ["npm", "ci", "--no-audit", "--no-fund"]);
+  assert.deepEqual(e.command, [
+    "npm",
+    "ci",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+  ]);
   assert.deepEqual(e.tool, { name: "npm", version: "11.6.2", exit_code: 0 });
   // The npm version is in the Context, and the log shows the command, the
   // exit code and both streams.
@@ -86,7 +92,10 @@ test("an install that succeeds shows its command and result, and the Checks that
   const log = artifactOf(s, e, "npm-install.log");
   assert.ok(log, JSON.stringify(s.artifacts));
   const text = readFileSync(join(r.reportDir, log.path), "utf8");
-  assert.match(text, /^\$ npm ci --no-audit --no-fund\nexit code: 0\n/);
+  assert.match(
+    text,
+    /^\$ npm ci --ignore-scripts --no-audit --no-fund\nexit code: 0\n/,
+  );
   assert.ok(text.includes("GET 200 https://registry.example.com/mocha"), text);
   assert.ok(text.includes("added 1 package in 2s"), text);
   // A project with its own lockfile gets no lockfile artifact.
@@ -171,7 +180,13 @@ test("an install that ends without a lockfile where one is expected carries lock
   const s = report(r);
   const e = oneExecution(s, install);
   assert.equal(e.status, "completed");
-  assert.deepEqual(e.command, ["npm", "install", "--no-audit", "--no-fund"]);
+  assert.deepEqual(e.command, [
+    "npm",
+    "install",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+  ]);
   const l = limitationOf(s, "lockfile_not_produced");
   assert.ok(l, JSON.stringify(s.limitations));
   assert.equal(l.check_id, install);
