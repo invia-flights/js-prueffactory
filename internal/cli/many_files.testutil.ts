@@ -62,7 +62,7 @@ export function writeManyYAMLFiles(
 /**
  * writeManyPackages writes a project folder named `demo` below root with
  * `count` packages that each run their tests with `node --test` and have one
- * test file. Discovery works on every package, and a project of 1,500 of them
+ * test file. Discovery works on every package, and a project of 600 of them
  * keeps it busy for seconds.
  */
 export function writeManyPackages(root: string, count: number): string {

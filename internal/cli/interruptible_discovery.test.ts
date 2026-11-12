@@ -21,10 +21,11 @@ import {
 } from "./many_files.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
 
-// An interrupt is seen within a second. What is left to do after it is the
+// The ticket asks for a second; the tests ask for half of it on trees small
+// enough to build in seconds. What is left to do after it is the
 // work of one file, a few milliseconds; the work that Discovery and the scan
-// did without a turn of the event loop took two seconds and more.
-const stopWithinMs = 1000;
+// did without a turn of the event loop took a second and more.
+const stopWithinMs = 500;
 // The longest time the event loop may be kept from turning while Discovery
 // works: the ticket asks for 250 ms, and the machine of a test run is busy.
 const turnWithinMs = 500;
@@ -56,9 +57,9 @@ after(() => {
 
 before(() => {
   shared.dir = tempDir({ after: () => undefined });
-  manyFiles = writeManyFiles(join(shared.dir, "files"), 20_000);
-  // 1,500 packages: Discovery alone works on them for two seconds.
-  manyPackages = writeManyPackages(join(shared.dir, "packages"), 1500);
+  manyFiles = writeManyFiles(join(shared.dir, "files"), 10_000);
+  // 600 packages: Discovery alone works on them for 1.5 seconds.
+  manyPackages = writeManyPackages(join(shared.dir, "packages"), 600);
   // 600 files of 35 KB: 21 MB of YAML.
   manyYAML = writeManyYAMLFiles(join(shared.dir, "yaml"), 600, 35_000);
 });
@@ -125,7 +126,7 @@ function listChecks(
 }
 
 test(
-  "list-checks of a project of 20,000 files that is interrupted after 100 ms returns 130 within a second of the interrupt",
+  "list-checks of a project of 10,000 files that is interrupted after 100 ms returns 130 within half a second of the interrupt",
   { timeout: testTimeout },
   async (t) => {
     const ctl = new AbortController();
@@ -148,7 +149,7 @@ test(
 );
 
 test(
-  "the event loop turns at least every 500 ms while list-checks works on a project of 20,000 files",
+  "the event loop turns at least every 500 ms while list-checks works on a project of 10,000 files",
   { timeout: testTimeout },
   async (t) => {
     let last = Date.now();
@@ -173,7 +174,7 @@ test(
 );
 
 test(
-  "list-checks of 600 YAML files of 21 MB that is interrupted during the scan returns 130 within a second of the interrupt",
+  "list-checks of 600 YAML files of 21 MB that is interrupted during the scan returns 130 within half a second of the interrupt",
   { timeout: testTimeout },
   async (t) => {
     const ctl = new AbortController();
@@ -217,7 +218,7 @@ function assertNoRun(
 }
 
 test(
-  "list-checks of a project of 1,500 packages that is interrupted during Discovery returns 130 within a second of the interrupt",
+  "list-checks of a project of 600 packages that is interrupted during Discovery returns 130 within half a second of the interrupt",
   { timeout: testTimeout },
   async (t) => {
     const ctl = new AbortController();
@@ -240,7 +241,7 @@ test(
 );
 
 test(
-  "an interrupt during the Discovery of a project of 1,500 packages ends the Run as one before it started",
+  "an interrupt during the Discovery of a project of 600 packages ends the Run as one before it started",
   { timeout: testTimeout },
   async (t) => {
     const ctl = new AbortController();
@@ -269,7 +270,7 @@ test(
 );
 
 test(
-  "an interrupt during the Discovery of a project of 20,000 files ends the Run as one before it started",
+  "an interrupt during the Discovery of a project of 10,000 files ends the Run as one before it started",
   { timeout: testTimeout },
   async (t) => {
     const ctl = new AbortController();
@@ -295,7 +296,7 @@ test(
 
     assert.ok(interruptedAt > 0, "the Snapshot was never taken");
     // The time to the end is not asserted: it holds the removal of a Snapshot
-    // copy of 20,000 files. The tests of list-checks and of the 600 YAML files
+    // copy of 10,000 files. The tests of list-checks and of the 600 YAML files
     // measure how fast Discovery and the scan stop.
     assertNoRun(r, reportDir);
   },

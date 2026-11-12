@@ -9,8 +9,10 @@ import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 // one argument per project file on a command line. modules.cycles,
 // types.strictness and lint.typed hand their file lists to the container as a
 // file, so the `docker create` line of every Check of a Run has the same
-// length for 250 and for 25,000 files and stays far below the limit of a
-// command line.
+// length for 250 and for 2,500 files and stays far below the limit of a
+// command line. The Run on 25,000 files is the test of the helper itself
+// (`modules_cycles.toolset.test.ts`, `npm run test:toolset`): a Seam A Run on
+// that many files takes minutes.
 
 const testTimeout = 280_000;
 const lineLimit = 8 * 1024;
@@ -59,11 +61,11 @@ function containers(r: StandInRun): [string, number][] {
 }
 
 test(
-  "every container of a Run on 25,000 files is created with a short line that is as long as for 250 files",
+  "every container of a Run on 2,500 files is created with a short line that is as long as for 250 files",
   { timeout: testTimeout },
   async (t) => {
     const small = await standInRun(t, ["test", project(t, 250)]);
-    const large = await standInRun(t, ["test", project(t, 25_000)]);
+    const large = await standInRun(t, ["test", project(t, 2_500)]);
 
     // Both Runs ask for the three Checks that took the file names as arguments.
     for (const r of [small, large]) {
