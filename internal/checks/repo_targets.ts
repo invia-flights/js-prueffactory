@@ -11,6 +11,7 @@ import { fields } from "../gocompat/strings.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { readRegular as readSafely } from "../safefile/safefile.ts";
+import { jsonTooDeep, yamlTooDeep } from "./document_depth.ts";
 
 /**
  * maxOpenAPIBytes is the size above which a YAML or JSON file is not read to
@@ -156,9 +157,13 @@ const remoteRef = /\$ref["']?[\t\n\f\r ]*:[\t\n\f\r ]*["']?https?:\/\//;
 
 /**
  * openAPITargets returns YAML and JSON files with a top-level `openapi` or
- * `swagger` key.
+ * `swagger` key. Such a file that nests deeper than the depth guard allows is
+ * no target: its path goes to tooDeep.
  */
-export function openAPITargets(p: Project): OpenAPITarget[] {
+export function openAPITargets(
+  p: Project,
+  tooDeep: string[] = [],
+): OpenAPITarget[] {
   const out: OpenAPITarget[] = [];
   for (const f of candidates(p)) {
     const e = ext(f.path);
@@ -170,6 +175,10 @@ export function openAPITargets(p: Project): OpenAPITarget[] {
       continue;
     }
     if (!isOpenAPI(e, data)) {
+      continue;
+    }
+    if (e === ".json" ? jsonTooDeep(data) : yamlTooDeep(data)) {
+      tooDeep.push(f.path);
       continue;
     }
     out.push({ path: f.path, remoteRef: remoteRef.test(latin1(data)) });
