@@ -86,6 +86,8 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 
    It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. `tool_error` means the Check failed while the tool decided whether it applies, a bug of the tool and not of your project: the row says so, followed by the name of the error's class, and stderr gets one warning with the Check ID and the stack for a bug report. `list-checks` still exits 0 and every other row is unaffected. A Run reports that execution as `tool_error` with reason code `internal_error`, without running the Check, and exits 2 unless a Gate fires; a Check the Selection leaves out is reported as left out, and the exit code does not change. A package whose tests the tool cannot run shows the reason here.
 
+   The output can go into a pipe: `js-prueffactory list-checks . | head -1` prints one line and exits 0 without an error message when `head` closes the pipe, and a warning that cannot be written to a closed stderr is dropped. Ctrl-C (SIGINT) while the listing is printed stops the output at once and exits 130. The tool notices the interrupt when its event loop next turns, so a Discovery that is still running ends first.
+
 2. Run the Checks.
 
    ```sh
