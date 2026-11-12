@@ -24,7 +24,11 @@ import {
   type Status,
 } from "./catalog.ts";
 import type { Check } from "./check.ts";
-import { placements } from "./placement.ts";
+import {
+  applicabilityFailedReason,
+  applicabilityWarning,
+  placements,
+} from "./placement.ts";
 import { type Selection, selected } from "./selection.ts";
 
 /**
@@ -96,6 +100,19 @@ export interface ListedContext {
    * Context and for a package without tests.
    */
   tests: ListedTests | null;
+  /**
+   * limitations are the gaps Discovery found in what it read for a package
+   * Context, such as test file patterns it did not expand. Empty for the
+   * project Context and for a package without a gap. The Report lists the
+   * same Limitations.
+   */
+  limitations: ListedLimitation[];
+}
+
+/** ListedLimitation is a gap of Discovery with its reason code and text. */
+export interface ListedLimitation {
+  reason_code: string;
+  message: string;
 }
 
 /** ListedTests is the test setup of a package as discovery read it. */
@@ -169,9 +186,16 @@ export interface ListedApplicability {
   context_id: string;
   kind: string;
   path: string;
-  applicability: Applicability;
+  /**
+   * applicability is tool_error when the Check failed while the tool decided
+   * whether it applies; reason then says so, followed by the error's class.
+   */
+  applicability: Applicability | typeof ListedToolError;
   reason: string;
 }
+
+/** ListedToolError is the applicability of a Check that failed while the tool decided whether it applies. */
+export const ListedToolError = "tool_error";
 
 const strings = array(string);
 
@@ -266,6 +290,15 @@ export const ListingShape: ObjectShape = object<Listing>([
             ]),
           ),
         ],
+        [
+          "limitations",
+          array(
+            object<ListedLimitation>([
+              ["reason_code", string],
+              ["message", string],
+            ]),
+          ),
+        ],
       ]),
     ),
   ],
@@ -295,13 +328,16 @@ export const ListingShape: ObjectShape = object<Listing>([
 
 /**
  * list builds the Listing from discovery data alone. implementation returns
- * the implementation of a Check ID, or undefined for a planned Check.
+ * the implementation of a Check ID, or undefined for a planned Check. warn
+ * gets one line for every Check and Context where the Check failed while the
+ * tool decided whether it applies.
  */
 export function list(
   proj: Project,
   entries: readonly Entry[],
   sel: Selection,
   implementation: (id: string) => Check | undefined,
+  warn: (line: string) => void = () => undefined,
 ): Listing {
   const l: Listing = {
     catalog_version: CatalogVersion,
@@ -321,6 +357,10 @@ export function list(
       node: null,
       node_unsupported: "",
       tests: null,
+      limitations: (c.package?.limitations ?? []).map((x) => ({
+        reason_code: x.reason_code,
+        message: x.message,
+      })),
     };
     if (c.node !== null) {
       lc.node = {
@@ -354,12 +394,18 @@ export function list(
     const impl = implementation(e.id);
     if (impl !== undefined && e.status === Implemented) {
       for (const p of placements(proj, e, impl)) {
+        if (p.failure !== null) {
+          warn(applicabilityWarning(e.id, p.context.id, p.failure));
+        }
         row.applicability.push({
           context_id: p.context.id,
           kind: p.context.kind,
           path: p.context.path,
-          applicability: p.applicability,
-          reason: p.reason,
+          applicability: p.failure === null ? p.applicability : ListedToolError,
+          reason:
+            p.failure === null
+              ? p.reason
+              : applicabilityFailedReason(p.failure),
         });
       }
     }
