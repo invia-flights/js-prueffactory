@@ -145,7 +145,7 @@ js-prueffactory test . --only tests.existing,lint.existing
 
 ### Where the Report goes
 
-Without `--output-dir`, every Run gets a new folder `${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/`. The run ID is the UTC start time, the project folder name and four random characters, such as `20261025T101500Z-my-service-k3f9`. No Run overwrites an earlier Report.
+Without `--output-dir`, every Run gets a new folder `${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/`. The run ID is the UTC start time, the project folder name and four random characters, such as `20261025T101500Z-my-service-k3f9`. The folder name is reduced to lowercase letters, digits and hyphens and cut to its first 40 characters, so a run ID is at most 62 characters long. No Run overwrites an earlier Report.
 
 A report folder inside the project is allowed only when you pass it with `--output-dir`, as CI jobs do. The tool then leaves it out of the Snapshot and the unchanged-check.
 
