@@ -2,7 +2,6 @@
 // The Check is native, so no Docker is involved.
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -408,11 +407,13 @@ test("the YAML line pattern on an adversarial parser message", () => {
 });
 
 test("a file that cannot be read is named by its project path and the cause, never by a path of the host", async (t) => {
+  let folder = "";
   const r = await runStructured(
     t,
     { "data/a.json": "{}", "data/b.json": "{}" },
     // The file is gone when the Check reads it (a Snapshot folder that changes).
     (root) => {
+      folder = root;
       rmSync(join(root, "data/a.json"));
     },
   );
@@ -423,8 +424,9 @@ test("a file that cannot be read is named by its project path and the cause, nev
     r.result.reason ?? "",
     /^1 of 2 files could not be read, for example data\/a\.json: [a-z ]+$/,
   );
+  assert.notEqual(folder, "");
   assert.equal(
-    (r.result.reason ?? "").includes(tmpdir()),
+    (r.result.reason ?? "").includes(folder),
     false,
     r.result.reason,
   );

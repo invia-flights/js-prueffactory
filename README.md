@@ -521,7 +521,7 @@ remove everything with the Run's label with:
 
 The command names only the kinds that are left. The warnings of the cleanup, including the one of a lock that cannot be removed (it names the lock and gives `docker rm --force <lock>`), carry only names and words that the tool built itself, never the daemon's own error text. When every removal works, stderr has no such lines.
 
-A job of the scheduler that fails inside the tool ends its own Check as `tool_error` with the reason code `internal_error` and the progress line `internal error in <check id>` with the stack. The other Checks go on and the Run writes its Report.
+A job of the scheduler that fails inside the tool ends its own Check as `tool_error` with the reason code `internal_error`, the reason "the execution failed inside the tool: <class of the error>" (the message may hold text of your project or of a tool, so only the class is in the Report) and the progress line `internal error in <check id>` with the message and the stack. The other Checks go on and the Run writes its Report.
 
 ## Time limits and resources
 
