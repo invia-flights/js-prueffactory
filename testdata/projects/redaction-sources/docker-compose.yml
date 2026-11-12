@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    environment:
+      APP_SIGNING_SECRET: sk_prod_c4e81d37
+      APP_PORT: "3000"
+  worker:
+    image: registry.example.test/worker:1
+    environment:
+      - WORKER_TOKEN=sk_prod_7b13e9f2
+      - WORKER_CONCURRENCY=4

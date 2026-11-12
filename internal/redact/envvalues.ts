@@ -313,6 +313,8 @@ export interface EnvSelection {
    * wins.
    */
   sources: Map<string, string>;
+  /** variables says for each of values the name of the variable it came from (the first by name when two give the same value). */
+  variables: Map<string, string>;
   /** left are the names of the variables with a value that the rule left readable, sorted. */
   left: string[];
 }
@@ -337,6 +339,7 @@ function envEntries(env: Env): [string, string][] {
  */
 export function selectEnv(env: Env): EnvSelection {
   const sources = new Map<string, string>();
+  const variables = new Map<string, string>();
   const left: string[] = [];
   const entries = envEntries(env).sort((a, b) => compareBytes(a[0], b[0]));
   for (const [name, v] of entries) {
@@ -351,6 +354,7 @@ export function selectEnv(env: Env): EnvSelection {
     const add = (part: string): void => {
       if (utf8Length(part) >= MinLength && !sources.has(part)) {
         sources.set(part, source);
+        variables.set(part, name);
       }
     };
     add(v);
@@ -369,6 +373,7 @@ export function selectEnv(env: Env): EnvSelection {
   return {
     values: sortStrings([...sources.keys()]),
     sources,
+    variables,
     left: sortStrings(left),
   };
 }
