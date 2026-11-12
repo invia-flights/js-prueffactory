@@ -2,22 +2,48 @@
 // in_documentation. Its recorded answers (oracle files that may not be
 // edited) hold Reports of that shape. The oracle tests read them through
 // these helpers, so that everything else a recording says is still compared
-// as recorded: the Go Report is upgraded to the schema 0.5.0 before this
+// as recorded: the Go Report is upgraded to the current schema before this
 // build reads it, or this build's Report is written back as Go wrote it
 // before it is compared.
-import { type ObjectShape } from "../gocompat/json.ts";
-import { FindingShape } from "./types.ts";
+import assert from "node:assert/strict";
+
+import { array, marshal, type ObjectShape } from "../gocompat/json.ts";
+import { type Finding, FindingShape, SchemaVersion } from "./types.ts";
 
 /** goSchemaVersion is the schema version the Go build wrote. */
 const goSchemaVersion = "0.4.0";
 /** schemaVersion is the schema version of this build. */
-const schemaVersion = "0.5.0";
+const schemaVersion = SchemaVersion;
 
 /** GoFindingShape is FindingShape as the Go build wrote a Finding. */
 export const GoFindingShape: ObjectShape = {
   kind: "object",
   fields: FindingShape.fields.filter((f) => f.key !== "in_documentation"),
 };
+
+/**
+ * goHash is the file_sha256 of a location as the Go build wrote it. Go wrote
+ * "" where the path is not a regular file of the Snapshot; this build writes
+ * null (spec 15, finding M1) and never "". The oracle files record the Go
+ * answer, so the comparison states the new value itself: a null is "" on the
+ * Go side, and an empty string from this build is a failure.
+ */
+export function goHash(hash: string | null): string {
+  assert.notEqual(hash, "", "a location has an empty file_sha256");
+  return hash ?? "";
+}
+
+/** goFindingsJSON writes Findings as the Go build wrote them. */
+export function goFindingsJSON(fs: readonly Finding[]): string {
+  const asGo = fs.map((f) => ({
+    ...f,
+    locations: f.locations.map((l) => ({
+      ...l,
+      file_sha256: goHash(l.file_sha256),
+    })),
+  }));
+  return marshal(asGo, array(GoFindingShape));
+}
 
 /**
  * asGoReport turns the text of a report.json of this build into the text the
@@ -37,7 +63,7 @@ export function asGoReport(json: string): string {
 
 /**
  * upgradeGoDocument returns the Report document the Go build wrote as the
- * schema 0.5.0 holds it: the new version, and in_documentation false on every
+ * current schema holds it: the new version, and in_documentation false on every
  * Finding (the Go build had no Documentation). A document of another shape
  * is returned as it is.
  */
@@ -60,7 +86,7 @@ export function upgradeGoDocument(doc: unknown): unknown {
   return report;
 }
 
-/** UpgradedText is a Go report.json as the schema 0.5.0 holds it. */
+/** UpgradedText is a Go report.json as the current schema holds it. */
 export interface UpgradedText {
   text: string;
   /**

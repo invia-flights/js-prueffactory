@@ -148,18 +148,18 @@ export function readProjectFile(
 const fileHashes = new Map<string, string>();
 
 /**
- * sha256File streams the regular file at abs through SHA-256. It returns the
- * empty string for anything but a regular file, and for a read error.
+ * sha256File streams the regular file at abs through SHA-256. It returns null
+ * for anything but a regular file, and for a read error.
  */
-export function sha256File(abs: string): string {
+export function sha256File(abs: string): string | null {
   let info;
   try {
     info = lstatSync(abs, { bigint: true });
   } catch {
-    return "";
+    return null;
   }
   if (!info.isFile()) {
-    return "";
+    return null;
   }
   const key = `${abs}\x00${String(info.size)}\x00${String(info.mtimeNs)}`;
   const known = fileHashes.get(key);
@@ -170,7 +170,7 @@ export function sha256File(abs: string): string {
   try {
     fd = openSync(abs, "r");
   } catch {
-    return "";
+    return null;
   }
   const h = createHash("sha256");
   try {
@@ -183,7 +183,7 @@ export function sha256File(abs: string): string {
       h.update(buf.subarray(0, got));
     }
   } catch {
-    return "";
+    return null;
   } finally {
     closeSync(fd);
   }

@@ -1,0 +1,7 @@
+{
+  "name": "linked-syntax-error",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: a symbolic link to a Source file with a syntax error. Both paths get a Finding, and the location of the link has no file hash.",
+  "main": "main-link.js"
+}
