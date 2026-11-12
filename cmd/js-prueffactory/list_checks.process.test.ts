@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { test, type TestContext } from "node:test";
 
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
@@ -47,31 +48,37 @@ test("list-checks into a pipe that closes after the first line exits 0 with an e
   );
 });
 
-// warningProject is a project whose data file makes schema.compile fail while the
-// tool decides whether it applies: list-checks then warns on stderr.
-function warningProject(t: TestContext): string {
-  const dir = tempDir(t);
-  writeFileSync(join(dir, "package.json"), '{"name":"warns"}\n');
-  writeFileSync(
-    join(dir, "data.yaml"),
-    `a: ${"[".repeat(5000)}${"]".repeat(5000)}\n`,
-  );
-  return dir;
+// The warning on stderr that list-checks can write is the one for a Check that
+// fails while the tool decides whether it applies. No project text triggers it
+// any more, so the program starts with a module that makes one Check throw.
+const throwingCheck = pathToFileURL(
+  join(
+    import.meta.dirname,
+    "../../internal/testkit/throwing_applicability.preload.testutil.ts",
+  ),
+).href;
+
+function warningProgram(t: TestContext, dir: string): Program {
+  return startProgram(t, {
+    args: ["list-checks", dir],
+    env: noDockerEnv(t),
+    execArgv: ["--import", throwingCheck],
+    timeoutMs: 240_000,
+  });
 }
 
 test("list-checks with a closed stderr drops its warnings and still prints the whole listing", async (t) => {
-  const dir = warningProject(t);
+  const dir = tempDir(t);
+  writeFileSync(join(dir, "package.json"), '{"name":"warns"}\n');
 
-  const control = await listChecks(t, dir).result;
+  const control = await warningProgram(t, dir).result;
   assert.equal(control.code, 0, control.stderr);
-  if (!control.stderr.includes("warning: ")) {
-    t.skip(
-      "the project of this test no longer makes list-checks warn; use another one",
-    );
-    return;
-  }
+  assert.match(
+    control.stderr,
+    /^js-prueffactory: warning: package\.manifest failed in /m,
+  );
 
-  const program = listChecks(t, dir);
+  const program = warningProgram(t, dir);
   // The program needs far longer than this to start, so the reader of stderr
   // is gone before its first warning.
   program.closeStderr();
