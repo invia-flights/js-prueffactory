@@ -170,7 +170,7 @@ A folder that holds other content next to a marker keeps the refusal for a folde
 
 ### Stopping a Run
 
-The first Ctrl-C or SIGTERM removes the Run's containers, networks and volumes, writes a Report marked `cancelled` and exits with 130. A second Ctrl-C skips the Report and cleans up at once.
+The first interrupt removes the Run's containers, networks and volumes, writes a Report marked `cancelled` and exits with 130. An interrupt is Ctrl-C (SIGINT), SIGTERM, SIGHUP (a closed terminal or a dropped SSH session) or, during `test` and `benchmark`, the first failed write to stderr, which happens when a reader such as `head` in `js-prueffactory test . 2>&1 | head` closes the pipe. Progress lines written after that are dropped. A second interrupt of any of these kinds skips the Report and cleans up at once. A closed stderr that comes after another interrupt does not count as the second one. stdout carries one line, written at the end of the Run: when nobody reads it any more, the Report is still on disk and the exit code is the one the Run earned.
 
 An interrupt before the Snapshot exists, while the tool checks Docker or sweeps the leftovers of dead Runs, ends without a Report. An interrupt while Discovery or the scan of the YAML and JSON files works on the Snapshot ends the same way, within a second. The exit code is 130, the last line on stderr is `interrupted before the Run started, no Report was written`, the report folder the Run created is removed together with its marker, and no Docker resource or temporary folder is left. A report folder that existed before the Run is left empty.
 
@@ -182,7 +182,7 @@ An interrupt before the Snapshot exists, while the tool checks Docker or sweeps 
 | 1 | At least one Gate fired. |
 | 2 | No Gate fired, but at least one selected Check did not complete, for example because the Budget ran out or the project uses Jest. |
 | 3 | Usage error, `docker` missing, Docker daemon unreachable or too old, or an internal error such as a Report that fails its own validation. |
-| 130 | Interrupted by SIGINT or SIGTERM. |
+| 130 | Interrupted by SIGINT, SIGTERM, SIGHUP or, during `test` and `benchmark`, a closed stderr. |
 
 When several apply, 3 wins over 1, 1 over 2, and 2 over 0. The Benchmark Verdict never changes the exit code. Codes 1 and 2 differ so that a CI job can let incomplete Runs pass and still fail on Gates.
 
