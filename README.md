@@ -268,8 +268,8 @@ Run `list-checks` for the Catalog and what applies to a project. The Gate column
 
 | Check | What it finds | Tool | Gate |
 |---|---|---|---|
-| `package.manifest` | `package.json` and lockfile that don't parse or disagree. A missing lockfile is a warning. | native | broken or inconsistent |
-| `package.install` | Failures of `npm ci --ignore-scripts`, or of `npm install --ignore-scripts` without a lockfile, and of the lifecycle scripts that run afterwards | npm | failure caused by the project |
+| `package.manifest` | `package.json` and lockfile that don't parse or disagree. A missing lockfile is a warning. A dependency name or range appears in a message only when it looks like one; otherwise a placeholder stands there and the real text is untrusted Evidence. | native | broken or inconsistent |
+| `package.install` | Failures of `npm ci --ignore-scripts`, or of `npm install --ignore-scripts` without a lockfile, and of the lifecycle scripts that run afterwards. The message names the npm error code and quotes a failing script as a code span of at most 200 bytes; npm's lines, the script and its output are untrusted Evidence. Reasons hold the reason code's words and no text of npm. | npm | failure caused by the project |
 | `package.install-scripts` | Dependencies with install scripts | native | no |
 | `deps.tree` | Missing, invalid or extraneous packages, peer conflicts | `npm ls` | no |
 | `deps.engines` | Node APIs and syntax the package's Node version lacks or deprecates | eslint-plugin-n | no |

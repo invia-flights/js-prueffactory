@@ -337,6 +337,30 @@ test("classifyLifecycleScripts: a script that fails is the project's fault, what
   assert.ok(v.evidence.endsWith("line 49"), v.evidence);
 });
 
+test("classifyLifecycleScripts: a failure rebranded from an unknown code still gets the script span, the script output and a reason of fixed words", () => {
+  const v = classifyLifecycleScripts(
+    7,
+    false,
+    [
+      "building native addon",
+      "gyp: something broke",
+      "npm error code EWHATEVER",
+      "npm error command sh -c node build.js",
+      "npm error something odd",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(v.projectFault, true);
+  assert.equal(v.rule, "lifecycle-script-failed");
+  assert.equal(v.npmCode, "EWHATEVER");
+  assert.equal(v.script, "node build.js");
+  assert.equal(v.scriptOutput, "building native addon\ngyp: something broke");
+  assert.equal(
+    v.reason,
+    "a lifecycle script failed with exit code 7. Its lines are in the Evidence of the Finding.",
+  );
+});
+
 test("classifyLifecycleScripts: what classifyInstall knows keeps its meaning", () => {
   assert.equal(classifyLifecycleScripts(0, false, "").status, StatusCompleted);
   assert.equal(classifyLifecycleScripts(0, false, "").projectFault, false);
@@ -369,5 +393,6 @@ test("classifyInstall reads npm's lines as Go does", () => {
   // A vertical tab is no space for RE2: it belongs to the code.
   v = classifyInstall(1, false, "npm error code E401\v\n");
   assert.equal(v.reasonCode, "npm_failed");
-  assert.ok(v.reason.includes(`"E401\\v"`), v.reason);
+  assert.ok(v.reason.includes("(code with unusual characters)"), v.reason);
+  assert.ok(!v.reason.includes("E401"), v.reason);
 });
