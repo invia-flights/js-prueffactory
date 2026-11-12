@@ -20,14 +20,18 @@ nl='
 '
 ALL="$*"
 
-# The record: one write per call, so that parallel calls do not interleave.
+# The record: one write per call, so that parallel calls do not interleave. The
+# shell's own printf writes in chunks of its stdio buffer (1 KiB on macOS), and
+# a `docker create` line is longer than that, so the record goes into a file of
+# this call first and `cat` appends it to the log with a single write.
 rec=
 for a in "$@"; do rec="$rec$a$US"; done
-printf '%s%s' "$rec" "$RS" >>"$S/calls"
+printf '%s%s' "$rec" "$RS" >"$S/rec-$$"
+cat "$S/rec-$$" >>"$S/calls"
 
 # A call that no answer covers fails and says which call it was.
 uncovered() {
-  printf '%s%s' "$rec" "$RS" >>"$S/unexpected"
+  cat "$S/rec-$$" >>"$S/unexpected"
   echo "stand-in docker: no answer for the call: docker $ALL" >&2
   exit 125
 }
