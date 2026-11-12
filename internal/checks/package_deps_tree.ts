@@ -29,7 +29,11 @@ import {
   workPath,
 } from "./package_install.ts";
 import { shownProblem } from "./shown_text.ts";
-import { UnreadableOutput, unreadableResult } from "./tool_output.ts";
+import {
+  UnreadableOutput,
+  unreadableResult,
+  tooLargeResult,
+} from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 export const depsTreeID = "deps.tree";
@@ -105,6 +109,21 @@ export const depsTree: Check = {
       exit_code: c.exitCode,
     };
 
+    // npm ls documents the exit codes 0 and 1; another one is a failure of
+    // npm itself, whose output is not read.
+    if (c.exitCode === 0 || c.exitCode === 1) {
+      const tooLarge = tooLargeResult(
+        res,
+        depsTreeID,
+        input.context.id,
+        "npm ls",
+        "npm-ls",
+        c,
+      );
+      if (tooLarge !== undefined) {
+        return tooLarge;
+      }
+    }
     let problems: TreeProblem[];
     try {
       problems = parseNPMLs(c.stdout, c.exitCode);

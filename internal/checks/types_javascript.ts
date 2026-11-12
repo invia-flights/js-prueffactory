@@ -44,7 +44,7 @@ import {
 } from "./package_install.ts";
 import { lstatRegular } from "./readcap.ts";
 import { rawJSON, repoFinding } from "./repo_findings.ts";
-import { unreadableResult } from "./tool_output.ts";
+import { unreadableResult, tooLargeResult } from "./tool_output.ts";
 import { atoiClamped } from "../gocompat/strconv.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
@@ -644,23 +644,38 @@ async function runTypesJavascript(
       "tsc ran out of memory: " + tail(goString(container.stderr), 400);
     return res;
   }
-  const text = goString(container.stdout);
-  const parsed = parseTSC(text);
-  const unreadable = tscUnreadable(text, parsed, container.exitCode);
-  // Output that is not the diagnostics tsc documents says nothing about the
-  // code: a tool problem, with the raw output kept.
-  const out =
-    unreadable === ""
-      ? interpretTypes(input, parsed.diags, parsed.global, container.exitCode)
-      : unreadableResult(
-          { status: StatusCompleted, ...typesToolInfo(container.exitCode) },
-          typesJavascriptID,
-          input.context.id,
-          "tsc",
-          "tsc",
-          container,
-          unreadable,
-        );
+  const info: Result = {
+    status: StatusCompleted,
+    ...typesToolInfo(container.exitCode),
+  };
+  // Diagnostics of which tsc printed more than the limit are not all there.
+  let out = tooLargeResult(
+    info,
+    typesJavascriptID,
+    input.context.id,
+    "tsc",
+    "tsc",
+    container,
+  );
+  if (out === undefined) {
+    const text = goString(container.stdout);
+    const parsed = parseTSC(text);
+    const unreadable = tscUnreadable(text, parsed, container.exitCode);
+    // Output that is not the diagnostics tsc documents says nothing about
+    // the code: a tool problem, with the raw output kept.
+    out =
+      unreadable === ""
+        ? interpretTypes(input, parsed.diags, parsed.global, container.exitCode)
+        : unreadableResult(
+            info,
+            typesJavascriptID,
+            input.context.id,
+            "tsc",
+            "tsc",
+            container,
+            unreadable,
+          );
+  }
   out.command = res.command;
   if (out.status === StatusToolError && out.reasonCode === "tsc_failed") {
     out.reason =

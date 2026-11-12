@@ -50,6 +50,7 @@ import {
   testsExistingID,
   unsupportedTests,
 } from "./tests_existing.ts";
+import { ToolOutputs } from "./tool_output.ts";
 
 export const runtimeWarningsID = "runtime.warnings";
 
@@ -166,13 +167,32 @@ export const runtimeWarnings: Check = {
     // that hold for the suites they are listed with.
     const several = suiteCount(pkg) > 1;
     const limitations = new SuiteLimitations();
+    const outputs = new ToolOutputs(runtimeWarningsID, input.context.id);
     for (const [i, p] of parts.entries()) {
       const run = p.suite;
       if (run === undefined || run === null) {
         continue;
       }
       const bound = input.forSuite(i);
-      const [warnings, cut] = warningFindings(bound, goString(run.stderr));
+      // The warnings are read from stderr. A stderr that the Docker wrapper
+      // cut is not read: warnings beyond the limit would be missing.
+      let warnings: Finding[] = [];
+      let cut = 0;
+      if (run.stderrTruncated === true) {
+        outputs.rejectTooLarge(
+          run.runner,
+          `warnings-${String(i + 1)}`,
+          {
+            stdout: new Uint8Array(),
+            stderr: run.stderr,
+            stderrTruncated: true,
+          },
+          bound.suite()?.origin ?? "",
+        );
+      } else {
+        outputs.answered();
+        [warnings, cut] = warningFindings(bound, goString(run.stderr));
+      }
       const findings = [
         ...warnings,
         ...suiteHealthFindings(bound, run.events, run.hung),
@@ -193,6 +213,7 @@ export const runtimeWarnings: Check = {
       }
     }
     out.limitations = limitations.list();
+    outputs.apply(out);
     return out;
   },
 };
@@ -213,6 +234,8 @@ export interface SuiteRun {
   selected: boolean;
   /** stderr is what the run printed to stderr, as bytes (Go kept them raw). */
   stderr: Buffer;
+  /** stderrTruncated is true when the Docker wrapper cut stderr at its limit. */
+  stderrTruncated?: boolean;
   events: SuiteEvents;
   /**
    * hung is true when the process stayed alive for the whole grace period
@@ -335,6 +358,7 @@ export function suiteRunOf(
     events: ev,
     runner: runnerName(input),
     stderr: c === null ? Buffer.alloc(0) : c.stderr,
+    stderrTruncated: c?.stderrTruncated === true,
     hung: c?.stoppedAfterGrace ?? false,
   };
 }

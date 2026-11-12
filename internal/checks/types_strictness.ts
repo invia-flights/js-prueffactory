@@ -45,7 +45,7 @@ import {
   tscUnreadable,
   typesUnsupported,
 } from "./types_javascript.ts";
-import { unreadableResult } from "./tool_output.ts";
+import { unreadableResult, tooLargeResult } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import {
@@ -482,6 +482,17 @@ async function runTypesStrictness(
     if (!("exitCode" in container)) {
       return container;
     }
+    const tooLarge = tooLargeResult(
+      { status: StatusCompleted, ...strictnessToolInfo(container.exitCode) },
+      typesStrictnessID,
+      input.context.id,
+      "tsc6",
+      name,
+      container,
+    );
+    if (tooLarge !== undefined) {
+      return tooLarge;
+    }
     const text = goString(container.stdout);
     const parsed = parseTSC(text);
     // Output that is not the diagnostics tsc documents says nothing about
@@ -529,6 +540,19 @@ async function runTypesStrictness(
     const container = await start(name, typeCoverageDir, cmd);
     if (!("exitCode" in container)) {
       return container;
+    }
+    if (container.exitCode === 0 || container.exitCode === 1) {
+      const tooLarge = tooLargeResult(
+        { status: StatusCompleted, ...strictnessToolInfo(container.exitCode) },
+        typesStrictnessID,
+        input.context.id,
+        "type-coverage",
+        name,
+        container,
+      );
+      if (tooLarge !== undefined) {
+        return tooLarge;
+      }
     }
     try {
       return parseTypeCoverage(container.stdout);

@@ -31,7 +31,11 @@ import {
 import { dependencyLockfile } from "./security_dependencies.ts";
 import { packageName } from "./security_dependencies_osv.ts";
 import { oneLine } from "./test_report.ts";
-import { UnreadableOutput, unreadableResult } from "./tool_output.ts";
+import {
+  UnreadableOutput,
+  unreadableResult,
+  tooLargeResult,
+} from "./tool_output.ts";
 
 export const sbomGenerateID = "sbom.generate";
 
@@ -155,6 +159,17 @@ export const sbomGenerate: Check = {
         res.reason = "`npm sbom` ran out of memory: " + res.reason;
       }
       return res;
+    }
+    const tooLarge = tooLargeResult(
+      res,
+      sbomGenerateID,
+      input.context.id,
+      "npm sbom",
+      "sbom",
+      c,
+    );
+    if (tooLarge !== undefined) {
+      return tooLarge;
     }
     // A document that is not the CycloneDX JSON npm documents says nothing
     // about the lockfile: a tool problem, with the raw output kept.

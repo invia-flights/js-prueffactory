@@ -72,6 +72,7 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
 import { ruleCircularImport } from "./names.ts";
 
@@ -371,6 +372,17 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
   }
   if (c.exitCode !== 0) {
     return helperFailed(res, "dependency-cruiser", c, 800);
+  }
+  const tooLarge = tooLargeResult(
+    res,
+    cyclesID,
+    input.context.id,
+    "dependency-cruiser",
+    "cruise",
+    c,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
   }
   // A helper that exits cleanly but prints something else than its document
   // says nothing about the package: a tool problem, with the raw output kept.

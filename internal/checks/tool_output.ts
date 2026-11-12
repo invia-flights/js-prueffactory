@@ -656,13 +656,36 @@ export function unreadableResult(
 }
 
 /**
- * tooLargeResult is the Result of a Check whose tool printed more than the
- * Docker wrapper keeps, in the stream the adapter parses: res with the status
- * tool_error, the reason code tool_output_too_large and the start of the
- * output as artifacts. It returns undefined when that stream was not cut, so
+ * markTooLarge is the Result of a Check whose tool printed more than the
+ * Docker wrapper keeps: res with the status tool_error, the reason code
+ * tool_output_too_large and the start of the output as artifacts. The other
+ * parameters are those of unreadableResult. An adapter that does not know
+ * whether the stream was cut calls tooLargeResult instead.
+ */
+export function markTooLarge(
+  res: Result,
+  checkID: string,
+  contextID: string,
+  tool: string,
+  call: string,
+  c: RawCall,
+  where = "",
+  withheld = "",
+): Result {
+  const outputs = new ToolOutputs(checkID, contextID);
+  outputs.rejectTooLarge(tool, call, c, where, withheld);
+  const out: Result = { ...res, status: StatusCompleted };
+  delete out.reasonCode;
+  delete out.reason;
+  outputs.apply(out);
+  return out;
+}
+
+/**
+ * tooLargeResult is markTooLarge for a call whose stream may not have been
+ * cut: it returns undefined when the stream the adapter parses is whole, so
  * an adapter writes `const big = tooLargeResult(...); if (big !== undefined)
- * return big;` before it parses. The other parameters are those of
- * unreadableResult.
+ * return big;` before it parses.
  */
 export function tooLargeResult(
   res: Result,
@@ -675,14 +698,7 @@ export function tooLargeResult(
   where = "",
   withheld = "",
 ): Result | undefined {
-  if (!outputCut(c, streams)) {
-    return undefined;
-  }
-  const outputs = new ToolOutputs(checkID, contextID);
-  outputs.rejectTooLarge(tool, call, c, where, withheld);
-  const out: Result = { ...res, status: StatusCompleted };
-  delete out.reasonCode;
-  delete out.reason;
-  outputs.apply(out);
-  return out;
+  return outputCut(c, streams)
+    ? markTooLarge(res, checkID, contextID, tool, call, c, where, withheld)
+    : undefined;
 }

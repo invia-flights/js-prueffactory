@@ -34,6 +34,10 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
+  tooLargeSummary,
+  tooLargeReasonCode,
+  outputCut,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -400,15 +404,24 @@ export async function eslintRunOf(
   if (o.failed !== null) {
     if (o.unreadable !== null) {
       return {
-        failed: unreadableResult(
-          { ...o.failed },
-          checkID,
-          input.context.id,
-          "ESLint",
-          "eslint",
-          o.unreadable.raw,
-          o.unreadable.summary,
-        ),
+        failed:
+          tooLargeResult(
+            { ...o.failed },
+            checkID,
+            input.context.id,
+            "ESLint",
+            "eslint",
+            o.unreadable.raw,
+          ) ??
+          unreadableResult(
+            { ...o.failed },
+            checkID,
+            input.context.id,
+            "ESLint",
+            "eslint",
+            o.unreadable.raw,
+            o.unreadable.summary,
+          ),
       };
     }
     return { failed: { ...o.failed } };
@@ -478,6 +491,18 @@ async function defaultRunESLintContainer(
         container,
         800,
       ),
+    ];
+  }
+  if (outputCut(container)) {
+    return [
+      null,
+      {
+        status: StatusToolError,
+        command: helper,
+        reasonCode: tooLargeReasonCode,
+        reason: `The output of ESLint could not be read: ${tooLargeSummary}.`,
+      },
+      { summary: tooLargeSummary, raw: container },
     ];
   }
   // A helper that exits cleanly but prints something else than its document

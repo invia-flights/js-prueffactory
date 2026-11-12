@@ -64,6 +64,8 @@ import {
   requireShape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
+  outputCut,
 } from "./tool_output.ts";
 import {
   ruleUnusedFile,
@@ -283,6 +285,17 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
     }
     return res;
   }
+  const tooLarge = tooLargeResult(
+    res,
+    unusedID,
+    input.context.id,
+    "Knip",
+    "knip",
+    c,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
+  }
   let stdout: Uint8Array = c.stdout;
   let stderr: Uint8Array = c.stderr;
   let command = res.command ?? [];
@@ -305,7 +318,9 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
     } catch {
       c2 = undefined;
     }
-    if (c2?.exitCode === 0) {
+    // A second report that Knip printed beyond the limit is not all there:
+    // like a second run that failed, it leaves the first report as it is.
+    if (c2?.exitCode === 0 && !outputCut(c2)) {
       stdout = c2.stdout;
       stderr = c2.stderr;
       command = again;

@@ -69,6 +69,10 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
+  tooLargeSummary,
+  tooLargeReasonCode,
+  outputCut,
 } from "./tool_output.ts";
 
 const registryScriptPath = "/registry/registry-data.js";
@@ -202,14 +206,24 @@ export class RegistryData {
     if (this.unreadable === null) {
       return res;
     }
-    return unreadableResult(
-      res,
-      checkID,
-      contextID,
-      "the registry-data helper",
-      "registry",
-      this.unreadable.raw,
-      this.unreadable.summary,
+    return (
+      tooLargeResult(
+        res,
+        checkID,
+        contextID,
+        "the registry-data helper",
+        "registry",
+        this.unreadable.raw,
+      ) ??
+      unreadableResult(
+        res,
+        checkID,
+        contextID,
+        "the registry-data helper",
+        "registry",
+        this.unreadable.raw,
+        this.unreadable.summary,
+      )
     );
   }
 
@@ -417,6 +431,15 @@ async function fetchRegistryData(
   d.tool = { name: "npm registry", version: null, exit_code: c.exitCode };
   if (c.exitCode !== 0 || c.oomKilled) {
     d.fail = helperFailed({ status: StatusCompleted }, "registry-data", c, 400);
+    return d;
+  }
+  if (outputCut(c)) {
+    d.fail = {
+      status: StatusToolError,
+      reasonCode: tooLargeReasonCode,
+      reason: `The output of the registry-data helper could not be read: ${tooLargeSummary}.`,
+    };
+    d.unreadable = { summary: tooLargeSummary, raw: c };
     return d;
   }
   // A helper that exits cleanly but prints something else than its answer

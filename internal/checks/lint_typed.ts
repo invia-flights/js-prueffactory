@@ -95,6 +95,9 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
+  tooLargeSummary,
+  outputCut,
 } from "./tool_output.ts";
 
 export const lintTypedID = "lint.typed";
@@ -588,14 +591,24 @@ export function interpretTypedLint(input: Input, run: TypedLintRun): Result {
     return res;
   }
   if (run.unreadable !== null) {
-    return unreadableResult(
-      res,
-      lintTypedID,
-      input.context.id,
-      "ESLint",
-      "typedlint",
-      run.unreadable.raw,
-      run.unreadable.summary,
+    return (
+      tooLargeResult(
+        res,
+        lintTypedID,
+        input.context.id,
+        "ESLint",
+        "typedlint",
+        run.unreadable.raw,
+      ) ??
+      unreadableResult(
+        res,
+        lintTypedID,
+        input.context.id,
+        "ESLint",
+        "typedlint",
+        run.unreadable.raw,
+        run.unreadable.summary,
+      )
     );
   }
   res.artifacts = [
@@ -850,6 +863,9 @@ async function runLintTyped(
       "ESLint ran out of memory: " + tail(goString(container.stderr), 400);
   } else if (container.exitCode < 0 || container.exitCode > 1) {
     run.failed = `ESLint exited with ${String(container.exitCode)}: ${tail(goString(container.stderr), 800)}`;
+  } else if (outputCut(container)) {
+    // What ESLint printed beyond the limit is not all there.
+    run.unreadable = { summary: tooLargeSummary, raw: container };
   } else {
     try {
       run.messages = parseTypedLintOutput(container.stdout, workPath(pkg));
@@ -880,7 +896,9 @@ async function runLintTyped(
       "false",
     ];
     const tsc = await start("typedlint-tsc", tscCmd);
-    if ("exitCode" in tsc && !tsc.oomKilled) {
+    // A cut list of diagnostics would leave resolution errors out, which
+    // says nothing about the lint: the run is left out like a failed one.
+    if ("exitCode" in tsc && !tsc.oomKilled && !outputCut(tsc)) {
       const { diags, global } = parseTSC(goString(tsc.stdout));
       const r: TscRun = { diagnostics: diags, global, exit: tsc.exitCode };
       if (tscProblem(r)[0] === "") {
