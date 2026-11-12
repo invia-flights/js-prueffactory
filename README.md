@@ -181,8 +181,10 @@ An interrupt before the Snapshot exists, while the tool checks Docker or sweeps 
 | 0 | Every selected applicable Check completed and no Gate fired. |
 | 1 | At least one Gate fired. |
 | 2 | No Gate fired, but at least one selected Check did not complete, for example because the Budget ran out or the project uses Jest. |
-| 3 | Usage error, `docker` missing, Docker daemon unreachable or too old, or an internal error such as a Report that fails its own validation. |
+| 3 | A usage error, a Docker problem or an internal error. A Docker problem is `docker` missing or a daemon that is unreachable, too old or does not answer. An internal error is a bug of the tool; see below. A Report that cannot be written, or that fails its own validation, also exits with 3 and says why. |
 | 130 | Interrupted by SIGINT, SIGTERM, SIGHUP or, during `test` and `benchmark`, a closed stderr. |
+
+A usage error prints one line, `js-prueffactory: <the reason>`, and no stack. Every other error that nothing planned for is an internal error: stderr gets a block that starts with `internal error:` and shows the message and the stack, please attach it to a bug report. The tool then stops a Run that is still going without a Report, removes the Run's containers, networks and volumes, its temporary folder and the report folder it created (a folder that holds nothing but the marker), and exits with 3, never with 1: exit code 1 is left to Gates. The cleanup of an internal error has 60 seconds. What it could not remove is listed in the last lines of stderr with the `docker` command that removes it by the Run's label. A failure inside one Check's execution does not end the Run: that execution is reported as `tool_error` with reason code `internal_error`.
 
 When several apply, 3 wins over 1, 1 over 2, and 2 over 0. The Benchmark Verdict never changes the exit code. Codes 1 and 2 differ so that a CI job can let incomplete Runs pass and still fail on Gates.
 

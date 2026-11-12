@@ -17,6 +17,7 @@ import type { Scope } from "../docker/driver.ts";
 import { ownProcessStart, processNamespace } from "../docker/procid.ts";
 import { writeOwnerFile } from "../docker/tempfolders.ts";
 import type { RunState } from "./engine.ts";
+import { ExpectedFailure } from "../failure/failure.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 /**
@@ -69,7 +70,7 @@ export async function takeSnapshot(
   try {
     dir = mkdtempSync(join(r.cfg.tempDir, prefix));
   } catch (err) {
-    throw new Error(
+    throw new ExpectedFailure(
       "cannot create the temporary folder for the Snapshot: " +
         pathError("mkdirtemp", join(r.cfg.tempDir, prefix + "*"), err).message,
       { cause: err },
@@ -106,16 +107,19 @@ export async function takeSnapshot(
       // interrupt even when the Budget ended in the same moment.
       throw signal.aborted
         ? ErrInterruptedBeforeTheRun
-        : new Error("the Budget ended while the project was copied", {
+        : new ExpectedFailure("the Budget ended while the project was copied", {
             cause: err,
           });
     }
     if (err instanceof TooLargeError) {
       throw err;
     }
-    throw new Error("cannot take the Snapshot: " + errorMessage(err), {
-      cause: err,
-    });
+    throw new ExpectedFailure(
+      "cannot take the Snapshot: " + errorMessage(err),
+      {
+        cause: err,
+      },
+    );
   } finally {
     budget.cancel();
   }

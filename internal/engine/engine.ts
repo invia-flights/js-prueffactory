@@ -56,6 +56,7 @@ import {
 
 export { ErrInterruptedBeforeTheRun } from "./source.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { hold } from "../lastresort/lastresort.ts";
 
 /** Config is everything a Run needs. The front end validates it first. */
 export interface Config {
@@ -286,6 +287,18 @@ export class RunState {
  */
 export async function run(signal: AbortSignal, cfg: Config): Promise<Result> {
   const r = new RunState(cfg);
+  // An internal error that ends the process from outside this Run (an
+  // uncaught exception) removes the Run's resources and its Snapshot copy.
+  const unhold = hold({ cleanup: () => r.cleanupNow() });
+  try {
+    return await runWithState(r, signal);
+  } finally {
+    unhold();
+  }
+}
+
+async function runWithState(r: RunState, signal: AbortSignal): Promise<Result> {
+  const cfg = r.cfg;
   const hardStop = cfg.hardStop;
   if (hardStop === null) {
     return perform(r, signal);
