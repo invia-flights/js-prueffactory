@@ -234,17 +234,17 @@ test(
   async (t) => {
     const before = performance.now();
 
-    // The Budget is 2m and the reserve 106s, so Checks end 14s after the start
-    // of the process. The check of the daemon takes 6s. A clock that started
-    // after it would end the Check at about 20s.
+    // The Budget is 2m and the reserve 115s, so Checks end 5s after the start
+    // of the process. The check of the daemon takes 4s. A clock that started
+    // after it would end the Check at about 9s.
     const r = await standInRun(
       t,
       [...args(t), "--budget", "2m"],
       {
-        calls: [{ match: "info *", slow: true, delayMs: 6_000 }],
+        calls: [{ match: "info *", slow: true, delayMs: 4_000 }],
         containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }],
       },
-      { limits: { reserveMs: 106_000, minimumWorkMs: 1_000 } },
+      { limits: { reserveMs: 115_000, minimumWorkMs: 1_000 } },
     );
     const elapsed = performance.now() - before;
 
@@ -254,7 +254,7 @@ test(
     assert.equal(parse.reason_code, "budget_exhausted");
     assert.equal(r.report.run.budget_seconds, 120);
     assertWarnedIffNoCheckRan(r.stderr);
-    assert.ok(elapsed < 19_000, `the Run took ${String(elapsed)} ms`);
+    assert.ok(elapsed < 9_000, `the Run took ${String(elapsed)} ms`);
     r.docker.assertNothingLeft();
     assert.deepEqual(check(r.reportDir), []);
   },
@@ -264,13 +264,13 @@ test(
   "a Budget that ends before the first Check starts warns on stderr, writes the Report with every Check budget_exhausted and exits 2",
   { timeout: testTimeout },
   async (t) => {
-    // Checks must end 5s after the start of the process; the check of the
-    // daemon takes 5.5s.
+    // Checks must end 2s after the start of the process; the check of the
+    // daemon takes 2.5s.
     const r = await standInRun(
       t,
       [...args(t), "--budget", "2m"],
-      { calls: [{ match: "info *", slow: true, delayMs: 5_500 }] },
-      { limits: { reserveMs: 115_000, minimumWorkMs: 1_000 } },
+      { calls: [{ match: "info *", slow: true, delayMs: 2_500 }] },
+      { limits: { reserveMs: 118_000, minimumWorkMs: 1_000 } },
     );
 
     assert.equal(r.code, 2, r.stderr);
