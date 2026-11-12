@@ -430,7 +430,13 @@ async function fetchRegistryData(
   }
   d.tool = { name: "npm registry", version: null, exit_code: c.exitCode };
   if (c.exitCode !== 0 || c.oomKilled) {
-    d.fail = helperFailed({ status: StatusCompleted }, "registry-data", c, 400);
+    d.fail = helperFailed(
+      { status: StatusCompleted },
+      "registry-data",
+      c,
+      400,
+      input.redactor,
+    );
     return d;
   }
   if (outputCut(c)) {

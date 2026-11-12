@@ -498,7 +498,7 @@ async function safeRun(
       snapshotTar: (out) => snap.writeTar(out),
       selection: r.selection,
       shared: r.shared,
-      redactText: r.redactText,
+      redactor: r.redactor,
       limits: r.limits,
     });
     if (p.check.readsFileClasses?.() === true) {

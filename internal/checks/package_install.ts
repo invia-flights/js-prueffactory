@@ -19,7 +19,7 @@ import {
 } from "../resultset/types.ts";
 import { newArtifact, newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redacted, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -200,7 +200,7 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   if (v.exitCode !== 0 || npmVersion === "") {
     res.status = StatusToolError;
     res.reasonCode = "npm_missing";
-    res.reason = `\`npm --version\` exited with ${String(v.exitCode)} in the Node image: ${tail(goString(v.stderr), 400)}`;
+    res.reason = `\`npm --version\` exited with ${String(v.exitCode)} in the Node image: ${redactedTail(input.redactor, goString(v.stderr), 400)}`;
     return res;
   }
   res.npmVersion = npmVersion;
@@ -235,7 +235,8 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   const verdict = classifyInstall(
     c.exitCode,
     c.oomKilled,
-    goString(c.stderr) + "\n" + goString(c.stdout),
+    // Redacted whole, before npm's error lines are picked and cut.
+    redacted(input.redactor, goString(c.stderr) + "\n" + goString(c.stdout)),
   );
   res.status = verdict.status;
   res.reasonCode = verdict.reasonCode;

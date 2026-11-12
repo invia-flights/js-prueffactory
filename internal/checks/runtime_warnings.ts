@@ -24,7 +24,7 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { shorten } from "./cut_text.ts";
+import { redactedOneLine, redactedShorten } from "./cut_redacted.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
 import {
@@ -36,7 +36,6 @@ import { shownPackage, shownPath } from "./shown_text.ts";
 import type { SuiteEvents } from "./test_events.ts";
 import {
   type Frame,
-  oneLine,
   projectFrames,
   relativeStack,
   runnerName,
@@ -665,7 +664,7 @@ function warningFinding(input: Input, w: RawWarning): Finding {
     at = frames[0];
   }
 
-  let message = `Node printed the ${kind} while the tests ran, and it comes from ${origin}: ${oneLine(w.message, 400)}`;
+  let message = `Node printed the ${kind} while the tests ran, and it comes from ${origin}: ${redactedOneLine(input.redactor, w.message, 400)}`;
   if (at.path !== head) {
     message += ` The first frame in the project is ${shownPath(at.path)}.`;
   }
@@ -692,7 +691,11 @@ function warningFinding(input: Input, w: RawWarning): Finding {
     kind: KindDefect,
     severity,
     confidence: ConfidenceConfirmed,
-    title: shorten(kind + ": " + oneLine(w.message, 140), 200),
+    title: redactedShorten(
+      input.redactor,
+      kind + ": " + redactedOneLine(input.redactor, w.message, 140),
+      200,
+    ),
     message,
     locations: [input.location("primary", at.path, at.line, at.col)],
     evidence: [

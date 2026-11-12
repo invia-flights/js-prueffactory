@@ -20,7 +20,11 @@ import { newFinding, newMetric } from "../resultset/zero.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { type Check, register } from "./check.ts";
-import { shorten, tail } from "./cut_text.ts";
+import {
+  redactedOneLine,
+  redactedShorten,
+  redactedTail,
+} from "./cut_redacted.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
 import { errText, type SuiteEvents, type TestErr } from "./test_events.ts";
@@ -29,7 +33,6 @@ import {
   firstErrorLine,
   locate,
   nativeTestCommand,
-  oneLine,
   projectFrames,
   relativeStack,
   runnerName,
@@ -385,8 +388,8 @@ function rejectionFinding(
     confidence: ConfidenceLikely,
     title:
       "Test fails with strict unhandled rejections: " +
-      oneLine(withoutControls(title), 200),
-    message: `The test ${quote(shorten(title, 200))} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. Await the promise, return it or give it a catch handler, then run the test again.`,
+      redactedOneLine(input.redactor, withoutControls(title), 200),
+    message: `The test ${quote(redactedShorten(input.redactor, title, 200))} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. Await the promise, return it or give it a catch handler, then run the test again.`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(runtimeUnhandledRejectionsID),
     limitations: [],
@@ -545,7 +548,7 @@ export function crashFinding(
     evidence = [
       untrusted(
         "tool_output",
-        relativeStack(tail(trimSpace(c.text), 6000)),
+        relativeStack(redactedTail(input.redactor, trimSpace(c.text), 6000)),
         runnerName(input),
       ),
     ];
