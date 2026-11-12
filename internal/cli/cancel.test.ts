@@ -165,6 +165,42 @@ for (const stage of [
   });
 }
 
+test("an interrupt while the Report is redacted exits 130 and writes no Report, no folder, no resource", async (t) => {
+  // Spec 21 (finding S10): the Checks are over, redaction is the last step
+  // before the files are written, and it ends on the interrupt.
+  const ctl = new AbortController();
+  const tmp = tempDir(t);
+  const out = join(tempDir(t), "reports", "run");
+  let interrupted = false;
+  const r = await standInRun(
+    t,
+    ["test", project(t), "--output-dir", out],
+    {},
+    {
+      signal: ctl.signal,
+      env: { TMPDIR: tmp },
+      onStderrLine: (line) => {
+        if (line.includes("redacting the Report")) {
+          interrupted = true;
+          ctl.abort();
+        }
+      },
+    },
+  );
+  assert.ok(interrupted, "the Run never reached redaction");
+  assert.equal(r.code, 130);
+  assert.equal(r.stdout, "");
+  assert.ok(
+    r.stderr.endsWith(
+      "js-prueffactory: interrupted while redacting, no Report was written\n",
+    ),
+    r.stderr,
+  );
+  assert.ok(!existsSync(out), "the folder the Run created is left");
+  assert.deepEqual(readdirSync(tmp), []);
+  r.docker.assertNothingLeft();
+});
+
 // isAborted reads the flag through a call, so that TypeScript does not keep
 // its value from before the interrupt.
 const isAborted = (s: AbortSignal): boolean => s.aborted;

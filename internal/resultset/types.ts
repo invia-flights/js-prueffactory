@@ -743,6 +743,13 @@ export interface Artifact {
    * saves a tool's raw output sets it. It never appears in report.json.
    */
   maxBytes?: number;
+  /**
+   * uncutBytes is how many bytes the content had before redaction cut it to
+   * maxBytes plus the longest registered spelling (see Redactor.applyArtifact).
+   * capArtifacts then says the tool wrote that many. It never appears in
+   * report.json.
+   */
+  uncutBytes?: number;
 }
 
 /** ReportCompleteness says whether the Report holds everything it should. */

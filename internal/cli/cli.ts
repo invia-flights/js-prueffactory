@@ -13,6 +13,7 @@ import { sweepTempFolders as sweepTemp } from "../docker/tempfolders.ts";
 import {
   ErrAborted,
   ErrInterruptedBeforeTheRun,
+  ErrInterruptedDuringRedaction,
   run as runEngine,
 } from "../engine/engine.ts";
 import { tempDir } from "../gocompat/filepath.ts";
@@ -43,7 +44,11 @@ import {
   isExpectedFailure,
 } from "./internal_error.ts";
 import { checkNodeVersion } from "./node_guard.js";
-import { hardStop, interruptedBeforeTheRun } from "./interrupt.ts";
+import {
+  hardStop,
+  interruptedBeforeTheRun,
+  interruptedDuringRedaction,
+} from "./interrupt.ts";
 import { ErrHelp, type Formats, type Options, parse } from "./options.ts";
 import {
   type OutputPlan,
@@ -432,6 +437,9 @@ async function startScopedRun(
   } catch (err) {
     if (err === ErrAborted) {
       return interrupted(stderr);
+    }
+    if (err === ErrInterruptedDuringRedaction) {
+      return interruptedDuringRedaction(stderr);
     }
     if (err === ErrInterruptedBeforeTheRun) {
       return interruptedBeforeTheRun(stderr);

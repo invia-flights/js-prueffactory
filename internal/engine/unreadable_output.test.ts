@@ -54,7 +54,7 @@ async function unreadableRun(t: TestContext, stdout: string, stderr: string) {
   s.artifacts.push(...res.artifacts);
   s.contexts = [context];
   r.redactor.addFrom("gitleaks", secret);
-  redactSet(r, s);
+  await redactSet(r, s, new AbortController().signal);
   finalize(s);
   return s;
 }

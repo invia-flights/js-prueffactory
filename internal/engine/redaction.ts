@@ -4,6 +4,7 @@
 import { SecretsCheckID } from "../checks/security_secrets.ts";
 import { Turns } from "../checks/turns.ts";
 import type { Project } from "../discovery/discovery.ts";
+import { turnOfTheEventLoop } from "../pace/pace.ts";
 import { MaxTextOnlyValues } from "../redact/envregistry.ts";
 import { MaxEnvFiles, snapshotEnvFiles } from "../redact/envfiles.ts";
 import { EnvRule, snapshotNpmrcValues } from "../redact/redact.ts";
@@ -165,12 +166,50 @@ export function envRuleLimitation(
 }
 
 /**
+ * ErrInterruptedDuringRedaction is thrown when an interrupt ended redaction:
+ * nothing of the Report was written, so no half-redacted artifact is in the
+ * report folder.
+ */
+export const ErrInterruptedDuringRedaction = new Error(
+  "interrupted while redacting, no Report was written",
+);
+
+/**
  * redactSet removes every known secret from the result set and its artifacts
  * and records what happened in report_completeness. It runs before finalize,
  * so digests, sizes and the capped evidence all come from redacted text.
+ *
+ * It gives the event loop a turn after every artifact, so that an interrupt
+ * gets through, and throws ErrInterruptedDuringRedaction when one ends it:
+ * the caller writes nothing then. The first interrupt that came before the
+ * step began does not end it, because the Report of a cancelled Run is still
+ * written and must be redacted; the second interrupt (the hard stop) does.
  */
-export function redactSet(r: RunState, s: ResultSet): void {
-  const count = r.redactor.apply(s);
+export async function redactSet(
+  r: RunState,
+  s: ResultSet,
+  signal: AbortSignal,
+): Promise<void> {
+  const cancelledBefore = signal.aborted;
+  const stopped = (): boolean =>
+    r.aborted ||
+    r.cfg.hardStop?.aborted === true ||
+    (!cancelledBefore && signal.aborted);
+  const artifacts = s.artifacts.filter((a) => a.content !== null).length;
+  r.log.print(
+    `redacting the Report and ${String(artifacts)} artifact${artifacts === 1 ? "" : "s"}`,
+  );
+  let count = r.redactor.applyFields(s);
+  for (const a of s.artifacts) {
+    if (stopped()) {
+      throw ErrInterruptedDuringRedaction;
+    }
+    count += r.redactor.applyArtifact(a);
+    await turnOfTheEventLoop();
+  }
+  if (stopped()) {
+    throw ErrInterruptedDuringRedaction;
+  }
   for (const l of [
     envFilesNotReadLimitation(r.envFilesNotRead),
     envRuleLimitation(r.env.left, r.env.cappedValues),

@@ -73,3 +73,16 @@ export function interruptedBeforeTheRun(stderr: Writable): number {
   );
   return ExitInterrupted;
 }
+
+/**
+ * interruptedDuringRedaction is the end of an interrupt that came while the
+ * Report was being redacted: the Checks were over, but nothing of the Report
+ * was written, because an artifact that is half redacted must never reach the
+ * report folder. The folder is removed by the claim's release.
+ */
+export function interruptedDuringRedaction(stderr: Writable): number {
+  stderr.write(
+    "js-prueffactory: interrupted while redacting, no Report was written\n",
+  );
+  return ExitInterrupted;
+}

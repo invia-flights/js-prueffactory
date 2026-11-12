@@ -16,6 +16,7 @@ import {
   StatusToolError,
 } from "../resultset/types.ts";
 import {
+  newArtifact,
   newExecution,
   newFinding,
   newLocation,
@@ -32,11 +33,13 @@ import {
   runState,
 } from "./engine.testutil.ts";
 import { type ExecResult, execResult, newExec } from "./execution.ts";
+import type { Config } from "./engine.ts";
 import { ErrInterruptedBeforeTheRun } from "./source.ts";
 import {
   collectEnvFileSecrets,
   collectServiceSecrets,
   envRuleLimitation,
+  ErrInterruptedDuringRedaction,
   explainInvalid,
   redactionOutcome,
   redactSet,
@@ -63,9 +66,9 @@ function scanResult(prereq: boolean, status: ExecStatus): ExecResult {
   });
 }
 
-function withLog(t: TestContext) {
+function withLog(t: TestContext, fields: Partial<Config> = {}) {
   const lines = new Lines();
-  const r = runState(t, { log: new Logger(lines) });
+  const r = runState(t, { log: new Logger(lines), ...fields });
   return { r, lines };
 }
 
@@ -124,7 +127,7 @@ test("redaction outcome", () => {
   assert.match(none.reason ?? "", /look like secrets/);
 });
 
-test("a failed scan warns on stderr and leaves redaction not applied", (t) => {
+test("a failed scan warns on stderr and leaves redaction not applied", async (t) => {
   // Go: TestAFailedScanWarnsOnStderrAndLeavesRedactionNotApplied
   const { r, lines } = withLog(t);
   const p = planned({
@@ -143,7 +146,7 @@ test("a failed scan warns on stderr and leaves redaction not applied", (t) => {
     ),
   );
   const set = newSet();
-  redactSet(r, set);
+  await redactSet(r, set, new AbortController().signal);
   const red = set.report_completeness.redaction;
   assert.ok(!red.applied);
   assert.match(red.reason ?? "", /infrastructure_error/);
@@ -172,7 +175,7 @@ function projectWithEnv(): Project {
   return p;
 }
 
-test("only env values that look like secrets are redacted", (t) => {
+test("only env values that look like secrets are redacted", async (t) => {
   // Go: TestOnlyEnvValuesThatLookLikeSecretsAreRedacted
   const { r } = withLog(t);
   collectServiceSecrets(r, projectWithEnv());
@@ -191,7 +194,7 @@ test("only env values that look like secrets are redacted", (t) => {
       }),
     ],
   });
-  redactSet(r, set);
+  await redactSet(r, set, new AbortController().signal);
   assert.equal(
     set.services[0]?.reason,
     "billing db said hello with [REDACTED]",
@@ -205,12 +208,12 @@ test("only env values that look like secrets are redacted", (t) => {
   );
 });
 
-test("the Report names the env rule and what it left readable", (t) => {
+test("the Report names the env rule and what it left readable", async (t) => {
   // Go: TestTheReportNamesTheEnvRuleAndWhatItLeftReadable
   const { r } = withLog(t);
   collectServiceSecrets(r, projectWithEnv());
   const set = newSet();
-  redactSet(r, set);
+  await redactSet(r, set, new AbortController().signal);
   const got = set.limitations.filter(
     (l) => l.reason_code === "env_values_left_readable",
   );
@@ -225,7 +228,7 @@ test("the Report names the env rule and what it left readable", (t) => {
   }
 });
 
-test("a placeholder under a secret name stays readable and the Limitation says why", (t) => {
+test("a placeholder under a secret name stays readable and the Limitation says why", async (t) => {
   // Go: TestAPlaceholderUnderASecretNameStaysReadableAndTheLimitationSaysWhy
   const { r } = withLog(t);
   const proj = new Project("/demo");
@@ -239,7 +242,7 @@ test("a placeholder under a secret name stays readable and the Limitation says w
       newFinding({ title: "answers an empty list with " + testSecret }),
     ],
   });
-  redactSet(r, set);
+  await redactSet(r, set, new AbortController().signal);
   assert.equal(set.findings[0]?.title, "answers an empty list with [REDACTED]");
   const message =
     set.limitations.find((l) => l.reason_code === "env_values_left_readable")
@@ -250,18 +253,18 @@ test("a placeholder under a secret name stays readable and the Limitation says w
   assert.ok(!message.includes("STORE_TOKEN"));
 });
 
-test("no Limitation when the rule left nothing readable", (t) => {
+test("no Limitation when the rule left nothing readable", async (t) => {
   // Go: TestNoLimitationWhenTheRuleLeftNothingReadable
   const { r } = withLog(t);
   const proj = new Project("/demo");
   proj.dotEnv = new Map([["DB_PASSWORD", "pw-for-tests"]]);
   collectServiceSecrets(r, proj);
   const set = newSet();
-  redactSet(r, set);
+  await redactSet(r, set, new AbortController().signal);
   assert.deepEqual(set.limitations, []);
 });
 
-test("an invalid Report names the rules that rewrote its fields", (t) => {
+test("an invalid Report names the rules that rewrote its fields", async (t) => {
   // Go: TestAnInvalidReportNamesTheRulesThatRewroteItsFields
   const { r } = withLog(t);
   const proj = new Project("/demo");
@@ -277,7 +280,7 @@ test("an invalid Report names the rules that rewrote its fields", (t) => {
       }),
     ],
   });
-  redactSet(r, set);
+  await redactSet(r, set, new AbortController().signal);
   const err = new InvalidReportError(
     ["/findings/0/title: wrong", "/findings/0/message: wrong"],
     "/out/report.invalid.json",
@@ -327,7 +330,7 @@ test("env files are redacted from the Snapshot and the Report counts the ones it
 
   await collectEnvFileSecrets(r, new AbortController().signal);
   const set = newSet();
-  redactSet(r, set);
+  await redactSet(r, set, new AbortController().signal);
 
   assert.equal(
     r.redactText("a sk_prod_e1a4b7c3 b sk_prod_2f8e4a76 c sk_prod_9c8d7e6f"),
@@ -345,6 +348,57 @@ test("the Limitation of the env rule names the values the cap left readable", ()
   assert.match(l?.message ?? "", /LAST_TOKEN/);
   assert.match(l?.message ?? "", /3 secret-looking values were left readable/);
   assert.match(l?.message ?? "", /10000/);
+});
+
+// bigArtifacts are n artifacts of about 200 kB with the test secret at the end.
+function bigArtifacts(n: number) {
+  const text = Buffer.from("x".repeat(200_000) + testSecret);
+  return Array.from({ length: n }, (_, i) =>
+    newArtifact({ id: `a${String(i)}`, content: text }),
+  );
+}
+
+test("an interrupt while the artifacts are redacted ends the step before the last artifact", async (t) => {
+  // Spec 21 (finding S10): the step is not one stretch of work that nothing
+  // can end. An interrupted redaction throws, so that no file is written.
+  const { r } = withLog(t);
+  r.redactor.addFrom("gitleaks (security.secrets)", testSecret);
+  const set = newSet({ artifacts: bigArtifacts(40) });
+  const ctl = new AbortController();
+  const running = redactSet(r, set, ctl.signal);
+  setImmediate(() => {
+    ctl.abort();
+  });
+  await assert.rejects(running, (err) => err === ErrInterruptedDuringRedaction);
+  assert.ok(
+    !set.artifacts.at(-1)?.redacted,
+    "the step ran to the end of the artifacts",
+  );
+});
+
+test("a Run that was cancelled before redaction still redacts all of it, for the Report of the cancelled Run", async (t) => {
+  const { r } = withLog(t);
+  r.redactor.addFrom("gitleaks (security.secrets)", testSecret);
+  const set = newSet({ artifacts: bigArtifacts(5) });
+  const ctl = new AbortController();
+  ctl.abort();
+  await redactSet(r, set, ctl.signal);
+  assert.ok(set.artifacts.every((a) => a.redacted));
+});
+
+test("the second interrupt ends the redaction of a cancelled Run", async (t) => {
+  const hard = new AbortController();
+  const { r } = withLog(t, { hardStop: hard.signal });
+  r.redactor.addFrom("gitleaks (security.secrets)", testSecret);
+  const set = newSet({ artifacts: bigArtifacts(40) });
+  const ctl = new AbortController();
+  ctl.abort();
+  const running = redactSet(r, set, ctl.signal);
+  setImmediate(() => {
+    hard.abort();
+  });
+  await assert.rejects(running, (err) => err === ErrInterruptedDuringRedaction);
+  assert.ok(!set.artifacts.at(-1)?.redacted);
 });
 
 test("an interrupt during the walk of the env files ends the Run before it starts", async (t) => {

@@ -57,6 +57,7 @@ import {
 } from "./source.ts";
 
 export { ErrInterruptedBeforeTheRun } from "./source.ts";
+export { ErrInterruptedDuringRedaction } from "./redaction.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { hold } from "../lastresort/lastresort.ts";
 
@@ -384,7 +385,7 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     await verifyOriginal(r, snap, signal);
     await r.cleanup();
 
-    const set = assemble(r, signal, snap, proj, sel);
+    const set = await assemble(r, signal, snap, proj, sel);
     finalize(set);
     if (cfg.command === "benchmark") {
       // The score reads the finished Report and changes nothing in it but
