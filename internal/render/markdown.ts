@@ -486,8 +486,10 @@ export class Md {
       `- Severity: ${f.severity}, confidence: ${f.confidence}${f.in_test_data ? ", in Test data" : ""}${f.in_test_code ? ", in Test code" : ""}${f.in_documentation ? ", in Documentation" : ""}`,
     );
     for (const l of f.locations) {
+      const hash =
+        l.file_sha256 === null ? "" : `, file SHA-256 ${code(l.file_sha256)}`;
       this.line(
-        `- Location (${text(l.role)}): ${code(locationString(l))}, file SHA-256 ${code(l.file_sha256)}`,
+        `- Location (${text(l.role)}): ${code(locationString(l))}${hash}`,
       );
     }
     this.line("");
