@@ -20,6 +20,8 @@ test("the defaults are the limits the README documents", () => {
   // A test Service has a minute to pass its probe, which runs four times a second.
   assert.equal(limits.serviceReadyMs, 60_000);
   assert.equal(limits.servicePollMs, 250);
+  // A Run copies at most 4 GiB of the Original, as the README says.
+  assert.equal(limits.snapshotMaxBytes, 4 * 1024 * 1024 * 1024);
   // The engine reads the same numbers.
   assert.equal(timeLimit("package.install"), 15n * minute);
   assert.equal(timeLimit("tests.existing"), 30n * minute);
@@ -80,6 +82,16 @@ test("a limit that is a fraction or beyond the safe integers is refused, as the 
     limitsOf({ checkMs: Number.MAX_SAFE_INTEGER }).checkMs,
     Number.MAX_SAFE_INTEGER,
   );
+});
+
+test("the Snapshot size is a number of bytes, whole and positive, and the message says so", () => {
+  assert.equal(limitsOf({ snapshotMaxBytes: 1 }).snapshotMaxBytes, 1);
+  for (const bad of [0, -5, 1.5]) {
+    assert.throws(
+      () => limitsOf({ snapshotMaxBytes: bad }),
+      /snapshotMaxBytes must be a positive whole number of bytes/,
+    );
+  }
 });
 
 test("only the own limits of the table are limits: a name that every object inherits is unknown", () => {

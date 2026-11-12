@@ -33,11 +33,11 @@ export function exists(p: string): boolean {
   }
 }
 
-export function takeIn(
+export async function takeIn(
   t: TestContext,
   root: string,
   opts: Options = {},
-): Snapshot {
+): Promise<Snapshot> {
   return take(root, join(tempDir(t), "copy"), opts);
 }
 

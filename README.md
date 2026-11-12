@@ -473,7 +473,7 @@ docker volume rm $(docker volume ls -q --filter label=js-prueffactory.cache)
 
 | Limit | Value |
 |---|---|
-| Budget for the whole Run | 2 hours, 30 minutes with `--fast`, or `--budget` |
+| Budget for the whole Run, the copy of the project included | 2 hours, 30 minutes with `--fast`, or `--budget` |
 | Reserve at the end of the Budget for writing the Report | 60 seconds |
 | Install per package | 15 minutes |
 | One Suite run, including each repeat run | 30 minutes |
@@ -483,6 +483,7 @@ docker volume rm $(docker volume ls -q --filter label=js-prueffactory.cache)
 | Checks in parallel | half the Docker daemon's CPUs, 1 to 4 |
 | Project and tool containers | 2 CPUs, 4 GB memory each |
 | Service containers | 1 CPU, 1 GB memory each |
+| Size of the project that a Run copies (Snapshot), `node_modules` and `.git` not counted | 4 GiB |
 | Lockfile and `package.json` read on the host | 16 MiB each |
 | YAML or JSON file read to find targets | 16 MiB |
 | Nesting of a YAML or JSON file that a Check converts or walks | 1,000 levels |
@@ -492,6 +493,8 @@ A lockfile over 16 MiB is not parsed. Every Check that reads it on the host (`pa
 A YAML or JSON file that nests deeper than 1,000 levels (a level is one open list or mapping, one array or one object) is not examined by the Checks that convert or walk such a document, when it is a file they would otherwise examine: a JSON Schema file for `schema.compile`, an OpenAPI or Swagger file for `api.lint`, a plain Kubernetes manifest for `repository.kubernetes`. The Check examines every other file as before and adds one Limitation, `document_too_deep`, with the text "N files nest deeper than 1,000 levels and were not examined" and the paths, at most 20 and then "and N more". A Check whose only target is too deep still applies, so that the Report shows the Limitation. `artifacts.structured` is not affected: it still says whether the file parses, with the parser's limit of 10,000 levels, and a syntax error in a deep file is its Finding as always.
 
 `schema.compile`, `api.lint`, `repository.kubernetes` and `artifacts.structured` find their targets among the same YAML and JSON files. The tool reads and parses each such file once per Run and the four Checks share the answer, so `list-checks` and a Run do not repeat the scan. A YAML or JSON file over 16 MiB is not read; each of the four Checks that would have looked at it names it in the Limitation `files_too_large_to_read`, with the paths, at most 20 and then "and N more". A `.json`, `.yaml` or `.yml` file of 4 MiB or less is read as a possible JSON Schema; one between 4 and 16 MiB is not a schema, and `schema.compile` does not name it.
+
+The copy of the project into the Snapshot counts against the Budget. It looks at the end of the Budget and at Ctrl-C between files and after every 8 MiB of a file. Before it copies anything, the tool adds up the sizes of the files it will copy, and a project of more than 4 GiB without `node_modules` and `.git` is refused with exit code 3 and the message "the project holds N GiB without node_modules and .git; a Run copies it and accepts at most 4 GiB" (a mistaken path such as a home folder would otherwise fill the disk). When the Budget ends during the copy, the tool exits with 3 and the message "the Budget ended while the project was copied", and writes no Report. A Ctrl-C during the copy ends the tool with 130 as an interrupt before the Run started: it says so, writes no Report and leaves no folder. A Ctrl-C during the final comparison with the Original gives a Report with the Limitation `original_not_verified`.
 
 Every per-step limit is also bounded by the remaining Budget. Checks that never started because the Budget ran out are `budget_exhausted`, never passed. When `CI_JOB_TIMEOUT` is set and shorter than the Budget, the Budget becomes `CI_JOB_TIMEOUT` minus five minutes, so the Report is written before CI kills the job.
 

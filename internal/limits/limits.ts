@@ -1,5 +1,5 @@
-// The table of limits: every time limit that a fast test needs to shorten,
-// in one place. Production code never passes a table, so every Run uses
+// The table of limits: every limit that a fast test needs to shorten (a time
+// in milliseconds, or the size of the Snapshot in bytes), in one place. Production code never passes a table, so every Run uses
 // defaultLimits. A test hands main a partial table as its last parameter and
 // reaches `timed_out`, a Budget that ends or a stale lock in milliseconds.
 // No environment variable and no flag changes a limit.
@@ -36,6 +36,8 @@ export interface Limits {
   serviceReadyMs: number;
   /** servicePollMs is how often the probe of a test Service runs. */
   servicePollMs: number;
+  /** snapshotMaxBytes is the most that a Run copies of the Original, node_modules and .git not counted. */
+  snapshotMaxBytes: number;
 }
 
 const minute = 60_000;
@@ -57,6 +59,7 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   cleanupLockWaitMs: 5_000,
   serviceReadyMs: minute,
   servicePollMs: 250,
+  snapshotMaxBytes: 4 * 1024 ** 3,
 });
 
 /**
@@ -88,7 +91,7 @@ export function limitsOf(overrides?: Partial<Limits>): Readonly<Limits> {
     }
     if (!Number.isSafeInteger(value) || value <= 0) {
       throw new Error(
-        `limit ${name} must be a positive whole number of milliseconds, got ${String(value)}`,
+        `limit ${name} must be a positive whole number of ${name.endsWith("Bytes") ? "bytes" : "milliseconds"}, got ${String(value)}`,
       );
     }
     out[name as keyof Limits] = value;

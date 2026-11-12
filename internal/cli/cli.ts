@@ -8,7 +8,11 @@ import type { Writable } from "node:stream";
 import type { Selection } from "../checks/selection.ts";
 import { base } from "../gocompat/path.ts";
 import type { Driver } from "../docker/driver.ts";
-import { ErrAborted, run as runEngine } from "../engine/engine.ts";
+import {
+  ErrAborted,
+  ErrInterruptedBeforeTheRun,
+  run as runEngine,
+} from "../engine/engine.ts";
 import { tempDir } from "../gocompat/filepath.ts";
 import { quote } from "../gocompat/fmt.ts";
 import {
@@ -315,6 +319,9 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
   } catch (err) {
     if (err === ErrAborted) {
       return interrupted(stderr);
+    }
+    if (err === ErrInterruptedBeforeTheRun) {
+      return interruptedBeforeTheRun(stderr);
     }
     stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
     return ExitInternalError;

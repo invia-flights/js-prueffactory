@@ -24,7 +24,7 @@ import { readTar } from "../tarwriter/tar.testutil.ts";
 
 // Ports of internal/snapshot/snapshot_test.go.
 
-test("the Snapshot keeps everything except node_modules and .git", (t) => {
+test("the Snapshot keeps everything except node_modules and .git", async (t) => {
   const root = tempDir(t);
   write(root, "package.json", "{}");
   write(root, ".env", "SECRET=1");
@@ -35,7 +35,7 @@ test("the Snapshot keeps everything except node_modules and .git", (t) => {
   write(root, "sub/a.js", "x");
   write(root, ".git/HEAD", "ref: refs/heads/main");
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   for (const rel of [
     "package.json",
@@ -54,12 +54,12 @@ test("the Snapshot keeps everything except node_modules and .git", (t) => {
   assert.equal(Algorithm, "sorted-path-sha256-v1");
 });
 
-test("the Snapshot keeps the executable bit and nothing else of the mode", (t) => {
+test("the Snapshot keeps the executable bit and nothing else of the mode", async (t) => {
   const root = tempDir(t);
   write(root, "run.sh", "#!/bin/sh\n", 0o755);
   write(root, "data.txt", "x", 0o600);
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   assert.notEqual(
     statSync(join(s.dir, "run.sh")).mode & 0o100,
@@ -73,12 +73,12 @@ test("the Snapshot keeps the executable bit and nothing else of the mode", (t) =
   );
 });
 
-test("the Snapshot hash follows the documented algorithm", (t) => {
+test("the Snapshot hash follows the documented algorithm", async (t) => {
   const root = tempDir(t);
   write(root, "b.txt", "bee");
   write(root, "a/run.sh", "go", 0o755);
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   // sorted-path-sha256-v1: per entry in byte-sorted path order, hash the
   // path, the entry type, the executable bit and the content SHA-256; then
@@ -95,24 +95,24 @@ test("the Snapshot hash follows the documented algorithm", (t) => {
   assert.equal(s.hash, want.toString("hex"));
 });
 
-test("the hash ignores timestamps and other permission bits", (t) => {
+test("the hash ignores timestamps and other permission bits", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "x");
-  const before = takeIn(t, root).hash;
+  const before = (await takeIn(t, root)).hash;
 
   chmodSync(join(root, "a.txt"), 0o600);
   const old = new Date(Date.now() - 48 * 3600 * 1000);
   utimesSync(join(root, "a.txt"), old, old);
-  assert.equal(takeIn(t, root).hash, before);
+  assert.equal((await takeIn(t, root)).hash, before);
 });
 
-test("the hash changes with content, names and the executable bit", (t) => {
+test("the hash changes with content, names and the executable bit", async (t) => {
   const base = () => {
     const root = tempDir(t);
     write(root, "a.txt", "x");
     return root;
   };
-  const ref = takeIn(t, base()).hash;
+  const ref = (await takeIn(t, base())).hash;
   const cases: Record<string, (root: string) => void> = {
     content: (root) => {
       write(root, "a.txt", "y");
@@ -131,35 +131,35 @@ test("the hash changes with content, names and the executable bit", (t) => {
     const root = base();
     mutate(root);
     assert.notEqual(
-      takeIn(t, root).hash,
+      (await takeIn(t, root)).hash,
       ref,
       `hash did not change after ${name}`,
     );
   }
 });
 
-test("compare finds every changed path of the Original", (t) => {
+test("compare finds every changed path of the Original", async (t) => {
   const root = tempDir(t);
   write(root, "keep.txt", "k");
   write(root, "edit.txt", "1");
   write(root, "gone.txt", "1");
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
-  assert.deepEqual(s.compare(root, {}), []);
+  assert.deepEqual(await s.compare(root, {}), []);
 
   write(root, "edit.txt", "2");
   unlinkSync(join(root, "gone.txt"));
   write(root, "new/file.txt", "n");
   write(root, "node_modules/x/y.js", "ignored");
 
-  assert.deepEqual(s.compare(root, {}), [
+  assert.deepEqual(await s.compare(root, {}), [
     "edit.txt",
     "gone.txt",
     "new/file.txt",
   ]);
 });
 
-test("symbolic links inside are kept and outside are left out with a Limitation", (t) => {
+test("symbolic links inside are kept and outside are left out with a Limitation", async (t) => {
   const outside = tempDir(t);
   write(outside, "secret.txt", "do not read");
   const root = tempDir(t);
@@ -173,7 +173,7 @@ test("symbolic links inside are kept and outside are left out with a Limitation"
     join(root, "docs", "escape2.txt"),
   );
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   assert.equal(readlinkSync(join(s.dir, "docs", "index.md")), "../README.md");
   assert.equal(
@@ -191,14 +191,14 @@ test("symbolic links inside are kept and outside are left out with a Limitation"
   assert.deepEqual(limited.sort(), ["docs/escape2.txt", "escape.txt"]);
 });
 
-test("an explicit output folder inside the root is left out and ignored by compare", (t) => {
+test("an explicit output folder inside the root is left out and ignored by compare", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "a");
   const out = join(root, ".output", "js-prueffactory");
   const opts = { excludeAbs: [out] };
 
   write(root, ".output/js-prueffactory/old.txt", "x");
-  const s = takeIn(t, root, opts);
+  const s = await takeIn(t, root, opts);
   assert.ok(
     !exists(join(s.dir, ".output", "js-prueffactory")),
     "output folder was copied",
@@ -210,7 +210,7 @@ test("an explicit output folder inside the root is left out and ignored by compa
   ]);
   write(root, ".output/js-prueffactory/report.json", "{}");
   assert.deepEqual(
-    s.compare(root, opts),
+    await s.compare(root, opts),
     [],
     "writing the Report must not count as a change",
   );
@@ -221,7 +221,7 @@ test("writeTar streams the copy with root-owned entries", async (t) => {
   write(root, "a/run.sh", "go", 0o755);
   write(root, "b.txt", "bee");
   symlinkSync("b.txt", join(root, "link"));
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   const chunks: Buffer[] = [];
   await s.writeTar(
@@ -265,7 +265,7 @@ test("the tar keeps long and non-ASCII names", async (t) => {
   write(root, "\u00e9t\u00e9.txt", "summer");
   symlinkSync(long, join(root, "long-link"));
   symlinkSync("\u00e9t\u00e9.txt", join(root, "accent-link"));
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   const entries = readTar(await tarOf(s));
   const byName = new Map(entries.map((e) => [e.name, e]));
@@ -275,20 +275,20 @@ test("the tar keeps long and non-ASCII names", async (t) => {
   assert.equal(byName.get("long-link")?.linkname, long);
 });
 
-test("remove deletes the host-side copy", (t) => {
+test("remove deletes the host-side copy", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "a");
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
   s.remove();
   assert.ok(!exists(s.dir), "copy still exists");
 });
 
-test("take refuses a destination that already holds a file", (t) => {
+test("take refuses a destination that already holds a file", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "a");
   const dest = join(tempDir(t), "copy");
   write(dest, "a.txt", "old");
-  assert.throws(() => take(root, dest, {}), /a\.txt: file exists/);
+  await assert.rejects(take(root, dest, {}), /a\.txt: file exists/);
   assert.ok(!exists(dest), "a failed Take removes the destination");
 });
 
@@ -350,11 +350,11 @@ describe("the Snapshot matches the Go build", () => {
   });
 
   for (const want of recorded.snapshots) {
-    test(want.name, (t) => {
+    test(want.name, async (t) => {
       const root = want.spec
         ? build(t, want.spec)
         : realpathSync(new URL(want.name, repo));
-      const s = takeIn(t, root);
+      const s = await takeIn(t, root);
       assert.equal(s.hash, want.hash);
       assert.equal(s.fileCount, want.fileCount);
       assert.deepEqual(s.excluded, want.excluded);
