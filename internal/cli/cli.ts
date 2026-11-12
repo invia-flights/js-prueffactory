@@ -369,7 +369,14 @@ async function startScopedRun(
 ): Promise<number> {
   const { getenv, stdout, stderr, signal, log, claim } = io;
   await sweepLeftovers(signal, scoped, host, log, plan.limits.sweepMs);
-  await sweepTempFolders(signal, plan.tempDir, plan.runID, host, log);
+  await sweepTempFolders(
+    signal,
+    plan.tempDir,
+    plan.runID,
+    host,
+    log,
+    plan.limits.sweepMs,
+  );
   if (signal.aborted) {
     return interruptedBeforeTheRun(stderr);
   }
@@ -488,7 +495,8 @@ async function sweepLeftovers(
 
 /**
  * sweepTempFolders removes the temporary folders that dead Runs left. It never
- * fails the Run: a sweep that cannot finish only warns.
+ * fails the Run: a sweep that cannot finish only warns, and it has the same
+ * time limit in total as the sweep of Docker (sweepMs).
  */
 async function sweepTempFolders(
   signal: AbortSignal,
@@ -496,20 +504,30 @@ async function sweepTempFolders(
   runID: string,
   host: string,
   log: Logger,
+  limitMs: number,
 ): Promise<void> {
+  const limit = withTimeout(signal, ms(limitMs));
   let removed: readonly string[] = [];
   let error: unknown;
   try {
-    const res = await sweepTemp(tempDir, signal, new Date(), host, runID);
+    const res = await sweepTemp(tempDir, limit.signal, new Date(), host, runID);
     removed = res.removed;
     error = res.error;
   } catch (err) {
     error = err;
+  } finally {
+    limit.cancel();
   }
   if (removed.length > 0) {
     log.print(
       `removed ${String(removed.length)} leftover temporary folder(s) of dead Runs`,
     );
+  }
+  if (isDeadline(limit.signal) && !signal.aborted) {
+    log.print(
+      `warning: the sweep of temporary folders of dead Runs did not finish within ${durationString(ms(limitMs))}; going on`,
+    );
+    return;
   }
   if (error !== undefined && !signal.aborted) {
     log.print(
