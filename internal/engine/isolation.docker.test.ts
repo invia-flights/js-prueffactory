@@ -55,6 +55,8 @@ test("the probe confirms isolation on an internal network", async (t) => {
 
   await probeIsolation(r, never);
 
+  // On a host with internet the control on the default bridge connects, so
+  // the failed connection and the failed lookup prove the isolation.
   assert.equal(r.isolation, IsolationConfirmed, stderr.text);
   assert.deepEqual(r.limitations, []);
   await assertFastLookupFailureAndServiceNamesResolve(t, r);
@@ -151,6 +153,8 @@ test("the probe reports an open network as a Limitation and a warning and goes o
     r.limitations.map((l) => l.reason_code),
     ["network_not_isolated"],
   );
+  // An open network lets the connection out (and the lookup, too).
+  assert.match(r.limitations[0]?.message ?? "", /Cause: tcp/);
   assert.ok(
     stderr.text.includes("warning: network isolation is NOT in effect"),
     stderr.text,
