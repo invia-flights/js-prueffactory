@@ -4,8 +4,10 @@
 // first second, not after the last Check, and two Runs with one new folder
 // cannot both write a Report into it.
 import {
+  closeSync,
   mkdirSync,
-  readFileSync,
+  openSync,
+  readSync,
   rmdirSync,
   statSync,
   unlinkSync,
@@ -63,9 +65,28 @@ function holderAlive(content: string): boolean {
   }
 }
 
+/** markerReadBytes is how much of a marker is read: its own text is under 200 bytes. */
+const markerReadBytes = 4096;
+
+/**
+ * readMarker reads the first 4 KiB of the marker. Another process may have
+ * written any file under that name; what is longer is cut and says so.
+ */
 function readMarker(folder: string): string {
   try {
-    return readFileSync(join(folder, markerName), "utf8");
+    const fd = openSync(join(folder, markerName), "r");
+    try {
+      const buf = Buffer.alloc(markerReadBytes + 1);
+      const n = readSync(fd, buf, 0, buf.length, 0);
+      const text = buf
+        .subarray(0, Math.min(n, markerReadBytes))
+        .toString("utf8");
+      return n > markerReadBytes
+        ? text + "\n(the marker is longer than 4 KiB; the rest is not shown)\n"
+        : text;
+    } finally {
+      closeSync(fd);
+    }
   } catch (err) {
     return `(the marker cannot be read: ${errorMessage(err)})\n`;
   }

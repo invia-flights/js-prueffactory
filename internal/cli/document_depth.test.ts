@@ -8,8 +8,7 @@ import { test, type TestContext } from "node:test";
 import { writeFiles } from "../testkit/fs.testutil.ts";
 import { tempDir } from "./cli.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
-
-const brackets = (n: number): string => "[".repeat(n) + "]".repeat(n);
+import { brackets } from "../testkit/nesting.testutil.ts";
 
 const packageJSON = '{"name":"deep","version":"1.0.0","private":true}\n';
 const draft07 = '{"$schema":"http://json-schema.org/draft-07/schema#"}\n';

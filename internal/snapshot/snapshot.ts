@@ -41,6 +41,7 @@ import {
 } from "../gocompat/os.ts";
 import { evalSymlinks, rel } from "../gocompat/filepath.ts";
 import { clean, dir, isAbs, join } from "../gocompat/path.ts";
+import { Pace } from "../pace/pace.ts";
 import { TarWriter } from "../tarwriter/tarwriter.ts";
 
 // Algorithm is the ID of the hashing algorithm recorded in the Report.
@@ -205,7 +206,7 @@ export async function take(
   dest: string,
   opts: Options = {},
 ): Promise<Snapshot> {
-  const pacer = new Pacer(opts.signal);
+  const pacer = pacerOf(opts.signal);
   if (opts.maxBytes !== undefined) {
     const bytes = await measure(root, opts, pacer);
     if (bytes > opts.maxBytes) throw new TooLargeError(bytes, opts.maxBytes);
@@ -279,7 +280,7 @@ async function scan(
   opts: Options,
   destText: string,
 ): Promise<ScanResult> {
-  const pacer = new Pacer(opts.signal);
+  const pacer = pacerOf(opts.signal);
   const root = byteString(rootText);
   const dest = destText === "" ? "" : byteString(destText);
   const entries = new Map<string, string>();
@@ -292,7 +293,7 @@ async function scan(
   };
 
   const visit: Visit = async (path, d, err) => {
-    await pacer.check();
+    await pacer.next();
     const r = rel(root, path) ?? path;
     if (err !== null) {
       limit("unreadable_path", `cannot read ${r}: ${err.message}`, r);
@@ -403,7 +404,7 @@ async function walkEntry(path: string, d: Kind, visit: Visit): Promise<void> {
 async function measure(
   rootText: string,
   opts: Options,
-  pacer: Pacer,
+  pacer: Pace,
 ): Promise<number> {
   const root = byteString(rootText);
   const excluded = new Set(
@@ -411,7 +412,7 @@ async function measure(
   );
   let total = 0;
   await walkDir(root, async (path, d, err) => {
-    await pacer.check();
+    await pacer.next();
     if (err !== null || d === null) return d?.dir ? skipDir : undefined;
     const r = rel(root, path) ?? path;
     if (r === ".") return undefined;
@@ -434,30 +435,11 @@ async function measure(
   return total;
 }
 
-// Pacer is how the copy and the comparison look at their signal. check gives
-// the event loop a turn when it has been more than a few milliseconds since
-// the last one (always with force) and rejects when the signal ended.
-class Pacer {
-  readonly #signal: AbortSignal | undefined;
-  #last = performance.now();
-
-  constructor(signal: AbortSignal | undefined) {
-    this.#signal = signal;
-  }
-
-  async check(force = false): Promise<void> {
-    this.#throwIfAborted();
-    if (!force && performance.now() - this.#last < 5) return;
-    await new Promise<void>((resolve) => {
-      setImmediate(resolve);
-    });
-    this.#last = performance.now();
-    this.#throwIfAborted();
-  }
-
-  #throwIfAborted(): void {
-    if (this.#signal?.aborted === true) throw new AbortedError();
-  }
+// pacerOf is how the copy and the comparison look at their signal: next
+// gives the event loop a turn when it has been more than a few milliseconds
+// since the last one (always with force) and rejects when the signal ended.
+function pacerOf(signal: AbortSignal | undefined): Pace {
+  return new Pace(signal, 5, () => new AbortedError());
 }
 
 // walkCopy lists the entries below dir (a byte string), sorted, with their
@@ -522,7 +504,7 @@ async function addFile(
   dest: string,
   entries: Map<string, string>,
   limit: (code: string, message: string, path: string) => void,
-  pacer: Pacer,
+  pacer: Pace,
 ): Promise<void> {
   const unreadable = (err: GoError) => {
     limit("unreadable_path", `cannot read ${r}: ${err.message}`, r);
@@ -560,7 +542,7 @@ async function addFile(
     for (;;) {
       if (sinceCheck >= checkEveryBytes) {
         sinceCheck = 0;
-        await pacer.check(true);
+        await pacer.next(true);
       }
       let n: number;
       try {

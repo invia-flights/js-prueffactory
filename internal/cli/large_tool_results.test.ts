@@ -124,7 +124,7 @@ test("schema.drift reports a file with 125,000 lines between its first and its l
   assert.ok(diff.includes("+first line changed\n"), diff.slice(0, 500));
 });
 
-test("repository.shell of 130,000 ShellCheck comments completes with its Findings capped and a Limitation that names the cut", async (t) => {
+test("repository.shell of 130,000 ShellCheck comments ends partial with its Findings capped and a Limitation that names the cut", async (t) => {
   const original = copyProject(t, "repository-files");
   const comments = Array.from({ length: 130_000 }, (_, i) => ({
     file: "/snapshot/scripts/clean.sh",
@@ -153,7 +153,12 @@ test("repository.shell of 130,000 ShellCheck comments completes with its Finding
   const s = parseReport(r);
   const e = s.checks.find((c) => c.check_id === "repository.shell");
   assert.ok(e, "no execution of repository.shell");
-  assert.equal(e.status, "completed", reasonOf(r, "repository.shell"));
+  assert.equal(e.status, "partial", reasonOf(r, "repository.shell"));
+  assert.equal(e.reason_code, "check_could_not_run_on_some_files");
+  assert.equal(
+    e.reason,
+    "some Findings are missing from this Check; see the Limitations",
+  );
   assert.equal(findingsIn(s, "repository.shell").length, 2000);
   const cut = s.limitations.filter(
     (l) =>

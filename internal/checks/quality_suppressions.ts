@@ -31,6 +31,7 @@ import {
 } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { Turns } from "./turns.ts";
 
 export const qualitySuppressionsID = "quality.suppressions";
 
@@ -55,8 +56,8 @@ export const qualitySuppressions: Check = {
     return [Applicable, ""];
   },
 
-  run(_signal, input) {
-    return Promise.resolve(runSuppressions(input));
+  run(signal, input) {
+    return runSuppressions(signal, input);
   },
 };
 
@@ -181,7 +182,10 @@ export function configRole(rel: string): string {
   return "";
 }
 
-function runSuppressions(input: Input): Result {
+async function runSuppressions(
+  signal: AbortSignal,
+  input: Input,
+): Promise<Result> {
   const res: Result = {
     status: StatusCompleted,
     limitations: [
@@ -200,8 +204,10 @@ function runSuppressions(input: Input): Result {
   let unreadable = 0;
   let firstErr = "";
   const tooLarge: string[] = [];
+  const turns = new Turns(signal);
 
   for (const f of input.project.files) {
+    await turns.next();
     if (f.class === TestData || f.class === BuildOutput) {
       continue;
     }

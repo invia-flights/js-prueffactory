@@ -1,7 +1,12 @@
 import { clean, ext, isAbs, split } from "../gocompat/path.ts";
 import { parseNodeTestArgs } from "./nodetestargs.ts";
 import { globMatch } from "../glob/glob.ts";
-import { expandBraces, mochaExtensions } from "./testfiles.ts";
+import {
+  BraceBudget,
+  expandBraces,
+  mochaExtensions,
+  type BraceExpansion,
+} from "./testfiles.ts";
 import { trim } from "../gocompat/strings.ts";
 
 // nodeTestName is Node's documented naming rule for test files outside a
@@ -49,12 +54,8 @@ export function nodeTestFiles(
       out.push(rel);
     }
   };
-  for (const pat0 of patterns) {
-    const pat = clean(pat0.startsWith("./") ? pat0.slice(2) : pat0);
-    if (pat === "." || isAbs(pat) || pat === ".." || pat.startsWith("../")) {
-      continue;
-    }
-    for (const p of expandBraces(pat).patterns) {
+  for (const expansion of expandedArguments(patterns)) {
+    for (const p of expansion.patterns) {
       if (!/[*?[]/.test(p)) {
         for (const rel of rels) if (rel === p) add(rel);
         continue;
@@ -67,6 +68,34 @@ export function nodeTestFiles(
     }
   }
   return out;
+}
+
+// expandedArguments expands the file arguments of one step in order, as
+// nodeTestFiles uses them. The arguments share one BraceBudget; a path
+// outside the package names nothing and is not expanded.
+function* expandedArguments(
+  patterns: readonly string[],
+): Generator<BraceExpansion> {
+  const budget = new BraceBudget();
+  for (const pat0 of patterns) {
+    const pat = clean(pat0.startsWith("./") ? pat0.slice(2) : pat0);
+    if (pat === "." || isAbs(pat) || pat === ".." || pat.startsWith("../")) {
+      continue;
+    }
+    yield expandBraces(pat, budget);
+  }
+}
+
+// nodeTestPatternsTooComplex says whether the file arguments of a node:test
+// step have more brace choices together than the BraceBudget allows, so that
+// nodeTestFiles matches nothing for the last of them.
+export function nodeTestPatternsTooComplex(args: readonly string[]): boolean {
+  const patterns: string[] = [];
+  for (const a of parseNodeTestArgs(args)) if (a.file) patterns.push(a.value);
+  for (const expansion of expandedArguments(patterns)) {
+    if (expansion.tooMany) return true;
+  }
+  return false;
 }
 
 // nodeDefaultTestFile says whether Node's default discovery runs the file.

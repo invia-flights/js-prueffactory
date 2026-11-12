@@ -24,6 +24,10 @@ import {
 import { standInEnv } from "../../internal/cli/standin_run.testutil.ts";
 import { standInDocker } from "../../internal/testkit/docker.testutil.ts";
 import { startProgram } from "../../internal/testkit/process.testutil.ts";
+import {
+  brackets,
+  nestedDefaults,
+} from "../../internal/testkit/nesting.testutil.ts";
 
 // The limits of the ticket. The time limit is generous against the second or
 // so that a case takes: a reader that stalls takes minutes or never ends.
@@ -43,11 +47,6 @@ interface Hostile {
   /** check asserts the listing. */
   readonly check: (l: ListJSON) => void;
 }
-
-const brackets = (n: number): string => "[".repeat(n) + "]".repeat(n);
-
-const nestedDefaults = (levels: number): string =>
-  "${A:-".repeat(levels) + "redis:7" + "}".repeat(levels);
 
 /** composeImage is a compose file with one service whose image is the value. */
 const composeImage = (image: string): Files => ({
@@ -316,6 +315,40 @@ const corpus: readonly Hostile[] = [
     },
     check: (l) => {
       assert.deepEqual(serviceNames(l), ["cache"]);
+    },
+  },
+  {
+    name: "L1: a package-lock.json of 17 MiB",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "package-lock.json": JSON.stringify({
+        name: "demo",
+        lockfileVersion: 3,
+        packages: { "": { name: "demo" } },
+        padding: "a".repeat(17 << 20),
+      }),
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "security.integrity", "package")[1],
+        "unsupported: the lockfile is larger than 16 MiB",
+      );
+    },
+  },
+  {
+    name: "L1: a package.json of 17 MiB",
+    files: {
+      "package.json": JSON.stringify({
+        name: "demo",
+        version: "1.0.0",
+        padding: "a".repeat(17 << 20),
+      }),
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "package.install", "package")[1],
+        "unsupported: package.json is larger than 16 MiB",
+      );
     },
   },
   {

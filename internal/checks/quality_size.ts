@@ -28,6 +28,7 @@ import {
 import { shownPath } from "./shown_text.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { sourceCodeLinesMetric } from "./names.ts";
+import { Turns } from "./turns.ts";
 
 export const qualitySizeID = "quality.size";
 
@@ -52,8 +53,8 @@ export const qualitySize: Check = {
     return [Applicable, ""];
   },
 
-  run(_signal, input) {
-    return Promise.resolve(runSize(input));
+  run(signal, input) {
+    return runSize(signal, input);
   },
 };
 
@@ -79,7 +80,7 @@ function add(a: LineCount, b: LineCount): void {
   a.nonBlank += b.nonBlank;
 }
 
-function runSize(input: Input): Result {
+async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
   const res: Result = { status: StatusCompleted };
   const byClass = new Map<FileClass, LineCount>();
   const byExt = new Map<string, LineCount>();
@@ -88,8 +89,10 @@ function runSize(input: Input): Result {
   let unreadable = 0;
   let firstErr = "";
   const tooLarge: string[] = [];
+  const turns = new Turns(signal);
 
   for (const f of input.project.files) {
+    await turns.next();
     let data: Uint8Array;
     try {
       data = readProjectFile(input, f.path);

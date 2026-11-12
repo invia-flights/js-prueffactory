@@ -21,6 +21,7 @@ import type { Options } from "./options.ts";
 import { resolveOriginal } from "./paths.ts";
 import { usageError } from "./usage.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { turnOfTheEventLoop } from "../pace/pace.ts";
 
 // catalogEntries is the Catalog the command line resolves against. Tests
 // replace it through useCatalog.
@@ -184,12 +185,6 @@ async function writeListing(
     }
   }
   return ExitOK;
-}
-
-function turnOfTheEventLoop(): Promise<void> {
-  return new Promise((resolve) => {
-    setImmediate(resolve);
-  });
 }
 
 // waitForDrain waits until the stream took what was written, was closed or

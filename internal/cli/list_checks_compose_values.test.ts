@@ -10,13 +10,11 @@ import {
   noDockerEnv,
   projectWith,
 } from "./listchecks.testutil.ts";
+import { nestedDefaults } from "../testkit/nesting.testutil.ts";
 
 const nestedBrackets = "[".repeat(4000) + "]".repeat(4000);
 
 /** nestedDefaults is `${A:-${A:-...redis:7...}}` with the given number of levels. */
-function nestedDefaults(levels: number): string {
-  return "${A:-".repeat(levels) + "redis:7" + "}".repeat(levels);
-}
 
 async function serviceOfImage(
   t: import("node:test").TestContext,

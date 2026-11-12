@@ -6,8 +6,7 @@ import { test, type TestContext } from "node:test";
 
 import { projectContext, runCheck, tree } from "./checks.testutil.ts";
 import { Input, type Result } from "./input.ts";
-
-const nest = (n: number): string => "[".repeat(n) + "]".repeat(n);
+import { brackets } from "../testkit/nesting.testutil.ts";
 
 function runStructured(
   t: TestContext,
@@ -37,10 +36,10 @@ function evidenceOf(res: Result): Record<string, string | undefined> {
 
 test("deeply nested files that parse are no Finding, up to the parser's limit", async (t) => {
   const res = await runStructured(t, {
-    "data/five-thousand.yaml": nest(5000) + "\n",
-    "data/five-thousand.json": nest(5000),
-    "data/limit.yaml": nest(10000) + "\n",
-    "data/limit.json": nest(10000),
+    "data/five-thousand.yaml": brackets(5000) + "\n",
+    "data/five-thousand.json": brackets(5000),
+    "data/limit.yaml": brackets(10000) + "\n",
+    "data/limit.json": brackets(10000),
   });
 
   assert.equal(res.status, "completed", res.reason);
@@ -53,8 +52,8 @@ test("deeply nested files that parse are no Finding, up to the parser's limit", 
 
 test("a file of 10,001 levels gets the parser's own error", async (t) => {
   const res = await runStructured(t, {
-    "data/deep.yaml": nest(10001) + "\n",
-    "data/deep.json": nest(10001),
+    "data/deep.yaml": brackets(10001) + "\n",
+    "data/deep.json": brackets(10001),
   });
 
   const text = evidenceOf(res);

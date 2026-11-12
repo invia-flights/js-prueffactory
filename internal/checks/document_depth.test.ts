@@ -11,8 +11,8 @@ import {
 import { tree } from "./checks.testutil.ts";
 import { yamlDocuments } from "./kubernetes_manifests.ts";
 import { schemaTargets } from "./schema_compile.ts";
+import { brackets } from "../testkit/nesting.testutil.ts";
 
-const brackets = (n: number): string => "[".repeat(n) + "]".repeat(n);
 const bytes = (s: string): Uint8Array => Buffer.from(s);
 
 test("the depth limit is 1,000 levels", () => {

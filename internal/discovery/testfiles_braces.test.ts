@@ -96,6 +96,74 @@ test("eleven brace groups hit the cap: no file is found and the package gets the
   assert.equal(packageOf(p).tests?.unsupported, null);
 });
 
+// The cap of 1,024 is per script step, not per pattern: arguments of one step
+// share it. `src/<k>` + eight groups of two is 256 patterns; the file with
+// all letters `b` is named by it.
+const arg = (k: string) => `src/${k}` + "{a,b}".repeat(8) + ".js";
+const fileOfArg = (k: string) => `src/${k}${"b".repeat(8)}.js`;
+
+test("arguments of one step that expand to 1,024 patterns together find their files", () => {
+  const p = project({
+    "package.json": JSON.stringify({
+      scripts: { test: "mocha " + ["k", "l", "m", "n"].map(arg).join(" ") },
+    }),
+    ...Object.fromEntries(["k", "l", "m", "n"].map((k) => [fileOfArg(k), ""])),
+  });
+
+  for (const k of ["k", "l", "m", "n"]) {
+    assert.equal(fileOf(p, fileOfArg(k)).class, TestCode);
+  }
+  assert.deepEqual(packageOf(p).limitations, []);
+});
+
+test("arguments of one step that expand to more than 1,024 patterns together hit the cap", () => {
+  const p = project({
+    "package.json": JSON.stringify({
+      scripts: {
+        test: "mocha " + ["k", "l", "m", "n", "o"].map(arg).join(" "),
+      },
+    }),
+    ...Object.fromEntries(
+      ["k", "l", "m", "n", "o"].map((k) => [fileOfArg(k), ""]),
+    ),
+  });
+
+  // The fifth argument is the one past the cap and names nothing.
+  assert.equal(fileOf(p, fileOfArg("n")).class, TestCode);
+  assert.equal(fileOf(p, fileOfArg("o")).class, Source);
+  assert.deepEqual(packageOf(p).limitations, [tooComplex]);
+});
+
+test("the cap holds the arguments of a node:test step together too", () => {
+  const p = project({
+    "package.json": JSON.stringify({
+      scripts: {
+        test: "node --test " + ["k", "l", "m", "n", "o"].map(arg).join(" "),
+      },
+    }),
+  });
+
+  assert.deepEqual(packageOf(p).limitations, [tooComplex]);
+});
+
+test("two steps each under the cap do not share it", () => {
+  const p = project({
+    "package.json": JSON.stringify({
+      scripts: {
+        test:
+          "mocha " +
+          ["k", "l", "m"].map(arg).join(" ") +
+          " && mocha " +
+          ["n", "o", "q"].map(arg).join(" "),
+      },
+    }),
+    [fileOfArg("q")]: "",
+  });
+
+  assert.equal(fileOf(p, fileOfArg("q")).class, TestCode);
+  assert.deepEqual(packageOf(p).limitations, []);
+});
+
 test("after the cap, files that the default rules match are still Test code", () => {
   const p = project({
     "package.json": JSON.stringify({
