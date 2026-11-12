@@ -3,12 +3,13 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  mkdirSync,
   readdirSync,
   readlinkSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
@@ -129,6 +130,10 @@ test("links that leave the root by any route are left out", async (t) => {
     "loop-a": "loop-b", // cannot be resolved
     "loop-b": "loop-a",
     "to-root-dir": "..", // the parent of the root
+    // as text this is the root, on the file system the parent of "outside"
+    "chain-up": "to-dir/..",
+    // leaves the root and comes back in: the copy has another parent
+    returns: "../" + basename(root) + "/a.txt",
   };
   for (const [name, target] of Object.entries(links))
     symlinkSync(target, join(root, name));
@@ -136,10 +141,12 @@ test("links that leave the root by any route are left out", async (t) => {
   const s = await takeIn(t, root);
 
   assert.deepEqual([...limitedPaths(s).keys()].sort(), [
+    "chain-up",
     "dangling",
     "hop",
     "loop-a",
     "loop-b",
+    "returns",
     "to-dir",
     "to-root-dir",
     "via-inside",
@@ -150,6 +157,77 @@ test("links that leave the root by any route are left out", async (t) => {
       !(l.message.includes("secret") && l.message.includes("do not read")),
       `a limitation leaks file content: ${l.message}`,
     );
+  }
+});
+
+// The route of a link is what the file system walks: each link on the way is
+// followed before the next ".." applies, so "sub/../.." is not the same as
+// ".." as text.
+test("a chain of links that leaves the root is left out, the first link and the second", async (t) => {
+  const outside = tempDir(t);
+  write(outside, "secret.txt", "do not read");
+  const root = tempDir(t);
+  write(root, "a.txt", "a");
+  mkdirSync(join(root, "d1", "d2"), { recursive: true });
+  symlinkSync(outside, join(root, "top"));
+  symlinkSync("../../top", join(root, "d1", "d2", "sub"));
+  symlinkSync("sub/../../..", join(root, "d1", "d2", "up"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual([...limitedPaths(s)].sort(), [
+    ["d1/d2/sub", "symlink_outside_root"],
+    ["d1/d2/up", "symlink_outside_root"],
+    ["top", "symlink_outside_root"],
+  ]);
+  assert.ok(!exists(join(s.dir, "d1", "d2", "up")));
+  assert.ok(!exists(join(s.dir, "d1", "d2", "sub")));
+});
+
+test('a link whose ".." follows an inside link out of the root is left out', async (t) => {
+  const root = join(tempDir(t), "project");
+  write(root, "top/inner.txt", "inner");
+  write(root, "a.txt", "a");
+  mkdirSync(join(root, "d1", "d2"), { recursive: true });
+  symlinkSync("../../top", join(root, "d1", "d2", "sub"));
+  // as text this is the root, on the file system it is the root's parent
+  symlinkSync("sub/../../..", join(root, "d1", "d2", "up"));
+  // the parent of the folder "top" is the root: this one stays
+  symlinkSync("sub/..", join(root, "d1", "d2", "back"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual(
+    [...limitedPaths(s)],
+    [["d1/d2/up", "symlink_outside_root"]],
+  );
+  assert.equal(readlinkSync(join(s.dir, "d1", "d2", "sub")), "../../top");
+  assert.equal(readlinkSync(join(s.dir, "d1", "d2", "back")), "sub/..");
+});
+
+test("links that stay inside the root are kept, also through other inside links", async (t) => {
+  const root = tempDir(t);
+  write(root, "real/x.txt", "x");
+  mkdirSync(join(root, "deep", "er"), { recursive: true });
+  symlinkSync("b", join(root, "a")); // a link to a link
+  symlinkSync("real/x.txt", join(root, "b"));
+  symlinkSync("../../a", join(root, "deep", "er", "c")); // up and across
+  symlinkSync("real", join(root, "dir-link"));
+  symlinkSync("dir-link/../real/x.txt", join(root, "d")); // ".." after a link
+  symlinkSync("missing.txt", join(root, "dangling")); // inside, not there
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual(s.limitations, []);
+  for (const [name, want] of [
+    ["a", "b"],
+    ["b", "real/x.txt"],
+    ["deep/er/c", "../../a"],
+    ["dir-link", "real"],
+    ["d", "dir-link/../real/x.txt"],
+    ["dangling", "missing.txt"],
+  ] as const) {
+    assert.equal(readlinkSync(join(s.dir, name)), want, name);
   }
 });
 
