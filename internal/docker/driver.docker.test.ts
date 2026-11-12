@@ -9,9 +9,12 @@ import {
   LabelDeadline,
   LabelHost,
   LabelPID,
+  LabelPIDNamespace,
+  LabelPIDStart,
   LabelRunID,
   NetworkNone,
 } from "./driver.ts";
+import { ownProcessStart, processNamespace } from "./procid.ts";
 import { docker, never, realDriver, sleep } from "./realdocker.testutil.ts";
 
 function tarOf(files: Record<string, string>): (w: Writable) => Promise<void> {
@@ -207,6 +210,8 @@ test("internal network, containers and labels belong to the Run", async (t) => {
   assert.equal(labels[LabelRunID], runID);
   assert.equal(labels[LabelHost], "test-host");
   assert.equal(labels[LabelPID], String(process.pid));
+  assert.equal(labels[LabelPIDStart], ownProcessStart());
+  assert.equal(labels[LabelPIDNamespace], processNamespace());
   assert.match(
     labels[LabelDeadline] ?? "",
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/,

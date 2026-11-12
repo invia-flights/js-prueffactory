@@ -362,6 +362,7 @@ test("resources of a Run are labelled, named and isolated while the Run is in pr
             "js-prueffactory.run-id",
             "js-prueffactory.host",
             "js-prueffactory.pid",
+            "js-prueffactory.pid-start",
             "js-prueffactory.deadline",
           ]) {
             assert.ok(

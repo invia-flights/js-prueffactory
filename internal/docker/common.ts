@@ -9,6 +9,11 @@ export const LabelRunID = "js-prueffactory.run-id";
 export const LabelHost = "js-prueffactory.host";
 export const LabelPID = "js-prueffactory.pid";
 export const LabelDeadline = "js-prueffactory.deadline";
+// LabelPIDStart and LabelPIDNamespace say which process the pid label means:
+// when it started and, on Linux, in which process namespace. A Run of an older
+// build has neither.
+export const LabelPIDStart = "js-prueffactory.pid-start";
+export const LabelPIDNamespace = "js-prueffactory.pid-namespace";
 
 // volumeName is a resource this tool names: jspf-<run-id>-<suffix> or a cache
 // volume. Mounts, networks and tar targets must match it, so no host path and

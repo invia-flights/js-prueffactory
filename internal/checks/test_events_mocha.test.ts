@@ -7,7 +7,7 @@
 // here, and not only in a Docker test.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { type Cleanup, tempDir, writeFiles } from "../testkit/fs.testutil.ts";
@@ -245,4 +245,42 @@ test("the reporter reads the bail setting of the project's config, which the run
   assert.equal(events.projectBail, true);
   // --no-bail won: tests after the first failure ran.
   assert.equal(testOf(events, "deep").outcome, "passed");
+});
+
+test("a test that a helper defines belongs to the test file that requires it, and one that a require file adds has no file", (t) => {
+  const mochaDir = dirname(dirname(mochaBin));
+  const { events, root } = runReporter(
+    t,
+    {
+      "package.json": `{ "name": "p", "private": true }\n`,
+      "helper.js": `
+describe("shared", () => { it("from the helper", () => {}); });
+it("top-level in the helper", () => {});
+`,
+      "test/a.test.js": `
+require("../helper.js");
+describe("a", () => { it("own", () => {}); });
+`,
+      // Mocha runs a root hook inside the run, and the test it adds to the
+      // root suite was never loaded from a file.
+      "added.js": `
+const { Test } = require(${JSON.stringify(mochaDir)});
+exports.mochaHooks = {
+  beforeAll() {
+    this.test.parent.addTest(new Test("added by a require file", () => {}));
+  },
+};
+`,
+    },
+    ["--require", "./added.js", "test/*.test.js"],
+  );
+
+  const file = join(root, "test/a.test.js");
+  assert.equal(testOf(events, "from the helper").file, file);
+  assert.equal(testOf(events, "top-level in the helper").file, file);
+  const added = testOf(events, "added by a require file");
+  assert.equal(added.file, "");
+  assert.equal(added.outcome, "passed");
+  // The probe's list of files holds no empty name.
+  assert.deepEqual(events.loadedFiles(), [file]);
 });

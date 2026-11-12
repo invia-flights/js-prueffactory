@@ -7,6 +7,8 @@ import { test, type TestContext } from "node:test";
 
 import { formatRFC3339 } from "../gocompat/json.ts";
 
+import { processNamespace, processStart } from "../docker/procid.ts";
+
 import { withInterrupts } from "./interrupt.ts";
 import {
   assertNoRunResources,
@@ -124,8 +126,11 @@ function plantVolume(
   host: string,
   pid: number,
   deadline: Date,
+  // start is the start time the labels name for the process; "" names none.
+  start = processStart(pid) ?? "",
 ): string {
   const name = `jspf-${runID}-planted`;
+  const namespace = processNamespace();
   execFileSync("docker", [
     "volume",
     "create",
@@ -137,6 +142,10 @@ function plantVolume(
     `js-prueffactory.pid=${String(pid)}`,
     "--label",
     `js-prueffactory.deadline=${formatRFC3339(deadline)}`,
+    ...(start === "" ? [] : ["--label", `js-prueffactory.pid-start=${start}`]),
+    ...(namespace === undefined
+      ? []
+      : ["--label", `js-prueffactory.pid-namespace=${namespace}`]),
     name,
   ]);
   t.after(() => {
@@ -174,13 +183,25 @@ test("the next Run sweeps up what a dead Run left and spares live Runs", async (
     host,
     deadPID(),
     new Date(now.getTime() + 3_600_000),
+    "1",
   );
+  // The number runs, but the process that runs under it started at another
+  // time: the number was reused.
+  const reused = plantVolume(
+    t,
+    `20250101T000000Z-reused-${nonce}`,
+    host,
+    process.pid,
+    new Date(now.getTime() + 3_600_000),
+    "1",
+  );
+  // A live Run on this machine keeps its resources past its deadline.
   const live = plantVolume(
     t,
     `20250101T000000Z-live-${nonce}`,
     host,
     process.pid,
-    new Date(now.getTime() + 3_600_000),
+    new Date(now.getTime() - 3_600_000),
   );
 
   const r = await realRun(t, ["test", copyProject(t, "clean-mocha")]);
@@ -197,8 +218,13 @@ test("the next Run sweeps up what a dead Run left and spares live Runs", async (
     "the volume of a dead process on this host was not removed",
   );
   assert.equal(
+    volumeExists(reused),
+    false,
+    "the volume of a process number that was reused was not removed",
+  );
+  assert.equal(
     volumeExists(live),
     true,
-    "the volume of a live Run was removed",
+    "the volume of a live Run past its deadline was removed",
   );
 });
