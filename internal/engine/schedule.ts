@@ -130,6 +130,26 @@ export async function executeAll(
       r.finish(j.p, res);
       return res;
     };
+    // A job that throws on its own ends only its own execution. It never
+    // reaches the handlers of the process.
+    const failed = (j: Job, err: unknown): ExecResult => {
+      const res = stopped(
+        j.p,
+        StatusToolError,
+        "internal_error",
+        `the execution failed inside the tool: ${errorMessage(err)}`,
+      );
+      r.finish(j.p, res);
+      try {
+        const stack = err instanceof Error ? (err.stack ?? "") : "";
+        r.log.print(
+          `internal error in ${j.p.entry.id}: ${errorMessage(err)}\n${stack}`,
+        );
+      } catch {
+        // a progress line that cannot be written changes nothing here
+      }
+      return res;
+    };
     const out = await schedule(
       budget.signal,
       jobs,
@@ -137,6 +157,7 @@ export async function executeAll(
       ready,
       start,
       skip,
+      failed,
     );
     jobs.forEach((j, i) => {
       const res = out[i];

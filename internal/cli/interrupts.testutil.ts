@@ -143,8 +143,10 @@ export function assertHardStopSweep(h: HardStoppedRun): void {
     h.r.docker
       .lines()
       .slice(h.mark)
-      .includes(
-        `ps --all --quiet --filter label=js-prueffactory.run-id=${runID}`,
+      .some((l) =>
+        l.startsWith(
+          `ps --all --quiet --filter label=js-prueffactory.run-id=${runID} `,
+        ),
       ),
     "the hard stop did not look for the Run's containers",
   );

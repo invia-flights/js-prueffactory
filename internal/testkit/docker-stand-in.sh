@@ -146,7 +146,9 @@ list_kind() {
     "") ;;
     *) uncovered ;;
     esac
-    if [ -n "$fmt" ]; then
+    if [ "$fmt" = '{{.Names}}' ] || [ "$fmt" = '{{.Name}}' ]; then
+      echo "$n"
+    elif [ -n "$fmt" ]; then
       lab "$d/labels" js-prueffactory.run-id
       line="$n|$val"
       lab "$d/labels" js-prueffactory.host

@@ -13,6 +13,7 @@ import {
   volumeName,
 } from "./common.ts";
 import type { ContainerResult, Driver } from "./driver.ts";
+import { goneAlready } from "./sweep.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { appendAll } from "../gocompat/append.ts";
 
@@ -82,7 +83,7 @@ export async function startService(
     try {
       await removeService(d, name);
     } catch {
-      // the start error is what the caller needs
+      // the start error is what the caller needs; removeService has warned
     }
     throw err;
   }
@@ -193,12 +194,19 @@ export async function removeService(
       `refusing to remove ${quote(container)}: not a run-owned container`,
     );
   }
-  await d.output(AbortSignal.timeout(60_000), [
-    "rm",
-    "--force",
-    "--volumes",
-    container,
-  ]);
+  try {
+    await d.output(AbortSignal.timeout(60_000), [
+      "rm",
+      "--force",
+      "--volumes",
+      container,
+    ]);
+  } catch (err) {
+    if (!goneAlready(err)) {
+      d.warn(`warning: could not remove container ${container}`);
+    }
+    throw err;
+  }
 }
 
 // removeNetwork removes a network of this Run. Remove the containers on it
@@ -209,5 +217,12 @@ export async function removeNetwork(d: Driver, network: string): Promise<void> {
       `refusing to remove ${quote(network)}: not a run-owned network`,
     );
   }
-  await d.output(AbortSignal.timeout(60_000), ["network", "rm", network]);
+  try {
+    await d.output(AbortSignal.timeout(60_000), ["network", "rm", network]);
+  } catch (err) {
+    if (!goneAlready(err)) {
+      d.warn(`warning: could not remove network ${network}`);
+    }
+    throw err;
+  }
 }
