@@ -284,6 +284,7 @@ export function populated(): Set {
       truncated_evidence_items: 0,
       missing_artifacts: [],
       redaction: { applied: false, count: 0, reason: "secrets scan not run" },
+      trusted_text_repaired: 0,
     },
   });
   s.summary.network_isolation = IsolationNotProbed;

@@ -350,6 +350,11 @@ export class Md {
         `- Report completeness: truncated evidence items: ${String(rc.truncated_evidence_items)}. The full text is in the linked artifacts.`,
       );
     }
+    if (rc.trusted_text_repaired > 0) {
+      items.push(
+        `- Report completeness: trusted fields repaired: ${String(rc.trusted_text_repaired)}. A Check wrote project text into a title, message or reason; the tool cut and cleaned it.`,
+      );
+    }
     if (!rc.all_findings_included) {
       items.push(
         "- Report completeness: not every Finding is included in report.json.",
