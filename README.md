@@ -511,6 +511,9 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 |---|---|
 | Budget for the whole Run, the copy of the project included | 2 hours, 30 minutes with `--fast`, or `--budget` |
 | Reserve at the end of the Budget for writing the Report | 60 seconds |
+| Each `docker` call of the Docker setup check at the start of a Run | 30 seconds |
+| Sweep of the leftovers of dead Runs, in total | 2 minutes |
+| Removal of the toolset volumes of other versions at the start of a Run, in total | 1 minute |
 | Smallest Budget (the reserve plus 60 seconds of work) | 2 minutes |
 | Install per package | 15 minutes |
 | One Suite run, including each repeat run | 30 minutes |
@@ -543,6 +546,8 @@ The copy of the project into the Snapshot counts against the Budget. It looks at
 The reporters of the test runners write one line per event into a file in the Run's volume, and the tool reads that file as a stream copied out of the container, not through captured output, so a green Suite of 120,000 tests is counted whole. A line over 1 MiB is skipped and counted, and a file over 256 MiB is read up to 256 MiB. In both cases `tests.existing` is `partial` with the reason code `test_events_incomplete`, and the Limitation `test_events_skipped` gives the number of skipped lines and the bytes that were not read. A gap in the events says nothing about the tests: no Gate `test-run-aborted` is derived from the missing end of the file, a test whose result may be in the gap is left out of the counts and is not reported as `never_run`, and the counts are lower bounds. The repeat runs of `tests.flaky` and `runtime.unhandled-rejections` read their event files the same way; a repeat run with a gap makes the Check `partial` with the same reason code and compares none of the tests that lack a result. A run that really stopped is still reported as before: an event file that is read whole and ends inside a test, with a runner exit code other than 0, is a Gate `test-run-aborted`.
 
 Every per-step limit is also bounded by the remaining Budget. Checks that never started because the Budget ran out are `budget_exhausted`, never passed. When `CI_JOB_TIMEOUT` is set and shorter than the Budget, the Budget becomes `CI_JOB_TIMEOUT` minus five minutes, so the Report is written before CI kills the job.
+
+The Budget's clock starts with the process, so the Docker setup check, the sweep and the removal of old toolset volumes count against it. A Docker daemon that does not answer a call of the setup check within 30 seconds ends the Run with exit code 3 and the message "the Docker daemon did not answer within 30s"; the report folder the Run created is removed. When the sweep or the removal of old toolset volumes reaches its limit, the tool prints one warning and goes on with the Run. When the Budget ends before the first Check starts, stderr says `warning: the Budget ended during Preparation; no Check ran`, the Report holds every Check as `budget_exhausted` and the exit code is 2.
 
 ## Running in GitLab CI
 
