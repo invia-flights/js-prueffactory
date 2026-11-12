@@ -416,7 +416,7 @@ create)
       net=$2
       shift 2
       ;;
-    --pull | --security-opt | --pids-limit | --cap-drop | --cap-add | --network-alias | --dns-opt | --cpus | --memory | --workdir | --env | --entrypoint) shift 2 ;;
+    --pull | --security-opt | --pids-limit | --cap-drop | --cap-add | --network-alias | --dns-opt | --cpus | --memory | --memory-swap | --log-driver | --log-opt | --workdir | --env | --entrypoint) shift 2 ;;
     -*) uncovered ;;
     *) break ;;
     esac

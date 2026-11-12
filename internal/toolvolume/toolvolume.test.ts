@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { Driver } from "../docker/driver.ts";
+import { withoutSwapAndLogLimits } from "../docker/limits.testutil.ts";
 import { limitsOf } from "../limits/limits.ts";
 import { Helm } from "../toolset/helm.ts";
 import { version } from "../toolset/all.ts";
@@ -188,7 +189,7 @@ for (const want of oracle.cases) {
       (c[0] === "rm" && (c.at(-1) ?? "").startsWith("jspf-lock-toolset-"));
     const calls = f.calls();
     assert.deepEqual(
-      calls.filter((c) => !lockCall(c)),
+      calls.filter((c) => !lockCall(c)).map(withoutSwapAndLogLimits),
       want.calls ?? [],
     );
     // Every lock that was taken was given up again, whatever the install did.
