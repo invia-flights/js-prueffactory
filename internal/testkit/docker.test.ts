@@ -420,3 +420,82 @@ test("a create that is killed in the middle leaves nothing or a whole container,
     .sort();
   assert.deepEqual(found, d.left().containers);
 });
+
+test("of several creates of one name at the same time exactly one succeeds, and the others name the taken name", async (t) => {
+  const d = standInDocker(t);
+  for (let round = 0; round < 4; round++) {
+    const name = `jspf-lock-round-${String(round)}`;
+    const results = await Promise.all(
+      Array.from(
+        { length: 6 },
+        () =>
+          new Promise<{ status: number | null; stderr: string }>((resolve) => {
+            const child = spawn(d.exe, create(name, "true"), {
+              stdio: ["ignore", "ignore", "pipe"],
+            });
+            let stderr = "";
+            child.stderr.on("data", (p: Buffer) => {
+              stderr += p.toString();
+            });
+            child.on("close", (status) => {
+              resolve({ status, stderr });
+            });
+          }),
+      ),
+    );
+    assert.equal(results.filter((r) => r.status === 0).length, 1);
+    for (const r of results.filter((x) => x.status !== 0)) {
+      assert.match(r.stderr, /container name "\/.*" is already in use/);
+    }
+  }
+});
+
+test("a listing with a format of labels, ID and name prints what the template says", (t) => {
+  const d = standInDocker(t);
+  d.plant("container", "jspf-lock-x", {
+    "js-prueffactory.lock": "jspf-lock-x",
+    "js-prueffactory.host": "h1",
+  });
+  const r = call(d, [
+    "ps",
+    "--all",
+    "--filter",
+    "label=js-prueffactory.lock=jspf-lock-x",
+    "--format",
+    '{{.ID}}|{{.Label "js-prueffactory.host"}}|{{.Label "js-prueffactory.absent"}}|{{.Name}}',
+  ]);
+  assert.equal(r.stdout, "jspf-lock-x|h1||jspf-lock-x\n");
+});
+
+test("a container that fills its volume makes the volume filled for the probe that asks later", (t) => {
+  const d = standInDocker(t, {
+    containers: [
+      { match: { name: "probe" }, exit: 1, filledOnly: true },
+      { match: { name: "install" }, fills: true },
+    ],
+  });
+  const make = (name: string, mount: string): string[] => [
+    "create",
+    "--name",
+    name,
+    "--pull",
+    "never",
+    "--volume",
+    mount,
+    image,
+    "true",
+  ];
+  call(d, ["volume", "create", "v1"]);
+  call(d, make("jspf-RUN-probe", "v1:/m:ro"));
+  assert.equal(call(d, ["start", "--attach", "jspf-RUN-probe"]).status, 1);
+
+  call(d, make("jspf-RUN-install", "v1:/m"));
+  assert.equal(call(d, ["start", "--attach", "jspf-RUN-install"]).status, 0);
+
+  call(d, make("jspf-RUN2-probe", "v1:/m:ro"));
+  assert.equal(call(d, ["start", "--attach", "jspf-RUN2-probe"]).status, 0);
+  // Another volume is not filled by it.
+  call(d, ["volume", "create", "v2"]);
+  call(d, make("jspf-RUN3-probe", "v2:/m:ro"));
+  assert.equal(call(d, ["start", "--attach", "jspf-RUN3-probe"]).status, 1);
+});

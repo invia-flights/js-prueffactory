@@ -7,6 +7,7 @@
 import { contextError } from "../docker/common.ts";
 import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { imageRef } from "../toolset/toolset.ts";
+import { LockBusyError } from "../docker/lock.ts";
 import { ensure as ensureToolset } from "../toolvolume/toolvolume.ts";
 import type { RunState } from "./engine.ts";
 import { runnable } from "./plan.ts";
@@ -41,7 +42,6 @@ export async function prepareToolset(
   try {
     const vol = await ensureToolset(signal, {
       docker: drv,
-      cacheDir: r.cfg.cacheDir,
       limits: r.limits,
       image: imageRef(img),
       logf: (line) => {
@@ -54,6 +54,9 @@ export async function prepareToolset(
       throw contextError(signal);
     }
     r.toolsetErr = errorMessage(err);
+    if (err instanceof LockBusyError) {
+      r.toolsetErrCode = "cache_lock_busy";
+    }
     r.log.print(`toolset preparation failed: ${r.toolsetErr}`);
   }
 }
