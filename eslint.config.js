@@ -22,9 +22,11 @@ const helperEcmaVersion = 2024;
 export default defineConfig(
   // Test projects are not the tool's own code.
   // Agent worktrees under .claude/ are other checkouts of this repository.
+  // .scratch/ is the git-ignored tracker and notes folder.
   // toolset-install/ holds the packages of `npm run test:toolset`.
   globalIgnores([
     ".claude/",
+    ".scratch/",
     "**/testdata/",
     "internal/toolset/npm/",
     "toolset-install/",
