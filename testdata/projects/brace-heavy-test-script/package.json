@@ -1,0 +1,13 @@
+{
+  "name": "brace-heavy-test-script",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: a test script with 18 brace groups, 262,144 test file patterns.",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "mocha test/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}.js"
+  },
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}
