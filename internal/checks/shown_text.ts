@@ -121,6 +121,15 @@ export function shownURL(s: string, what: string): string {
   return shownURLPattern.test(s) ? s : `(${what} with unusual characters)`;
 }
 
+/**
+ * shownImage is the image of a compose service as the project declares it, when
+ * it looks like an image reference (variables such as ${NAME} included),
+ * otherwise a placeholder. An empty text stays empty: no image is declared.
+ */
+export function shownImage(s: string): string {
+  return s === "" ? "" : shownURL(s, "image");
+}
+
 /** shownEnvName is s when it looks like the name of an environment variable, otherwise a placeholder. */
 export function shownEnvName(s: string): string {
   return shownEnvNamePattern.test(s)

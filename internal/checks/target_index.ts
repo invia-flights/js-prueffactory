@@ -33,7 +33,7 @@
 import { join } from "node:path";
 
 import type { Project } from "../discovery/discovery.ts";
-import { errorMessage } from "../gocompat/errors.ts";
+import { readFailure } from "../gocompat/os.ts";
 import {
   type Schema,
   unmarshal as unmarshalJSON,
@@ -134,7 +134,7 @@ export type FileFacts =
   | { kind: "not_regular" }
   /** too_large: a regular file over maxProjectFileBytes. */
   | { kind: "too_large" }
-  /** unreadable: the system call failed; message is Go's text of the error. */
+  /** unreadable: the system call failed; message is why, without a path of the host. */
   | { kind: "unreadable"; message: string };
 
 /** IndexObserver sees what the index does, for tests that count it. */
@@ -272,7 +272,7 @@ export class TargetIndex {
       if (err === errTooLarge) {
         return [{ kind: "too_large" }, noHeavy];
       }
-      return [{ kind: "unreadable", message: errorMessage(err) }, noHeavy];
+      return [{ kind: "unreadable", message: readFailure(err) }, noHeavy];
     }
     observer?.analyse(abs);
     return split(

@@ -16,6 +16,7 @@ import {
 } from "../resultset/types.ts";
 import type { Inventory, Metric } from "../resultset/types.ts";
 import { newMetric } from "../resultset/zero.ts";
+import { readFailure } from "../gocompat/os.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
 import { type Check, register } from "./check.ts";
 import type { Input, Result } from "./input.ts";
@@ -26,7 +27,6 @@ import {
   tooLargeLimitation,
 } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
-import { errorMessage } from "../gocompat/errors.ts";
 import { sourceCodeLinesMetric } from "./names.ts";
 import { Turns } from "./turns.ts";
 
@@ -105,7 +105,7 @@ async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
         continue;
       }
       if (++unreadable === 1) {
-        firstErr = shownPath(f.path) + ": " + errorMessage(err);
+        firstErr = shownPath(f.path) + ": " + readFailure(err);
       }
       continue;
     }

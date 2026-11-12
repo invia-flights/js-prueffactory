@@ -2,7 +2,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join as joinPath } from "node:path";
 
 import { formatFloatV } from "../gocompat/fmt.ts";
-import { GoError, pathError } from "../gocompat/os.ts";
+import { GoError, pathError, readFailure } from "../gocompat/os.ts";
 import {
   compareBytes,
   sortStrings,
@@ -14,7 +14,6 @@ import * as yaml from "../yamlv3/yaml.ts";
 import { interpolate, readDotEnv } from "./compose_env.ts";
 import { cut } from "./nodetestargs.ts";
 import { splitSteps } from "./testchain.ts";
-import { errorMessage } from "../gocompat/errors.ts";
 
 // ComposeService is one service of the project's compose files: either a
 // test Service the Run starts for its test suites, or one it never starts.
@@ -83,7 +82,10 @@ export function startable(s: ComposeService): boolean {
   return s.family !== "" && s.notStarted === null;
 }
 
-// ComposeProblem is a compose file that could not be read.
+// ComposeProblem is a compose file that could not be read. reason names no
+// path of the host: a read error is a short cause such as "permission denied",
+// and a YAML error is the parser's first line (project text, which a Report
+// quotes).
 export interface ComposeProblem {
   path: string;
   reason: string;
@@ -184,7 +186,7 @@ export function readCompose(
     try {
       data = readComposeFile(joinPath(root, name));
     } catch (e) {
-      problems.push({ path: name, reason: errorMessage(e) });
+      problems.push({ path: name, reason: readFailure(e) });
       continue;
     }
     let doc: ComposeDoc;
@@ -249,9 +251,15 @@ export function readComposeFile(path: string): Uint8Array {
   } catch (e) {
     throw pathError("lstat", path, e);
   }
-  if (!info.isFile()) throw new GoError("it is not a regular file");
+  if (!info.isFile())
+    throw new GoError(
+      "it is not a regular file",
+      false,
+      "it is not a regular file",
+    );
   if (info.size > maxComposeBytes) {
-    throw new GoError(`it is larger than ${String(maxComposeBytes)} bytes`);
+    const why = `it is larger than ${String(maxComposeBytes)} bytes`;
+    throw new GoError(why, false, why);
   }
   try {
     return readFileSync(path);

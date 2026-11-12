@@ -23,6 +23,7 @@ import { newLimitation } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { isBinary } from "./quality_size.ts";
 import type { Input, Result } from "./input.ts";
+import { readFailure } from "../gocompat/os.ts";
 import {
   errNotRegular,
   errTooLarge,
@@ -30,7 +31,6 @@ import {
   tooLargeLimitation,
 } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
-import { errorMessage } from "../gocompat/errors.ts";
 import { Turns } from "./turns.ts";
 
 export const qualitySuppressionsID = "quality.suppressions";
@@ -227,7 +227,7 @@ async function runSuppressions(
         continue;
       }
       if (++unreadable === 1) {
-        firstErr = shownPath(f.path) + ": " + errorMessage(err);
+        firstErr = shownPath(f.path) + ": " + readFailure(err);
       }
       continue;
     }
