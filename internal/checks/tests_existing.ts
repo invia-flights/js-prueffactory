@@ -43,7 +43,7 @@ import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { packageInstallID, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
-import { unresolvedServices } from "./services.ts";
+import { invalidServices, unresolvedServices } from "./services.ts";
 import {
   type EventLimits,
   EventReader,
@@ -235,6 +235,10 @@ export async function runSuite(
   const blocked = unresolvedServices(input);
   if (blocked !== null) {
     return blocked;
+  }
+  const invalid = invalidServices(input);
+  if (invalid !== null) {
+    return invalid;
   }
   const tc = input.suite();
   const node = input.context.node;

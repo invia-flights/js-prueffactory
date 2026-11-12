@@ -15,6 +15,7 @@ import { interpolate, readDotEnv } from "./compose_env.ts";
 import { cut } from "./nodetestargs.ts";
 import { splitSteps } from "./testchain.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { shownEnvName } from "../checks/shown_text.ts";
 
 // ComposeService is one service of the project's compose files: either a
 // test Service the Run starts for its test suites, or one it never starts.
@@ -449,8 +450,53 @@ function resolveService(
   s.family = family.name;
   s.versionDiffers = versionDiffers(ref, family);
 
-  [s.env, s.unresolved] = serviceEnvironment(m, dotenv);
+  const [env, unresolved] = serviceEnvironment(m, dotenv);
+  const broken = nulVariables(m, env);
+  if (broken.length > 0) {
+    return notStarted(
+      serviceEnvironmentInvalid,
+      "the environment is not usable: " +
+        broken.join(", ") +
+        (broken.length === 1 ? " has" : " have") +
+        " a NUL byte in its name or value, which a container cannot take",
+    );
+  }
+  [s.env, s.unresolved] = [env, unresolved];
   return s;
+}
+
+/**
+ * serviceEnvironmentInvalid is the code of a Service the Run does not start
+ * because a name or a value of its `environment` holds a NUL byte. It is also
+ * the reason code of a Suite that needs that Service.
+ */
+export const serviceEnvironmentInvalid = "service_environment_invalid";
+
+// maxNamedVariables is how many broken variables the reason names.
+const maxNamedVariables = 5;
+
+// nulVariables names the variables of a merged service whose name or value,
+// interpolated, holds a NUL byte, sorted, at most maxNamedVariables and then
+// the number of the rest. Only names pass the shown-text helper: a value is
+// never part of the text. A name with a NUL byte shows as the helper's
+// placeholder.
+function nulVariables(
+  m: RawService,
+  env: ReadonlyMap<string, string>,
+): string[] {
+  const names = new Set<string>();
+  for (const k of m.env.keys()) {
+    if (k.includes("\0")) names.add(shownEnvName(k));
+  }
+  for (const [k, v] of env) {
+    if (v.includes("\0")) names.add(shownEnvName(k));
+  }
+  const all = sortStrings([...names]);
+  if (all.length <= maxNamedVariables) return all;
+  return [
+    ...all.slice(0, maxNamedVariables),
+    `${String(all.length - maxNamedVariables)} more`,
+  ];
 }
 
 // serviceEnvironment is the `environment` of a merged service with its

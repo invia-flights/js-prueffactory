@@ -69,6 +69,11 @@ export interface ListedService {
   started: boolean;
   /** reason says why the Run does not start it, or "" when it does. */
   reason: string;
+  /**
+   * reason_code is the code of that reason (build_section, no_image,
+   * service_environment_invalid ...), or "" when the Run starts it.
+   */
+  reason_code: string;
   /** init_service is set when the service is an Init service. */
   init_service: ListedInitService | null;
 }
@@ -311,6 +316,7 @@ export const ListingShape: ObjectShape = object<Listing>([
         ["family", string],
         ["started", bool],
         ["reason", string],
+        ["reason_code", string],
         [
           "init_service",
           nullable(
@@ -424,6 +430,7 @@ function listedServices(proj: Project): ListedService[] {
       family: s.family,
       started: startable(s),
       reason: s.notStarted?.reason ?? "",
+      reason_code: s.notStarted?.code ?? "",
       init_service:
         i === undefined
           ? null

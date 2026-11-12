@@ -8,6 +8,7 @@ import { shownCommand } from "../checks/shown_text.ts";
 import {
   type InitService,
   type Project,
+  serviceEnvironmentInvalid,
   startable,
 } from "../discovery/discovery.ts";
 import { sortStrings } from "../gocompat/strings.ts";
@@ -103,6 +104,14 @@ export function reportServices(
     services.push(sv);
   }
   for (const s of proj.services) {
+    if (s.notStarted?.code === serviceEnvironmentInvalid) {
+      limits.push({
+        reason_code: serviceEnvironmentInvalid,
+        check_id: "tests.existing",
+        path: s.definedIn,
+        message: `The Service ${shownService(s.name)} is not started: ${s.notStarted.reason}.`,
+      });
+    }
     if (merged.has(s.name)) {
       if (s.versionDiffers) {
         const f = serviceFamilyNamed(s.family);
