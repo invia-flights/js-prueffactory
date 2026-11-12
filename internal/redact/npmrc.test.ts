@@ -127,8 +127,51 @@ describe("npmrcValues: URLs, comments and references", () => {
     assert.ok(got.includes("sk_prod_77aa ; ci token"), JSON.stringify(got));
   });
 
-  test("a first word under 8 bytes is not registered on its own", () => {
-    assert.deepEqual(read("_authToken=abc123 ; note\n"), ["abc123 ; note"]);
+  test("a first word under 8 bytes is not registered on its own when no note marker cuts it", () => {
+    assert.deepEqual(read("_authToken=abc123 def\n"), ["abc123 def"]);
+  });
+
+  test("a note after ; or #, with or without white space before it, is cut off the token", () => {
+    for (const note of [" ; ci", ";ci", " # ci", "#ci", "\t;ci"]) {
+      const got = read(
+        `//npm.example.test/:_authToken=sk_prod_abc${note} token\n`,
+      );
+      assert.ok(
+        got.includes("sk_prod_abc"),
+        `${JSON.stringify(note)}: ${JSON.stringify(got)}`,
+      );
+    }
+  });
+
+  test("a short token before a note is registered, whatever its length", () => {
+    for (const text of ["_authToken=ab12;note", "_authToken=ab12 # note"]) {
+      assert.ok(read(`${text}\n`).includes("ab12"), text);
+    }
+  });
+
+  test("a reference in the note does not hide the token, and a reference as the token hides nothing else", () => {
+    assert.ok(
+      read("_authToken=sk_prod_abc;${NPM_NOTE}\n").includes("sk_prod_abc"),
+    );
+    assert.ok(
+      read("_authToken=sk_prod_abc #${NPM_NOTE}\n").includes("sk_prod_abc"),
+    );
+    const got = read("_authToken=${NPM_TOKEN};sk_prod_note\n");
+    assert.ok(!got.some((v) => v.includes("${")), JSON.stringify(got));
+    assert.deepEqual(read("_authToken=${NPM_TOKEN} # note\n"), []);
+  });
+
+  test("a quoted value ends at its closing quote and a ; or # inside it belongs to the value", () => {
+    const quoted = read(`_authToken="sk_prod_a;b#c" ; note\n`);
+    assert.ok(quoted.includes("sk_prod_a;b#c"), JSON.stringify(quoted));
+    assert.ok(!quoted.includes("sk_prod_a"), JSON.stringify(quoted));
+    const single = read(`_authToken='sk_prod_77aa' # note\n`);
+    assert.ok(single.includes("sk_prod_77aa"), JSON.stringify(single));
+  });
+
+  test("an escaped ; does not end the token", () => {
+    const got = read("_authToken=sk_prod_a\\;b ; note\n");
+    assert.ok(got.includes("sk_prod_a\\;b"), JSON.stringify(got));
   });
 
   test("a base64 _auth with a note registers the encoded form, the decoded text and the password", () => {

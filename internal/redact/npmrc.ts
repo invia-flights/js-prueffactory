@@ -164,14 +164,12 @@ function entry(line: Buffer, add: (v: Buffer) => void): void {
     return;
   }
   const key = trimSpace(line.subarray(0, eq));
-  const value = trimBytes(trimSpace(line.subarray(eq + 1)), `"'`);
+  const raw = trimSpace(line.subarray(eq + 1));
+  const value = trimBytes(raw, `"'`);
   if (value.length === 0) {
     return;
   }
   urlCredentials(value, add);
-  if (isReference(value)) {
-    return;
-  }
   const kind = hasSuffix(key, "_authToken")
     ? "token"
     : hasSuffix(key, "_password")
@@ -182,11 +180,58 @@ function entry(line: Buffer, add: (v: Buffer) => void): void {
   if (kind === "") {
     return;
   }
-  credential(kind, value, add);
-  const word = firstWord(value);
-  if (word !== null && word.length >= firstWordFloor && !isReference(word)) {
-    credential(kind, word, add);
+  // The candidates: the whole value and the token that stands before a note.
+  // A value that has a reference in it, such as ${NPM_TOKEN}, is no secret;
+  // the check is made on each candidate, so a reference in the note does not
+  // hide the token and a reference as the token does not hide a note.
+  const seen: Buffer[] = [];
+  const take = (c: Buffer): void => {
+    if (c.length === 0 || isReference(c) || seen.some((o) => o.equals(c))) {
+      return;
+    }
+    seen.push(c);
+    credential(kind, c, add);
+  };
+  const token = beforeNote(raw);
+  for (const c of [value, token]) {
+    take(c);
+    const word = firstWord(c);
+    if (word !== null && word.length >= firstWordFloor) {
+      take(word);
+    }
   }
+}
+
+// beforeNote is the token of a value as npm's ini parser reads it: a value
+// that starts with a quote ends at the matching quote, any other value ends
+// at its first ; or # that has no backslash before it (with or without white
+// space before it). The rest is a note. The quotes and the white space around
+// the token are cut.
+function beforeNote(raw: Buffer): Buffer {
+  const q = raw[0];
+  if (q === 0x22 || q === 0x27) {
+    let end = 1;
+    while (end < raw.length && raw[end] !== q) {
+      end += raw[end] === 0x5c ? 2 : 1;
+    }
+    return trimBytes(
+      trimSpace(raw.subarray(1, Math.min(end, raw.length))),
+      `"'`,
+    );
+  }
+  let end = 0;
+  while (end < raw.length) {
+    const c = raw[end];
+    if (c === 0x5c) {
+      end += 2;
+      continue;
+    }
+    if (c === 0x3b || c === 0x23) {
+      break;
+    }
+    end++;
+  }
+  return trimBytes(trimSpace(raw.subarray(0, Math.min(end, raw.length))), `"'`);
 }
 
 // credential adds a credential value and, for the base64 kinds, what it
