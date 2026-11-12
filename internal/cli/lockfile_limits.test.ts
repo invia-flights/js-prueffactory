@@ -211,10 +211,30 @@ test("a Run of all lockfile Checks parses the lockfile of a package once, and tw
   assert.equal(parseCount.lockfiles - beforeTwo, 2);
 });
 
-test("a lockfile that is a symbolic link gets the same answer from every Check that reads it", async (t) => {
+test("a lockfile that is a link inside the project is read like the file it names", async (t) => {
+  // Spec 21 (finding E1): the one reader follows a link that stays inside the
+  // project, so no Check calls the lockfile unreadable.
   const dir = pad(t, { "package.json": manifest });
   writeFileSync(join(dir, "real-lock.json"), lockfileOf(2000));
   symlinkSync("real-lock.json", join(dir, "package-lock.json"));
+
+  const r = await standInRun(t, [
+    "test",
+    dir,
+    "--only",
+    hostLockfileChecks.join(","),
+  ]);
+
+  for (const id of unsupportedChecks) {
+    const c = r.report.checks.find((e) => e.check_id === id);
+    assert.ok(c, id);
+    assert.notEqual(c.reason_code, "lockfile_unreadable", id);
+  }
+});
+
+test("a lockfile that is a link to nothing gets the same answer from every Check that reads it", async (t) => {
+  const dir = pad(t, { "package.json": manifest });
+  symlinkSync("missing-lock.json", join(dir, "package-lock.json"));
 
   const r = await standInRun(t, [
     "test",

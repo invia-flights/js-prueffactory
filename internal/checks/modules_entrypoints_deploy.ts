@@ -3,7 +3,6 @@
 // the project's deployment files start: the jobs and services that a Helm
 // chart, a Kubernetes manifest or a Dockerfile runs with `npm run <script>`,
 // `npm start` or `node <file>`. Nothing is run and no chart is rendered.
-import { join as osJoin } from "node:path";
 
 import { logicalLines } from "../discovery/nodeversion.ts";
 import { MaxScriptDepth, scriptSteps } from "../discovery/testchain.ts";
@@ -291,7 +290,7 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
       return undefined;
     }
     try {
-      return readCapped(osJoin(p.root, f), maxProjectFileBytes);
+      return readCapped(p.root, f, maxProjectFileBytes);
     } catch {
       return undefined;
     }

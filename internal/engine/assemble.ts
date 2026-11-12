@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 
 import { CatalogVersion, ExecutionProfile } from "../checks/catalog.ts";
+import { outsideReadLimitations } from "../checks/readcap.ts";
 import type { Selection } from "../checks/selection.ts";
 import type { Project } from "../discovery/discovery.ts";
 import { second } from "../gocompat/time.ts";
@@ -182,6 +183,9 @@ export function assemble(
   const [services, serviceLimits] = reportServices(r.results, proj);
   s.services = services;
   appendAll(s.limitations, serviceLimits);
+  // The Snapshot keeps no link out of the project, so a read that the
+  // guarded reader refuses for leaving it is a second line of defence at work.
+  appendAll(s.limitations, outsideReadLimitations(snap.dir));
   for (const pkg of proj.packages) {
     for (const l of pkg.limitations) {
       s.limitations.push({

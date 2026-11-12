@@ -9,13 +9,18 @@ import { cut } from "./nodetestargs.ts";
 // the values defined before. The host environment is never consulted. A
 // missing or unreadable file is an empty environment.
 export function readDotEnv(path: string): Map<string, string> {
-  const vars = new Map<string, string>();
   let data: Uint8Array;
   try {
     data = readComposeFile(path);
   } catch {
-    return vars;
+    return new Map();
   }
+  return parseDotEnv(data);
+}
+
+// parseDotEnv reads the bytes of an env file the way readDotEnv does.
+export function parseDotEnv(data: Uint8Array): Map<string, string> {
+  const vars = new Map<string, string>();
   for (const raw of goString(data).replaceAll("\r\n", "\n").split("\n")) {
     let line = trimSpace(raw);
     if (line === "" || line.startsWith("#")) continue;

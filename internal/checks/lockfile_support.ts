@@ -30,7 +30,7 @@ import { newFinding } from "../resultset/zero.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { unsupportedInstallReason } from "./package_install.ts";
 import { type LineIndex, scanKeyLines } from "./lockfile_lines.ts";
-import { readCapped } from "./readcap.ts";
+import { readCapped, relIn } from "./readcap.ts";
 import { shownLockKey } from "./shown_text.ts";
 import { Turns } from "./turns.ts";
 
@@ -98,9 +98,7 @@ export function loadPackage(input: Input): Loaded {
   if (known?.[1] === true) {
     return known[0] as Loaded;
   }
-  const loaded = load(
-    pkg.path === "." ? input.snapshotDir : join(input.snapshotDir, pkg.path),
-  );
+  const loaded = load(input.snapshotDir, pkg.path);
   input.shared?.put(key, loaded);
   return loaded;
 }
@@ -324,7 +322,11 @@ export function readNpmrc(input: Input, pkgDir: string): NpmrcEntry[] {
   for (const dir of dirs) {
     let data: Uint8Array;
     try {
-      data = readCapped(joinPath(dir, ".npmrc"), 1 << 20);
+      data = readCapped(
+        input.snapshotDir,
+        relIn(input.snapshotDir, joinPath(dir, ".npmrc")),
+        1 << 20,
+      );
     } catch {
       continue;
     }

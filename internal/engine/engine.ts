@@ -28,6 +28,7 @@ import type { Duration } from "../gocompat/time.ts";
 import type { Reader } from "../gitstate/gitstate.ts";
 import { defaultLimits, type Limits } from "../limits/limits.ts";
 import type { Logger } from "../progress/progress.ts";
+import { EnvRegistry } from "../redact/envregistry.ts";
 import { newRedactor, type Redactor } from "../redact/redact.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { finalize } from "../resultset/resultset.ts";
@@ -42,6 +43,7 @@ import { assemble } from "./assemble.ts";
 import type { ExecResult } from "./execution.ts";
 import { plan, type Planned } from "./plan.ts";
 import {
+  collectEnvFileSecrets,
   collectNpmrcSecrets,
   collectServiceSecrets,
   explainInvalid,
@@ -191,8 +193,10 @@ export class RunState {
    */
   readonly redactor: Redactor = newRedactor();
   scan: SecretScan = { seen: false, status: "not_started", reason: "" };
-  /** envLeft are the names of .env and Service variables whose values the EnvRule left readable. */
-  envLeft: string[] = [];
+  /** env registers the values of env files and Service environments, and knows which variables stayed readable. */
+  readonly env: EnvRegistry = new EnvRegistry(this.redactor);
+  /** envFilesNotRead counts the env files over the size cap, beyond the file cap or unreadable. */
+  envFilesNotRead = 0;
   prerequisites: string[] = [];
   /** limitations collects Run-level Limitations next to those of Checks. */
   limitations: Limitation[] = [];
@@ -361,6 +365,8 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     // Known before any container runs, so that Checks can redact what a
     // Service logs before they put it in a reason.
     collectServiceSecrets(r, proj);
+    await collectEnvFileSecrets(r, signal);
+    collectNpmrcSecrets(r);
     r.log.print(
       `discovered ${String(proj.packages.length)} package(s) and ${String(proj.files.length)} file(s)`,
     );
@@ -375,7 +381,6 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     }
     r.shared = new Shared();
     await executeAll(r, signal);
-    collectNpmrcSecrets(r);
     await verifyOriginal(r, snap, signal);
     await r.cleanup();
 

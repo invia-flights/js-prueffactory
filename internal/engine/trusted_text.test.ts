@@ -74,6 +74,7 @@ function assembled(
   r.results = results;
   const snap = {
     algorithm: "test",
+    dir: "/nonexistent-snapshot-dir",
     hash: "",
     fileCount: 0,
     excluded: [],
