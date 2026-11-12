@@ -19,11 +19,12 @@ import {
 // Limitation files_not_checked says how many files were left.
 //
 // The stand-in container writes the lines of 120 of 300 files and hangs.
-// A hanging container waits for the limit, so the limits are generous next to
-// the stand-in's answers on a machine that is busy with a lot else.
+// A hanging container waits for the limit, so the table of limits
+// (internal/limits/limits.ts) makes the limit a couple of seconds: the
+// stand-in writes its lines when the container starts, long before that.
 
-const testTimeout = 180_000;
-const limitMs = 10_000;
+const testTimeout = 60_000;
+const limitMs = 2_000;
 
 const total = 300;
 const checkedBeforeTheEnd = 120;
@@ -179,7 +180,7 @@ test(
 
 test(
   "when the Budget ends before the Check's own time limit, the lines written so far stay too",
-  { timeout: 6 * testTimeout },
+  { timeout: testTimeout },
   async (t) => {
     const early = "src/a-early.js";
     const original = project(t, [early]);
@@ -216,8 +217,8 @@ test(
       },
     );
     assert.ok(toHangMs > 0, "the first Run never reached syntax.parse");
-    const reserveMs = Math.max(5_000, 3 * toHangMs);
-    const budgetMs = reserveMs + Math.max(40_000, 12 * toHangMs);
+    const reserveMs = Math.max(1_000, 2 * toHangMs);
+    const budgetMs = reserveMs + Math.max(2_000, 3 * toHangMs);
 
     const r = await standInRun(
       t,
