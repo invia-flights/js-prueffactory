@@ -30,7 +30,7 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { unsupportedInstallReason } from "./package_install.ts";
-import { maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { readCapped } from "./readcap.ts";
 import { shownLockKey } from "./shown_text.ts";
 
 /**
@@ -61,12 +61,47 @@ export function lockfileApplicability(
     return [Applicable, unsupportedInstallReason(c)];
   }
   if (c.package.npmLockfile !== "") {
-    return [Applicable, ""];
+    return [Applicable, unsupportedLockfileReason(c)];
   }
   return [
     NotApplicable,
     id + " examines the npm lockfile, and this package has no lockfile",
   ];
+}
+
+/**
+ * unsupportedLockfileReason explains why the lockfile of a package cannot be
+ * read on the host, for list-checks, or is empty when it can: it is over
+ * 16 MiB, is no regular file, or the package.json is over 16 MiB. The Checks
+ * that read it end unsupported with the same words.
+ */
+export function unsupportedLockfileReason(c: Context): string {
+  const u = c.package?.lockfileUnsupported;
+  return u == null ? "" : "unsupported: " + u.reason;
+}
+
+/**
+ * loadPackage reads the package.json and the lockfile of the package that a
+ * Check runs in. The Run keeps the result for the Context, so that the
+ * lockfile is read and parsed once, however many Checks read it (a Run
+ * without shared results, as in some tests, reads it for each call). Callers
+ * must not change what it returns.
+ */
+export function loadPackage(input: Input): Loaded {
+  const pkg = input.context.package;
+  if (pkg === null) {
+    throw new Error("loadPackage needs a package Context");
+  }
+  const key = "loaded-package:" + input.context.id;
+  const known = input.shared?.get(key);
+  if (known?.[1] === true) {
+    return known[0] as Loaded;
+  }
+  const loaded = load(
+    pkg.path === "." ? input.snapshotDir : join(input.snapshotDir, pkg.path),
+  );
+  input.shared?.put(key, loaded);
+  return loaded;
 }
 
 /**
@@ -190,7 +225,7 @@ export function loadPackageLockfile(
   }
   const dir =
     pkg.path === "." ? input.snapshotDir : join(input.snapshotDir, pkg.path);
-  const loaded = load(dir);
+  const loaded = loadPackage(input);
   if (loaded.lock === null) {
     // Not reachable by the contract of load, but never fail on it.
     const u = loaded.unsupported ?? {
@@ -202,12 +237,6 @@ export function loadPackageLockfile(
       { status: StatusUnsupported, reasonCode: u.code, reason: u.reason },
     ];
   }
-  let raw: Uint8Array | null;
-  try {
-    raw = readCapped(join(dir, loaded.lockfileName), maxProjectFileBytes);
-  } catch {
-    raw = null;
-  }
   return [
     new PackageLockfile(
       input,
@@ -215,7 +244,7 @@ export function loadPackageLockfile(
       loaded,
       loaded.lock,
       join(pkg.path, loaded.lockfileName),
-      raw,
+      loaded.lockRaw,
     ),
     null,
   ];

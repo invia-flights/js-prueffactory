@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { discover } from "../discovery/discovery.ts";
-import { parseLock } from "../lockfile/lockfile.ts";
+import { parseCount, parseLock } from "../lockfile/lockfile.ts";
 import {
   Applicable,
   NotApplicable,
@@ -18,11 +18,14 @@ import { imageRef } from "../toolset/toolset.ts";
 import { Implemented, lookup, PerPackage } from "./catalog.ts";
 import { impl, writeTree } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
+import { producedLockfileKey } from "./package_install.ts";
+import { Shared } from "./shared.ts";
 import {
   dependencyFinding,
   dependencyLockfile,
   depsSecurityID,
   judgeScan,
+  withoutEntries,
 } from "./security_dependencies.ts";
 import {
   compareVersions,
@@ -523,6 +526,17 @@ test("entries that are no registry packages are left out of the scanned lockfile
     filtered.toString().includes('"kept"'),
     "the rest of the lockfile must stay",
   );
+  // The Check scans the lockfile it parsed once: it takes the entries out of that
+  // lock and gets what a second parse of the filtered copy gives.
+  assert.deepEqual(
+    withoutEntries(parseLock(raw), dropped),
+    parseLock(filtered),
+  );
+  assert.deepEqual(
+    [...withoutEntries(parseLock(raw), dropped).packages.keys()],
+    [...parseLock(filtered).packages.keys()],
+    "same entries in the same order",
+  );
 });
 
 test("a lockfile with nothing to drop is scanned as it is", () => {
@@ -638,4 +652,39 @@ test("a long adversarial osv report and lockfile are read in linear time", () =>
     ),
   );
   assert.ok(performance.now() - start < 3000);
+});
+
+test("a lockfile that npm install produced is not parsed when it is over 16 MiB", () => {
+  const shared = new Shared();
+  const input = inputOf(noLockfile, { shared });
+  shared.put(
+    producedLockfileKey(input.context.id),
+    new Uint8Array((16 << 20) + 1),
+  );
+
+  const [src, unsupported] = dependencyLockfile(input);
+
+  assert.equal(src, null);
+  assert.equal(unsupported?.status, StatusUnsupported);
+  assert.equal(unsupported.reasonCode, "lockfile_too_large");
+  assert.equal(unsupported.reason, "the lockfile is larger than 16 MiB");
+});
+
+test("the Checks of a Run parse the lockfile that npm install produced once", () => {
+  const shared = new Shared();
+  const input = inputOf(noLockfile, { shared });
+  shared.put(
+    producedLockfileKey(input.context.id),
+    Buffer.from(
+      `{"lockfileVersion": 3, "packages": {"": {"name": "x"}, ${twoPackages}}}`,
+    ),
+  );
+
+  const before = parseCount.lockfiles;
+  const [first] = dependencyLockfile(input);
+  const [second] = dependencyLockfile(input);
+
+  assert.equal(parseCount.lockfiles - before, 1);
+  assert.equal(first?.lock, second?.lock);
+  assert.equal(first?.lock.packages.size, 3);
 });

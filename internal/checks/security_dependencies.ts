@@ -1,9 +1,11 @@
 import type { Context } from "../discovery/discovery.ts";
 import { formatRFC3339 } from "../gocompat/json.ts";
 import { join } from "../gocompat/path.ts";
-import { compareBytes, toLower } from "../gocompat/strings.ts";
+import { compareBytes, sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
-import { type Lock, parseLock } from "../lockfile/lockfile.ts";
+import { type Entry, type Lock, parseLock } from "../lockfile/lockfile.ts";
+import { lockfileTooLarge } from "../lockfile/load.ts";
+import { maxProjectFileBytes } from "./readcap.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
@@ -44,6 +46,7 @@ import {
 import {
   loadPackageLockfile,
   type PackageLockfile,
+  unsupportedLockfileReason,
 } from "./lockfile_support.ts";
 import {
   packageInstallID,
@@ -79,6 +82,9 @@ function scannable(c: Context): boolean {
   if (c.package === null) {
     return false;
   }
+  if (c.package.lockfileUnsupported !== null) {
+    return false;
+  }
   return c.package.npmLockfile !== "" || c.package.installUnsupported === null;
 }
 
@@ -109,7 +115,7 @@ export const securityDependencies: Check = {
     if (c.package.npmLockfile === "") {
       return [Applicable, unsupportedInstallReason(c)];
     }
-    return [Applicable, ""];
+    return [Applicable, unsupportedLockfileReason(c)];
   },
 
   // Prerequisites asks for the install only when the package has no lockfile.
@@ -540,9 +546,11 @@ function newDependencySource(
   src: Omit<DependencySource, "scanRaw" | "scanLock">,
 ): [DependencySource, null] | [null, Result] {
   try {
-    const [raw] = scannableLockfile(src.raw);
-    const lock = parseLock(raw);
-    return [{ ...src, scanRaw: raw, scanLock: lock }, null];
+    const [raw, dropped] = scannableLockfile(src.raw);
+    return [
+      { ...src, scanRaw: raw, scanLock: withoutEntries(src.lock, dropped) },
+      null,
+    ];
   } catch (err) {
     return [
       null,
@@ -555,6 +563,33 @@ function newDependencySource(
       },
     ];
   }
+}
+
+/**
+ * withoutEntries is the lock without the entries of the given keys, with the
+ * keys in byte order as the filtered copy of scannableLockfile writes them,
+ * so that the Check reads the lockfile it already parsed and not a second
+ * copy of it.
+ */
+export function withoutEntries(lock: Lock, dropped: readonly string[]): Lock {
+  if (dropped.length === 0) {
+    return lock;
+  }
+  const out = new Set(dropped);
+  const packages = new Map<string, Entry>();
+  for (const key of sortStrings([...lock.packages.keys()])) {
+    const e = lock.packages.get(key);
+    if (!out.has(key) && e !== undefined) {
+      packages.set(key, e);
+    }
+  }
+  return { version: lock.version, packages };
+}
+
+/** ParsedLockfile is a lockfile that the Run parsed, with the bytes it parsed. */
+interface ParsedLockfile {
+  raw: Uint8Array;
+  lock: Lock;
 }
 
 /**
@@ -613,20 +648,38 @@ export function dependencyLockfile(
       },
     ];
   }
-  let lock: Lock;
-  try {
-    lock = parseLock(raw);
-  } catch (err) {
+  if (raw.length > maxProjectFileBytes) {
     return [
       null,
       {
         status: StatusUnsupported,
-        reasonCode: "lockfile_unreadable",
-        reason:
-          "the lockfile that npm install produced cannot be used: " +
-          errorMessage(err),
+        reasonCode: lockfileTooLarge.code,
+        reason: lockfileTooLarge.reason,
       },
     ];
+  }
+  // The Checks that read the produced lockfile share one parse of it.
+  const parsedKey = "parsed-produced-lockfile:" + input.context.id;
+  const [known, haveKnown] = input.shared?.get(parsedKey) ?? [undefined, false];
+  let lock: Lock;
+  if (haveKnown && (known as ParsedLockfile).raw === raw) {
+    lock = (known as ParsedLockfile).lock;
+  } else {
+    try {
+      lock = parseLock(raw);
+    } catch (err) {
+      return [
+        null,
+        {
+          status: StatusUnsupported,
+          reasonCode: "lockfile_unreadable",
+          reason:
+            "the lockfile that npm install produced cannot be used: " +
+            errorMessage(err),
+        },
+      ];
+    }
+    input.shared?.put(parsedKey, { raw, lock } satisfies ParsedLockfile);
   }
   return newDependencySource({
     raw,

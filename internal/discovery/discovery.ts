@@ -92,6 +92,11 @@ export class Package {
   // dependencies: another package manager, or an npm workspace. Everything
   // that needs the installed dependencies is unsupported too.
   installUnsupported: Unsupported | null = null;
+  // lockfileUnsupported is set when the Checks that read the npm lockfile on
+  // the host cannot: the lockfile is over 16 MiB or no regular file, or the
+  // package.json is over 16 MiB. package.install and the Checks that need
+  // only the installed tree are not affected by the lockfile.
+  lockfileUnsupported: Unsupported | null = null;
   // nodeChoice is the Node version and image variant the package runs on,
   // where they came from, and whether the version is unsupported.
   nodeChoice: NodeChoice = newNodeChoice();

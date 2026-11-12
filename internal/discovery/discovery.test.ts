@@ -312,7 +312,7 @@ test("discover never follows a symlink out of the root", () => {
 // os.ReadFile (install.go:28, testfiles.go:77,99), which follows every
 // link. The port follows a link that stays inside the project and refuses
 // one that leaves it (and says so), and reads up to 16 MiB; see traps.md.
-test("a package.json linked out of the project or over 16 MiB is never read for install or test decisions", () => {
+test("a package.json linked out of the project or over 16 MiB is never read for install or test decisions, and one over 16 MiB makes the package unsupported", () => {
   const manifest = {
     packageManager: "pnpm@9.0.0",
     workspaces: ["sub"],
@@ -361,7 +361,14 @@ test("a package.json linked out of the project or over 16 MiB is never read for 
         name,
       );
     } else {
-      assert.equal(top.installUnsupported, null, name);
+      // Spec 15 (X12): a package.json over 16 MiB makes the package
+      // unsupported, for install and for the lockfile Checks.
+      const unsupported = {
+        code: "manifest_too_large",
+        reason: "package.json is larger than 16 MiB",
+      };
+      assert.deepEqual(top.installUnsupported, unsupported, name);
+      assert.deepEqual(top.lockfileUnsupported, unsupported, name);
     }
     assert.equal(top.tests, null, `${name}: scripts.test is not read`);
     assert.equal(top.mochaDependency, false, `${name}: mocha is not read`);
