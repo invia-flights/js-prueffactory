@@ -180,7 +180,10 @@ test(
 
 test(
   "when the Budget ends before the Check's own time limit, the lines written so far stay too",
-  { timeout: testTimeout },
+  // Two Runs, and the second lasts its whole Budget of about six times the
+  // time that a loaded machine needs to reach the container: a fixed
+  // minute is not enough there. The timeout is no part of what the test pins.
+  { timeout: 5 * testTimeout },
   async (t) => {
     const early = "src/a-early.js";
     const original = project(t, [early]);
