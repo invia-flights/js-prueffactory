@@ -183,6 +183,7 @@ export class RunState {
   cancelled = false;
 
   #cleaned = false;
+  #warnedTmpDir = false;
   #aborted = false;
   // #removing is the removal in progress: one at a time.
   #removing: Promise<void> = Promise.resolve();
@@ -253,8 +254,13 @@ export class RunState {
       if (this.tmpDir !== "") {
         try {
           rmSync(this.tmpDir, { recursive: true, force: true });
-        } catch {
-          // as Go's os.RemoveAll, whose error the engine ignores
+        } catch (err) {
+          if (!this.#warnedTmpDir) {
+            this.#warnedTmpDir = true;
+            this.log.print(
+              `warning: could not remove the temporary folder ${this.tmpDir}: ${errorMessage(err)}`,
+            );
+          }
         }
       }
     });

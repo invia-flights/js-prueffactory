@@ -9,6 +9,7 @@ import type { Selection } from "../checks/selection.ts";
 import { base } from "../gocompat/path.ts";
 import type { Driver } from "../docker/driver.ts";
 import { ownProcessStart, processNamespace } from "../docker/procid.ts";
+import { sweepTempFolders as sweepTemp } from "../docker/tempfolders.ts";
 import {
   ErrAborted,
   ErrInterruptedBeforeTheRun,
@@ -298,6 +299,7 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
     ),
   });
   await sweepLeftovers(signal, scoped, host, log);
+  await sweepTempFolders(signal, plan.tempDir, plan.runID, host, log);
   if (signal.aborted) {
     return interruptedBeforeTheRun(stderr);
   }
@@ -381,6 +383,38 @@ async function sweepLeftovers(
   if (error !== undefined && !signal.aborted) {
     log.print(
       `warning: could not sweep every leftover of dead Runs: ${errorMessage(error)}`,
+    );
+  }
+}
+
+/**
+ * sweepTempFolders removes the temporary folders that dead Runs left. It never
+ * fails the Run: a sweep that cannot finish only warns.
+ */
+async function sweepTempFolders(
+  signal: AbortSignal,
+  tempDir: string,
+  runID: string,
+  host: string,
+  log: Logger,
+): Promise<void> {
+  let removed: readonly string[] = [];
+  let error: unknown;
+  try {
+    const res = await sweepTemp(tempDir, signal, new Date(), host, runID);
+    removed = res.removed;
+    error = res.error;
+  } catch (err) {
+    error = err;
+  }
+  if (removed.length > 0) {
+    log.print(
+      `removed ${String(removed.length)} leftover temporary folder(s) of dead Runs`,
+    );
+  }
+  if (error !== undefined && !signal.aborted) {
+    log.print(
+      `warning: could not sweep every temporary folder of dead Runs: ${errorMessage(error)}`,
     );
   }
 }
