@@ -206,8 +206,14 @@ export class Decoder {
     else this.moreErrors++;
   }
 
+  // addDuplicateKey keeps a message of a duplicate key while the list has
+  // room and fewer than maxDuplicateKeyMessages of them are kept; every other
+  // one is counted as a duplicate key left out, never as another error.
   private addDuplicateKey(message: string): void {
-    if (this.duplicateKeyMessages < maxDuplicateKeyMessages) {
+    if (
+      this.duplicateKeyMessages < maxDuplicateKeyMessages &&
+      this.terrors.length < maxErrorMessages
+    ) {
       this.duplicateKeyMessages++;
       this.addError(message);
     } else {

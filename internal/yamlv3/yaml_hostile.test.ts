@@ -98,6 +98,26 @@ test("repeated keys and type errors together keep both caps", () => {
   assert.equal(got.at(-1)?.startsWith("and "), true);
 });
 
+test("duplicate keys that come after the 100 messages are full count as more duplicate keys, not as more errors", () => {
+  const doc = "- {a: 1}\n".repeat(100) + "- {a: 1, a: 2}\n".repeat(5);
+  const got = lines(failure(doc, strings));
+  assert.equal(got.length, 101);
+  assert.equal(got.filter((l) => l.includes("already defined")).length, 0);
+  assert.equal(got[100], "and 5 more duplicate keys");
+});
+
+test("duplicate keys that straddle the cap of 100 messages show the ones that fit and count the rest", () => {
+  const doc = "- {a: 1}\n".repeat(97) + "- {a: 1, a: 2}\n".repeat(4);
+  const got = lines(failure(doc, strings));
+  assert.equal(got.length, 101);
+  assert.deepEqual(got.slice(97, 100), [
+    'line 98: mapping key "a" already defined at line 98',
+    'line 99: mapping key "a" already defined at line 99',
+    'line 100: mapping key "a" already defined at line 100',
+  ]);
+  assert.equal(got[100], "and 1 more duplicate keys");
+});
+
 test("one key 8,000 times (176 KB) is refused in well under a second", () => {
   const text = "image: 0123456789012\n".repeat(8000);
   const start = performance.now();
