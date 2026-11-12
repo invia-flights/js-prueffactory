@@ -84,7 +84,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
    js-prueffactory list-checks testdata/projects/failing-test
    ```
 
-   It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. A package whose tests the tool cannot run shows the reason here.
+   It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. `tool_error` means the Check failed while the tool decided whether it applies, a bug of the tool and not of your project: the row says so, followed by the name of the error's class, and stderr gets one warning with the Check ID and the stack for a bug report. `list-checks` still exits 0 and every other row is unaffected. A Run reports that execution as `tool_error` with reason code `internal_error`, without running the Check, and exits 2 unless a Gate fires; a Check the Selection leaves out is reported as left out, and the exit code does not change. A package whose tests the tool cannot run shows the reason here.
 
 2. Run the Checks.
 
@@ -386,7 +386,7 @@ A Check execution has independent fields, so a crashed tool never reads as a fai
 
 | Field | Values |
 |---|---|
-| Applicability | `applicable`, `not_applicable`, `unknown` |
+| Applicability | `applicable`, `not_applicable`, `unknown`. `list-checks` also shows `tool_error` for a Check that failed while the tool decided whether it applies; the Report then has `unknown` and the execution status `tool_error` with reason code `internal_error`. |
 | Execution status | `not_started`, `completed`, `partial`, `blocked`, `unsupported`, `timed_out`, `budget_exhausted`, `cancelled`, `tool_error`, `infrastructure_error` |
 | Outcome | `passed` (completed, no Findings), `failed` (a Gate fired), `observations_only` (Findings but no Gate), `unknown` |
 | Test case outcome | `passed`, `failed`, `skipped`, `todo`, `never_run` |
