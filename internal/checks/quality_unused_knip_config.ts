@@ -42,7 +42,8 @@ export function hasOwnKnipConfig(input: Input): boolean {
   let data: Uint8Array;
   try {
     data = readCapped(
-      osJoin(input.snapshotDir, pkg.path, "package.json"),
+      input.snapshotDir,
+      osJoin(pkg.path, "package.json"),
       maxProjectFileBytes,
     );
   } catch {

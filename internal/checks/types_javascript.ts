@@ -1,5 +1,3 @@
-import { join as osJoin } from "node:path";
-
 import type { Context, FileClass, Package } from "../discovery/discovery.ts";
 import { isTypeScript, Source } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
@@ -33,7 +31,7 @@ import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { cutList, tail } from "./cut_text.ts";
-import { eslintCandidate, packageFolder } from "./eslint_run.ts";
+import { eslintCandidate, packageRel } from "./eslint_run.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -42,7 +40,7 @@ import {
   workMount,
   workPath,
 } from "./package_install.ts";
-import { lstatRegular } from "./readcap.ts";
+import { regularSize } from "./readcap.ts";
 import { rawJSON, repoFinding } from "./repo_findings.ts";
 import { unreadableResult, tooLargeResult } from "./tool_output.ts";
 import { atoiClamped } from "../gocompat/strconv.ts";
@@ -278,7 +276,8 @@ export function targetsOfClass(input: Input, class_: FileClass): string[] {
       continue;
     }
     if (
-      lstatRegular(osJoin(packageFolder(input), f.packageRel)) === undefined
+      regularSize(input.snapshotDir, packageRel(input, f.packageRel)) ===
+      undefined
     ) {
       continue;
     }
@@ -544,7 +543,9 @@ export function typesNodeLoadsJSON(
   }
   const dir = join(pathDir(rel), specifier);
   for (const candidate of [dir + ".json", join(dir, "index.json")]) {
-    if (lstatRegular(osJoin(packageFolder(input), candidate)) !== undefined) {
+    if (
+      regularSize(input.snapshotDir, packageRel(input, candidate)) !== undefined
+    ) {
       return { specifier, resolvesTo: candidate };
     }
   }

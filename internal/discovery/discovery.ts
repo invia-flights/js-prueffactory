@@ -19,6 +19,7 @@ import {
   type ComposeProblem,
   type ComposeService,
   readCompose,
+  type ServiceEnvironment,
 } from "./compose.ts";
 import { readDotEnv } from "./compose_env.ts";
 import type { GeneratorScript } from "./generators.ts";
@@ -161,6 +162,9 @@ export class Project {
   // initServices are the services among them that the Run does not start
   // and that prepare a Service it does start, by name.
   initServices: InitService[] = [];
+  // serviceEnvironments hold the `environment` of every service of the
+  // compose files, started or not, for the redaction of its secrets.
+  serviceEnvironments: ServiceEnvironment[] = [];
   // dotEnv holds the variables of the project's .env file. They feed the
   // interpolation of compose files, and the Report redacts the secret ones.
   dotEnv = new Map<string, string>();
@@ -280,7 +284,8 @@ function* discovering(root: string): Steps<Project> {
   }
   proj.files = files;
 
-  [proj.services, proj.composeProblems] = readCompose(root);
+  [proj.services, proj.composeProblems, proj.serviceEnvironments] =
+    readCompose(root);
   proj.dotEnv = readDotEnv(join(root, ".env"));
   yield;
   yield* readInstallInfo(root, proj.packages);

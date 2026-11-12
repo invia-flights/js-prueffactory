@@ -264,7 +264,7 @@ export class TargetIndex {
     observer?.read(abs);
     let data: Uint8Array;
     try {
-      data = readCapped(abs, maxProjectFileBytes);
+      data = readCapped(this.root, rel, maxProjectFileBytes);
     } catch (err) {
       if (err === errNotRegular) {
         return [{ kind: "not_regular" }, noHeavy];
