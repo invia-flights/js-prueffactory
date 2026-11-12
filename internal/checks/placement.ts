@@ -61,7 +61,7 @@ export function applicabilityWarning(
 
 // classNameOf names the class of a thrown value. Anything that is not a plain
 // identifier counts as "Error", so that a name never carries project text.
-function classNameOf(v: unknown): string {
+export function classNameOf(v: unknown): string {
   if (typeof v === "object" && v !== null) {
     const name = (v as { constructor?: { name?: unknown } }).constructor?.name;
     if (typeof name === "string" && /^[A-Za-z_$][\w$]{0,63}$/.test(name)) {

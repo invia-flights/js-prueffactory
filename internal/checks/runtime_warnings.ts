@@ -24,7 +24,11 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { redactedOneLine, redactedShorten } from "./cut_redacted.ts";
+import {
+  redactedErrorText,
+  redactedQuotedTitle,
+  redactedShorten,
+} from "./cut_redacted.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
 import {
@@ -656,6 +660,11 @@ function warningFinding(input: Input, w: RawWarning): Finding {
   if (w.code !== "") {
     kind += " " + w.code;
   }
+  // The name and the code are letters and digits that the project chose, and
+  // nothing limits how many. The fingerprint has them whole.
+  const shownKind =
+    redactedShorten(input.redactor, w.name, 60) +
+    (w.code === "" ? "" : " " + redactedShorten(input.redactor, w.code, 40));
 
   const head = input.manifestPath();
   let at: Frame = { path: head, line: 0, col: 0 };
@@ -664,7 +673,7 @@ function warningFinding(input: Input, w: RawWarning): Finding {
     at = frames[0];
   }
 
-  let message = `Node printed the ${kind} while the tests ran, and it comes from ${origin}: ${redactedOneLine(input.redactor, w.message, 400)}`;
+  let message = `Node printed the ${shownKind} while the tests ran, and it comes from ${origin}: ${redactedErrorText(input.redactor, w.message, 400)}`;
   if (at.path !== head) {
     message += ` The first frame in the project is ${shownPath(at.path)}.`;
   }
@@ -691,11 +700,7 @@ function warningFinding(input: Input, w: RawWarning): Finding {
     kind: KindDefect,
     severity,
     confidence: ConfidenceConfirmed,
-    title: redactedShorten(
-      input.redactor,
-      kind + ": " + redactedOneLine(input.redactor, w.message, 140),
-      200,
-    ),
+    title: `${shownKind}: ${redactedQuotedTitle(input.redactor, w.message, 200)}`,
     message,
     locations: [input.location("primary", at.path, at.line, at.col)],
     evidence: [

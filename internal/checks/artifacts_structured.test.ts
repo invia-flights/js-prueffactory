@@ -1,6 +1,8 @@
 // artifacts.structured on made-up projects (Go: artifacts_structured_test.go).
 // The Check is native, so no Docker is involved.
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { compareBytes } from "../gocompat/strings.ts";
@@ -28,8 +30,10 @@ interface StructuredRun {
 async function runStructured(
   t: TestContext,
   files: Record<string, string>,
+  afterDiscovery?: (root: string) => void,
 ): Promise<StructuredRun> {
   const proj = tree(t, files);
+  afterDiscovery?.(proj.root);
   const c = impl("artifacts.structured");
   const context = projectContext(proj);
   const [applicability, reason] = c.applicability(proj, context);
@@ -400,4 +404,31 @@ test("the YAML line pattern on an adversarial parser message", () => {
   // RE2's \s has no \v: the vertical tab stays in the message.
   assert.equal(yamlParseError(data, "line 3:\vx").message, "\vx");
   assert.ok(performance.now() - started < 5_000);
+});
+
+test("a file that cannot be read is named by its project path and the cause, never by a path of the host", async (t) => {
+  let folder = "";
+  const r = await runStructured(
+    t,
+    { "data/a.json": "{}", "data/b.json": "{}" },
+    // The file is gone when the Check reads it (a Snapshot folder that changes).
+    (root) => {
+      folder = root;
+      rmSync(join(root, "data/a.json"));
+    },
+  );
+  assert.ok(r.result);
+  assert.equal(r.result.status, "partial");
+  assert.equal(r.result.reasonCode, "check_could_not_run_on_some_files");
+  assert.match(
+    r.result.reason ?? "",
+    /^1 of 2 files could not be read, for example data\/a\.json: [a-z ]+$/,
+  );
+  assert.notEqual(folder, "");
+  assert.equal(
+    (r.result.reason ?? "").includes(folder),
+    false,
+    r.result.reason,
+  );
+  assert.ok(!(r.result.reason ?? "").includes("lstat"), r.result.reason);
 });

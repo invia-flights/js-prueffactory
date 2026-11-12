@@ -2,7 +2,7 @@
 // suites run once more with --unhandled-rejections=strict, and the tests that
 // only fail there are reported.
 import { newFingerprint } from "../resultset/fingerprint.ts";
-import { quote, withoutControls } from "../resultset/quote.ts";
+import { quote } from "../resultset/quote.ts";
 import {
   ConfidenceLikely,
   type Evidence,
@@ -20,11 +20,7 @@ import { newFinding, newMetric } from "../resultset/zero.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { type Check, register } from "./check.ts";
-import {
-  redactedOneLine,
-  redactedShorten,
-  redactedTail,
-} from "./cut_redacted.ts";
+import { redactedQuotedTitle, redactedTail } from "./cut_redacted.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
 import { errText, type SuiteEvents, type TestErr } from "./test_events.ts";
@@ -388,8 +384,8 @@ function rejectionFinding(
     confidence: ConfidenceLikely,
     title:
       "Test fails with strict unhandled rejections: " +
-      redactedOneLine(input.redactor, withoutControls(title), 200),
-    message: `The test ${quote(redactedShorten(input.redactor, title, 200))} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. Await the promise, return it or give it a catch handler, then run the test again.`,
+      redactedQuotedTitle(input.redactor, title),
+    message: `The test ${redactedQuotedTitle(input.redactor, title)} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. Await the promise, return it or give it a catch handler, then run the test again.`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(runtimeUnhandledRejectionsID),
     limitations: [],

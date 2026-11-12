@@ -9,6 +9,7 @@
 // managers. A lockfile that this release cannot read (version 1, another
 // package manager, workspaces) is no defect: the Check is partial and says
 // why.
+import { readFailure } from "../gocompat/os.ts";
 import { base, join } from "../gocompat/path.ts";
 import {
   check as checkConsistency,
@@ -37,10 +38,11 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import type { Input, Result } from "./input.ts";
+import { type Input, type Result, untrusted } from "./input.ts";
 import { loadPackage } from "./lockfile_support.ts";
 import { ruleLockfileMissing } from "./names.ts";
 import { errTooLarge } from "./readcap.ts";
+import { shownPackage, shownPath, shownRange } from "./shown_text.ts";
 
 export const packageManifestID = "package.manifest";
 
@@ -91,7 +93,7 @@ function runManifest(input: Input): Result {
   }
   if (loaded.manifestErr !== null) {
     if (!(loaded.manifestErr instanceof SyntaxError)) {
-      return readFailure(res, rel("package.json"), loaded.manifestErr);
+      return readFailed(res, rel("package.json"), loaded.manifestErr);
     }
     res.findings.push(
       syntaxFinding(
@@ -105,7 +107,7 @@ function runManifest(input: Input): Result {
   }
   if (loaded.lockErr !== null) {
     if (!(loaded.lockErr instanceof SyntaxError)) {
-      return readFailure(res, rel(loaded.lockfileName), loaded.lockErr);
+      return readFailed(res, rel(loaded.lockfileName), loaded.lockErr);
     }
     res.findings.push(
       syntaxFinding(
@@ -152,11 +154,12 @@ function runManifest(input: Input): Result {
   return res;
 }
 
-// readFailure turns a file that exists but cannot be read into a tool error.
-function readFailure(res: Result, file: string, err: Error): Result {
+// readFailed turns a file that exists but cannot be read into a tool error.
+// The reason names the project path and the cause, never a path of the host.
+function readFailed(res: Result, file: string, err: Error): Result {
   res.status = StatusToolError;
   res.reasonCode = "read_failed";
-  res.reason = `cannot read ${file}: ${err.message}`;
+  res.reason = `cannot read ${shownPath(file)}: ${readFailure(err)}`;
   return res;
 }
 
@@ -189,7 +192,14 @@ function syntaxFinding(
   f.severity = SeverityError;
   f.gate = true;
   f.title = title;
-  f.message = `npm cannot read this file, so nothing can be installed from it: ${se.detail}.`;
+  if (se.detailHoldsProjectText) {
+    // The parser's message names a key of the file: the Evidence has it.
+    f.message =
+      "npm cannot read this file, so nothing can be installed from it. A field has the wrong type; the parser's message is in the Evidence.";
+    f.evidence = [untrusted("parser_message", se.detail, "package.json")];
+  } else {
+    f.message = `npm cannot read this file, so nothing can be installed from it: ${se.detail}.`;
+  }
   f.locations = [input.location("primary", file, se.line, se.column)];
   return f;
 }
@@ -214,14 +224,22 @@ function mismatchFinding(
   f.gate = true;
   f.expected = m.specifier;
   f.locations = [input.location("primary", manifestFile, 0, 0)];
+  f.evidence = [
+    untrusted("dependency_name", m.name, "package.json"),
+    untrusted("dependency_range", m.specifier, "package.json"),
+  ];
+  // The name and the range are project text: the message shows them only
+  // when they look like a name and a range.
+  const dep = `${shownPackage(m.name)}@${shownRange(m.specifier)}`;
   if (m.kind === MissingDependency) {
     f.title = "The lockfile does not contain a dependency of package.json";
-    f.message = `${base(manifestFile)} declares ${m.name}@${m.specifier} in ${m.section}, but ${lockName} does not install it, so \`npm ci\` fails.`;
+    f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} does not install it, so \`npm ci\` fails.`;
     f.actual = "not in " + lockName;
   } else {
     f.title = "A dependency specifier differs from the lockfile";
-    f.message = `${base(manifestFile)} declares ${m.name}@${m.specifier} in ${m.section}, but ${lockName} records ${m.lockSpecifier}, so \`npm ci\` fails.`;
+    f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} records ${shownRange(m.lockSpecifier)}, so \`npm ci\` fails.`;
     f.actual = m.lockSpecifier;
+    f.evidence.push(untrusted("lockfile_range", m.lockSpecifier, lockName));
   }
   return f;
 }

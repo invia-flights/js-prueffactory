@@ -116,18 +116,55 @@ export function createTemp(dir: string, prefix: string): [number, string] {
 
 // GoError carries the text a Go error would print, and whether Go's
 // errors.Is(err, fs.ErrNotExist) holds for it.
+//
+// bare is the same text without any path of the machine, for an error that
+// names one ("permission denied" for "open /x: permission denied"), or "" for
+// an error whose text is not known to be free of paths. readFailure uses it.
 export class GoError extends Error {
   readonly notExist: boolean;
-  constructor(message: string, notExist = false) {
+  readonly bare: string;
+  constructor(message: string, notExist = false, bare = "") {
     super(message);
     this.name = "GoError";
     this.notExist = notExist;
+    this.bare = bare;
   }
 }
 
+/**
+ * readFailure says why a file could not be read in words that name no path of
+ * the machine that ran the tool: "permission denied", "no such file or
+ * directory". A Report shows it in a reason or a message next to the
+ * project-relative path; the raw text of the error ("lstat /tmp/x/a.js: ...")
+ * would give away where the tool keeps its Snapshot. An error that is not a
+ * system error reads "the file could not be read".
+ */
+export function readFailure(err: unknown): string {
+  if (err instanceof GoError) {
+    return err.bare === "" ? unreadableFile : err.bare;
+  }
+  const code = errnoCode(err);
+  if (code === "") {
+    return unreadableFile;
+  }
+  const own = errnoTexts[code];
+  if (own !== undefined) {
+    return process.platform === "darwin" ? own[0] : own[1];
+  }
+  return /^E[A-Z0-9]{1,20}$/.test(code)
+    ? `${unreadableFile} (${code})`
+    : unreadableFile;
+}
+
+const unreadableFile = "the file could not be read";
+
 // pathError is Go's *fs.PathError for a failed system call on path.
 export function pathError(op: string, path: string, err: unknown): GoError {
-  return new GoError(`${op} ${path}: ${errnoText(err)}`, isNotExist(err));
+  return new GoError(
+    `${op} ${path}: ${errnoText(err)}`,
+    isNotExist(err),
+    readFailure(err),
+  );
 }
 
 // isNotExist is errors.Is(err, fs.ErrNotExist) for a Node system error.

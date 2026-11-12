@@ -1,9 +1,13 @@
 // Compose Services: the project's compose files tell which test Services a
 // Run starts. Discovery only reads the files, never runs anything.
 import assert from "node:assert/strict";
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 
-import { project } from "./discovery.testutil.ts";
+import { project, tempDir, writeFiles } from "./discovery.testutil.ts";
+import { discover } from "./discovery.ts";
 import type { ComposeService, Project } from "./discovery.ts";
 
 function serviceOf(p: Project, name: string): ComposeService {
@@ -389,6 +393,21 @@ test("an environment entry nested 33 levels reports a variable the tool could no
   assert.deepEqual(at(32).unresolved, ["a value nested deeper than 32 levels"]);
   assert.deepEqual(at(20_000).unresolved, [
     "a value nested deeper than 32 levels",
+  ]);
+});
+
+test("a compose file that cannot be read is noted without the path of the host", (t) => {
+  if (process.getuid?.() === 0) {
+    t.skip("a user that may read every file");
+    return;
+  }
+  const root = tempDir();
+  writeFiles(root, { "compose.yml": "services:\n  a:\n    image: redis:7\n" });
+  chmodSync(join(root, "compose.yml"), 0o000);
+  const p = discover(root);
+  chmodSync(join(root, "compose.yml"), 0o600);
+  assert.deepEqual(p.composeProblems, [
+    { path: "compose.yml", reason: "permission denied" },
   ]);
 });
 

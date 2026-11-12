@@ -1,0 +1,15 @@
+# Dependabot watches the folder of the toolset's lockfile, the one that holds the
+# tools which parse the projects inside the containers. A pull request for it is
+# closed, not merged: the lockfile changes only through the steps in AGENTS.md
+# ("Changing the toolset's lockfile"). The limit of 0 turns the routine version
+# updates off; only the security updates for known advisories open a pull
+# request, and each one says which package to move.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /internal/toolset/npm
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
