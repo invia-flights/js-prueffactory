@@ -137,8 +137,11 @@ function structuredReports(input: Input, rel: string): boolean {
  * or Swagger 2.0 without `paths`, or null for any other file.
  */
 function fragmentOf(input: Input, rel: string): Uint8Array | null {
-  const facts = targetIndex(input.project).file(rel);
-  return facts.kind === "read" ? (facts.openAPI?.fragment ?? null) : null;
+  const index = targetIndex(input.project);
+  const facts = index.file(rel);
+  return facts.kind === "read" && facts.openAPI?.isFragment === true
+    ? index.fragment(rel)
+    : null;
 }
 
 /** workDirIn is the folder of a file below the mount of a volume. */

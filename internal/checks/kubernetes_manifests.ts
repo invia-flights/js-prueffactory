@@ -78,11 +78,11 @@ export function visitKubernetesManifests(
       tooLarge.push(f.path);
       continue;
     }
-    if (facts.kind === "read" && facts.manifestDocs !== null) {
+    if (facts.kind === "read" && facts.manifest) {
       if (facts.tooDeep) {
         tooDeep.push(f.path);
       }
-      visit(f.path, facts.manifestDocs, facts.tooDeep);
+      visit(f.path, index.manifestDocs(f.path), facts.tooDeep);
     }
   }
   return sortStrings(tooLarge);

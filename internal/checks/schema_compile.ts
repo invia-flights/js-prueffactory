@@ -150,18 +150,20 @@ export function schemaTargets(
     if (facts.kind !== "read" || facts.schema === null) {
       continue;
     }
-    const { draft, json, tooDeep: deep } = facts.schema;
+    const { draft, tooDeep: deep, convertible } = facts.schema;
     if (deep) {
       tooDeep.push(f.path);
       continue;
     }
-    if (json === null) {
+    if (!convertible) {
       continue;
     }
-    if (
-      targets.length >= maxSchemaFiles ||
-      total + json.length > maxSchemaTotalBytes
-    ) {
+    if (targets.length >= maxSchemaFiles) {
+      over.push(f.path);
+      continue;
+    }
+    const json = index.schemaJson(f.path);
+    if (total + json.length > maxSchemaTotalBytes) {
       over.push(f.path);
       continue;
     }

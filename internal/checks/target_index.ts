@@ -9,10 +9,13 @@
 // releases it when the Run ends, and list-checks when it has printed. The
 // first question about a file reads it, with the read cap, and analyses it
 // once: one parse of the text, the depth guard of document_depth.ts, and every
-// fact below that a Check asks. The text is not kept. Of the parsed documents
-// the index keeps those of Kubernetes manifests, which the Checks that
-// look into deployment files read, and the JSON of a schema; everything else
-// is a small answer.
+// fact below that a Check asks. The text is not kept, and for every file the
+// index keeps small answers only. What is large (the parsed documents of a
+// Kubernetes manifest, which the Checks that look into deployment files
+// read, the JSON of a schema and the copy of an OpenAPI fragment) it keeps up
+// to retainBudgetBytes of source files in all, so that many large files do not
+// add up to gigabytes. For a file beyond the budget the question that needs
+// the large part reads and parses the file again.
 //
 // What counts as a target stays with each Check; the index only answers the
 // questions the Checks put to it, and its answers are what each Check's own
@@ -49,13 +52,14 @@ import {
 /** SchemaFacts say that a file is a JSON Schema of a known draft. */
 export interface SchemaFacts {
   draft: string;
-  /**
-   * json is the schema as JSON, also for a YAML file. It is null for a
-   * document that JSON cannot hold (Go's Marshal fails) and for one that
-   * tooDeep says nests deeper than the depth guard allows.
-   */
-  json: Uint8Array | null;
+  /** tooDeep says the schema nests deeper than the depth guard allows. */
   tooDeep: boolean;
+  /**
+   * convertible says the schema can be given to Ajv as JSON (schemaJson): it
+   * is neither too deep nor a document that JSON cannot hold (Go's Marshal
+   * fails).
+   */
+  convertible: boolean;
 }
 
 /** OpenAPIFacts say that a file has a top-level `openapi` or `swagger` key. */
@@ -63,11 +67,10 @@ export interface OpenAPIFacts {
   /** remoteRef says the file has a `$ref` to an http or https URL. */
   remoteRef: boolean;
   /**
-   * fragment is the copy that api.lint gives Redocly in place of a file of
-   * OpenAPI 3.0 or Swagger 2.0 without `paths`, or null for any other file
-   * (see api_fragments.ts).
+   * isFragment says that api.lint lints a copy of the file, see fragment and
+   * api_fragments.ts.
    */
-  fragment: Uint8Array | null;
+  isFragment: boolean;
 }
 
 /** ReadFacts are what the index knows about a file it read. */
@@ -84,11 +87,33 @@ export interface ReadFacts {
   /** schema is set for a file that is a schema of a known draft, up to maxSchemaBytes. */
   schema: SchemaFacts | null;
   /**
-   * manifestDocs are the documents of a YAML file that has a Kubernetes
-   * document, as far as they parse, or null for any other file.
+   * manifest says that a YAML file has a Kubernetes document; manifestDocs
+   * has its documents.
    */
-  manifestDocs: yaml.Node[] | null;
+  manifest: boolean;
 }
+
+/**
+ * Heavy is what the index keeps of a file besides its small facts: the parsed
+ * documents of a Kubernetes manifest, the JSON of a schema and the copy of an
+ * OpenAPI fragment. The index holds these only up to its budget of source
+ * bytes; for a file beyond it, the next question reads and parses the file
+ * again.
+ */
+interface Heavy {
+  docs: yaml.Node[] | null;
+  schemaJson: Uint8Array | null;
+  fragment: Uint8Array | null;
+}
+
+/** noHeavy is a file with nothing worth keeping. */
+const noHeavy: Heavy = { docs: null, schemaJson: null, fragment: null };
+
+/**
+ * retainBudgetBytes is how many bytes of source files the index keeps the
+ * Heavy part of: parsed documents are many times the size of their text.
+ */
+export const retainBudgetBytes = 32 << 20;
 
 /**
  * FileFacts is what the index says about one YAML or JSON file: the facts of
@@ -133,9 +158,13 @@ export function heldFiles(): number {
 export class TargetIndex {
   readonly root: string;
   readonly #files = new Map<string, FileFacts>();
+  readonly #heavy = new Map<string, Heavy>();
+  readonly #budget: number;
+  #retained = 0;
 
-  constructor(root: string) {
+  constructor(root: string, budget: number = retainBudgetBytes) {
     this.root = root;
+    this.#budget = budget;
   }
 
   /**
@@ -148,19 +177,59 @@ export class TargetIndex {
     if (known !== undefined) {
       return known;
     }
-    const facts = this.#analyse(rel);
+    const [facts, heavy] = this.#analyse(rel);
     this.#files.set(rel, facts);
     held++;
+    if (
+      facts.kind === "read" &&
+      heavy !== noHeavy &&
+      this.#retained + facts.size <= this.#budget
+    ) {
+      this.#heavy.set(rel, heavy);
+      this.#retained += facts.size;
+    }
     return facts;
+  }
+
+  /** manifestDocs returns the documents of a file whose facts say manifest. */
+  manifestDocs(rel: string): yaml.Node[] {
+    return this.#heavyOf(rel).docs ?? [];
+  }
+
+  /** schemaJson returns the JSON of a schema whose facts say convertible. */
+  schemaJson(rel: string): Uint8Array {
+    return this.#heavyOf(rel).schemaJson ?? new Uint8Array();
+  }
+
+  /** fragment returns the copy of a file whose facts say isFragment. */
+  fragment(rel: string): Uint8Array | null {
+    return this.#heavyOf(rel).fragment;
+  }
+
+  /** retainedBytes is the size of the source files whose Heavy part the index holds. */
+  retainedBytes(): number {
+    return this.#retained;
   }
 
   /** release drops everything the index holds. */
   release(): void {
     held -= this.#files.size;
     this.#files.clear();
+    this.#heavy.clear();
+    this.#retained = 0;
   }
 
-  #analyse(rel: string): FileFacts {
+  #heavyOf(rel: string): Heavy {
+    this.file(rel);
+    const kept = this.#heavy.get(rel);
+    if (kept !== undefined) {
+      return kept;
+    }
+    // Beyond the budget, or nothing to keep: read and parse the file again.
+    return this.#analyse(rel)[1];
+  }
+
+  #analyse(rel: string): [FileFacts, Heavy] {
     if (structuredKindOf(rel) === "none") {
       throw new Error(
         `the target index holds JSON and YAML files only: ${rel}`,
@@ -173,17 +242,19 @@ export class TargetIndex {
       data = readCapped(abs, maxProjectFileBytes);
     } catch (err) {
       if (err === errNotRegular) {
-        return { kind: "not_regular" };
+        return [{ kind: "not_regular" }, noHeavy];
       }
       if (err === errTooLarge) {
-        return { kind: "too_large" };
+        return [{ kind: "too_large" }, noHeavy];
       }
-      return { kind: "unreadable", message: errorMessage(err) };
+      return [{ kind: "unreadable", message: errorMessage(err) }, noHeavy];
     }
     observer?.analyse(abs);
-    return structuredKindOf(rel) === "json"
-      ? analyseJSON(rel, data)
-      : analyseYAML(rel, data);
+    return split(
+      structuredKindOf(rel) === "json"
+        ? analyseJSON(rel, data)
+        : analyseYAML(rel, data),
+    );
   }
 }
 
@@ -234,7 +305,56 @@ const rawMap: Schema = {
 
 const anyValue: yaml.Schema = { kind: "any" };
 
-function analyseJSON(rel: string, data: Uint8Array): ReadFacts {
+interface RawSchema {
+  draft: string;
+  json: Uint8Array | null;
+  tooDeep: boolean;
+}
+
+interface RawFacts {
+  size: number;
+  parseError: ParseError | null;
+  tooDeep: boolean;
+  openAPI: { remoteRef: boolean; fragment: Uint8Array | null } | null;
+  schema: RawSchema | null;
+  manifestDocs: yaml.Node[] | null;
+}
+
+/** split separates the small facts of a file from what is worth keeping only within a budget. */
+function split(raw: RawFacts): [ReadFacts, Heavy] {
+  const facts: ReadFacts = {
+    kind: "read",
+    size: raw.size,
+    parseError: raw.parseError,
+    tooDeep: raw.tooDeep,
+    openAPI:
+      raw.openAPI === null
+        ? null
+        : {
+            remoteRef: raw.openAPI.remoteRef,
+            isFragment: raw.openAPI.fragment !== null,
+          },
+    schema:
+      raw.schema === null
+        ? null
+        : {
+            draft: raw.schema.draft,
+            tooDeep: raw.schema.tooDeep,
+            convertible: raw.schema.json !== null,
+          },
+    manifest: raw.manifestDocs !== null,
+  };
+  const heavy: Heavy = {
+    docs: raw.manifestDocs,
+    schemaJson: raw.schema?.json ?? null,
+    fragment: raw.openAPI?.fragment ?? null,
+  };
+  const empty =
+    heavy.docs === null && heavy.schemaJson === null && heavy.fragment === null;
+  return [facts, empty ? noHeavy : heavy];
+}
+
+function analyseJSON(rel: string, data: Uint8Array): RawFacts {
   const tooDeep = jsonTooDeep(data);
   let top: Map<string, Uint8Array> | null | undefined;
   try {
@@ -245,7 +365,6 @@ function analyseJSON(rel: string, data: Uint8Array): ReadFacts {
   const isOpenAPI =
     top instanceof Map && (top.has("openapi") || top.has("swagger"));
   return {
-    kind: "read",
     size: data.length,
     parseError: parseStructured(rel, data),
     tooDeep,
@@ -265,7 +384,7 @@ function jsonSchema(
   top: Map<string, Uint8Array> | null,
   data: Uint8Array,
   tooDeep: boolean,
-): SchemaFacts | null {
+): RawSchema | null {
   if (data.length > maxSchemaBytes) {
     return null;
   }
@@ -284,7 +403,7 @@ function jsonSchema(
   return { draft, json: tooDeep ? null : data, tooDeep };
 }
 
-function analyseYAML(rel: string, data: Uint8Array): ReadFacts {
+function analyseYAML(rel: string, data: Uint8Array): RawFacts {
   const { docs, error } = decodeYAMLDocuments(data);
   const tooDeep = nodesTooDeep(docs);
   const text = latin1(data);
@@ -296,7 +415,6 @@ function analyseYAML(rel: string, data: Uint8Array): ReadFacts {
     : null;
   const manifest = hasKubernetesDocument(docs);
   return {
-    kind: "read",
     size: data.length,
     parseError: error,
     tooDeep,
@@ -310,7 +428,7 @@ function analyseYAML(rel: string, data: Uint8Array): ReadFacts {
  * yamlSchema says whether the first document of a YAML file is a mapping
  * whose `$schema` names a known draft, and converts it to JSON if it does.
  */
-function yamlSchema(docs: readonly yaml.Node[]): SchemaFacts | null {
+function yamlSchema(docs: readonly yaml.Node[]): RawSchema | null {
   let v: unknown;
   try {
     v = yaml.unmarshalNode(docs[0] ?? null, anyValue);
