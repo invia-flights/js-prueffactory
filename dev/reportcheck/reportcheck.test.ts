@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
 import {
+  shiftOfCurrentGolden,
   type UpgradedText,
   upgradeGoText,
 } from "../../internal/resultset/goreport.testutil.ts";
@@ -134,9 +135,13 @@ function folder(t: TestContext, c: FolderCase): string {
   const base = oracle.bases[c.base];
   // The Go build wrote the schema 0.4.0: its base Report is read as the
   // the current schema holds it, and the byte offsets of the cases move with it.
-  let upgraded: UpgradedText | undefined;
+  let upgraded: UpgradedText;
   if (base === undefined) {
     cpSync(join(golden, c.base), dir, { recursive: true });
+    // The offsets of the cases were recorded in the golden Reports of the Go
+    // build: the field parallel_checks, which they did not have, moves them.
+    const text = readFileSync(join(dir, "report.json"), "utf8");
+    upgraded = { text, shift: shiftOfCurrentGolden(text) };
   } else {
     upgraded = upgradeGoText(base);
     mkdirSync(dir);
@@ -175,13 +180,15 @@ function folder(t: TestContext, c: FolderCase): string {
       }
       case "splice": {
         const data = readFileSync(path);
-        const shift = upgraded?.shift ?? ((offset: number) => offset);
+        const shift = upgraded.shift;
         writeFileSync(
           path,
           Buffer.concat([
             data.subarray(0, shift(op.start ?? 0)),
             replacement,
-            data.subarray(op.end === undefined ? data.length : shift(op.end)),
+            data.subarray(
+              op.end === undefined ? data.length : shift(op.end, true),
+            ),
           ]),
         );
         break;
