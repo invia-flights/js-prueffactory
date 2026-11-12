@@ -106,6 +106,7 @@ export function planned(fields: Partial<Planned> & { check: Check }): Planned {
     context: contextWithID("C-0002"),
     applicability: Applicable,
     reason: "",
+    failure: null,
     deselected: false,
     byFast: false,
     prerequisite: false,

@@ -101,18 +101,38 @@ function closingQuote(v: string): number {
   return -1;
 }
 
+// maxInterpolationDepth is how many ${...} levels may nest in one value. A
+// value that nests deeper is answered like a variable nothing defines.
+const maxInterpolationDepth = 32;
+
+// nestedTooDeep stands in the list of unanswered variables for a value that
+// nests ${...} deeper than maxInterpolationDepth levels.
+export const nestedTooDeep = "a value nested deeper than 32 levels";
+
+// TooDeep ends an interpolation whose value nests ${...} too deep.
+class TooDeep extends Error {}
+
 // interpolate expands $VAR, ${VAR}, ${VAR:-default}, ${VAR-default},
 // ${VAR:?error}, ${VAR?error}, ${VAR:+replacement} and ${VAR+replacement}
 // from vars, and $$ as a literal dollar sign. It also returns the names of
 // the variables that have no value and no default, sorted: the ones compose
 // would leave empty with a warning, or reject with ?, and that this tool
-// cannot answer because it never reads the host environment.
+// cannot answer because it never reads the host environment. A value that
+// nests ${...} deeper than 32 levels is left as it is and counts as a
+// variable without an answer, named nestedTooDeep.
 export function interpolate(
   s: string,
   vars: ReadonlyMap<string, string>,
 ): [string, string[]] {
   const missing = new Set<string>();
-  const out = expand(s, vars, missing);
+  let out: string;
+  try {
+    out = expand(s, vars, missing, 0);
+  } catch (e) {
+    if (!(e instanceof TooDeep)) throw e;
+    out = s;
+    missing.add(nestedTooDeep);
+  }
   return [out, sortStrings([...missing])];
 }
 
@@ -120,7 +140,9 @@ function expand(
   s: string,
   vars: ReadonlyMap<string, string>,
   missing: Set<string>,
+  depth: number,
 ): string {
+  const closing = closingBraces(s);
   let b = "";
   for (let i = 0; i < s.length; i++) {
     const c = s[i] ?? "";
@@ -133,12 +155,13 @@ function expand(
       b += "$";
       i++;
     } else if (next === "{") {
-      const end = matchingBrace(s, i + 1);
+      const end = closing.get(i + 1) ?? -1;
       if (end < 0) {
         b += "$";
         continue;
       }
-      b += expandBraced(s.slice(i + 2, end), vars, missing);
+      if (depth >= maxInterpolationDepth) throw new TooDeep();
+      b += expandBraced(s.slice(i + 2, end), vars, missing, depth + 1);
       i = end;
     } else if (isNameStart(next)) {
       let j = i + 1;
@@ -155,24 +178,28 @@ function expand(
   return b;
 }
 
-// matchingBrace returns the index of the brace that closes the one at open.
-function matchingBrace(s: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < s.length; i++) {
+// closingBraces maps the index of every `{` of s that has a closing brace to
+// the index of the brace that closes it, in one pass over s: a `{` opens a
+// level and a `}` closes the innermost open one.
+function closingBraces(s: string): Map<number, number> {
+  const closing = new Map<number, number>();
+  const open: number[] = [];
+  for (let i = 0; i < s.length; i++) {
     if (s[i] === "{") {
-      depth++;
+      open.push(i);
     } else if (s[i] === "}") {
-      depth--;
-      if (depth === 0) return i;
+      const at = open.pop();
+      if (at !== undefined) closing.set(at, i);
     }
   }
-  return -1;
+  return closing;
 }
 
 function expandBraced(
   body: string,
   vars: ReadonlyMap<string, string>,
   missing: Set<string>,
+  depth: number,
 ): string {
   let end = 0;
   while (end < body.length && isNameChar(body[end] ?? "")) end++;
@@ -183,7 +210,7 @@ function expandBraced(
   const set = val !== undefined;
   const nonEmpty = set && val !== "";
   const word = (prefix: string) =>
-    expand(op.slice(prefix.length), vars, missing);
+    expand(op.slice(prefix.length), vars, missing, depth);
   if (op === "") {
     if (!set) missing.add(name);
     return val ?? "";

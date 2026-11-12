@@ -281,3 +281,87 @@ test("environment values that are not strings read as Go formats them", () => {
     INF: "+Inf",
   });
 });
+
+test("a map key nested 4,000 levels is named by its start, at most 200 bytes, ending in ...", () => {
+  const key = "[".repeat(4000) + "]".repeat(4000);
+  const p = project({
+    "compose.yml": `services:\n  db:\n    image: postgres:16\n    environment:\n      ? ${key}\n      : x\n`,
+  });
+
+  assert.equal(p.composeProblems.length, 1);
+  const reason = p.composeProblems[0]?.reason ?? "";
+  const prefix =
+    "it is not valid YAML of the compose format: yaml: invalid map key: ";
+  assert.ok(reason.startsWith(prefix), reason);
+  const shown = reason.slice(prefix.length);
+  assert.ok(shown.startsWith("[]interface {}{[]interface {}{"), shown);
+  assert.ok(shown.endsWith("..."), shown);
+  assert.ok(Buffer.byteLength(shown) <= 200 + 3, shown);
+});
+
+test("an invalid map key that is short still prints as Go prints it", () => {
+  const p = project({
+    "compose.yml":
+      "services:\n  db:\n    image: postgres:16\n    environment:\n      ? [a, 1]\n      : x\n",
+  });
+
+  assert.equal(
+    p.composeProblems[0]?.reason,
+    'it is not valid YAML of the compose format: yaml: invalid map key: []interface {}{"a", 1}',
+  );
+});
+
+test("an environment value nested 4,000 levels reads as its start, at most 200 bytes, ending in ...", () => {
+  const value = "[".repeat(4000) + "]".repeat(4000);
+  const p = project({
+    "compose.yml": `services:\n  db:\n    image: postgres:16\n    environment:\n      A: ${value}\n`,
+  });
+
+  const a = serviceOf(p, "db").env?.get("A") ?? "";
+  assert.ok(a.startsWith("[[[["), a);
+  assert.ok(a.endsWith("..."), a);
+  assert.ok(Buffer.byteLength(a) <= 200 + 3, a);
+});
+
+test("an environment value is cut where its 21st level of nesting begins", () => {
+  const at = (levels: number): string => {
+    const value = "[".repeat(levels) + "x" + "]".repeat(levels);
+    const p = project({
+      "compose.yml": `services:\n  db:\n    image: postgres:16\n    environment:\n      A: ${value}\n`,
+    });
+    return serviceOf(p, "db").env?.get("A") ?? "";
+  };
+
+  assert.equal(at(3), "[[[x]]]");
+  assert.equal(at(20), "[".repeat(20) + "x" + "]".repeat(20));
+  assert.equal(at(21), "[".repeat(20) + "...");
+});
+
+test("an environment value longer than 200 bytes is cut at 200 bytes and ends in ...", () => {
+  const items = Array.from({ length: 100 }, (_, i) => `item${String(i)}`);
+  const p = project({
+    "compose.yml": `services:\n  db:\n    image: postgres:16\n    environment:\n      A: [${items.join(", ")}]\n`,
+  });
+
+  const a = serviceOf(p, "db").env?.get("A") ?? "";
+  assert.equal(a, `[${items.join(" ")}]`.slice(0, 200) + "...");
+});
+
+test("an environment entry nested 33 levels reports a variable the tool could not resolve", () => {
+  const word = (levels: number): string =>
+    "${A:-".repeat(levels) + "${B}" + "}".repeat(levels);
+  const at = (levels: number) =>
+    serviceOf(
+      project({
+        "compose.yml": `services:\n  db:\n    image: postgres:16\n    environment:\n      X: "${word(levels)}"\n`,
+      }),
+      "db",
+    );
+
+  // 31 defaults and the ${B} are 32 levels
+  assert.deepEqual(at(31).unresolved, ["B"]);
+  assert.deepEqual(at(32).unresolved, ["a value nested deeper than 32 levels"]);
+  assert.deepEqual(at(20_000).unresolved, [
+    "a value nested deeper than 32 levels",
+  ]);
+});
