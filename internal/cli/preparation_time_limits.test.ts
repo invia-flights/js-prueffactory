@@ -232,21 +232,22 @@ describe("time limits of the Preparation phase", { concurrency: 4 }, () => {
 
   test(
     "a Budget that ends while the Docker setup check is slow: the Checks end budget_exhausted at the Budget counted from the start of the process",
-    { timeout: testTimeout },
+    { timeout: 90_000 },
     async (t) => {
       const before = performance.now();
 
-      // The Budget is 2m and the reserve 115s, so Checks end 5s after the start
-      // of the process. The check of the daemon takes 4s. A clock that started
-      // after it would end the Check at about 9s.
+      // The Budget is 2m and the reserve 100s, so Checks end 20s after the start
+      // of the process. The check of the daemon takes 14s. A clock that started
+      // after it would end the Check at about 34s. The bound is generous so
+      // that a loaded machine does not fail the test.
       const r = await standInRun(
         t,
         [...args(t), "--budget", "2m"],
         {
-          calls: [{ match: "info *", slow: true, delayMs: 4_000 }],
+          calls: [{ match: "info *", slow: true, delayMs: 14_000 }],
           containers: [{ match: { cmd: "/jspf/syntax-parse.js" }, hang: true }],
         },
-        { limits: { reserveMs: 115_000, minimumWorkMs: 1_000 } },
+        { limits: { reserveMs: 100_000, minimumWorkMs: 1_000 } },
       );
       const elapsed = performance.now() - before;
 
@@ -256,7 +257,7 @@ describe("time limits of the Preparation phase", { concurrency: 4 }, () => {
       assert.equal(parse.reason_code, "budget_exhausted");
       assert.equal(r.report.run.budget_seconds, 120);
       assertWarnedIffNoCheckRan(r.stderr);
-      assert.ok(elapsed < 9_000, `the Run took ${String(elapsed)} ms`);
+      assert.ok(elapsed < 32_000, `the Run took ${String(elapsed)} ms`);
       r.docker.assertNothingLeft();
       assert.deepEqual(check(r.reportDir), []);
     },
