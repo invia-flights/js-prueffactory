@@ -28,6 +28,7 @@ import { imageRef } from "../toolset/toolset.ts";
 import { KubernetesSchemaMountPath } from "../toolvolume/kubernetesschemas.ts";
 import { type Check, register } from "./check.ts";
 import { tail } from "./cut_text.ts";
+import { tooDeepLimitation } from "./document_depth.ts";
 import {
   type HelmRendering,
   lookupRender,
@@ -174,7 +175,7 @@ async function runKubernetes(
   }
 
   const charts = helmCharts(input.project);
-  const [manifests, tooLarge] = kubernetesManifests(input.project);
+  const [manifests, tooLarge, tooDeep] = kubernetesManifests(input.project);
   const inputs: KubeFile[] = manifests.map((rel) => ({
     file: snapshotPath(rel),
     content: null,
@@ -204,6 +205,7 @@ async function runKubernetes(
     limitations.push(...left);
   }
   limitations.push(...tooLargeLimitation(kubernetesID, tooLarge));
+  limitations.push(...tooDeepLimitation(kubernetesID, tooDeep));
 
   const analysis = newKubeAnalysis();
   const outputs = new ToolOutputs(kubernetesID, input.context.id);

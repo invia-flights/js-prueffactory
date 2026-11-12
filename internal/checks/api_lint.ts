@@ -37,6 +37,7 @@ import {
 import { fragmentCopy } from "./api_fragments.ts";
 import { type Check, register } from "./check.ts";
 import { tail } from "./cut_text.ts";
+import { tooDeepLimitation } from "./document_depth.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { readProjectFile } from "./readcap.ts";
@@ -205,7 +206,9 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     findings,
     limitations,
   };
-  const targets = openAPITargets(input.project);
+  const tooDeep: string[] = [];
+  const targets = openAPITargets(input.project, tooDeep);
+  limitations.push(...tooDeepLimitation(apiLintID, tooDeep));
   const env = { REDOCLY_TELEMETRY: "off" };
   res.command = [
     "redocly",

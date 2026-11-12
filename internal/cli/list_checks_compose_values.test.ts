@@ -31,9 +31,22 @@ async function serviceOfImage(
   return s;
 }
 
-// The same value as an environment value (`A: [[[...]]]`) also overflows the
-// converter of schema.compile, which ticket 02 (document depth guard) fixes;
-// the printer of this ticket is tested on that value in discovery/compose.test.ts.
+test("list-checks exits 0 for an environment value nested 4,000 levels", async (t) => {
+  const dir = projectWith(t, {
+    "docker-compose.yml": `services:
+  db:
+    image: postgres:17
+    environment:
+      A: ${nestedBrackets}
+`,
+  });
+
+  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stderr, "");
+});
+
 test("list-checks exits 0 for a map key nested 4,000 levels", async (t) => {
   const dir = projectWith(t, {
     "docker-compose.yml": `services:

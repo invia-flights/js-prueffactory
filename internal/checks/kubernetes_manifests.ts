@@ -8,6 +8,7 @@ import { BuildOutput } from "../discovery/discovery.ts";
 import { ext } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import * as yaml from "../yamlv3/yaml.ts";
+import { nodesTooDeep } from "./document_depth.ts";
 import { isYAMLString } from "./modules_entrypoints_deploy.ts";
 import { errTooLarge, maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { candidates } from "./repo_targets.ts";
@@ -24,30 +25,41 @@ import {
  * document whose top level is a mapping with a string `apiVersion` and a
  * string `kind`. Files below a Helm chart's `templates/` folder are
  * templates, not manifests, and Test data, Build output and node_modules are
- * left out.
+ * left out. A YAML file that nests deeper than the depth guard allows is not
+ * examined: it is no manifest here, and its path is the third answer.
  */
 export function kubernetesManifests(
   p: Project,
-): [manifests: string[], tooLarge: string[]] {
+): [manifests: string[], tooLarge: string[], tooDeep: string[]] {
   const manifests: string[] = [];
-  const tooLarge = visitKubernetesManifests(p, helmCharts(p), (rel) => {
-    manifests.push(rel);
-  });
-  return [sortStrings(manifests), tooLarge];
+  const tooDeep: string[] = [];
+  const tooLarge = visitKubernetesManifests(
+    p,
+    helmCharts(p),
+    (rel, _docs, deep) => {
+      if (!deep) {
+        manifests.push(rel);
+      }
+    },
+    tooDeep,
+  );
+  return [sortStrings(manifests), tooLarge, sortStrings(tooDeep)];
 }
 
 /**
  * visitKubernetesManifests calls visit with the path and the parsed
  * documents of each plain manifest that kubernetesManifests returns, so a
  * caller that reads the manifests parses each of them once. The documents are
- * the ones before the first that does not parse. charts are the project's
- * Helm charts. It returns the YAML files left out because of their size,
- * sorted.
+ * the ones before the first that does not parse; deep says that one of them
+ * nests deeper than the depth guard allows. charts are the project's Helm
+ * charts. Every YAML file that is that deep, a manifest or not, is added to
+ * tooDeep. It returns the YAML files left out because of their size, sorted.
  */
 export function visitKubernetesManifests(
   p: Project,
   charts: readonly HelmChart[],
-  visit: (rel: string, docs: yaml.Node[]) => void,
+  visit: (rel: string, docs: yaml.Node[], deep: boolean) => void,
+  tooDeep: string[] = [],
 ): string[] {
   const templates = charts.map(templatesPrefix);
   const tooLarge: string[] = [];
@@ -72,8 +84,12 @@ export function visitKubernetesManifests(
       continue;
     }
     const docs = yamlDocuments(data);
+    const deep = nodesTooDeep(docs);
+    if (deep) {
+      tooDeep.push(f.path);
+    }
     if (hasKubernetesDocument(docs)) {
-      visit(f.path, docs);
+      visit(f.path, docs, deep);
     }
   }
   return sortStrings(tooLarge);
