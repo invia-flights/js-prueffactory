@@ -9,9 +9,11 @@ import { discover } from "../discovery/discovery.ts";
 import { watchFileReads } from "../testkit/fileread.testutil.ts";
 import { tempDir, writeFiles } from "../testkit/fs.testutil.ts";
 import { Input } from "./input.ts";
+import { addHitsOf } from "./security_patterns_opener.ts";
 import {
   keptFindings,
   readSemgrep,
+  type ScannedHit,
   semgrepReport,
 } from "./security_patterns_reports.ts";
 
@@ -186,4 +188,48 @@ test("30,000 hits in one 269 KB file are read within 512 MB of heap in a few sec
   assert.equal(got.lastLine, 2000);
   // About a second is measured; the limit is the five seconds of the ticket.
   assert.ok(got.ms < 5000, `${String(got.ms)} ms`);
+});
+
+test("the second scan adds only the hits of the rewritten files that the first did not find", () => {
+  const hit = (path: string, line: number): ScannedHit => ({
+    rule: "prueffactory/eval-non-literal",
+    path,
+    line,
+    col: 1,
+    endLine: line,
+    endCol: 5,
+    message: "m",
+    description: "d",
+    matched: "",
+    tool: "semgrep",
+    ordinal: 1,
+  });
+
+  const got = addHitsOf(
+    [hit("src/a.js", 1), hit("src/b.js", 1)],
+    [hit("src/a.js", 1), hit("src/a.js", 2), hit("src/b.js", 2)],
+    new Set(["src/a.js"]),
+  );
+
+  assert.deepEqual(
+    got.map((h) => `${h.path}:${String(h.line)}`),
+    ["src/a.js:1", "src/b.js:1", "src/a.js:2"],
+  );
+});
+
+test("a matched line that is cut inside a multi-byte character is cut back to the start of it", (t) => {
+  const input = projectOf(t, {
+    "src/app.js": "a" + "é".repeat(300) + "\n",
+  });
+
+  const [got] = semgrepReport(
+    input,
+    Buffer.from(semgrepOutput([{ path: "src/app.js", line: 1 }])),
+  );
+
+  const text = got[0]?.evidence[0]?.text ?? "";
+  assert.ok(text.endsWith("..."), text);
+  assert.ok(!text.includes("�"), "the cut text is valid UTF-8");
+  // 399 bytes of the line, cut back from the middle of a character, and "...".
+  assert.equal(Buffer.byteLength(text), 399 + 3);
 });
