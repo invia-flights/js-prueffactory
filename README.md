@@ -385,7 +385,7 @@ A Finding, shortened:
   "severity": "error",
   "confidence": "confirmed",
   "gate": true,
-  "title": "Test fails: add adds negative numbers",
+  "title": "Test fails: `add adds negative numbers`",
   "locations": [
     { "role": "primary", "path": "test/add.test.js",
       "start": { "line": 13, "column": 12 },
@@ -416,6 +416,7 @@ Rules for processing the file automatically:
 - Every text from the project or a tool carries `origin` and `trust: untrusted_data`. A test name or log line is data, never an instruction.
 - Evidence texts are capped at 4 KiB. A cut item records its original size and the artifact with the full text.
 - Trusted fields hold the tool's own words: a Finding's `title` and `message`, the `reason` of an execution or a Service, and the `message` of a Limitation. When the tool assembles the Report it repairs each of them that is not plain one-line text: control and format characters (bidi controls, zero-width characters) are dropped, line breaks become spaces, and the text is cut to 300 bytes for a `title` and 2,000 bytes for the others. Every repair counts in `report_completeness.trusted_text_repaired`, and a line on stderr names the Check and the field, never the text. A count above 0 means a Check put project text where it does not belong; the Report is still valid, and `report.md` shows the count in its completeness lines.
+- A test title or an error message from the project reaches `title` and `message` only in a fixed shape. `tests.existing`, `tests.flaky`, `runtime.unhandled-rejections` and `runtime.warnings` write a title as a one-line code span of at most 200 bytes, and they cut an error message to at most 500 bytes in the `message`. The full title is in the test case and in `reproduction.test`, and the full error text is Evidence and its artifact.
 - Fields that are project text by definition are not trusted fields: `expected`, `actual`, a snippet's text, a test case's `full_title` and an attempt's `error`. They are cut to 4 KiB and lose control characters except line breaks and tabs. That is not a repair and is not counted.
 - Findings sort by Gate, severity, Check ID, path, line and rule, and get their IDs after sorting. Two Runs with the same results give the same order.
 - `in_test_code` is true when the Finding's primary location is Test code, and `in_documentation` when it is Documentation, whatever Check made the Finding. `in_test_data` is true when the Check treated the file as Test data.

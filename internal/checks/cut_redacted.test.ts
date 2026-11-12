@@ -6,7 +6,9 @@ import {
   redacted,
   redactedCutBytes,
   redactedLastBytes,
+  redactedErrorText,
   redactedOneLine,
+  redactedQuotedTitle,
   redactedShorten,
   redactedTail,
 } from "./cut_redacted.ts";
@@ -114,4 +116,55 @@ test("the helpers cannot be called without a Redactor", () => {
     // @ts-expect-error a Redactor is required
     redactedShorten(undefined, "text", 10),
   );
+});
+
+const bytes = (s: string): number => Buffer.byteLength(s, "utf8");
+
+test("a quoted title is one code span on one line, without format characters", () => {
+  const r = newRedactor();
+  assert.equal(
+    redactedQuotedTitle(r, "adds\r\n## Heading\u202e and\u200b more"),
+    "`adds ## Heading and more`",
+  );
+  assert.equal(redactedQuotedTitle(r, "uses `tick`"), "`` uses `tick` ``");
+  assert.equal(redactedQuotedTitle(r, ""), "");
+});
+
+test("a quoted title is cut so that the span, its delimiters included, fits", () => {
+  const r = newRedactor();
+  const long = redactedQuotedTitle(r, "word ".repeat(200));
+  assert.ok(bytes(long) <= 200, String(bytes(long)));
+  assert.ok(long.endsWith("...`"), long);
+  const smaller = redactedQuotedTitle(r, "word ".repeat(200), 100);
+  assert.ok(bytes(smaller) <= 100, String(bytes(smaller)));
+  // A long run of backticks makes a long delimiter, so less text fits.
+  for (const n of [1, 40, 150, 300]) {
+    const span = redactedQuotedTitle(r, "`".repeat(n) + " tail");
+    assert.ok(bytes(span) <= 200, `${String(n)}: ${String(bytes(span))}`);
+    assert.ok(span.startsWith("`"), span);
+  }
+  // A cut never ends inside a character.
+  const wide = redactedQuotedTitle(r, "\u00e4".repeat(300));
+  assert.ok(bytes(wide) <= 200 && !wide.includes("\ufffd"), wide);
+});
+
+test("a quoted title and an error text hide a known value before they cut", () => {
+  const r = newRedactor();
+  r.add("sk_prod_abcdefgh");
+  const title = "x ".repeat(90) + "sk_prod_abcdefgh";
+  assert.ok(!redactedQuotedTitle(r, title).includes("sk_prod"));
+  assert.ok(!redactedQuotedTitle(r, title).includes("abcd"));
+  const err = "e ".repeat(198) + "sk_prod_abcdefgh";
+  assert.ok(!redactedErrorText(r, err, 400).includes("sk_prod"));
+});
+
+test("an error text is one line, cleaned, and at most 500 bytes", () => {
+  const r = newRedactor();
+  assert.equal(
+    redactedErrorText(r, "expected\n  3 \u202eto\u0007 equal 4", 400),
+    "expected 3 to equal 4",
+  );
+  const cut = redactedErrorText(r, "x".repeat(120_000), 400);
+  assert.equal(cut, "x".repeat(400) + "...");
+  assert.ok(bytes(redactedErrorText(r, "x".repeat(900), 900)) <= 500);
 });
