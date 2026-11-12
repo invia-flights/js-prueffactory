@@ -24,8 +24,11 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { redactedErrorText, redactedQuotedTitle } from "./cut_redacted.ts";
-import { shorten } from "./cut_text.ts";
+import {
+  redactedErrorText,
+  redactedQuotedTitle,
+  redactedShorten,
+} from "./cut_redacted.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
 import {
@@ -660,7 +663,8 @@ function warningFinding(input: Input, w: RawWarning): Finding {
   // The name and the code are letters and digits that the project chose, and
   // nothing limits how many. The fingerprint has them whole.
   const shownKind =
-    shorten(w.name, 60) + (w.code === "" ? "" : " " + shorten(w.code, 40));
+    redactedShorten(input.redactor, w.name, 60) +
+    (w.code === "" ? "" : " " + redactedShorten(input.redactor, w.code, 40));
 
   const head = input.manifestPath();
   let at: Frame = { path: head, line: 0, col: 0 };

@@ -291,6 +291,25 @@ test("runtime.warnings: a secret across the cut of a Node warning is gone from t
   assertNoFragment(r);
 });
 
+test("runtime.warnings: a secret in the code of a Node warning is gone from the title and the message", async (t) => {
+  const original = project(t, "clean-mocha");
+  const stderr = `(node:7) [${secret}] DeprecationWarning: something odd\n`;
+
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", "package.install,runtime.warnings"],
+    suiteWith({ stderr, events: passingTest("adds") }),
+  );
+
+  const s = reportOf(r);
+  const f = s.findings.find((x) => x.check_id === "runtime.warnings");
+  assert.ok(f, JSON.stringify(s.findings) + r.stderr);
+  assert.ok(f.title.includes("[REDACTED]"), f.title);
+  assert.ok(!f.title.includes("Zq8vK3"), f.title);
+  assert.ok(!f.message.includes("Zq8vK3"), f.message);
+  assertNoFragment(r);
+});
+
 test("runtime.unhandled-rejections: a secret across the cut of the output of a strict run that stopped is gone from the Evidence", async (t) => {
   const original = project(t, "clean-mocha");
   const named = {

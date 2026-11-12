@@ -168,3 +168,32 @@ test("an error text is one line, cleaned, and at most 500 bytes", () => {
   assert.equal(cut, "x".repeat(400) + "...");
   assert.ok(bytes(redactedErrorText(r, "x".repeat(900), 900)) <= 500);
 });
+
+test("a known value with a zero-width or a control character inside it is not joined again by any helper", () => {
+  const r = newRedactor();
+  r.add("sk_prod_abcdefgh");
+  for (const hidden of ["\u200b", "\u202e", "\u0007", "\u001b", "\u200d"]) {
+    const text = `token sk_prod_ab${hidden}cdefgh end`;
+    const all: [string, string][] = [
+      ["redacted", redacted(r, text)],
+      ["redactedCutBytes", redactedCutBytes(r, text, 100)],
+      ["redactedShorten", redactedShorten(r, text, 100)],
+      ["redactedLastBytes", redactedLastBytes(r, text, 100)],
+      ["redactedTail", redactedTail(r, text, 100)],
+      ["redactedOneLine", redactedOneLine(r, text, 100)],
+      ["redactedQuotedTitle", redactedQuotedTitle(r, text)],
+      ["redactedErrorText", redactedErrorText(r, text, 100)],
+    ];
+    for (const [name, got] of all) {
+      const joined = got.replace(/[\p{Cc}\p{Cf}]/gu, "");
+      assert.ok(
+        !joined.includes("sk_prod") && !joined.includes("cdefgh"),
+        `${name} with ${JSON.stringify(hidden)}: ${JSON.stringify(got)}`,
+      );
+      assert.ok(got.includes("[REDACTED]"), `${name}: ${JSON.stringify(got)}`);
+    }
+  }
+  // Text without a hidden character, and one without a known value, stays.
+  assert.equal(redacted(r, "plain\ttext\n"), "plain\ttext\n");
+  assert.equal(redacted(r, "a\u200bb"), "a\u200bb");
+});

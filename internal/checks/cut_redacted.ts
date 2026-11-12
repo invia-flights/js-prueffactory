@@ -11,9 +11,34 @@ import type { Redactor } from "../redact/redact.ts";
 import { quote, withoutControls } from "../resultset/quote.ts";
 import { cutBytes, lastBytes, shorten, tail } from "./cut_text.ts";
 
-/** redacted is s with every value the Redactor knows replaced. */
+// Format characters (Cf): the bidi controls and the zero-width characters.
+// A title in a code span that held one would read differently from its bytes.
+const formatCharacters = /\p{Cf}/gu;
+
+// hasHiddenCharacters is true for a text with a control character that is no
+// white space (a tab and the line breaks are common) or a format character.
+const hasHiddenCharacters = /[^\P{Cc}\t-\r]|\p{Cf}/u;
+
+/** withoutHiddenCharacters drops the control and format characters of a text. */
+function withoutHiddenCharacters(s: string): string {
+  return withoutControls(s).replace(formatCharacters, "");
+}
+
+/**
+ * redacted is s with every value the Redactor knows replaced. A value with a
+ * control or format character inside it (a zero-width space is enough) is no
+ * match for the Redactor, but a later cleaning of the text would join it
+ * again into the readable value. So a text with such characters is also
+ * matched without them, and when that finds a value the text is returned
+ * without them, redacted.
+ */
 export function redacted(redactor: Redactor, s: string): string {
-  return redactor.string(s)[0];
+  const [out] = redactor.string(s);
+  if (!hasHiddenCharacters.test(out)) {
+    return out;
+  }
+  const [flat, n] = redactor.string(withoutHiddenCharacters(out));
+  return n > 0 ? flat : out;
 }
 
 /** redactedCutBytes is cutBytes of the redacted text. */
@@ -60,10 +85,6 @@ export function redactedOneLine(
   return shorten(fields(redacted(redactor, s)).join(" "), n);
 }
 
-// Format characters (Cf): the bidi controls and the zero-width characters.
-// A title in a code span that held one would read differently from its bytes.
-const formatCharacters = /\p{Cf}/gu;
-
 /**
  * oneLineOfProjectText is project text made safe to show in a trusted field,
  * before any cut: the known secrets replaced, control and format characters
@@ -71,9 +92,7 @@ const formatCharacters = /\p{Cf}/gu;
  * one space.
  */
 function oneLineOfProjectText(redactor: Redactor, s: string): string {
-  return fields(
-    withoutControls(redacted(redactor, s)).replace(formatCharacters, ""),
-  ).join(" ");
+  return fields(withoutHiddenCharacters(redacted(redactor, s))).join(" ");
 }
 
 /** maxQuotedTitleBytes is the most a quoted title takes, its delimiters included. */
