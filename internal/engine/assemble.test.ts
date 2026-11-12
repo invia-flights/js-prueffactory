@@ -235,7 +235,7 @@ test("a Check that throws is a tool_error, not the end of the Run", async (t) =>
   const res = await executeOne(runState(t), p);
   assert.equal(res.exec.status, StatusToolError);
   assert.equal(res.exec.reason_code, "internal_error");
-  assert.equal(res.exec.reason, "the Check panicked: index out of range");
+  assert.equal(res.exec.reason, "the execution failed inside the tool: Error");
 });
 
 test("the tools and the npm version a Check reports go into its Context, once and in name order", async (t) => {

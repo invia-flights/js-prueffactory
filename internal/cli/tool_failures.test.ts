@@ -121,7 +121,7 @@ test("quality.size with an answer for only part of the files is partial, names t
   assert.equal(e.reason_code, "check_could_not_run_on_some_files");
   assert.match(
     e.reason ?? "",
-    /^1 file\(s\) could not be read and are not counted, for example src\/handler\.js: lstat .*: no such file or directory$/,
+    /^1 file\(s\) could not be read and are not counted, for example src\/handler\.js: no such file or directory$/,
   );
   const limits = s.limitations.filter((l) => l.check_id === "quality.size");
   assert.deepEqual(

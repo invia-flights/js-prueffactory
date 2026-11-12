@@ -12,8 +12,10 @@
 //
 //   const outputs = new ToolOutputs(checkID, input.context.id);
 //   ...
-//   // once per tool call; `parse` is the adapter's reader and throws for
-//   // output it cannot read. An unreadable call is recorded, not rethrown.
+//   // once per tool call; `parse` is the adapter's reader and throws
+//   // UnreadableOutput for output it cannot read. An unreadable call is
+//   // recorded, not rethrown. Any other error is a defect of the adapter and
+//   // is rethrown: the execution ends internal_error.
 //   const found = outputs.read("hadolint", "hadolint-1", c, () => hadolintFindings(input, c.stdout));
 //   if (found !== undefined) appendAll(findings, found);
 //   ...
@@ -79,8 +81,6 @@ export class UnreadableOutput extends Error {
     this.summary = summary;
   }
 }
-
-const genericSummary = "it is not the output the tool documents";
 
 // --- shapes of JSON output ---
 
@@ -369,8 +369,10 @@ export class ToolOutputs {
 
   /**
    * read runs parse, the adapter's reader of one call's output, and returns
-   * what it returned. When it throws, the call is recorded as unreadable,
-   * its raw output is kept, and read returns undefined. tool is the tool's
+   * what it returned. When it throws UnreadableOutput, the call is recorded
+   * as unreadable, its raw output is kept, and read returns undefined. Any
+   * other error is a defect of the adapter and passes through: the Check
+   * execution ends tool_error with the reason code internal_error. tool is the tool's
    * name as the Report shows it, call a name that is unique within the Check,
    * and where an optional trusted text that says which file or group of files
    * the call was about. streams is the stream parse reads: when the Docker
@@ -394,13 +396,13 @@ export class ToolOutputs {
       this.#read++;
       return out;
     } catch (err) {
-      this.reject(
-        tool,
-        call,
-        c,
-        err instanceof UnreadableOutput ? err.summary : genericSummary,
-        where,
-      );
+      if (!(err instanceof UnreadableOutput)) {
+        // A defect of the adapter (a type error, a bug), not a failure the
+        // tool's output documents. The execution ends internal_error and the
+        // log names the error (see the catch in the engine's execute).
+        throw err;
+      }
+      this.reject(tool, call, c, err.summary, where);
       return undefined;
     }
   }

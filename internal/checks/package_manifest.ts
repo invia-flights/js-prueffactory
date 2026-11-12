@@ -9,6 +9,7 @@
 // managers. A lockfile that this release cannot read (version 1, another
 // package manager, workspaces) is no defect: the Check is partial and says
 // why.
+import { readFailure } from "../gocompat/os.ts";
 import { base, join } from "../gocompat/path.ts";
 import {
   check as checkConsistency,
@@ -41,7 +42,7 @@ import { type Input, type Result, untrusted } from "./input.ts";
 import { loadPackage } from "./lockfile_support.ts";
 import { ruleLockfileMissing } from "./names.ts";
 import { errTooLarge } from "./readcap.ts";
-import { shownPackage, shownRange } from "./shown_text.ts";
+import { shownPackage, shownPath, shownRange } from "./shown_text.ts";
 
 export const packageManifestID = "package.manifest";
 
@@ -92,7 +93,7 @@ function runManifest(input: Input): Result {
   }
   if (loaded.manifestErr !== null) {
     if (!(loaded.manifestErr instanceof SyntaxError)) {
-      return readFailure(res, rel("package.json"), loaded.manifestErr);
+      return readFailed(res, rel("package.json"), loaded.manifestErr);
     }
     res.findings.push(
       syntaxFinding(
@@ -106,7 +107,7 @@ function runManifest(input: Input): Result {
   }
   if (loaded.lockErr !== null) {
     if (!(loaded.lockErr instanceof SyntaxError)) {
-      return readFailure(res, rel(loaded.lockfileName), loaded.lockErr);
+      return readFailed(res, rel(loaded.lockfileName), loaded.lockErr);
     }
     res.findings.push(
       syntaxFinding(
@@ -153,11 +154,12 @@ function runManifest(input: Input): Result {
   return res;
 }
 
-// readFailure turns a file that exists but cannot be read into a tool error.
-function readFailure(res: Result, file: string, err: Error): Result {
+// readFailed turns a file that exists but cannot be read into a tool error.
+// The reason names the project path and the cause, never a path of the host.
+function readFailed(res: Result, file: string, err: Error): Result {
   res.status = StatusToolError;
   res.reasonCode = "read_failed";
-  res.reason = `cannot read ${file}: ${err.message}`;
+  res.reason = `cannot read ${shownPath(file)}: ${readFailure(err)}`;
   return res;
 }
 
