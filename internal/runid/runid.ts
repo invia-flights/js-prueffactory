@@ -1,6 +1,7 @@
 // Run IDs: the UTC start time in basic ISO format, the project folder name
-// reduced to lowercase letters, digits and hyphens, and four random lowercase
-// base32 characters.
+// reduced to lowercase letters, digits and hyphens and cut to at most 40
+// characters, and four random lowercase base32 characters: at most 62
+// characters in all.
 
 import { randomBytes } from "node:crypto";
 
@@ -33,6 +34,19 @@ export function randomSuffix(): string {
 // reduce keeps lowercase letters and digits, turns every other run of
 // characters into one hyphen and trims hyphens at both ends.
 function reduce(name: string): string {
+  // The reduced name holds ASCII only, so a cut by code unit is a cut by
+  // character. A cut can leave hyphens at the end.
+  let cut = reduceAll(name).slice(0, maxNameLength);
+  while (cut.endsWith("-")) {
+    cut = cut.slice(0, -1);
+  }
+  return cut === "" ? "project" : cut;
+}
+
+/** maxNameLength is the most characters of the folder name a run ID keeps. */
+const maxNameLength = 40;
+
+function reduceAll(name: string): string {
   let out = "";
   let pendingHyphen = false;
   for (const ch of name) {
@@ -47,5 +61,5 @@ function reduce(name: string): string {
       pendingHyphen = true;
     }
   }
-  return out === "" ? "project" : out;
+  return out;
 }
