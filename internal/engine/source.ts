@@ -11,7 +11,7 @@ import {
   take,
   TooLargeError,
 } from "../snapshot/snapshot.ts";
-import { reserveStart } from "./budget.ts";
+import { milliseconds } from "../gocompat/time.ts";
 import type { RunState } from "./engine.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -31,8 +31,9 @@ function snapshotOptions(r: RunState): Options {
 
 /**
  * takeSnapshot copies the Original into a new host-side temporary folder. The
- * copy counts against the Budget: it ends where the Budget's reserve for the
- * Report begins. A project above the limit of the limits table is refused
+ * copy counts against the Budget and ends with it, not with the reserve for
+ * the Report: a Budget shorter than the reserve still lets the copy finish,
+ * and the Checks are then budget_exhausted as before. A project above the limit of the limits table is refused
  * before a byte is copied.
  */
 export async function takeSnapshot(
@@ -55,7 +56,7 @@ export async function takeSnapshot(
   let snap: Snapshot;
   const budget = withDeadline(
     signal,
-    reserveStart(r.cfg.start, r.cfg.budget, r.limits),
+    r.cfg.start.getTime() + milliseconds(r.cfg.budget),
   );
   try {
     snap = await take(r.cfg.original, join(dir, "snapshot"), {

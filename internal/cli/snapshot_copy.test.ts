@@ -216,7 +216,7 @@ test(
         reportDir,
       ],
       {},
-      { env: { TMPDIR: tmp }, limits: { reserveMs: 1 } },
+      { env: { TMPDIR: tmp } },
     );
 
     assert.equal(r.code, 3, r.stderr);
