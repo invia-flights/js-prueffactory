@@ -68,10 +68,15 @@ export async function pullImages(
         }
         r.pullFailures.set(ref, line);
         out.firstFailure ??= err instanceof Error ? err : new Error(line);
-        // The registry's line is project-adjacent text: it goes into the
+        // The registry's line is text of another party: it goes into the
         // artifact image-pull.txt, where the redaction of the Report reaches
-        // it, and not into a progress line.
-        r.log.print(`image ${ref} could not be pulled`);
+        // it, and not into a progress line. The progress line says in the
+        // tool's own words what kind of answer it was.
+        const kind =
+          err instanceof PullFailed && err.permanent
+            ? " (the registry says that the image does not exist or that access is denied)"
+            : "";
+        r.log.print(`image ${ref} could not be pulled${kind}`);
         break;
       }
     }

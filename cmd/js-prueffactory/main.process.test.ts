@@ -129,11 +129,17 @@ describe("the program as a process", { concurrency: 4 }, () => {
     });
   }
 
+  // A closed stderr is noticed by the next progress line that fails to write,
+  // so the other Checks must still have lines to write when the test closes
+  // it: on a loaded machine the test may look only after they are all done. A
+  // delay in every other container keeps them writing for a few seconds.
+  const keepWriting: Scenario = { fallback: { delayMs: 250 } };
+
   // A reader that goes away (`js-prueffactory test . 2>&1 | head`) closes the
   // read end of stderr while a Check runs. The next progress line fails to
   // write. That counts as the first interrupt.
   test("a closed stderr while a Check runs cancels the Run: exit 130, a cancelled Report, everything cleaned up", async (t) => {
-    const s = startRun(t);
+    const s = startRun(t, keepWriting);
 
     await s.program.waitFor(
       () => containerStarted(s.docker, hung) && s.program.stderr !== "",
@@ -162,6 +168,7 @@ describe("the program as a process", { concurrency: 4 }, () => {
       // The first cleanup is slow, so that the second interrupt arrives while
       // the Run is still cancelling.
       const s = startRun(t, {
+        ...(first === "closed stderr" ? keepWriting : {}),
         calls: [{ match: "network rm *", delayMs: 3000, slow: true }],
       });
 
