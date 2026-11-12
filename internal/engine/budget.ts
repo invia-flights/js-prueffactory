@@ -8,6 +8,7 @@ import {
   StatusCancelled,
   StatusTimedOut,
 } from "../resultset/types.ts";
+import { ContainerMemoryMB } from "../toolset/toolset.ts";
 
 // The time limits of one Check execution. Each is bounded by what is left of
 // the Budget. The values are in internal/limits/limits.ts, which is also the
@@ -33,6 +34,9 @@ export const reserve: Duration = ms(defaultLimits.reserveMs);
 
 /** maxParallel is the most Check executions that run at once. */
 export const maxParallel = 4;
+
+/** containerMemoryBytes is the memory one project or tool container may use. */
+export const containerMemoryBytes = ContainerMemoryMB * 1024 * 1024;
 
 function ms(n: number): Duration {
   return BigInt(n) * millisecond;
@@ -90,12 +94,40 @@ export function isTestSuite(checkID: string): boolean {
   return kind === "suite" || kind === "repeat";
 }
 
+/** Parallelism is how many Check executions run at once, and why. */
+export interface Parallelism {
+  /** checks is the number: the smallest of the three rules, at least one. */
+  readonly checks: number;
+  /** byCPUs is the rule of the CPUs alone: half of them, at most four. */
+  readonly byCPUs: number;
+  /** memoryLowered says that the memory rule gave less than the CPU rule. */
+  readonly memoryLowered: boolean;
+  /** lowMemory says that the daemon has less memory than one container may use. */
+  readonly lowMemory: boolean;
+}
+
 /**
- * parallelism is how many Check executions run at once: half the Docker
- * daemon's CPUs (integer division), at most four, at least one.
+ * parallelism is how many Check executions run at once: the smallest of half
+ * the Docker daemon's CPUs (integer division), the daemon's memory divided by
+ * the memory of one container (rounded down) and four, and at least one. A
+ * daemon that reports no memory (0) is judged by its CPUs alone.
  */
-export function parallelism(daemonCPUs: number): number {
-  return Math.max(1, Math.min(maxParallel, Math.trunc(daemonCPUs / 2)));
+export function parallelism(
+  daemonCPUs: number,
+  daemonMemoryBytes: number,
+): Parallelism {
+  const byCPUs = Math.max(1, Math.min(maxParallel, Math.trunc(daemonCPUs / 2)));
+  const known = daemonMemoryBytes > 0;
+  const byMemory = known
+    ? Math.trunc(daemonMemoryBytes / containerMemoryBytes)
+    : byCPUs;
+  const checks = Math.max(1, Math.min(byCPUs, byMemory));
+  return {
+    checks,
+    byCPUs,
+    memoryLowered: checks < byCPUs,
+    lowMemory: known && daemonMemoryBytes < containerMemoryBytes,
+  };
 }
 
 /**

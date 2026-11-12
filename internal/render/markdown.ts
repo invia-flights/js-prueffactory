@@ -768,6 +768,7 @@ export class Md {
     this.line(
       `- Docker server: ${text(s.run.docker.server_version)} (API ${text(s.run.docker.api_version)}), ${String(s.run.docker.cpus)} CPUs`,
     );
+    this.line(`- Checks in parallel: ${String(s.run.docker.parallel_checks)}`);
     this.line(`- Host: ${text(s.run.host.os)}/${text(s.run.host.arch)}`);
     this.line("");
     this.line("Artifacts:");

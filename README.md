@@ -348,7 +348,7 @@ A Report is whole or absent. The tool writes the artifacts and `report.schema.js
 | Field | Content |
 |---|---|
 | `format`, `schema_version`, `producer` | Format ID, schema version, tool version and `vcs_revision` |
-| `run` | Run ID, command, times, Budget, run status, exit code, host and Docker info |
+| `run` | Run ID, command, times, Budget, run status, exit code, host and Docker info (server and API version, CPUs, memory, number of Checks in parallel) |
 | `source` | Original path, Snapshot hash, git commit and dirty state, `original_unchanged` |
 | `profiles` | Catalog, Execution profile, Benchmark profile, toolset version |
 | `selection` | The given `--only`, `--exclude` and `--fast`, selected and deselected Check IDs, prerequisites that ran |
@@ -498,7 +498,7 @@ docker volume rm $(docker volume ls -q --filter label=js-prueffactory.cache)
 | Registry data | 5 minutes |
 | Any other Check | 10 minutes |
 | Wait for a Service to become healthy | 60 seconds |
-| Checks in parallel | half the Docker daemon's CPUs, 1 to 4 |
+| Checks in parallel | the smallest of half the Docker daemon's CPUs, its memory divided by 4 GiB (rounded down) and 4, and at least 1. A daemon that reports no memory is judged by its CPUs. When memory lowers the number, stderr says so; with less than 4 GiB it warns that a container may be stopped for lack of memory. `report.json` holds the number in `run.docker.parallel_checks` and `report.md` shows it |
 | Project and tool containers | 2 CPUs, 4 GB memory each |
 | Service containers | 1 CPU, 1 GB memory each |
 | Size of the project that a Run copies (Snapshot), `node_modules` and `.git` not counted | 4 GiB |

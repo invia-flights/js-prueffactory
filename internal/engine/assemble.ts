@@ -18,7 +18,7 @@ import { FormatID, SchemaVersion } from "../resultset/types.ts";
 import { newSet } from "../resultset/zero.ts";
 import type { Snapshot } from "../snapshot/snapshot.ts";
 import { version as toolsetVersion } from "../toolset/all.ts";
-import { elapsedMs } from "./budget.ts";
+import { elapsedMs, parallelism } from "./budget.ts";
 import type { RunState } from "./engine.ts";
 import { prerequisitesRun } from "./prerequisites.ts";
 import { redactSet } from "./redaction.ts";
@@ -143,6 +143,10 @@ export function assemble(
       api_version: cfg.dockerInfo.apiVersion,
       cpus: cfg.dockerInfo.cpus,
       memory_bytes: cfg.dockerInfo.memoryBytes,
+      parallel_checks: parallelism(
+        cfg.dockerInfo.cpus,
+        cfg.dockerInfo.memoryBytes,
+      ).checks,
     };
   }
   if (r.isolation !== "") {

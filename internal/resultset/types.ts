@@ -22,7 +22,7 @@ import {
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.6.0";
+export const SchemaVersion = "0.7.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
@@ -230,6 +230,12 @@ export interface DockerInfo {
   api_version: string;
   cpus: number;
   memory_bytes: number;
+  /**
+   * parallel_checks is how many Checks ran at once: the smallest of half the
+   * CPUs, the memory divided by 4 GiB and 4, at least 1. 0 when the Run read
+   * no facts of a daemon.
+   */
+  parallel_checks: number;
 }
 
 /** Source describes the Original and its Snapshot. */
@@ -762,6 +768,7 @@ export const DockerInfoShape = object<DockerInfo>([
   ["api_version", string],
   ["cpus", number],
   ["memory_bytes", number],
+  ["parallel_checks", number],
 ]);
 
 export const RunShape = object<Run>([

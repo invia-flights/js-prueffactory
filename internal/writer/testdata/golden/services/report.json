@@ -1,6 +1,6 @@
 {
   "format": "js-prueffactory.report",
-  "schema_version": "0.6.0",
+  "schema_version": "0.7.0",
   "producer": {
     "name": "js-prueffactory",
     "version": "test",
@@ -25,7 +25,8 @@
       "server_version": "29.4.0",
       "api_version": "1.56",
       "cpus": 4,
-      "memory_bytes": 8589934592
+      "memory_bytes": 8589934592,
+      "parallel_checks": 2
     }
   },
   "source": {
