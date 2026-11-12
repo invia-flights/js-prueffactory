@@ -190,6 +190,42 @@ test("30,000 hits in one 269 KB file are read within 512 MB of heap in a few sec
   assert.ok(got.ms < 5000, `${String(got.ms)} ms`);
 });
 
+test("an njsscan hit and a tool-owned hit of the same weakness at one spot are one Finding that names both rules", (t) => {
+  const input = projectOf(t, { "src/a.js": "md5(x);\n" });
+  const hit = (rule: string, tool: string): ScannedHit => ({
+    rule,
+    path: "src/a.js",
+    line: 1,
+    col: 1,
+    endLine: 1,
+    endCol: 6,
+    message: "m of " + rule,
+    description: "d",
+    matched: "md5(x);",
+    tool,
+    ordinal: 1,
+  });
+
+  const kept = keptFindings(
+    input,
+    [
+      hit("njsscan/node_md5", "njsscan"),
+      hit("prueffactory/weak-hash-md5-sha1", "semgrep"),
+    ],
+    2000,
+  );
+
+  assert.equal(kept.cut, 0);
+  assert.equal(kept.findings.length, 1);
+  const f = kept.findings[0];
+  assert.ok(f);
+  assert.equal(f.rule_id, "prueffactory/weak-hash-md5-sha1");
+  assert.match(
+    f.message,
+    /The njsscan rule njsscan\/node_md5 matched the same code and is merged into this Finding\.$/,
+  );
+});
+
 test("the second scan adds only the hits of the rewritten files that the first did not find", () => {
   const hit = (path: string, line: number): ScannedHit => ({
     rule: "prueffactory/eval-non-literal",
