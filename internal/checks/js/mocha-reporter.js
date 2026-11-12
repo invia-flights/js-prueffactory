@@ -18,6 +18,10 @@
 //   end        the run finished, with the resources still open, from
 //              process.getActiveResourcesInfo()
 //
+// Every text of an event, such as a test title, a full title, an error message
+// or a stack, is cut to 16 KiB (cap), so that one line stays far below what the
+// reader accepts and one huge title cannot hide the events after it.
+//
 // It supports Mocha 9 to 12 and uses nothing from Mocha but the runner's
 // events and the suite objects it hands over.
 
@@ -43,9 +47,14 @@ function emit(event) {
   }
 }
 
+// cap cuts a text to MAX_TEXT UTF-16 code units, the limit of one test title,
+// error message, stack or output text in an event. It never cuts a surrogate
+// pair in two: a pair that would be cut is left out whole.
 function cap(text) {
   const s = String(text);
-  return s.length > MAX_TEXT ? s.slice(0, MAX_TEXT) : s;
+  if (s.length <= MAX_TEXT) return s;
+  const last = s.charCodeAt(MAX_TEXT - 1);
+  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? MAX_TEXT - 1 : MAX_TEXT);
 }
 
 function show(value) {
@@ -68,7 +77,7 @@ function show(value) {
 function serializeError(err) {
   if (err === undefined || err === null) return null;
   const out = {
-    name: typeof err.name === "string" ? err.name : typeof err,
+    name: cap(typeof err.name === "string" ? err.name : typeof err),
     message: cap(err.message !== undefined ? err.message : String(err)),
     stack: typeof err.stack === "string" ? cap(err.stack) : "",
   };
@@ -104,9 +113,9 @@ function fullTitleOf(test) {
 function describe(test) {
   return {
     file: fileOf(test),
-    title: test.title,
-    fullTitle: fullTitleOf(test),
-    suitePath: titlesOf(test.parent),
+    title: cap(test.title),
+    fullTitle: cap(fullTitleOf(test)),
+    suitePath: titlesOf(test.parent).map(cap),
   };
 }
 
@@ -282,11 +291,12 @@ function JspfReporter(runner) {
       const parent = runnable.parent;
       emit({
         ev: "hook_fail",
-        title: runnable.title,
-        hookType: hookTypeOf(runnable.originalTitle || runnable.title),
-        scope:
+        title: cap(runnable.title),
+        hookType: cap(hookTypeOf(runnable.originalTitle || runnable.title)),
+        scope: cap(
           parent && parent.root ? "{root}" : parent ? parent.fullTitle() : "",
-        scopePath: titlesOf(parent),
+        ),
+        scopePath: titlesOf(parent).map(cap),
         file: fileOf(runnable),
         err: serializeError(err),
       });

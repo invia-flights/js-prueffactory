@@ -16,6 +16,10 @@
 //              or it stopped before it was finished
 //   end        the run finished
 //
+// Every text of an event, such as a test title, a full title, an error message
+// or a stack, is cut to 16 KiB (cap), so that one line stays far below what the
+// reader accepts and one huge title cannot hide the events after it.
+//
 // A test that node cancels because its suite failed gets a found event and no
 // result, so it counts as never run. Tests of a file that did not load are not
 // known. The reporter yields only what the tests wrote to stdout, because the
@@ -47,9 +51,14 @@ function emit(event) {
   }
 }
 
+// cap cuts a text to MAX_TEXT UTF-16 code units, the limit of one test title,
+// error message, stack or output text in an event. It never cuts a surrogate
+// pair in two: a pair that would be cut is left out whole.
 function cap(text) {
   const s = String(text);
-  return s.length > MAX_TEXT ? s.slice(0, MAX_TEXT) : s;
+  if (s.length <= MAX_TEXT) return s;
+  const last = s.charCodeAt(MAX_TEXT - 1);
+  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? MAX_TEXT - 1 : MAX_TEXT);
 }
 
 function show(value) {
@@ -79,12 +88,13 @@ function serializeError(wrapper) {
       : null;
   const hasMessage = cause && typeof cause.message === "string";
   const out = {
-    name:
+    name: cap(
       cause && typeof cause.name === "string"
         ? cause.name
         : typeof wrapper.name === "string"
           ? wrapper.name
           : "Error",
+    ),
     message: cap(
       hasMessage
         ? cause.message
@@ -153,9 +163,9 @@ async function* JspfReporter(source) {
     const suitePath = pathOf(data);
     return {
       file: absolute(data.file),
-      title: data.name,
-      fullTitle: suitePath.concat(data.name).join(" "),
-      suitePath,
+      title: cap(data.name),
+      fullTitle: cap(suitePath.concat(data.name).join(" ")),
+      suitePath: suitePath.map(cap),
     };
   }
 
@@ -188,8 +198,8 @@ async function* JspfReporter(source) {
       ev: "hook_fail",
       title: type ? `"${type}" hook` : "hook",
       hookType: type,
-      scope: scopePath.length ? scopePath.join(" ") : "{root}",
-      scopePath,
+      scope: scopePath.length ? cap(scopePath.join(" ")) : "{root}",
+      scopePath: scopePath.map(cap),
       file: absolute(data.file),
       err: serializeError(failure),
     });

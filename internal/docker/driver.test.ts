@@ -5,7 +5,14 @@ import { test } from "node:test";
 import { standInDocker } from "../testkit/docker.testutil.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
 import { envOf, never, standInDriver } from "./docker.testutil.ts";
-import { apiAtLeast, Driver, env, locate, rfc3339 } from "./driver.ts";
+import {
+  apiAtLeast,
+  ContainerInterrupted,
+  Driver,
+  env,
+  locate,
+  rfc3339,
+} from "./driver.ts";
 
 test("locate finds the docker CLI on PATH", (t) => {
   const docker = standInDocker(t);
@@ -180,6 +187,46 @@ test(
     const last = rec.lines().at(-1) ?? "";
     assert.match(
       last,
+      /^rm --force --volumes jspf-20261025T101500Z-x-aaaa-c\d+$/,
+    );
+  },
+);
+
+test(
+  "a container that the signal ends keeps what it wrote, and the error reads as the context error",
+  { timeout: 120_000 },
+  async (t) => {
+    const { d, rec } = standInDriver(t, {
+      fallback: { hang: true, stdout: "first\nsecond\n", stderr: "warn\n" },
+    });
+    const ac = new AbortController();
+    // The Check's time limit is a timeout signal; end it once the container runs.
+    const poll = setInterval(() => {
+      if (rec.lines().some((l) => l.startsWith("start "))) {
+        clearInterval(poll);
+        setTimeout(() => {
+          ac.abort(new DOMException("timed out", "TimeoutError"));
+        }, 500);
+      }
+    }, 20);
+
+    const err = await d
+      .runContainer(ac.signal, {
+        image: "node@sha256:x",
+        cmd: ["true"],
+        network: "none",
+      })
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+
+    assert.ok(err instanceof ContainerInterrupted, String(err));
+    assert.equal(err.stdout.toString(), "first\nsecond\n");
+    assert.equal(err.stderr.toString(), "warn\n");
+    assert.match(err.message, /context deadline exceeded/);
+    assert.match(
+      rec.lines().at(-1) ?? "",
       /^rm --force --volumes jspf-20261025T101500Z-x-aaaa-c\d+$/,
     );
   },
