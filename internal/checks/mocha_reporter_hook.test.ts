@@ -195,7 +195,8 @@ test("a hook title of many hook words and a line break is read in linear time, a
   const { event, ms } = hookFailEvent(t, title);
 
   assert.equal(event.ev, "hook_fail");
-  assert.equal(event.hookType, title.slice(1));
+  // Whole, but for the cut of every text of an event to 16 KiB.
+  assert.equal(event.hookType, title.slice(1, 1 + 16384));
   assert.ok(ms < 15_000, `the title took ${String(ms)} ms`);
 });
 
