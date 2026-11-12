@@ -41,6 +41,7 @@ import {
   requireShape,
   shape,
   UnreadableOutput,
+  tooLargeResult,
   unreadableResult,
 } from "./tool_output.ts";
 import { metricDuplicationPercentPrefix } from "./names.ts";
@@ -348,6 +349,17 @@ async function runClones(signal: AbortSignal, input: Input): Promise<Result> {
 
   if (exit !== 0) {
     return helperFailed(res, "jscpd", container, 800);
+  }
+  const tooLarge = tooLargeResult(
+    res,
+    clonesID,
+    input.context.id,
+    "jscpd",
+    "clones",
+    container,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
   }
   // A helper that exits cleanly but prints something else than its document
   // says nothing about the code: a tool problem, with the raw output kept.

@@ -65,6 +65,7 @@ export const reasonCodes = [
   "test_runner_version_unsupported",
   "timeout",
   "tool_failed",
+  "tool_output_too_large",
   "tool_output_unreadable",
   "toolset_unavailable",
   "tsc_config_error",

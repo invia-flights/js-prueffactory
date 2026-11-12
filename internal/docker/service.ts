@@ -124,6 +124,8 @@ export async function exec(
     oomKilled: false,
     stdout: out.bytes(),
     stderr,
+    stdoutTruncated: out.truncated,
+    stderrTruncated: errb.truncated,
     stoppedAfterGrace: false,
   };
 }

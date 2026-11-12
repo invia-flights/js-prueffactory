@@ -195,6 +195,12 @@ export interface ContainerResult {
   readonly oomKilled: boolean;
   readonly stdout: Buffer;
   readonly stderr: Buffer;
+  // stdoutTruncated and stderrTruncated say that the stream reached the limit
+  // of maxCapture bytes and the rest was dropped. A stream of exactly
+  // maxCapture bytes is whole and not flagged. They are optional for the
+  // sake of hand-built results; the Driver always sets both.
+  readonly stdoutTruncated?: boolean;
+  readonly stderrTruncated?: boolean;
   // stoppedAfterGrace is true when the container announced the end of its
   // work with the spec's endMarker, kept running for the whole grace period
   // and was stopped by the driver.
@@ -662,6 +668,8 @@ export class Driver {
         oomKilled: state.OOMKilled === true,
         stdout: resOut,
         stderr: resErr,
+        stdoutTruncated: out.truncated,
+        stderrTruncated: errb.truncated,
         stoppedAfterGrace: grace?.didStop ?? false,
       };
     } finally {
