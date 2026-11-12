@@ -4,9 +4,10 @@
 // set and in the content of every artifact.
 //
 // Values are compared as Go compares them: a string as its UTF-8 bytes, an
-// artifact's content as bytes. Replacing a valid UTF-8 value inside a valid
-// UTF-8 text gives the same result on code units as on bytes, so strings are
-// replaced as JavaScript strings and artifact contents as bytes.
+// artifact's content as bytes. Both are replaced in one pass over the bytes by
+// a Matcher that holds every spelling of every value (see valueSpellings):
+// matches that overlap or touch become one placeholder, and the count of
+// replacements is the number of such stretches.
 
 import type { Field, Shape } from "../gocompat/json.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
@@ -16,6 +17,7 @@ import { ReportShape, type Set as ResultSet } from "../resultset/types.ts";
 import { closedPaths } from "../schema/closed.ts";
 import { MinLength } from "./envvalues.ts";
 import { explain } from "./explain.ts";
+import { Matcher, type NoteStretch } from "./matcher.ts";
 
 export {
   EnvRule,
@@ -119,55 +121,93 @@ interface Form {
   raw: boolean;
 }
 
-type Note = (sources: readonly string[], n: number) => void;
+/**
+ * upperEscapes writes the hex digits of every \uXXXX escape of a JSON string
+ * body in upper case, as some encoders do.
+ */
+function upperEscapes(body: string): string {
+  return body.replace(/\\(?:u([0-9a-f]{4})|[^u])/gi, (m, hex?: string) =>
+    hex === undefined ? m : "\\u" + hex.toUpperCase(),
+  );
+}
+
+/** percentSpellings are the ways a value is written inside a URL. */
+function percentSpellings(v: string): string[] {
+  const out = [new URLSearchParams([["k", v]]).toString().slice(2)];
+  try {
+    out.push(encodeURIComponent(v));
+  } catch {
+    // A lone surrogate has no percent-encoded form; the one above has U+FFFD.
+  }
+  return out;
+}
 
 /**
- * replaceForms replaces every spelling in s, one after the other as Go's
- * strings.ReplaceAll does. note, when given, is told the sources of each
- * spelling that matched and how often.
+ * valueSpellings are the spellings of a value that is UTF-8 text, as they
+ * appear in documents and URLs: as is; as JSON strings write it (the way Go's
+ * encoder writes it with and without HTML escaping, and the way JSON.stringify
+ * writes it), each with the hex digits of its \uXXXX escapes in lower and in
+ * upper case; and percent-encoded. A spelling with a \u00 escape is kept. With
+ * everywhere, the standard base64 of the whole value too.
  */
-function replaceForms(
-  s: string,
-  forms: readonly Form[],
-  note?: Note,
-): [string, number] {
-  let n = 0;
-  for (const f of forms) {
-    if (f.raw) {
-      continue;
-    }
-    const parts = s.split(f.text);
-    const c = parts.length - 1;
-    if (c > 0) {
-      n += c;
-      s = parts.join(Placeholder);
-      note?.(f.sources, c);
-    }
+function valueSpellings(v: string, everywhere: boolean): string[] {
+  const out = [v];
+  const bodies = [
+    quoteJSONString(v, false),
+    quoteJSONString(v, true),
+    JSON.stringify(v),
+  ].map((q) => q.slice(1, -1));
+  for (const body of bodies) {
+    out.push(body, upperEscapes(body));
   }
-  return [s, n];
+  for (const p of percentSpellings(v)) {
+    out.push(p);
+  }
+  if (everywhere) {
+    out.push(utf8Bytes(v).toString("base64"));
+  }
+  return out;
 }
 
 const placeholderBytes = Buffer.from(Placeholder, "utf8");
 
-/** countBytes is Go's bytes.Count for a non-empty separator. */
-function countBytes(b: Buffer, sep: Buffer): number {
-  let c = 0;
-  for (let i = b.indexOf(sep); i >= 0; i = b.indexOf(sep, i + sep.length)) {
-    c++;
+/**
+ * replaceStretches returns b with each stretch (a list of start and end
+ * offsets, in order) replaced by the placeholder.
+ */
+function replaceStretches(b: Buffer, stretches: readonly number[]): Buffer {
+  const parts: Buffer[] = [];
+  let at = 0;
+  for (let i = 0; i < stretches.length; i += 2) {
+    parts.push(b.subarray(at, stretches[i]), placeholderBytes);
+    at = stretches[i + 1] ?? at;
   }
-  return c;
+  parts.push(b.subarray(at));
+  return Buffer.concat(parts);
 }
 
-/** replaceAllBytes is Go's bytes.ReplaceAll for a non-empty separator. */
-function replaceAllBytes(b: Buffer, sep: Buffer, with_: Buffer): Buffer {
-  const parts: Buffer[] = [];
-  let start = 0;
-  for (let i = b.indexOf(sep); i >= 0; i = b.indexOf(sep, start)) {
-    parts.push(b.subarray(start, i), with_);
-    start = i + sep.length;
+/**
+ * replaceInString redacts s with the matcher: one pass over its UTF-8 bytes,
+ * one placeholder for each stretch of matches. A lone surrogate, which has no
+ * UTF-8 bytes, is U+FFFD in the result of a string that matched.
+ */
+function replaceInString(
+  m: Matcher,
+  s: string,
+  note?: NoteStretch,
+): [string, number] {
+  if (s === "") {
+    return [s, 0];
   }
-  parts.push(b.subarray(start));
-  return Buffer.concat(parts);
+  const b = Buffer.from(s.isWellFormed() ? s : s.toWellFormed(), "utf8");
+  const stretches = m.stretches(b, note);
+  if (stretches.length === 0) {
+    return [s, 0];
+  }
+  return [
+    replaceStretches(b, stretches).toString("utf8"),
+    stretches.length / 2,
+  ];
 }
 
 function mergeSources(a: string[], b: readonly string[]): void {
@@ -207,6 +247,8 @@ export class Redactor {
   // the identifier fields and has the values of add only, #text has both.
   #everywhere: Form[] = [];
   #text: Form[] = [];
+  #everywhereMatcher = new Matcher([]);
+  #textMatcher = new Matcher([]);
   #built = false;
 
   // #trail is the JSON Pointer of the field apply is in, and #hits records,
@@ -329,7 +371,7 @@ export class Redactor {
    * by UTF-8 bytes, then in byte order: each value as is and, when it differs,
    * the way a JSON string spells it.
    */
-  #spellings(...sets: ReadonlySet<string>[]): Form[] {
+  #spellings(...sets: [ReadonlySet<string>, boolean][]): Form[] {
     const seen = new Map<string, Form>();
     const add = (
       text: string,
@@ -355,9 +397,9 @@ export class Redactor {
       const sources = this.#rawSources.get(key) ?? [];
       add(key, sources, raw);
       const esc = jsonSpelling(raw);
-      if (!esc.includes("\\u00")) {
-        add(esc, sources);
-      }
+      add(esc, sources);
+      add(upperEscapes(esc), sources);
+      add(raw.toString("base64"), sources);
       // Go keeps the raw bytes in a string field and replaces them there.
       // Here such a value reaches a text only after decoding: as Go's
       // decoders do it (one U+FFFD per invalid byte) or as TextDecoder and
@@ -370,16 +412,11 @@ export class Redactor {
         }
       }
     }
-    for (const values of sets) {
+    for (const [values, everywhere] of sets) {
       for (const v of values) {
         const sources = this.#sources.get(v) ?? [];
-        add(v, sources);
-        // Go's json.Marshal also escapes <, > and & as < and so on;
-        // producers of artifacts rarely do, so only the plain escapes count as
-        // an extra spelling here.
-        const esc = quoteJSONString(v, true).slice(1, -1);
-        if (esc !== v && !esc.includes("\\u00")) {
-          add(esc, sources);
+        for (const spelling of valueSpellings(v, everywhere)) {
+          add(spelling, sources);
         }
       }
     }
@@ -390,62 +427,61 @@ export class Redactor {
   }
 
   /**
-   * forms returns the spellings to replace in a text, or, for an identifier
-   * field, only those of the values that are replaced everywhere.
+   * matcher returns the Matcher of the spellings to replace in a text, or,
+   * for an identifier field, only those of the values that are replaced
+   * everywhere.
    */
-  #forms(identifier: boolean): Form[] {
+  #matcher(identifier: boolean): Matcher {
     if (!this.#built) {
-      this.#everywhere = this.#spellings(this.#values);
-      this.#text = this.#spellings(this.#values, this.#textOnly);
+      this.#everywhere = this.#spellings([this.#values, true]);
+      this.#text = this.#spellings(
+        [this.#values, true],
+        [this.#textOnly, false],
+      );
+      this.#everywhereMatcher = new Matcher(this.#everywhere);
+      this.#textMatcher = new Matcher(this.#text);
       this.#built = true;
     }
-    return identifier ? this.#everywhere : this.#text;
+    return identifier ? this.#everywhereMatcher : this.#textMatcher;
   }
 
   /**
    * forms returns the spellings replaced in a text, or with identifier in an
-   * identifier field, in the order they are replaced. The tests compare it
-   * with the Go build's order.
+   * identifier field, longest first by bytes, then in byte order.
    */
   forms(identifier: boolean): string[] {
-    return this.#forms(identifier).map((f) =>
+    this.#matcher(identifier);
+    return (identifier ? this.#everywhere : this.#text).map((f) =>
       f.raw ? f.bytes.toString("latin1") : f.text,
     );
   }
 
   /**
-   * string redacts the text s and returns the new text and the number of
-   * occurrences replaced.
+   * string redacts the text s in one pass and returns the new text and the
+   * number of stretches replaced: matches that overlap or touch are one
+   * stretch and one placeholder.
    */
   string(s: string): [string, number] {
-    return replaceForms(s, this.#forms(false));
+    return replaceInString(this.#matcher(false), s);
   }
 
-  /** bytes redacts b the same way, byte by byte. It returns b itself when nothing matched. */
+  /** bytes redacts b the same way. It returns b itself when nothing matched. */
   bytes(b: Uint8Array): [Uint8Array, number] {
     return this.#bytes(b);
   }
 
-  #bytes(b: Uint8Array, note?: Note): [Uint8Array, number] {
-    let n = 0;
-    let out = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
-    let changed = false;
-    for (const f of this.#forms(false)) {
-      const c = countBytes(out, f.bytes);
-      if (c > 0) {
-        n += c;
-        out = replaceAllBytes(out, f.bytes, placeholderBytes);
-        changed = true;
-        note?.(f.sources, c);
-      }
-    }
-    return [changed ? out : b, n];
+  #bytes(b: Uint8Array, note?: NoteStretch): [Uint8Array, number] {
+    const buf = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+    const stretches = this.#matcher(false).stretches(buf, note);
+    return stretches.length === 0
+      ? [b, 0]
+      : [replaceStretches(buf, stretches), stretches.length / 2];
   }
 
   /**
    * apply redacts every string of the result set, whatever the field, and the
    * content of every artifact. Artifacts that changed get redacted set. It
-   * returns the number of occurrences replaced.
+   * returns the number of stretches replaced.
    *
    * Fields with a closed vocabulary are not touched, whatever value was
    * registered and with whichever of add and addTextOnly: every string field
@@ -499,15 +535,16 @@ export class Redactor {
     return explain(this.#hits, this.#sourceCount, problems);
   }
 
-  readonly #countSources = (sources: readonly string[], n: number): void => {
+  // countSources counts one replaced stretch for each source in it.
+  readonly #countSources = (sources: readonly string[]): void => {
     for (const s of sources.length === 0 ? [UnnamedSource] : sources) {
-      this.#sourceCount.set(s, (this.#sourceCount.get(s) ?? 0) + n);
+      this.#sourceCount.set(s, (this.#sourceCount.get(s) ?? 0) + 1);
     }
   };
 
   /** noteHit records that the field at the current trail was rewritten. */
-  readonly #noteHit = (sources: readonly string[], n: number): void => {
-    this.#countSources(sources, n);
+  readonly #noteHit = (sources: readonly string[]): void => {
+    this.#countSources(sources);
     const ptr = "/" + this.#trail.join("/");
     let set = this.#hits.get(ptr);
     if (set === undefined) {
@@ -568,9 +605,9 @@ export class Redactor {
         if (typeof v !== "string") {
           return 0;
         }
-        const [out, c] = replaceForms(
+        const [out, c] = replaceInString(
+          this.#matcher(identifier),
           v,
-          this.#forms(identifier),
           this.#noteHit,
         );
         if (c > 0) {

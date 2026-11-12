@@ -36,6 +36,7 @@ import {
 } from "../resultset/zero.ts";
 import { fromBase64, goOracle } from "./oracle.testutil.ts";
 import { newRedactor, Placeholder } from "./redact.ts";
+import { referenceRedact } from "./reference.testutil.ts";
 
 // secret is made up. It is not a real credential.
 const secret = "ghp_9fK3mQx7TzLw2VbN8sYcR4dJhP6aEuG1oXiA";
@@ -357,44 +358,90 @@ describe("Redactor.string", () => {
   });
 });
 
-// The same values in the same order as Go, and the same texts after each
-// replacement: longest spelling first by UTF-8 bytes, ties in byte order,
-// JSON spellings without \u00 escapes.
-describe("spellings and replacements match the Go build", () => {
-  test("the forms, longest first by bytes", () => {
+// The Go build replaced one spelling after the other, longest first, and a
+// placeholder it had just written could start a new match. Spec 21 (finding
+// S3, S9, S10) replaces every spelling in one pass and merges matches that
+// overlap or touch into one placeholder; the entries of the oracle whose
+// answer changed are dropped and the tests state the new answers here.
+describe("replacements next to the Go build", () => {
+  const values = [
+    "s3cr3t-v\u00E4lue",
+    "\u{1F600}\u{1F600}",
+    "abab",
+    "token-abcdef",
+    "token-abcdef-extended",
+    "[REDACTED]x",
+    "ACTED]",
+  ];
+
+  test("the spellings of a value, longest first by bytes", () => {
     const r = newRedactor();
-    r.add(
-      'pa"ss\\word-12345',
-      "tab\there-123",
-      "<html>&co",
-      "line\u2028sep",
-      "\u{1F600}\u{1F600}",
-      "\u00E4\u00F6\u00FC",
-      "ab\u0007cd",
+    r.add('p@ss"w&rd<1234>');
+    assert.deepEqual(r.forms(true), [
+      'p@ss\\"w\\u0026rd\\u003C1234\\u003E', // an encoder with HTML escaping, upper-case hex
+      'p@ss\\"w\\u0026rd\\u003c1234\\u003e', // the same with lower-case hex
+      "p%40ss%22w%26rd%3C1234%3E", // inside a URL
+      "cEBzcyJ3JnJkPDEyMzQ+", // base64 of the whole value
+      'p@ss\\"w&rd<1234>', // JSON.stringify
+      'p@ss"w&rd<1234>', // as is
+    ]);
+  });
+
+  test("a text-only value has no base64 spelling and an identifier field sees only the other values", () => {
+    const r = newRedactor();
+    r.add("abcd");
+    r.addTextOnly("tab\there-123");
+    assert.deepEqual(r.forms(true), ["YWJjZA==", "abcd"]);
+    assert.deepEqual(r.forms(false), [
+      "tab%09here-123",
+      "tab\\there-123", // JSON.stringify
+      "tab\there-123", // as is
+      "YWJjZA==",
       "abcd",
-      "abce",
-      "\uE000abc",
-      "\u{10000}ab",
-      "\u00E9\u00E9",
-      "new\nline",
-      "a\u2029b",
+    ]);
+  });
+
+  test("a value that is not UTF-8 is replaced as bytes, as base64 and in its JSON spelling", () => {
+    const r = newRedactor();
+    r.add(Buffer.from([0xff, 0x61, 0x62, 0x63, 0x64, 0xfe]));
+    const [out, n] = r.bytes(
+      Buffer.from(
+        '{"a":"\\ufffdabcd\\ufffd","b":"/2FiY2T+"}\n' + "x\xffabcd\xfe",
+        "latin1",
+      ),
     );
-    r.addTextOnly("dcba", "\u00E4\u00F6\u00FC", "x\ty\tz");
-    assert.deepEqual(r.forms(false), goOracle.forms);
-    assert.deepEqual(r.forms(true), goOracle.formsEverywhere);
+    assert.equal(n, 3);
+    assert.equal(
+      Buffer.from(out).toString("latin1"),
+      '{"a":"[REDACTED]","b":"[REDACTED]"}\nx[REDACTED]',
+    );
   });
 
   test("strings with multi-byte characters around and inside the values", () => {
     const r = newRedactor();
-    r.add(
-      "s3cr3t-v\u00E4lue",
-      "\u{1F600}\u{1F600}",
-      "abab",
-      "token-abcdef",
-      "token-abcdef-extended",
-      "[REDACTED]x",
-      "ACTED]",
-    );
+    r.add(...values);
+    // The entries the Go build answered differently were dropped from its
+    // oracle: a placeholder is not matched again, and touching matches are
+    // one stretch.
+    const changed: [string, string, number][] = [
+      ["\u00E4s3cr3t-v\u00E4lue\u00F6", "\u00E4[REDACTED]\u00F6", 1],
+      ["\u{1F600}".repeat(5), "[REDACTED]", 1],
+      ["ababab abababab", "[REDACTED] [REDACTED]", 2],
+      [
+        "x token-abcdef-extended y token-abcdef z",
+        "x [REDACTED] y [REDACTED] z",
+        2,
+      ],
+      [
+        "\u{1F600}s3cr3t-v\u00E4lue\u{1F600} s3cr3t-v\\u00e4lue",
+        "\u{1F600}[REDACTED]\u{1F600} s3cr3t-v\\u00e4lue",
+        1,
+      ],
+      ["[REDACTED]x and [REDACTED]", "[REDACTED] and [RED[REDACTED]", 2],
+    ];
+    for (const [text, out, n] of changed) {
+      assert.deepEqual(r.string(text), [out, n], JSON.stringify(text));
+    }
     for (const c of goOracle.strings) {
       assert.deepEqual(r.string(c.Text), [c.Out, c.N], JSON.stringify(c.Text));
     }
@@ -402,15 +449,51 @@ describe("spellings and replacements match the Go build", () => {
 
   test("bytes: the same byte ranges, invalid UTF-8 around the values included", () => {
     const r = newRedactor();
-    r.add(
-      "s3cr3t-v\u00E4lue",
-      "\u{1F600}\u{1F600}",
-      "abab",
-      "token-abcdef",
-      "token-abcdef-extended",
-      "[REDACTED]x",
-      "ACTED]",
-    );
+    r.add(...values);
+    const changed: [Buffer, Buffer, number][] = [
+      [
+        Buffer.concat([
+          Buffer.from([0xff]),
+          Buffer.from("s3cr3t-v\u00E4lue"),
+          Buffer.from([0xfe]),
+        ]),
+        Buffer.concat([
+          Buffer.from([0xff]),
+          Buffer.from(Placeholder),
+          Buffer.from([0xfe]),
+        ]),
+        1,
+      ],
+      [
+        Buffer.concat([
+          Buffer.from("\u{1F600}\u{1F600}"),
+          Buffer.from([0xf0, 0x9f, 0x98]), // a cut emoji stays
+        ]),
+        Buffer.concat([
+          Buffer.from(Placeholder),
+          Buffer.from([0xf0, 0x9f, 0x98]),
+        ]),
+        1,
+      ],
+      [
+        Buffer.concat([Buffer.from([0xe4]), Buffer.from("s3cr3t-v\u00E4lue")]),
+        Buffer.concat([Buffer.from([0xe4]), Buffer.from(Placeholder)]),
+        1,
+      ],
+      [
+        Buffer.from('{"v":"s3cr3t-v\u00E4lue"}'),
+        Buffer.from('{"v":"[REDACTED]"}'),
+        1,
+      ],
+    ];
+    for (const [input, want, count] of changed) {
+      const [out, n] = r.bytes(input);
+      assert.equal(n, count, input.toString("base64"));
+      assert.ok(
+        Buffer.from(out).equals(want),
+        `${input.toString("base64")}: ${Buffer.from(out).toString("base64")}`,
+      );
+    }
     for (const c of goOracle.bytes) {
       const input = fromBase64(c.In);
       const [out, n] = r.bytes(input);
@@ -449,8 +532,17 @@ const hostileGolden = new URL(
 // The hostile golden set (finalized, with its evidence and passed-tests
 // artifacts), redacted with values that sit in texts, identifiers, closed
 // fields, multi-byte runs and artifact bytes, gives the report.json and the
-// artifact bytes the Go build gave.
+// artifact bytes the Go build gave, except where values touch: the Go build
+// wrote one placeholder per match, a run of them for a run of the emoji value;
+// since spec 21 (finding S9) a stretch of touching matches is one placeholder
+// and one redaction. The tests state that change themselves: they collapse the
+// runs of the recorded text, the oracle entries stay as recorded. A run of the
+// emoji value (three emoji) whose length is not a multiple of three used to
+// keep its last emoji; the matches of one run overlap, so now it is all gone.
 describe("the hostile golden set, redacted", () => {
+  const oneForATouchingRun = (s: string): string =>
+    s.replaceAll(/(?:\[REDACTED\]){2,}\u{1F600}?/gu, Placeholder);
+
   const redacted = () => {
     const s = hostile();
     const r = newRedactor();
@@ -479,9 +571,13 @@ describe("the hostile golden set, redacted", () => {
 
   test("report.json and the count", () => {
     const { s, count } = redacted();
-    assert.equal(count, goOracle.hostile.count);
+    // The Go build counted 1,723 matches; 884 stretches are left.
+    assert.equal(count, 884);
     // The Go build wrote the schema 0.4.0, which has no in_documentation.
-    assert.equal(asGoReport(reportJSON(s)), goOracle.hostile.report);
+    assert.equal(
+      asGoReport(reportJSON(s)),
+      oneForATouchingRun(goOracle.hostile.report),
+    );
   });
 
   test("artifact bytes and redacted flags", () => {
@@ -492,7 +588,13 @@ describe("the hostile golden set, redacted", () => {
         Redacted: a.redacted,
         Content: Buffer.from(a.content ?? []).toString("base64"),
       })),
-      goOracle.hostile.artifacts,
+      goOracle.hostile.artifacts.map((a) => ({
+        ...a,
+        Content: Buffer.from(
+          oneForATouchingRun(fromBase64(a.Content).toString("latin1")),
+          "latin1",
+        ).toString("base64"),
+      })),
     );
   });
 
@@ -522,13 +624,10 @@ describe("the hostile golden set, redacted", () => {
     const { s, r } = redacted();
     const forms = r.forms(false).map((f) => Buffer.from(f, "utf8"));
     for (const a of s.artifacts) {
-      let want = readFileSync(new URL(a.path, hostileGolden));
-      for (const f of forms) {
-        want = Buffer.from(
-          want.toString("latin1").split(f.toString("latin1")).join(Placeholder),
-          "latin1",
-        );
-      }
+      const [want] = referenceRedact(
+        readFileSync(new URL(a.path, hostileGolden)),
+        forms,
+      );
       assert.ok(want.equals(Buffer.from(a.content ?? [])), a.path);
     }
   });
@@ -548,7 +647,12 @@ describe("the hostile golden set, redacted", () => {
         "/findings/0/evidence/0/text: a",
         "/findings/0/evidence/1/text: a",
       ]),
-      goOracle.hostile.explain,
+      // The last line counts replacements per source: gitleaks had 1,699
+      // matches, 860 stretches are left.
+      [
+        ...goOracle.hostile.explain.slice(0, -1),
+        "redaction replaced values registered by: .env (24 replacements), gitleaks (860 replacements)",
+      ],
     );
   });
 });
