@@ -17,6 +17,7 @@ import {
   eslintGroups,
 } from "./eslint_exec.ts";
 import {
+  type ESLintGroup,
   eslintHelperDocument,
   eslintHelperInput,
   packageFolder,
@@ -121,4 +122,87 @@ test("deps.engines: a call that the configured Node version lacks becomes a warn
   const [hit] = hits;
   assert.match(hit?.message ?? "", /process\.features\.typescript/);
   assert.match(hit?.message ?? "", /22\.23\.4/, "the version it is judged by");
+});
+
+// A package of 6,000 files, half of them Test code. The helper tells Test code
+// from Source code by a lookup, and not by giving ESLint a pattern per file:
+// ESLint matches each file against every pattern of a config object that has a
+// `files` scope, which cost seconds at this size. The test cannot read the
+// time of that step alone, so it compares two runs of the helper over the same
+// files: one whose groups are scoped to Test code and to Source code, and one
+// whose groups have no scope. The first must cost about as much as the second;
+// with a pattern per file it cost four times as much. The bound is a generous
+// multiple of that ratio, because the machine may be busy.
+test("the helper tells 6,000 files of Test code and Source code apart without a pattern per file and still scopes each rule group to its class", (t) => {
+  const count = 3000;
+  const files: Record<string, string> = {
+    "package.json":
+      '{"name":"x","version":"1.0.0","devDependencies":{"mocha":"11.0.0"}}',
+  };
+  for (let i = 0; i < count; i++) {
+    const folder = `d${String(i % 50)}`;
+    // Each file has an unused name and an undefined one.
+    const body = `'use strict';\nconst unused = 1;\nmodule.exports = missing${String(i)};\n`;
+    files[`src/${folder}/f${String(i)}.js`] = body;
+    files[`test/${folder}/f${String(i)}.test.js`] = body;
+  }
+  const input = typesInput(t, files);
+  const scoped: ESLintGroup[] = [
+    { checkID: "x.tests", testOnly: true, rules: [{ name: "no-undef" }] },
+    {
+      checkID: "x.source",
+      sourceOnly: true,
+      rules: [{ name: "no-unused-vars" }],
+    },
+  ];
+  const unscoped: ESLintGroup[] = [
+    { checkID: "x.tests", rules: [{ name: "no-undef" }] },
+    { checkID: "x.source", rules: [{ name: "no-unused-vars" }] },
+  ];
+  const spent = (groups: ESLintGroup[]) => {
+    const h = eslintHelperInput(input, groups, toolsetModules());
+    h.root = packageFolder(input);
+    const began = performance.now();
+    const answer = runHelper(
+      t,
+      "eslint-run.js",
+      marshalAny(eslintHelperDocument(h)),
+    );
+    const ms = performance.now() - began;
+    assert.equal(answer.status, 0, answer.stderr);
+    return { ms, output: decodeESLintOutput(answer.stdout), h };
+  };
+
+  const baseline = spent(unscoped);
+  const run = spent(scoped);
+
+  assert.equal(run.h.testFiles.length, count, "the Test code of the package");
+  assert.equal(
+    run.h.sourceFiles.length,
+    count,
+    "the Source code of the package",
+  );
+  // Each class got its own group's rule and no other.
+  const rulesByClass = new Map<string, Set<string>>();
+  for (const f of run.output.results) {
+    const cls = f.path.startsWith("test/") ? "test" : "source";
+    const rules = rulesByClass.get(cls) ?? new Set<string>();
+    for (const m of f.messages) rules.add(m.rule_id);
+    rulesByClass.set(cls, rules);
+  }
+  assert.deepEqual(
+    [...(rulesByClass.get("test") ?? [])],
+    ["no-undef"],
+    "the Test code gets the rule that is scoped to Test code",
+  );
+  assert.deepEqual(
+    [...(rulesByClass.get("source") ?? [])],
+    ["no-unused-vars"],
+    "the Source code gets the rule that is scoped to Source code",
+  );
+  assert.equal(run.output.results.length, 2 * count, "a finding in each file");
+  assert.ok(
+    run.ms < 2.5 * baseline.ms,
+    `scoped groups took ${String(Math.round(run.ms))} ms next to ${String(Math.round(baseline.ms))} ms without scopes`,
+  );
 });

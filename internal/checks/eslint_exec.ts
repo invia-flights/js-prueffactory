@@ -10,7 +10,12 @@ import { marshalAny } from "../gocompat/marshal_any.ts";
 import { join } from "../gocompat/path.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import { type GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
-import { Applicable, StatusToolError } from "../resultset/types.ts";
+import { isDeadline } from "../gocompat/context.ts";
+import {
+  Applicable,
+  StatusTimedOut,
+  StatusToolError,
+} from "../resultset/types.ts";
 import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
@@ -345,6 +350,12 @@ interface ESLintOutcome {
   run: ESLintRun | null;
   failed: Result | null;
   unreadable: ESLintUnreadable | null;
+  /**
+   * timedOutIn is the Check that started the run when the run hit its time
+   * limit, and "" otherwise. The Run keeps such an outcome, so that no other
+   * Check starts the run again.
+   */
+  timedOutIn: string;
 }
 
 /**
@@ -383,20 +394,44 @@ export async function eslintRunOf(
   checkID: string,
 ): Promise<{ run: ESLintRun } | { failed: Result }> {
   const shared = input.shared ?? newShared();
+  let started = false;
   const o = await shared.do<ESLintOutcome>(
     signal,
     "eslint/" + input.context.id,
     async (s) => {
+      started = true;
       const [run, failed, unreadable] = await runESLintContainer(
         s,
         input,
         eslintGroupsOn(input),
       );
-      // A run cut short by this Check's own limit or by cancellation says
-      // nothing about the next Check, which has its own limit.
-      return [{ run, failed, unreadable: unreadable ?? null }, !s.aborted];
+      // A run that hit a time limit is remembered with the Check that started
+      // it: starting it again would cost every other Check a time limit of its
+      // own. A run cut short by a cancellation says nothing about the next
+      // Check and is not kept. (A Budget that ended also reads as a time
+      // limit; every Check that asks later ends with the Budget then.)
+      const timedOut = failed !== null && isDeadline(s);
+      return [
+        {
+          run,
+          failed,
+          unreadable: unreadable ?? null,
+          timedOutIn: timedOut ? checkID : "",
+        },
+        timedOut || !s.aborted,
+      ];
     },
   );
+  if (o.timedOutIn !== "" && !started) {
+    return {
+      failed: {
+        status: StatusTimedOut,
+        reasonCode: "timeout",
+        reason: `the shared run hit its time limit in ${o.timedOutIn}`,
+        timeoutReasonStands: true,
+      },
+    };
+  }
   if (o.failed !== null) {
     if (o.unreadable !== null) {
       return {
