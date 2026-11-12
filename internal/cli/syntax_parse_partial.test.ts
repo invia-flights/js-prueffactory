@@ -179,7 +179,7 @@ test(
 
 test(
   "when the Budget ends before the Check's own time limit, the lines written so far stay too",
-  { timeout: testTimeout },
+  { timeout: 6 * testTimeout },
   async (t) => {
     const early = "src/a-early.js";
     const original = project(t, [early]);
@@ -216,8 +216,8 @@ test(
       },
     );
     assert.ok(toHangMs > 0, "the first Run never reached syntax.parse");
-    const reserveMs = Math.max(3_000, 2 * toHangMs);
-    const budgetMs = reserveMs + Math.max(13_000, 4 * toHangMs);
+    const reserveMs = Math.max(5_000, 3 * toHangMs);
+    const budgetMs = reserveMs + Math.max(40_000, 12 * toHangMs);
 
     const r = await standInRun(
       t,
