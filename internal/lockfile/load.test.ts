@@ -123,11 +123,59 @@ function summary(l: Loaded, dir: string): Record<string, unknown> {
   return got;
 }
 
+// Spec 15 (X12): load reads package.json through the capped reader of
+// internal/checks, which looks at the file before it opens it. The text of the
+// error for a package.json that is missing or no regular file is that
+// reader's, not Go's os.ReadFile's. The test states these values itself and
+// compares every other field of each entry with the recorded answer.
+const manifestReadErrors: Record<string, string> = {
+  "no package.json": "lstat <dir>/package.json: no such file or directory",
+  nothing: "lstat <dir>/package.json: no such file or directory",
+  "deno lock": "lstat <dir>/package.json: no such file or directory",
+  "bun and deno": "lstat <dir>/package.json: no such file or directory",
+  "package.json is a folder": "not a regular file",
+};
+
 describe("load matches the Go build", () => {
   for (const c of recorded.loads) {
     test(c.name, (t) => {
       const dir = writeTree(t, c.files);
-      assert.deepEqual(summary(load(dir), dir), c.got);
+      const got = summary(load(dir), dir);
+      const stated = manifestReadErrors[c.name];
+      if (stated === undefined) {
+        assert.deepEqual(got, c.got);
+        return;
+      }
+      const { manifestErr: gotErr, ...rest } = got;
+      const recordedRest = { ...c.got };
+      delete recordedRest.manifestErr;
+      assert.deepEqual(rest, recordedRest);
+      assert.equal(gotErr, stated);
     });
   }
+});
+
+test("a lockfile over 16 MiB is not parsed and a package.json over 16 MiB makes the package unsupported", (t) => {
+  const big = " ".repeat((16 << 20) + 1);
+  const lock = load(
+    writeTree(t, { "package.json": "{}", "package-lock.json": v3Lock + big }),
+  );
+  assert.equal(lock.lock, null);
+  assert.equal(lock.lockRaw, null);
+  assert.equal(lock.lockErr, null);
+  assert.deepEqual(lock.unsupported, {
+    code: "lockfile_too_large",
+    reason: "the lockfile is larger than 16 MiB",
+  });
+  const manifest = load(
+    writeTree(t, {
+      "package.json": `{"x": "${"a".repeat(16 << 20)}"}`,
+      "package-lock.json": v3Lock,
+    }),
+  );
+  assert.equal(manifest.manifest, null);
+  assert.deepEqual(manifest.unsupported, {
+    code: "manifest_too_large",
+    reason: "package.json is larger than 16 MiB",
+  });
 });

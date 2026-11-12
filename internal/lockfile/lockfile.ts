@@ -142,9 +142,15 @@ const bodySchema: json.Schema = {
   ],
 };
 
+// parseCount counts the lockfiles this process has parsed. A test reads it
+// before and after a Run to show that a Run parses the lockfile of a package
+// once, however many Checks read it.
+export const parseCount = { lockfiles: 0 };
+
 // parseLock reads an npm lockfile. It throws a SyntaxError for a broken
 // document and an UnsupportedVersionError for any version other than 2 or 3.
 export function parseLock(data: Uint8Array): Lock {
+  parseCount.lockfiles++;
   data = trimBOM(data);
   const head = decode(data, headSchema) as { lockfileVersion: bigint | null };
   const version = head.lockfileVersion;

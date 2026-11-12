@@ -7,11 +7,14 @@ import { writeFiles } from "../testkit/fs.testutil.ts";
 import { tempDir } from "./cli.testutil.ts";
 import { reasonOf, standInRun } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker: a file that exists but cannot be read is a
-// failure of the Check with the reason read_failed, not a Finding about the
-// project.
+// Seam A with the stand-in docker: a lockfile that exists but cannot be read.
+// Spec 15 (X12): the lockfile goes through the capped reader, which reads
+// regular files only. A link is not followed, also when its target is
+// missing, and package.manifest says so as a gap (partial, with the reason
+// code of the other lockfile Checks) and not as a failure. Before, a link to
+// nothing was a failure of the Check with the reason read_failed.
 
-test("a lockfile that is a link to nothing gives package.manifest the reason read_failed and no Finding", async (t) => {
+test("a lockfile that is a link to nothing is not followed: package.manifest is partial with lockfile_unreadable and no Finding", async (t) => {
   const dir = tempDir(t);
   writeFiles(dir, {
     "package.json": '{"name":"x","version":"1.0.0","private":true}\n',
@@ -22,11 +25,11 @@ test("a lockfile that is a link to nothing gives package.manifest the reason rea
 
   const c = r.report.checks.find((e) => e.check_id === "package.manifest");
   assert.ok(c, r.stderr);
-  assert.equal(c.status, "tool_error", r.stderr);
-  assert.equal(c.reason_code, "read_failed");
-  assert.match(
+  assert.equal(c.status, "partial", r.stderr);
+  assert.equal(c.reason_code, "lockfile_unreadable");
+  assert.equal(
     reasonOf(r, "package.manifest"),
-    /^cannot read package-lock\.json: /,
+    "package-lock.json is a symbolic link or not a regular file, which the Checks do not follow",
   );
   assert.deepEqual(
     r.report.findings.filter((f) => f.check_id === "package.manifest"),
