@@ -493,6 +493,8 @@ docker volume rm $(docker volume ls -q --filter label=js-prueffactory.cache)
 | Nesting of a YAML or JSON file that a Check converts or walks | 1,000 levels |
 | Test event file of a Suite run, read by `tests.existing` and the repeat runs | 256 MiB |
 | One line of a test event file | 1 MiB |
+| Steps of a test script that Discovery follows | 200 |
+| Patterns that the brace groups of the test file patterns of one script step expand to | 1,024 |
 
 A lockfile over 16 MiB is not parsed. Every Check that reads it on the host (`package.manifest` for the lockfile part, `security.integrity`, `security.licenses`, `security.dependencies`, `package.install-scripts`, `deps.outdated`, `deps.deprecated` and `sbom.generate`) ends `unsupported` with the reason code `lockfile_too_large` and the reason "the lockfile is larger than 16 MiB"; `package.manifest` still checks `package.json` and ends `partial`. `package.install` and the Checks that need only the installed tree still run. A `package.json` over 16 MiB makes its package `unsupported` with the reason code `manifest_too_large` and the reason "package.json is larger than 16 MiB". A lockfile that is a symbolic link or no regular file is not followed: the same Checks end `unsupported` with `lockfile_unreadable`. The tool parses the lockfile of a package once per Run, however many Checks read it.
 
