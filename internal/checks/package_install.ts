@@ -276,6 +276,19 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
     ];
     return res;
   }
+  if (lock.stdoutTruncated === true) {
+    // A lockfile cut at the limit would be scanned in part.
+    res.limitations = [
+      {
+        reason_code: "lockfile_not_produced",
+        message:
+          "npm install wrote a package-lock.json larger than the Docker wrapper keeps (32 MiB), so it is not kept as an artifact and not scanned",
+        check_id: packageInstallID,
+        path: join(pkg.path, "package.json"),
+      },
+    ];
+    return res;
+  }
   // security.dependencies scans this lockfile.
   input.shared?.put(producedLockfileKey(input.context.id), lock.stdout);
   res.artifacts.push(

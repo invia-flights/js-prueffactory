@@ -45,6 +45,7 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
 
 export const syntaxParseID = "syntax.parse";
@@ -356,6 +357,17 @@ async function runSyntaxParse(
 
   if (exit !== 0 && !interrupted) {
     return helperFailed(res, "syntax", container, 400);
+  }
+  const tooLarge = tooLargeResult(
+    res,
+    syntaxParseID,
+    input.context.id,
+    "node --check",
+    "syntax",
+    container,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
   }
   // A helper that exits cleanly but prints something else than its lines
   // says nothing about the files, and its failures are Gates: a tool

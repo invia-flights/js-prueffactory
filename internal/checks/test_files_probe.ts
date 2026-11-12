@@ -49,6 +49,7 @@ import type { SuiteEvents } from "./test_events.ts";
 import { oneLine, projectRel } from "./test_report.ts";
 import { unsupportedTests } from "./tests_existing.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { outputCut, tooLargeSummary } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /**
@@ -324,6 +325,9 @@ async function runMochaProbe(
     throw err;
   } finally {
     probe.cancel();
+  }
+  if (outputCut(c)) {
+    throw new Error(`the Mocha probe failed: ${tooLargeSummary}`);
   }
   try {
     return parseMochaProbe(c.stdout);

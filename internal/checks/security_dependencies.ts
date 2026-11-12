@@ -72,6 +72,7 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
 import { evidenceAdvisorySeverity, evidenceDependencyScope } from "./names.ts";
 import { Turns } from "./turns.ts";
@@ -266,6 +267,17 @@ async function runDependencies(
     return res;
   }
 
+  const tooLarge = tooLargeResult(
+    res,
+    depsSecurityID,
+    input.context.id,
+    "osv-scanner",
+    "osv",
+    c,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
+  }
   // A report that is not the JSON osv-scanner documents says nothing about
   // the lockfile: a tool problem, with the raw output kept.
   const unreadable = osvUnreadable(exit, c.stdout);

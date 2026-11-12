@@ -417,7 +417,12 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
       outputs.read(
         "helm",
         `helm-render-${String(rendered.renders.indexOf(r) + 1)}`,
-        { stdout: r.stdout, stderr: Buffer.from(r.stderr) },
+        {
+          stdout: r.stdout,
+          stderr: Buffer.from(r.stderr),
+          // Only the message of a failed render is read.
+          stderrTruncated: r.exitCode !== 0 && r.stderrTruncated === true,
+        },
         () => {
           if (r.exitCode === 0) {
             return;
@@ -431,6 +436,7 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
           findings.push(helmRenderFailure(input, chart.dir, values, r.stderr));
         },
         shownPath(chart.dir),
+        "stderr",
       );
     }
   }

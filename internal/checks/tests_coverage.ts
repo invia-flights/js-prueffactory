@@ -47,6 +47,8 @@ import {
   shape,
   ToolOutputs,
   UnreadableOutput,
+  outputCut,
+  tooLargeSummary,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
@@ -142,6 +144,21 @@ export interface CoverageRun {
    */
   summary: Uint8Array | null;
   perFile: Uint8Array | null;
+  /**
+   * cut is set when one of the two files was larger than the Docker wrapper
+   * keeps: c8's report cannot be read whole.
+   */
+  cut?: CutFile;
+}
+
+/** CutFile is a file of c8 that was read beyond the limit: its name and the part kept. */
+export class CutFile {
+  readonly file: string;
+  readonly start: Uint8Array;
+  constructor(file: string, start: Uint8Array) {
+    this.file = file;
+    this.start = start;
+  }
 }
 
 /**
@@ -270,8 +287,14 @@ export async function sharedCoverage(
   if (!measured) {
     return null;
   }
-  const [summary, perFile] = await hooks.buildReport(signal, input);
-  return { unavailable: "", unavailableCode: "", summary, perFile };
+  const [summary, perFile, cut] = await hooks.buildReport(signal, input);
+  return {
+    unavailable: "",
+    unavailableCode: "",
+    summary,
+    perFile,
+    ...(cut === undefined ? {} : { cut }),
+  };
 }
 
 /**
@@ -284,7 +307,7 @@ export interface CoverageHooks {
   buildReport: (
     signal: AbortSignal,
     input: Input,
-  ) => Promise<[Uint8Array | null, Uint8Array | null]>;
+  ) => Promise<readonly [Uint8Array | null, Uint8Array | null, CutFile?]>;
 }
 
 const hooks: CoverageHooks = {
@@ -334,7 +357,7 @@ export const coverageReportTimeout = 5n * minute;
 async function buildCoverageReport(
   _signal: AbortSignal,
   input: Input,
-): Promise<[Uint8Array | null, Uint8Array | null]> {
+): Promise<readonly [Uint8Array | null, Uint8Array | null, CutFile?]> {
   const pkg = input.context.package;
   const node = input.context.node;
   const drv = input.docker;
@@ -379,6 +402,9 @@ async function buildCoverageReport(
     "coverage-summary-" + suffix,
     coverageSummaryFile,
   );
+  if (summary instanceof CutFile) {
+    return [null, null, summary];
+  }
   const perFile =
     summary === null
       ? null
@@ -389,6 +415,9 @@ async function buildCoverageReport(
           "coverage-files-" + suffix,
           coverageFilesFile,
         );
+  if (perFile instanceof CutFile) {
+    return [null, null, perFile];
+  }
   return [summary, perFile];
 }
 
@@ -398,7 +427,7 @@ async function readVolumeFile(
   volume: string,
   name: string,
   file: string,
-): Promise<Buffer | null> {
+): Promise<Buffer | CutFile | null> {
   const drv = input.docker;
   if (drv === null) {
     return null;
@@ -412,7 +441,10 @@ async function readVolumeFile(
       mounts: [{ volume, path: coverageMount, readOnly: true }],
       network: NetworkNone,
     });
-    return c.exitCode === 0 ? c.stdout : null;
+    if (c.exitCode !== 0) {
+      return null;
+    }
+    return outputCut(c) ? new CutFile(file, c.stdout) : c.stdout;
   } catch {
     return null;
   } finally {
@@ -530,6 +562,26 @@ export function coverageResult(input: Input, suite: Result): Result {
     ];
   }
 
+  if (cov.cut !== undefined) {
+    // A file of c8 that was printed beyond the limit would be read in part.
+    // The start of the file is kept; the reason names the file.
+    const outputs = new ToolOutputs(testsCoverageID, input.context.id);
+    outputs.rejectTooLarge(
+      "c8",
+      "c8",
+      {
+        stdout: cov.cut.start,
+        stderr: new Uint8Array(),
+        stdoutTruncated: true,
+      },
+      cov.cut.file,
+    );
+    outputs.apply(res);
+    res.metrics = unmeasuredCoverage(
+      `c8's ${cov.cut.file} is too large to read: ${tooLargeSummary}`,
+    );
+    return res;
+  }
   if (cov.summary === null) {
     let reason = "c8 wrote no coverage report";
     if (suite.status !== StatusCompleted) {

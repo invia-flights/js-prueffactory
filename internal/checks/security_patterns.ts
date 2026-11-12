@@ -42,6 +42,8 @@ import {
   requireShape,
   UnreadableOutput,
   unreadableResult,
+  markTooLarge,
+  outputCut,
 } from "./tool_output.ts";
 import {
   patternsFiles,
@@ -385,6 +387,24 @@ async function patternsScan(
       fail: (res) => toolFailed(res, "njsscan", exit, njs.stderr),
     };
   }
+  if (outputCut(njs)) {
+    const cut = njs;
+    return {
+      hits: [],
+      unparsed: [],
+      notes: [],
+      njsExit: exit,
+      fail: (res) =>
+        markTooLarge(
+          res,
+          patternsID,
+          input.context.id,
+          "njsscan",
+          "njsscan-" + name,
+          cut,
+        ),
+    };
+  }
   let njsFound: Reading;
   try {
     requireShape("njsscan", njs.stdout, njsscanReportShape);
@@ -423,6 +443,24 @@ async function patternsScan(
       notes: [],
       njsExit: exit,
       fail: (res) => toolFailed(res, "semgrep", code, stderr),
+    };
+  }
+  if (outputCut(sg)) {
+    const cut = sg;
+    return {
+      hits: [],
+      unparsed: [],
+      notes: [],
+      njsExit: exit,
+      fail: (res) =>
+        markTooLarge(
+          res,
+          patternsID,
+          input.context.id,
+          "semgrep",
+          "semgrep-" + name,
+          cut,
+        ),
     };
   }
   let sgFound: Reading;

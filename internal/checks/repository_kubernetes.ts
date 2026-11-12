@@ -59,7 +59,7 @@ import {
   shownDependencies,
 } from "./repository_helm.ts";
 import { shownPath } from "./shown_text.ts";
-import { ToolOutputs } from "./tool_output.ts";
+import { ToolOutputs, markTooLarge } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 export { kubernetesID } from "./kubernetes_results.ts";
@@ -200,6 +200,23 @@ async function runKubernetes(
       res.reasonCode = "tool_failed";
       res.reason = `helm exited with ${String(f.exitCode)}: ${tail(f.stderr, 400)}`;
       return res;
+    }
+    for (const [i, r] of rendered.renders.entries()) {
+      if (r.exitCode === 0 && r.stdoutTruncated === true) {
+        return markTooLarge(
+          res,
+          kubernetesID,
+          input.context.id,
+          "helm",
+          `helm-render-${String(i + 1)}`,
+          {
+            stdout: r.stdout,
+            stderr: Buffer.from(r.stderr),
+            stdoutTruncated: true,
+          },
+          shownPath(r.chart.dir),
+        );
+      }
     }
     const [chartInputs, left] = renderedInputs(input, charts, rendered);
     appendAll(inputs, chartInputs);

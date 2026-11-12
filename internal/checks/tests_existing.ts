@@ -62,6 +62,7 @@ import {
   overrideLimitations,
 } from "./tests_existing_suite.ts";
 import { runNodeTest } from "./tests_existing_nodetest.ts";
+import { markTooLarge, outputCut } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 export const testsExistingID = "tests.existing";
@@ -251,6 +252,17 @@ export async function runSuite(
   } catch (err) {
     return failedToRun(res, err);
   }
+  if (install.cut !== undefined) {
+    return markTooLarge(
+      res,
+      testsExistingID,
+      input.context.id,
+      "Mocha",
+      "mocha-probe",
+      install.cut,
+      "node_modules/mocha/package.json",
+    );
+  }
   if (install.missing !== "") {
     res.status = StatusCompleted;
     res.findings = [runnerMissingFinding(input, install.missing)];
@@ -301,6 +313,8 @@ interface MochaInstall {
   version: string;
   /** bin is the path of the executable below node_modules/mocha. */
   bin: string;
+  /** cut is the call when the manifest was larger than the Docker wrapper keeps. */
+  cut?: ContainerResult;
 }
 
 const mochaManifestSchema: Schema = {
@@ -338,6 +352,10 @@ async function probeMocha(
       version: "",
       bin: "",
     };
+  }
+  if (outputCut(c)) {
+    // A manifest cut at the limit would read as a file that is no manifest.
+    return { missing: "", version: "", bin: "", cut: c };
   }
   let m: { version: string; bin: Uint8Array | null };
   try {

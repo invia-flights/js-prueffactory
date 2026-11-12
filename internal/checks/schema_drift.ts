@@ -40,6 +40,7 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
 
 export { schemaDriftID } from "./schema_drift_results.ts";
@@ -283,6 +284,17 @@ async function runSchemaDrift(
   if (before.exitCode !== 0) {
     return helperFailed(res, "schema drift", before, 400);
   }
+  const manifestCut = tooLargeResult(
+    res,
+    schemaDriftID,
+    input.context.id,
+    "the schema-drift helper",
+    "manifest",
+    before,
+  );
+  if (manifestCut !== undefined) {
+    return manifestCut;
+  }
   // A manifest that is not the helper's document would make every file look
   // as if the generators had created or changed it: a tool problem, with the
   // raw output kept, before any generator runs.
@@ -360,6 +372,17 @@ async function runSchemaDrift(
   }
   if (after.exitCode !== 0) {
     return helperFailed(res, "schema drift", after, 400);
+  }
+  const compareCut = tooLargeResult(
+    res,
+    schemaDriftID,
+    input.context.id,
+    "the schema-drift helper",
+    "compare",
+    after,
+  );
+  if (compareCut !== undefined) {
+    return compareCut;
   }
   let out: DriftCompareOutput;
   try {

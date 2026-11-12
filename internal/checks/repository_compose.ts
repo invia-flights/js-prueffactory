@@ -144,6 +144,7 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
       c,
       () => composeSetFindings(input, set, c.exitCode, goString(c.stderr)),
       composeSetLabel(set),
+      "stderr",
     );
     if (found !== undefined) {
       appendAll(findings, found);

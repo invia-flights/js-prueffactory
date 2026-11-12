@@ -37,6 +37,7 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
 
 export const secretsID = "security.secrets";
@@ -161,6 +162,22 @@ async function runSecrets(signal: AbortSignal, input: Input): Promise<Result> {
     return res;
   }
 
+  // A report that gitleaks printed beyond the limit is not read at all, and
+  // its start is not kept, for the reason below.
+  const tooLarge = tooLargeResult(
+    res,
+    secretsID,
+    input.context.id,
+    "gitleaks",
+    "gitleaks",
+    container,
+    "stdout",
+    "",
+    "it may hold the secrets this scan looks for",
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
+  }
   // A report that is not the JSON gitleaks documents says nothing about the
   // files: a tool problem. gitleaks documents the exit code 2 as "leaks were
   // found", so an empty report with it is no clean scan. Unlike every other

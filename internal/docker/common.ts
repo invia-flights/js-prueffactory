@@ -84,11 +84,14 @@ export function lastLine(s: string): string {
   return trimSpace(lines[lines.length - 1] ?? "");
 }
 
-// LimitedBuffer keeps at most max bytes and drops the rest.
+// LimitedBuffer keeps at most max bytes and drops the rest. truncated says
+// whether it dropped any: output of exactly max bytes is kept whole and is
+// not truncated.
 export class LimitedBuffer {
   readonly #max: number;
   readonly #chunks: Buffer[] = [];
   #len = 0;
+  #truncated = false;
 
   constructor(max: number) {
     this.#max = max;
@@ -101,6 +104,13 @@ export class LimitedBuffer {
       this.#chunks.push(part);
       this.#len += part.length;
     }
+    if (p.length > Math.max(room, 0)) {
+      this.#truncated = true;
+    }
+  }
+
+  get truncated(): boolean {
+    return this.#truncated;
   }
 
   bytes(): Buffer {
