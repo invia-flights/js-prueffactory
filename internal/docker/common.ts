@@ -82,6 +82,37 @@ export function fastLookupFailure(): string[] {
   return ["--dns-opt", "timeout:1", "--dns-opt", "attempts:1"];
 }
 
+// logSize is the most that the daemon keeps of the output of one container:
+// two files of 64 MiB ("m" is MiB for Docker). The tool reads the output
+// through the attached stream and the tail of a Service's log through
+// `docker logs`; neither depends on what the daemon drops from the start of
+// an old log.
+const logSize = "64m";
+const logFiles = "2";
+
+// resourceLimits are the create flags that bound what one container takes of
+// the host: its CPUs, its memory, no swap beyond the memory (with --memory
+// alone Docker allows as much swap again, so a program that allocates without
+// end pushes the host into swap before it is stopped) and a log of bounded
+// size (the daemon's default keeps everything a Suite prints).
+export function resourceLimits(cpus: number, memoryMB: number): string[] {
+  const memory = `${String(memoryMB)}m`;
+  return [
+    "--cpus",
+    String(cpus),
+    "--memory",
+    memory,
+    "--memory-swap",
+    memory,
+    "--log-driver",
+    "json-file",
+    "--log-opt",
+    `max-size=${logSize}`,
+    "--log-opt",
+    `max-file=${logFiles}`,
+  ];
+}
+
 // trimSpace and fields are Go's strings.TrimSpace and strings.Fields;
 // byteOrder is Go's byte-wise string order. They live in gocompat.
 export { fields, trimSpace } from "../gocompat/strings.ts";
