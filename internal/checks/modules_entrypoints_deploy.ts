@@ -24,6 +24,7 @@ import {
   visitKubernetesManifests,
 } from "./kubernetes_manifests.ts";
 import type { Input } from "./input.ts";
+import { isYAMLString } from "./kubernetes_documents.ts";
 import {
   nodeCommandFile,
   manifestString,
@@ -33,11 +34,6 @@ import {
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { candidates, dockerfileTargets } from "./repo_targets.ts";
 import { chartFile, helmCharts, templatesPrefix } from "./repository_helm.ts";
-
-/** isYAMLString says whether a node is a scalar that YAML reads as a string. */
-export function isYAMLString(n: yaml.Node): boolean {
-  return n.kind === yaml.ScalarNode && yaml.shortTagOf(n) === "!!str";
-}
 
 /** startedEntry is a production entry point that a deployment file starts. */
 export interface StartedEntry {

@@ -1,22 +1,21 @@
 // The plain Kubernetes manifests of a project: the YAML files that
 // repository.kubernetes validates as they are, next to what the Helm charts
 // render.
-import { join } from "node:path";
-
 import type { Project } from "../discovery/discovery.ts";
 import { BuildOutput } from "../discovery/discovery.ts";
 import { ext } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import * as yaml from "../yamlv3/yaml.ts";
-import { nodesTooDeep } from "./document_depth.ts";
-import { isYAMLString } from "./modules_entrypoints_deploy.ts";
-import { errTooLarge, maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { decodeYAMLDocuments } from "./structured_parse.ts";
 import { candidates } from "./repo_targets.ts";
 import {
   type HelmChart,
   helmCharts,
   templatesPrefix,
 } from "./repository_helm.ts";
+import { targetIndex } from "./target_index.ts";
+
+export { hasKubernetesDocument } from "./kubernetes_documents.ts";
 
 /**
  * kubernetesManifests returns the project-relative paths of the plain
@@ -60,6 +59,7 @@ export function visitKubernetesManifests(
   visit: (rel: string, docs: yaml.Node[], deep: boolean) => void,
   tooDeep: string[] = [],
 ): string[] {
+  const index = targetIndex(p);
   const templates = charts.map(templatesPrefix);
   const tooLarge: string[] = [];
   for (const f of candidates(p)) {
@@ -73,22 +73,16 @@ export function visitKubernetesManifests(
     if (templates.some((prefix) => f.path.startsWith(prefix))) {
       continue;
     }
-    let data: Uint8Array;
-    try {
-      data = readCapped(join(p.root, f.path), maxProjectFileBytes);
-    } catch (err) {
-      if (err === errTooLarge) {
-        tooLarge.push(f.path);
-      }
+    const facts = index.file(f.path);
+    if (facts.kind === "too_large") {
+      tooLarge.push(f.path);
       continue;
     }
-    const docs = yamlDocuments(data);
-    if (hasKubernetesDocument(docs)) {
-      const deep = nodesTooDeep(docs);
-      if (deep) {
+    if (facts.kind === "read" && facts.manifestDocs !== null) {
+      if (facts.tooDeep) {
         tooDeep.push(f.path);
       }
-      visit(f.path, docs, deep);
+      visit(f.path, facts.manifestDocs, facts.tooDeep);
     }
   }
   return sortStrings(tooLarge);
@@ -101,54 +95,5 @@ export function visitKubernetesManifests(
  * so a file full of them costs no more than its size.
  */
 export function yamlDocuments(data: Uint8Array): yaml.Node[] {
-  const dec = new yaml.Decoder(data);
-  const docs: yaml.Node[] = [];
-  for (;;) {
-    let doc: yaml.Node | null;
-    try {
-      doc = dec.decode();
-    } catch {
-      return docs;
-    }
-    if (doc === null) {
-      return docs;
-    }
-    docs.push(doc);
-  }
-}
-
-/**
- * hasKubernetesDocument says whether one of the documents has a top-level
- * string apiVersion and kind.
- */
-export function hasKubernetesDocument(docs: readonly yaml.Node[]): boolean {
-  for (const doc of docs) {
-    const m = doc.content[0];
-    if (m?.kind !== yaml.MappingNode) {
-      continue;
-    }
-    let apiVersion = false;
-    let kind = false;
-    for (let i = 0; i + 1 < m.content.length; i += 2) {
-      const key = m.content[i];
-      const val = m.content[i + 1];
-      if (
-        key === undefined ||
-        val === undefined ||
-        key.kind !== yaml.ScalarNode ||
-        !isYAMLString(val)
-      ) {
-        continue;
-      }
-      if (key.value === "apiVersion") {
-        apiVersion = true;
-      } else if (key.value === "kind") {
-        kind = true;
-      }
-    }
-    if (apiVersion && kind) {
-      return true;
-    }
-  }
-  return false;
+  return decodeYAMLDocuments(data).docs;
 }

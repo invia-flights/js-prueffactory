@@ -334,8 +334,15 @@ class NodeParser {
 // YAMLTypeError for values that do not fit.
 export function unmarshal(data: Uint8Array, schema: Schema): Value {
   const p = new NodeParser(data.length === 0 ? Uint8Array.of(0x0a) : data);
+  return unmarshalNode(p.parse(), schema);
+}
+
+// unmarshalNode is what unmarshal does with the first document once it is
+// parsed: a caller that has the document as a node (from a Decoder) decodes it
+// without parsing the text again. A null node is an empty stream. It throws
+// YAMLTypeError for values that do not fit.
+export function unmarshalNode(node: Node | null, schema: Schema): Value {
   const d = new ValueDecoder();
-  const node = p.parse();
   let value = d.zero(schema);
   if (node !== null) value = d.unmarshal(node, schema, value)[0];
   const errors = d.errors();

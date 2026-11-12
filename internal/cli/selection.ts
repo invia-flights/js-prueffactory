@@ -7,6 +7,7 @@ import { catalog, type Entry } from "../checks/catalog.ts";
 import { implementation } from "../checks/check.ts";
 import { list } from "../checks/listing.ts";
 import { resolveFast } from "../checks/selection.ts";
+import { releaseTargetIndex } from "../checks/target_index.ts";
 import { discover } from "../discovery/discovery.ts";
 import { quote } from "../gocompat/fmt.ts";
 import { listChecksJSON, listChecksMarkdown } from "../render/listchecks.ts";
@@ -103,13 +104,19 @@ export async function runListChecks(
     }
     const original = resolveOriginal(opts.path);
     const proj = discover(original);
-    const listing = list(
-      proj,
-      catalogEntries(),
-      opts.selection,
-      implementation,
-      (line) => stderr.write(`js-prueffactory: ${line}\n`),
-    );
+    let listing;
+    try {
+      listing = list(
+        proj,
+        catalogEntries(),
+        opts.selection,
+        implementation,
+        (line) => stderr.write(`js-prueffactory: ${line}\n`),
+      );
+    } finally {
+      // The listing is the whole life of this project's target index.
+      releaseTargetIndex(proj);
+    }
     out =
       opts.formatRaw === "json"
         ? listChecksJSON(listing)

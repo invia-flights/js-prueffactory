@@ -29,18 +29,16 @@ import {
 import { Redocly } from "../toolset/redocly.ts";
 import {
   type ParseError,
-  parseStructured,
   structuredID,
   structuredKindOf,
   structuredTargets,
 } from "./artifacts_structured.ts";
-import { fragmentCopy } from "./api_fragments.ts";
 import { type Check, register } from "./check.ts";
 import { tail } from "./cut_text.ts";
 import { tooDeepLimitation } from "./document_depth.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { readProjectFile } from "./readcap.ts";
+import { tooLargeLimitation } from "./readcap.ts";
 import {
   RedoclyNoJSON,
   redoclyFindings,
@@ -57,6 +55,7 @@ import {
 } from "./repo_tools.ts";
 import { selected } from "./selection.ts";
 import { shownPath } from "./shown_text.ts";
+import { targetIndex } from "./target_index.ts";
 import { ToolOutputs } from "./tool_output.ts";
 
 export const apiLintID = "api.lint";
@@ -109,17 +108,12 @@ function unparseableTargets(
   input: Input,
   targets: readonly OpenAPITarget[],
 ): Map<string, ParseError> {
+  const index = targetIndex(input.project);
   const out = new Map<string, ParseError>();
   for (const t of targets) {
-    let data: Uint8Array;
-    try {
-      data = readProjectFile(input, t.path);
-    } catch {
-      continue;
-    }
-    const perr = parseStructured(t.path, data);
-    if (perr !== null) {
-      out.set(t.path, perr);
+    const facts = index.file(t.path);
+    if (facts.kind === "read" && facts.parseError !== null) {
+      out.set(t.path, facts.parseError);
     }
   }
   return out;
@@ -142,13 +136,8 @@ function structuredReports(input: Input, rel: string): boolean {
  * or Swagger 2.0 without `paths`, or null for any other file.
  */
 function fragmentOf(input: Input, rel: string): Uint8Array | null {
-  let data: Uint8Array;
-  try {
-    data = readProjectFile(input, rel);
-  } catch {
-    return null;
-  }
-  return fragmentCopy(data);
+  const facts = targetIndex(input.project).file(rel);
+  return facts.kind === "read" ? (facts.openAPI?.fragment ?? null) : null;
 }
 
 /** workDirIn is the folder of a file below the mount of a volume. */
@@ -208,8 +197,10 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     limitations,
   };
   const tooDeep: string[] = [];
-  const targets = openAPITargets(input.project, tooDeep);
+  const tooLarge: string[] = [];
+  const targets = openAPITargets(input.project, tooDeep, tooLarge);
   limitations.push(...tooDeepLimitation(apiLintID, tooDeep));
+  limitations.push(...tooLargeLimitation(apiLintID, tooLarge));
   const env = { REDOCLY_TELEMETRY: "off" };
   res.command = [
     "redocly",

@@ -8,16 +8,9 @@ import type { File, Project } from "../discovery/discovery.ts";
 import { TestData } from "../discovery/discovery.ts";
 import { base, ext } from "../gocompat/path.ts";
 import { fields } from "../gocompat/strings.ts";
-import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { readRegular as readSafely } from "../safefile/safefile.ts";
-import { jsonTooDeep, yamlTooDeep } from "./document_depth.ts";
-
-/**
- * maxOpenAPIBytes is the size above which a YAML or JSON file is not read to
- * look for an `openapi` key.
- */
-const maxOpenAPIBytes = 16 << 20;
+import { targetIndex } from "./target_index.ts";
 
 /**
  * candidates returns the project files a repository Check may look at: not
@@ -148,65 +141,37 @@ export interface OpenAPITarget {
   remoteRef: boolean;
 }
 
-// The patterns run on the bytes as Latin-1 text, so that every byte is one
-// character and an ASCII pattern matches as Go's regexp does on bytes. Go's
-// (?m)^ matches only after "\n", and its \s is ASCII white space without
-// \v.
-const yamlOpenAPIKey = /(?:^|(?<=\n))["']?(openapi|swagger)["']?[ \t]*:/;
-const remoteRef = /\$ref["']?[\t\n\f\r ]*:[\t\n\f\r ]*["']?https?:\/\//;
-
 /**
  * openAPITargets returns YAML and JSON files with a top-level `openapi` or
  * `swagger` key. Such a file that nests deeper than the depth guard allows is
- * no target: its path goes to tooDeep.
+ * no target: its path goes to tooDeep. A file over the read cap is not read:
+ * its path goes to tooLarge. The answers come from the target index.
  */
 export function openAPITargets(
   p: Project,
   tooDeep: string[] = [],
+  tooLarge: string[] = [],
 ): OpenAPITarget[] {
+  const index = targetIndex(p);
   const out: OpenAPITarget[] = [];
   for (const f of candidates(p)) {
     const e = ext(f.path);
     if (e !== ".yaml" && e !== ".yml" && e !== ".json") {
       continue;
     }
-    const data = readRegular(p.root, f.path, maxOpenAPIBytes + 1);
-    if (data === undefined || data.length > maxOpenAPIBytes) {
+    const facts = index.file(f.path);
+    if (facts.kind === "too_large") {
+      tooLarge.push(f.path);
       continue;
     }
-    if (!isOpenAPI(e, data)) {
+    if (facts.kind !== "read" || facts.openAPI === null) {
       continue;
     }
-    if (e === ".json" ? jsonTooDeep(data) : yamlTooDeep(data)) {
+    if (facts.tooDeep) {
       tooDeep.push(f.path);
       continue;
     }
-    out.push({ path: f.path, remoteRef: remoteRef.test(latin1(data)) });
+    out.push({ path: f.path, remoteRef: facts.openAPI.remoteRef });
   }
   return out;
-}
-
-const rawMap: Schema = {
-  kind: "map",
-  type: "map[string]json.RawMessage",
-  elem: { kind: "raw" },
-};
-
-function isOpenAPI(e: string, data: Uint8Array): boolean {
-  if (e === ".json") {
-    let top: unknown;
-    try {
-      top = unmarshal(data, rawMap);
-    } catch {
-      return false;
-    }
-    return top instanceof Map && (top.has("openapi") || top.has("swagger"));
-  }
-  return yamlOpenAPIKey.test(latin1(data));
-}
-
-function latin1(data: Uint8Array): string {
-  return Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
-    "latin1",
-  );
 }

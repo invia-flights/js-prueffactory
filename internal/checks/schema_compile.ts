@@ -12,7 +12,6 @@ import { TestData } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { ext } from "../gocompat/path.ts";
-import { trimSpace } from "../gocompat/strings.ts";
 import { type GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -36,18 +35,19 @@ import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
-import * as yaml from "../yamlv3/yaml.ts";
 import { type Check, register } from "./check.ts";
-import { jsonTooDeep, tooDeepLimitation } from "./document_depth.ts";
-import { jsonValue, marshalValue } from "./document_json.ts";
+import { tooDeepLimitation } from "./document_depth.ts";
 import {
   failedToRun,
   helperFailed,
   toolsetUnavailable,
 } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { inNodeModules, readRegular } from "./repo_targets.ts";
+import { tooLargeLimitation } from "./readcap.ts";
+import { inNodeModules } from "./repo_targets.ts";
+import { draftOf } from "./schema_drafts.ts";
 import { shownPath, shownURL, shownWord } from "./shown_text.ts";
+import { targetIndex } from "./target_index.ts";
 import {
   requireShape,
   shape,
@@ -94,23 +94,11 @@ export const schemaCompile: Check = {
 
 register(schemaCompileID, schemaCompile);
 
-/** maxSchemaBytes is the size above which a file is not read. */
-const maxSchemaBytes = 4 << 20;
 // maxSchemaFiles and maxSchemaTotalBytes bound what one container gets.
 const maxSchemaFiles = 1000;
 const maxSchemaTotalBytes = 32 << 20;
 
-/**
- * schemaDrafts maps the `$schema` URIs of the drafts Ajv compiles, without
- * scheme and fragment, to the draft names the helper uses.
- */
-const schemaDrafts = new Map([
-  ["json-schema.org/draft-04/schema", "draft-04"],
-  ["json-schema.org/draft-06/schema", "draft-06"],
-  ["json-schema.org/draft-07/schema", "draft-07"],
-  ["json-schema.org/draft/2019-09/schema", "2019-09"],
-  ["json-schema.org/draft/2020-12/schema", "2020-12"],
-]);
+export { draftOf };
 
 /** SchemaTarget is a JSON Schema file with the draft it names. */
 export interface SchemaTarget {
@@ -121,36 +109,29 @@ export interface SchemaTarget {
   schema: Uint8Array;
 }
 
-/** draftOf returns the draft a `$schema` value names, or "". */
-export function draftOf(uri: string): string {
-  uri = trimSpace(uri);
-  if (uri.endsWith("#")) {
-    uri = uri.slice(0, -1);
-  }
-  if (uri.startsWith("http://")) {
-    uri = uri.slice("http://".length);
-  } else if (uri.startsWith("https://")) {
-    uri = uri.slice("https://".length);
-  } else {
-    return "";
-  }
-  return schemaDrafts.get(uri) ?? "";
-}
-
 /**
  * schemaTargets returns the YAML and JSON files outside node_modules whose
  * top-level `$schema` names a known draft, in path order, the paths of those
- * that are left out because the budget of one container is used up, and the
+ * that are left out because the budget of one container is used up, the
  * paths of the files that nest deeper than the depth guard allows, which are
- * not examined. Files that are not regular, are too large or do not parse are
- * not targets: the other Checks report them.
+ * not examined, and the paths of the files over the read cap, which are not
+ * read. Files that are not regular, are too large to be a schema or do not
+ * parse are not targets: the other Checks report them. The answers come from
+ * the target index.
  */
 export function schemaTargets(
   p: Project,
-): [targets: SchemaTarget[], over: string[], tooDeep: string[]] {
+): [
+  targets: SchemaTarget[],
+  over: string[],
+  tooDeep: string[],
+  tooLarge: string[],
+] {
+  const index = targetIndex(p);
   const targets: SchemaTarget[] = [];
   const over: string[] = [];
   const tooDeep: string[] = [];
+  const tooLarge: string[] = [];
   let total = 0;
   for (const f of p.files) {
     const e = ext(f.path);
@@ -160,24 +141,20 @@ export function schemaTargets(
     ) {
       continue;
     }
-    const data = readRegular(p.root, f.path, maxSchemaBytes + 1);
-    if (data === undefined || data.length > maxSchemaBytes) {
+    const facts = index.file(f.path);
+    if (facts.kind === "too_large") {
+      tooLarge.push(f.path);
       continue;
     }
-    const doc = schemaDocument(e, data);
-    if (doc === undefined) {
+    if (facts.kind !== "read" || facts.schema === null) {
       continue;
     }
-    const draft = draftOf(doc.uri);
-    if (draft === "") {
-      continue;
-    }
-    const json = doc.json();
-    if (json === undefined) {
-      continue;
-    }
-    if (json === tooDeepDocument) {
+    const { draft, json, tooDeep: deep } = facts.schema;
+    if (deep) {
       tooDeep.push(f.path);
+      continue;
+    }
+    if (json === null) {
       continue;
     }
     if (
@@ -190,85 +167,7 @@ export function schemaTargets(
     total += json.length;
     targets.push({ path: f.path, draft, class: f.class, schema: json });
   }
-  return [targets, over, tooDeep];
-}
-
-interface SchemaDoc {
-  /** uri is the top-level $schema. */
-  uri: string;
-  /**
-   * json is the document as JSON, which is converted only for a file that
-   * names a known draft. It is undefined for a file that JSON cannot hold
-   * (Go's Marshal fails) and tooDeepDocument for one nested deeper than the
-   * depth guard allows.
-   */
-  json(): Uint8Array | typeof tooDeepDocument | undefined;
-}
-
-const rawMap: Schema = {
-  kind: "map",
-  type: "map[string]json.RawMessage",
-  elem: { kind: "raw" },
-};
-
-/** tooDeepDocument is what SchemaDoc.json answers for a file that nests deeper than the depth guard allows. */
-const tooDeepDocument = Symbol("too deep");
-
-/**
- * schemaDocument reads a JSON or YAML file whose top level is an object with
- * a string `$schema`.
- */
-function schemaDocument(e: string, data: Uint8Array): SchemaDoc | undefined {
-  if (e === ".json") {
-    try {
-      const top = unmarshal(data, rawMap) as Map<string, Uint8Array> | null;
-      // Go unmarshals a missing key's nil RawMessage, which is an error.
-      const raw = top?.get("$schema") ?? new Uint8Array();
-      const uri = unmarshal(raw, { kind: "string" }) as string;
-      return { uri, json: () => (jsonTooDeep(data) ? tooDeepDocument : data) };
-    } catch {
-      return undefined;
-    }
-  }
-  let v: unknown;
-  try {
-    v = yaml.unmarshal(data, { kind: "any" });
-  } catch {
-    return undefined;
-  }
-  const uri = topLevelSchema(v);
-  if (uri === undefined) {
-    return undefined;
-  }
-  return {
-    uri,
-    json() {
-      const top = jsonValue(v);
-      if (top === undefined) {
-        return tooDeepDocument;
-      }
-      const json = marshalValue(top);
-      return json === undefined ? undefined : Buffer.from(json, "utf8");
-    },
-  };
-}
-
-/**
- * topLevelSchema returns the string `$schema` of a decoded YAML mapping, with
- * the keys formatted as they are in the JSON the helper gets, or undefined
- * for any other document.
- */
-function topLevelSchema(v: unknown): string | undefined {
-  if (!(v instanceof Map)) {
-    return undefined;
-  }
-  let uri: unknown;
-  for (const [k, e] of v as Map<unknown, unknown>) {
-    if ((v instanceof yaml.AnyMap ? yaml.sprint(k) : k) === "$schema") {
-      uri = e;
-    }
-  }
-  return typeof uri === "string" ? uri : undefined;
+  return [targets, over, tooDeep, tooLarge];
 }
 
 function schemaCompileImage(): string {
@@ -480,7 +379,7 @@ async function runSchemaCompile(
     return toolsetUnavailable(input, "Ajv");
   }
 
-  const [targets, over, tooDeep] = schemaTargets(input.project);
+  const [targets, over, tooDeep, tooLarge] = schemaTargets(input.project);
   res.command = ["node", "/jspf/schema-compile.js", "/jspf/input.json"];
   if (targets.length === 0) {
     // Every schema file was nested too deep: there is nothing to compile, and
@@ -491,6 +390,7 @@ async function runSchemaCompile(
       [],
       over,
       tooDeep,
+      tooLarge,
     );
   }
   const docker = input.docker;
@@ -547,6 +447,7 @@ async function runSchemaCompile(
     targets,
     over,
     tooDeep,
+    tooLarge,
   );
   interpreted.command = res.command;
   if (interpreted.tool) {
@@ -560,8 +461,15 @@ export function interpretSchemaCompile(
   input: Input,
   out: SchemaCompileOutput,
 ): Result {
-  const [targets, , tooDeep] = schemaTargets(input.project);
-  return interpretSchemaCompileTargets(input, out, targets, [], tooDeep);
+  const [targets, , tooDeep, tooLarge] = schemaTargets(input.project);
+  return interpretSchemaCompileTargets(
+    input,
+    out,
+    targets,
+    [],
+    tooDeep,
+    tooLarge,
+  );
 }
 
 function interpretSchemaCompileTargets(
@@ -570,6 +478,7 @@ function interpretSchemaCompileTargets(
   targets: readonly SchemaTarget[],
   over: readonly string[],
   tooDeep: readonly string[],
+  tooLarge: readonly string[],
 ): Result {
   const findings: Finding[] = [];
   const limitations: Limitation[] = [];
@@ -625,6 +534,7 @@ function interpretSchemaCompileTargets(
     });
   }
   limitations.push(...tooDeepLimitation(schemaCompileID, tooDeep));
+  limitations.push(...tooLargeLimitation(schemaCompileID, tooLarge));
   if (findings.length > 0) res.findings = findings;
   if (limitations.length > 0) res.limitations = limitations;
 
