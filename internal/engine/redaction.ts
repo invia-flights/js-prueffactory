@@ -49,7 +49,7 @@ export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
     status: res.exec.status,
     reason: res.exec.reason ?? "",
   };
-  r.redactor.addFrom(gitleaksSource, ...res.redact);
+  r.redactor.addAllFrom(gitleaksSource, res.redact);
   if (!res.p.prerequisite) {
     return res;
   }
@@ -69,7 +69,7 @@ export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
  */
 export function collectNpmrcSecrets(r: RunState): void {
   if (r.snap !== null) {
-    r.redactor.addFrom(npmrcSource, ...snapshotNpmrcValues(r.snap.dir));
+    r.redactor.addAllFrom(npmrcSource, snapshotNpmrcValues(r.snap.dir));
   }
 }
 
@@ -160,8 +160,8 @@ export function redactSet(r: RunState, s: ResultSet): void {
  */
 export function explainInvalid(r: RunState, err: InvalidReportError): void {
   const lines = r.redactor.explain(err.problems).map((line) => "  " + line);
-  if (lines.length > 0) {
-    err.addNotes(...lines);
+  for (const line of lines) {
+    err.addNotes(line);
   }
 }
 

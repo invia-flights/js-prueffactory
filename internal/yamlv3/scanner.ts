@@ -59,6 +59,7 @@ import {
   yaml_VALUE_TOKEN,
   yaml_VERSION_DIRECTIVE_TOKEN,
 } from "./yamlh.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 function skip(parser: Parser): void {
   if (!is_blank(parser.buffer, parser.buffer_pos)) parser.newlines = 0;
@@ -852,7 +853,7 @@ function scan_directive(parser: Parser): Token | null {
   const name = scan_directive_name(parser, start_mark);
   if (name === null) return null;
   let token: Token;
-  const nameText = String.fromCharCode(...name);
+  const nameText = name.map((c) => String.fromCharCode(c)).join("");
   if (nameText === "YAML") {
     const v = scan_version_directive_value(parser, start_mark);
     if (!v) return null;
@@ -1169,7 +1170,7 @@ function scan_tag_uri(
 ): number[] | null {
   const s: number[] = [];
   let hasTag = head !== null && head.length > 0;
-  if (head !== null && head.length > 1) s.push(...head.slice(1));
+  if (head !== null && head.length > 1) appendAll(s, head.slice(1));
   if (parser.unread < 1 && !update_buffer(parser, 1)) return null;
   while (
     is_alpha(parser.buffer, parser.buffer_pos) ||
@@ -1354,10 +1355,10 @@ function scan_block_scalar(parser: Parser, literal: boolean): Token | null {
     ) {
       if (trailing_breaks.length === 0) s.push(0x20);
     } else {
-      s.push(...leading_break);
+      appendAll(s, leading_break);
     }
     leading_break = [];
-    s.push(...trailing_breaks);
+    appendAll(s, trailing_breaks);
     trailing_breaks = [];
     leading_blank = is_blank(parser.buffer, parser.buffer_pos);
     while (!is_breakz(parser.buffer, parser.buffer_pos)) {
@@ -1378,8 +1379,8 @@ function scan_block_scalar(parser: Parser, literal: boolean): Token | null {
       return null;
     }
   }
-  if (chomping !== -1) s.push(...leading_break);
-  if (chomping === 1) s.push(...trailing_breaks);
+  if (chomping !== -1) appendAll(s, leading_break);
+  if (chomping === 1) appendAll(s, trailing_breaks);
 
   return newToken(yaml_SCALAR_TOKEN, start_mark, end_mark.value, {
     value: s,
@@ -1535,7 +1536,7 @@ function scan_flow_scalar(parser: Parser, single: boolean): Token | null {
         const e = at(parser, 1);
         const simple = simpleEscapes[e];
         if (simple) {
-          s.push(...simple);
+          appendAll(s, simple);
         } else if (e === 0x78) {
           code_length = 2;
         } else if (e === 0x75) {
@@ -1617,14 +1618,15 @@ function scan_flow_scalar(parser: Parser, single: boolean): Token | null {
     if (leading_blanks) {
       if (leading_break.length > 0 && leading_break[0] === 0x0a) {
         if (trailing_breaks.length === 0) s.push(0x20);
-        else s.push(...trailing_breaks);
+        else appendAll(s, trailing_breaks);
       } else {
-        s.push(...leading_break, ...trailing_breaks);
+        appendAll(s, leading_break);
+        appendAll(s, trailing_breaks);
       }
       trailing_breaks = [];
       leading_break = [];
     } else {
-      s.push(...whitespaces);
+      appendAll(s, whitespaces);
       whitespaces = [];
     }
   }
@@ -1681,15 +1683,16 @@ function scan_plain_scalar(parser: Parser): Token | null {
         if (leading_blanks) {
           if (leading_break[0] === 0x0a) {
             if (trailing_breaks.length === 0) s.push(0x20);
-            else s.push(...trailing_breaks);
+            else appendAll(s, trailing_breaks);
           } else {
-            s.push(...leading_break, ...trailing_breaks);
+            appendAll(s, leading_break);
+            appendAll(s, trailing_breaks);
           }
           trailing_breaks = [];
           leading_break = [];
           leading_blanks = false;
         } else {
-          s.push(...whitespaces);
+          appendAll(s, whitespaces);
           whitespaces = [];
         }
       }

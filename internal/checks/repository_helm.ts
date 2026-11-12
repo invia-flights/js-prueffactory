@@ -53,6 +53,7 @@ import {
 } from "./repo_tools.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
 import { ruleHelmTemplate } from "./names.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const helmID = "repository.helm";
 
@@ -403,7 +404,7 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
       shownPath(chart.dir),
     );
     if (found !== undefined) {
-      findings.push(...found);
+      appendAll(findings, found);
     }
 
     for (const values of ["", ...chart.values]) {

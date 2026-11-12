@@ -55,6 +55,7 @@ import {
   UnreadableOutput,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const schemaCompileID = "schema.compile";
 
@@ -624,7 +625,7 @@ function interpretSchemaCompileTargets(
       path: p,
     });
   }
-  limitations.push(...tooDeepLimitation(schemaCompileID, tooDeep));
+  appendAll(limitations, tooDeepLimitation(schemaCompileID, tooDeep));
   if (findings.length > 0) res.findings = findings;
   if (limitations.length > 0) res.limitations = limitations;
 

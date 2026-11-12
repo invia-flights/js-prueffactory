@@ -33,6 +33,7 @@ import {
   hasTestFileProbe,
   unprobedSuiteLimitations,
 } from "./test_files_probe.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const packageInstallID = "package.install";
 
@@ -91,7 +92,7 @@ export const packageInstall: Check = {
     } else if (input.context.package !== null) {
       const l = unprobedSuiteLimitations(input);
       if (l.length > 0) {
-        (res.limitations ??= []).push(...l);
+        appendAll((res.limitations ??= []), l);
       }
     }
     return res;

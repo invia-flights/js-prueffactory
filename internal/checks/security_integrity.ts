@@ -8,6 +8,7 @@ import {
   StatusCompleted,
 } from "../resultset/types.ts";
 import { type Check, register } from "./check.ts";
+import { Turns } from "./turns.ts";
 import { shownIntegrity, shownURL, shownWord } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -18,6 +19,7 @@ import {
   readNpmrc,
   shownByteString,
 } from "./lockfile_support.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const securityIntegrityID = "security.integrity";
 
@@ -49,21 +51,26 @@ export const securityIntegrity: Check = {
     return lockfileApplicability(securityIntegrityID, c);
   },
 
-  run(_signal, input) {
+  async run(signal, input) {
     const [lock, unsupported] = loadPackageLockfile(input);
     if (unsupported !== null) {
-      return Promise.resolve(unsupported);
+      return unsupported;
     }
+    const turns = new Turns(signal);
+    turns.stop();
     const trusted = trustedRegistryHosts(input, lock.dir);
-    const res: Result = { status: StatusCompleted, findings: [] };
+    await lock.prepareLocations(signal);
+    const findings: Finding[] = [];
+    const res: Result = { status: StatusCompleted, findings };
     for (const key of lock.keys()) {
+      await turns.next();
       const e = lock.packages.get(key);
       if (e === undefined || e.link || e.inBundle) {
         continue;
       }
-      res.findings?.push(...integrityFindings(lock, trusted, key, e));
+      appendAll(findings, integrityFindings(lock, trusted, key, e));
     }
-    return Promise.resolve(res);
+    return res;
   },
 };
 

@@ -14,6 +14,7 @@ import {
   readNpmrc,
 } from "./lockfile_support.ts";
 import { metricInstallScripts } from "./names.ts";
+import { Turns } from "./turns.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 
 export const packageInstallScriptsID = "package.install-scripts";
@@ -36,14 +37,17 @@ export const packageInstallScripts: Check = {
     return lockfileApplicability(packageInstallScriptsID, c);
   },
 
-  run(_signal, input) {
+  async run(signal, input) {
     const [lock, unsupported] = loadPackageLockfile(input);
     if (unsupported !== null) {
-      return Promise.resolve(unsupported);
+      return unsupported;
     }
+    const turns = new Turns(signal);
+    turns.stop();
     const policy = declaresAllowScripts(input, lock.dir);
     const scripts: Metric[] = [];
     for (const key of lock.keys()) {
+      await turns.next();
       const e = lock.packages.get(key);
       if (e === undefined || !e.hasInstallScript || e.link) {
         continue;
@@ -56,7 +60,7 @@ export const packageInstallScripts: Check = {
         }),
       );
     }
-    return Promise.resolve({
+    return {
       status: StatusCompleted,
       metrics: [
         newMetric({
@@ -74,7 +78,7 @@ export const packageInstallScripts: Check = {
         }),
         ...scripts,
       ],
-    });
+    };
   },
 };
 

@@ -30,6 +30,7 @@ import {
   validate as validateSchema,
 } from "../schema/schema.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** File names in the report folder. */
 export const JSONFile = "report.json";
@@ -69,7 +70,7 @@ export class InvalidReportError extends Error {
 
   /** addNotes appends lines to the message. */
   addNotes(...lines: string[]): void {
-    this.notes.push(...lines);
+    appendAll(this.notes, lines);
     this.message = this.text();
   }
 
@@ -128,6 +129,7 @@ export function write(dir: string, s: Set, f: Formats): void {
     if (a.content === null) {
       continue; // the producer saved this one itself
     }
+    // eslint-disable-next-line no-restricted-syntax -- the segments of one artifact path
     const target = join(dir, ...a.path.split("/"));
     try {
       mkdirAll(dirname(target), 0o755);
