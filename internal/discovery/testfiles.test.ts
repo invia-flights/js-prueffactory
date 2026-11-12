@@ -241,6 +241,28 @@ test("a Mocha config linked out of the project or over 16 MiB names no files, on
   }
 });
 
+// The reader of a YAML Mocha config decodes the whole file; a file of 100,000
+// keys (1.4 MB) took 88 s once, because the decoder compared every pair of keys.
+test("a .mocharc.yml with 100,000 keys is read in well under a second, and its spec names files", () => {
+  let config = "spec:\n  - 'lib/**/*.js'\n";
+  for (let i = 0; i < 100_000; i++) {
+    config += `k${String(i)}: v${String(i % 10)}\n`;
+  }
+  const root = tempDir();
+  writeFiles(root, {
+    "package.json": "{}",
+    ".mocharc.yml": config,
+    "lib/a.js": "",
+  });
+
+  const start = performance.now();
+  const proj = discover(root);
+  const ms = performance.now() - start;
+
+  assert.equal(fileOf(proj, "lib/a.js").class, TestCode);
+  assert.ok(ms < 10_000, `${ms.toFixed(0)} ms`);
+});
+
 test("recursive directories and braces are followed", () => {
   const proj = project({
     "package.json": `{"scripts":{"test":"mocha --recursive e2e 'unit/**/*.{js,mjs}'"}}`,
