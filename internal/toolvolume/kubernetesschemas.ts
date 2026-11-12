@@ -7,7 +7,7 @@
 // never read. The volume's name, label and layout are the Go build's, so a
 // Run of either build reuses what the other fetched.
 import { type Driver, type File, NetworkNone } from "../docker/driver.ts";
-import { type HeldLock, LockBusyError, takeLock } from "../docker/lock.ts";
+import { takeLockFor } from "../docker/lock.ts";
 import { withTimeout, isDeadline } from "../gocompat/context.ts";
 import { quote } from "../gocompat/fmt.ts";
 import { goString } from "../gocompat/utf8.ts";
@@ -108,25 +108,15 @@ export async function ensureKubernetesSchemas(
   const limits = cfg.limits ?? defaultLimits;
 
   logf(`waiting for the Kubernetes schema lock ${kubernetesLockName}`);
-  let lock: HeldLock;
-  try {
-    // The lock container is never started, so any image that exists locally
-    // will do; the helper is the one this step uses.
-    lock = await takeLock(cfg.docker, signal, {
-      name: kubernetesLockName,
-      image: cfg.helper,
-      stepMs: limits.cacheStepMs,
-      pollMs: limits.daemonLockPollMs,
-      warn: logf,
-    });
-  } catch (err) {
-    if (err instanceof LockBusyError) {
-      throw err;
-    }
-    throw new Error(`Kubernetes schema lock: ${errorMessage(err)}`, {
-      cause: err,
-    });
-  }
+  // The lock container is never started, so any image that exists locally
+  // will do; the helper is the one this step uses.
+  const lock = await takeLockFor("Kubernetes schema lock", cfg.docker, signal, {
+    name: kubernetesLockName,
+    image: cfg.helper,
+    stepMs: limits.cacheStepMs,
+    pollMs: limits.daemonLockPollMs,
+    warn: logf,
+  });
   try {
     const d = cfg.docker;
     const name = await d.cacheVolume(signal, kind);

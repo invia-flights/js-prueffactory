@@ -286,6 +286,46 @@ describe("the sweep of temporary folders at the start of a Run", () => {
   });
 });
 
+describe("the time limit of the sweep of temporary folders", () => {
+  test("ends the sweep with one warning, and the Run goes on", async (t) => {
+    const tmp = tempDir(t);
+    const planted: string[] = [];
+    for (let i = 0; i < 400; i++) {
+      const suffix = String(i).padStart(6, "0");
+      const runID = `20250101T000000Z-many${suffix}`;
+      planted.push(
+        plant(
+          tmp,
+          `jspf-${runID}-${suffix}`,
+          ownerText(runID, gone(new Date(Date.now() - hour))),
+        ),
+      );
+    }
+
+    const r = await standInRun(
+      t,
+      args(t),
+      {},
+      { env: { TMPDIR: tmp }, limits: { sweepMs: 1 } },
+    );
+
+    assert.equal(r.code, 0, r.stderr);
+    const warnings = r.stderr
+      .split("\n")
+      .filter((l) => l.includes("the sweep of temporary folders of dead Runs"));
+    assert.equal(warnings.length, 1, r.stderr);
+    assert.match(
+      warnings[0] ?? "",
+      /warning: the sweep of temporary folders of dead Runs did not finish within 1ms; going on$/,
+    );
+    // The sweep stopped: not every folder is gone. What it removed is counted.
+    assert.ok(
+      planted.some((dir) => existsSync(dir)),
+      "the sweep did not stop at its limit",
+    );
+  });
+});
+
 describe("the owner file of a Run", () => {
   test("is in the temporary folder before the first project file is copied, with the fields of the Docker labels", async (t) => {
     // A big sparse file keeps the copy busy long enough to look at it.

@@ -11,6 +11,7 @@ import {
 import type { Driver } from "./driver.ts";
 import { type ProcessView, realProcesses } from "./procid.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { millisecond, parseRFC3339Nano } from "../gocompat/time.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
 
 // sweepLeftovers removes the containers, networks and volumes that dead Runs
@@ -219,13 +220,8 @@ export function abandoned(
 // parseRFC3339 reads a time as Go's time.Parse(time.RFC3339) does, in
 // milliseconds since the epoch, or undefined.
 function parseRFC3339(s: string): number | undefined {
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(s)
-  ) {
-    return undefined;
-  }
-  const t = Date.parse(s);
-  return Number.isNaN(t) ? undefined : t;
+  const ns = parseRFC3339Nano(s);
+  return ns === undefined ? undefined : Number(ns / millisecond);
 }
 
 // goneAlready reports whether a failed removal only says the resource no

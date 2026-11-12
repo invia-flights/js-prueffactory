@@ -4,6 +4,7 @@
 import { contextError } from "../docker/common.ts";
 import { PullFailed } from "../docker/driver.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { pause } from "../pace/pace.ts";
 import { StatusInfrastructureError } from "../resultset/types.ts";
 import { newArtifact } from "../resultset/zero.ts";
 import { type ExecResult, execResult, newExec, strPtr } from "./execution.ts";
@@ -20,22 +21,6 @@ export interface ImageOutcome {
   pulled: string[];
   /** firstFailure is why the first image that failed could not be pulled, or null. */
   firstFailure: Error | null;
-}
-
-/** aborted reads signal.aborted anew (TypeScript keeps a narrowing across awaits). */
-const aborted = (signal: AbortSignal): boolean => signal.aborted;
-
-/** waitFor waits for ms milliseconds, or until the signal ends. */
-function waitFor(signal: AbortSignal, ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const done = (): void => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-  });
 }
 
 /**
@@ -74,17 +59,24 @@ export async function pullImages(
         if (again) {
           const wait = waits[attempt - 1] ?? 0;
           r.log.print(
-            `pulling image ${ref} failed (${line}); trying again in ${String(wait / 1000)} s`,
+            `pulling image ${ref} failed; trying again in ${String(wait / 1000)} s`,
           );
-          await waitFor(signal, wait);
-          if (aborted(signal)) {
+          if (await pause(signal, wait)) {
             throw contextError(signal);
           }
           continue;
         }
         r.pullFailures.set(ref, line);
         out.firstFailure ??= err instanceof Error ? err : new Error(line);
-        r.log.print(`image ${ref} could not be pulled: ${line}`);
+        // The registry's line is text of another party: it goes into the
+        // artifact image-pull.txt, where the redaction of the Report reaches
+        // it, and not into a progress line. The progress line says in the
+        // tool's own words what kind of answer it was.
+        const kind =
+          err instanceof PullFailed && err.permanent
+            ? " (the registry says that the image does not exist or that access is denied)"
+            : "";
+        r.log.print(`image ${ref} could not be pulled${kind}`);
         break;
       }
     }

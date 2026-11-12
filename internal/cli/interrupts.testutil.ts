@@ -145,7 +145,7 @@ export function assertHardStopSweep(h: HardStoppedRun): void {
       .slice(h.mark)
       .some((l) =>
         l.startsWith(
-          `ps --all --quiet --filter label=js-prueffactory.run-id=${runID} `,
+          `ps --all --filter label=js-prueffactory.run-id=${runID} `,
         ),
       ),
     "the hard stop did not look for the Run's containers",

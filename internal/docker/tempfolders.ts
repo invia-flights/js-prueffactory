@@ -26,6 +26,7 @@ import { rfc3339, type Scope } from "./driver.ts";
 import { type ProcessView, realProcesses } from "./procid.ts";
 import { abandoned, type ResourceOwner } from "./sweep.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { Pace } from "../pace/pace.ts";
 
 // ownerFileName is the owner file inside the temporary folder of a Run.
 export const ownerFileName = "jspf-owner.json";
@@ -113,6 +114,9 @@ function ownerOf(dir: string, name: string): ResourceOwner | undefined {
   };
 }
 
+// paceMs is the work of the sweep between two turns of the event loop.
+const paceMs = 10;
+
 // SweepTempResult is the temporary folders a sweep removed and, when something
 // failed, why.
 export interface SweepTempResult {
@@ -150,8 +154,14 @@ export async function sweepTempFolders(
   }
   const removed: string[] = [];
   const errs: Error[] = [];
+  // Looking at a folder is synchronous work (a file read, a look at the
+  // process table), so the loop gives the event loop a turn now and then: the
+  // time limit of the sweep and an interrupt get through.
+  const pace = new Pace(signal, paceMs, () => new Error("sweep ended"));
   for (const name of names) {
-    if (signal.aborted) {
+    try {
+      await pace.next();
+    } catch {
       break;
     }
     if (

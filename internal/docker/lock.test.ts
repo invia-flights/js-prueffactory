@@ -133,7 +133,8 @@ test("a lock that cannot be removed warns with the command that removes it, and 
 
   assert.equal(warnings.length, 1);
   assert.match(warnings[0] ?? "", /cannot remove the lock jspf-lock-test/);
-  assert.match(warnings[0] ?? "", /device busy/);
+  // The daemon's own words never go into the warning.
+  assert.doesNotMatch(warnings[0] ?? "", /device busy|daemon/);
   assert.match(warnings[0] ?? "", /docker rm --force jspf-lock-test/);
 });
 

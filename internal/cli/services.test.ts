@@ -117,7 +117,7 @@ function serviceContainers(r: StandInRun): string[] {
 function assertServiceGone(r: StandInRun, container = true): void {
   const lines = r.docker.lines();
   const sweep = lines.findIndex((l) =>
-    l.startsWith("network ls --quiet --filter label=js-prueffactory.run-id="),
+    l.startsWith("network ls --filter label=js-prueffactory.run-id="),
   );
   assert.ok(sweep >= 0, "the Run did not sweep its resources");
   const made = r.docker.created();
@@ -319,10 +319,13 @@ test("a Service image that cannot be pulled ends its Suite like a Service that c
     suite.reason ?? "",
     /^the image valkey\/valkey@sha256:081c2f5c\w+ could not be pulled$/,
   );
+  // The progress line names the kind of answer in the tool's words; the
+  // registry's own line does not reach stderr.
   assert.match(
     r.stderr,
-    /image valkey\/valkey@\S+ could not be pulled: .*manifest unknown/,
+    /image valkey\/valkey@\S+ could not be pulled \(the registry says that the image does not exist or that access is denied\)/,
   );
+  assert.doesNotMatch(r.stderr, /manifest unknown/);
   // No Service container was made; the network of the Services was and is removed.
   assert.deepEqual(serviceContainers(r), []);
   assertServiceGone(r, false);

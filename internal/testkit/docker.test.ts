@@ -467,6 +467,51 @@ test("a listing with a format of labels, ID and name prints what the template sa
   assert.equal(r.stdout, "jspf-lock-x|h1||jspf-lock-x\n");
 });
 
+test("a listing with --quiet and --format ignores the format, prints IDs and warns, as the real CLI does", (t) => {
+  const d = standInDocker(t);
+  d.plant("container", "jspf-run-c1", { "js-prueffactory.run-id": "RUN" });
+  d.plant("network", "jspf-run-net", { "js-prueffactory.run-id": "RUN" });
+  d.plant("volume", "jspf-run-vol", { "js-prueffactory.run-id": "RUN" });
+  const filter = ["--filter", "label=js-prueffactory.run-id=RUN"];
+  const warning =
+    "WARNING: Ignoring custom format, because both --format and --quiet are set.\n";
+
+  const ps = call(d, [
+    "ps",
+    "--all",
+    "--quiet",
+    ...filter,
+    "--format",
+    "{{.Names}}",
+  ]);
+  assert.match(ps.stdout, /^[0-9a-f]{12}\n$/);
+  assert.equal(ps.stderr, warning);
+  const net = call(d, [
+    "network",
+    "ls",
+    "-q",
+    ...filter,
+    "--format",
+    "{{.Name}}",
+  ]);
+  assert.match(net.stdout, /^[0-9a-f]{12}\n$/);
+  assert.equal(net.stderr, warning);
+  // A volume's ID is its name.
+  const vol = call(d, [
+    "volume",
+    "ls",
+    "-q",
+    ...filter,
+    "--format",
+    "{{.Name}}",
+  ]);
+  assert.equal(vol.stdout, "jspf-run-vol\n");
+  // Either flag alone is as before: names with a format, no warning.
+  const named = call(d, ["ps", "--all", ...filter, "--format", "{{.Names}}"]);
+  assert.equal(named.stdout, "jspf-run-c1\n");
+  assert.equal(named.stderr, "");
+});
+
 test("a container that fills its volume makes the volume filled for the probe that asks later", (t) => {
   const d = standInDocker(t, {
     containers: [

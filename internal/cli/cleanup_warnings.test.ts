@@ -133,7 +133,7 @@ test("resources the cleanup cannot list are named as unknown, with the same comm
     {
       calls: [
         {
-          match: "network ls --quiet --filter label=js-prueffactory.run-id=*",
+          match: "network ls --filter label=js-prueffactory.run-id=*",
           exit: 1,
           stderr: `Error response from daemon: ${canary}\n`,
         },

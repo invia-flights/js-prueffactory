@@ -134,12 +134,12 @@ export function assertCleanedUp(r: StandInRun): void {
   assert.deepEqual(readdirSync(r.tmp), [], "the Snapshot copy is left");
   const lines = r.docker.lines();
   assert.ok(
-    lines.some((l) => l.startsWith("network ls --quiet --filter label=")),
+    lines.some((l) => l.startsWith("network ls --filter label=")),
     "the cleanup did not look for networks",
   );
   assert.ok(
     lines.some((l) =>
-      l.startsWith("volume ls --quiet --filter label=js-prueffactory.run-id="),
+      l.startsWith("volume ls --filter label=js-prueffactory.run-id="),
     ),
     "the cleanup did not look for volumes",
   );

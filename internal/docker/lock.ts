@@ -28,11 +28,13 @@ import {
   lastLine,
   trimSpace,
 } from "./common.ts";
+import { shownWord } from "../checks/shown_text.ts";
 import { type Driver, rfc3339 } from "./driver.ts";
 import { type ProcessView, realProcesses } from "./procid.ts";
 import { abandoned, goneAlready } from "./sweep.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
+import { pause } from "../pace/pace.ts";
 
 /** LockOptions say which lock to take and how long to wait for it. */
 export interface LockOptions {
@@ -78,7 +80,7 @@ export class LockBusyError extends Error {
     const who =
       holder === undefined
         ? "by a holder that could not be identified"
-        : `by Run ${holder.runID} on host ${holder.host}, taken at ${holder.taken}`;
+        : `by Run ${shownWord(holder.runID, "run ID")} on host ${shownWord(holder.host, "host name")}, taken at ${shownWord(holder.taken, "time")}`;
     super(
       `the lock ${lock} is held ${who}, and it was still held after waiting ${String(Math.round(waitedMs / 1000))}s`,
     );
@@ -125,8 +127,9 @@ export class HeldLock {
       if (goneAlready(err)) {
         return;
       }
+      // Only words of the tool: the daemon's answer may carry project text.
       this.#warn(
-        `warning: cannot remove the lock ${this.name}: ${errorMessage(err)}; remove it with: docker rm --force ${this.name}`,
+        `warning: cannot remove the lock ${this.name}; remove it with: docker rm --force ${this.name}`,
       );
     }
   }
@@ -165,6 +168,29 @@ export async function takeLock(
     if (await pause(signal, Math.min(opts.pollMs, left))) {
       throw contextError(signal);
     }
+  }
+}
+
+/**
+ * takeLockFor is takeLock for a step of the Preparation phase: a
+ * LockBusyError stays what it is, because the Checks that need the volume end
+ * `cache_lock_busy` for it, and every other failure is an Error that starts
+ * with the name of the step's lock ("toolset lock", "advisory database lock")
+ * and has the failure as its cause.
+ */
+export async function takeLockFor(
+  what: string,
+  d: Driver,
+  signal: AbortSignal,
+  opts: LockOptions,
+): Promise<HeldLock> {
+  try {
+    return await takeLock(d, signal, opts);
+  } catch (err) {
+    if (err instanceof LockBusyError) {
+      throw err;
+    }
+    throw new Error(`${what}: ${errorMessage(err)}`, { cause: err });
   }
 }
 
@@ -342,21 +368,4 @@ async function removeLeftover(
       );
     }
   }
-}
-
-/** pause waits for ms, or until the signal ends, and says whether it ended. */
-function pause(signal: AbortSignal, ms: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve(true);
-      return;
-    }
-    const done = (): void => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve(signal.aborted);
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-  });
 }

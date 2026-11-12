@@ -29,15 +29,20 @@ export function internalErrorText(err: unknown): string {
 
 /**
  * internalErrorExit ends the process's work on err: the block, the cleanup of
- * everything still held within limitMs, the lines of what is left, exit code 3.
+ * everything still held within defaultCleanupLimitMs, the lines of what is
+ * left, exit code 3.
+ *
+ * The 60 seconds of the cleanup and the 10 seconds that cmd/js-prueffactory
+ * waits for a Run to stop stay constants outside the table of limits: the
+ * table reaches only `main`, and this path also ends the process from an
+ * uncaught error, where no test can hand a table in and no variable may.
  */
 export async function internalErrorExit(
   err: unknown,
   stderr: Writable,
-  limitMs: number = defaultCleanupLimitMs,
 ): Promise<number> {
   stderr.write(internalErrorText(err));
-  await cleanUp(limitMs, (line) => {
+  await cleanUp(defaultCleanupLimitMs, (line) => {
     stderr.write(line + "\n");
   });
   return ExitInternalError;

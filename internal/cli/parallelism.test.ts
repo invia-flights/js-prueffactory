@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 
 import type { StandInDocker } from "../testkit/docker.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
@@ -57,56 +57,58 @@ async function runWith(
   });
 }
 
-test("a daemon with 8 CPUs and 8 GiB runs at most two Checks at once, and stderr says that memory lowered the number, and the Report and report.md record it", async (t) => {
-  const r = await runWith(t, 8, 8 * GiB);
+describe("Checks in parallel follow the daemon", { concurrency: 3 }, () => {
+  test("a daemon with 8 CPUs and 8 GiB runs at most two Checks at once, and stderr says that memory lowered the number, and the Report and report.md record it", async (t) => {
+    const r = await runWith(t, 8, 8 * GiB);
 
-  assert.ok(
-    peakRunning(r.docker) <= 2,
-    `peak ${String(peakRunning(r.docker))}`,
-  );
-  assert.ok(peakRunning(r.docker) >= 2, "no two containers ran together");
-  assert.match(
-    r.stderr,
-    /memory of the Docker daemon \(8 GiB\) lowers the Checks in parallel from 4 to 2/,
-  );
-  assert.doesNotMatch(r.stderr, /may be stopped for lack of memory/);
+    assert.ok(
+      peakRunning(r.docker) <= 2,
+      `peak ${String(peakRunning(r.docker))}`,
+    );
+    assert.ok(peakRunning(r.docker) >= 2, "no two containers ran together");
+    assert.match(
+      r.stderr,
+      /memory of the Docker daemon \(8 GiB\) lowers the Checks in parallel from 4 to 2/,
+    );
+    assert.doesNotMatch(r.stderr, /may be stopped for lack of memory/);
 
-  // The Report records the number with the other Docker facts.
-  const docker = (r.report as unknown as { run: { docker: unknown } }).run
-    .docker;
-  assert.deepEqual(docker, {
-    server_version: "29.4.0",
-    api_version: "1.56",
-    cpus: 8,
-    memory_bytes: 8 * GiB,
-    parallel_checks: 2,
+    // The Report records the number with the other Docker facts.
+    const docker = (r.report as unknown as { run: { docker: unknown } }).run
+      .docker;
+    assert.deepEqual(docker, {
+      server_version: "29.4.0",
+      api_version: "1.56",
+      cpus: 8,
+      memory_bytes: 8 * GiB,
+      parallel_checks: 2,
+    });
+    const md = readFileSync(join(r.reportDir, "report.md"), "utf8");
+    assert.match(md, /^- Checks in parallel: 2$/m);
   });
-  const md = readFileSync(join(r.reportDir, "report.md"), "utf8");
-  assert.match(md, /^- Checks in parallel: 2$/m);
-});
 
-test("a daemon with 8 CPUs and 3 GiB runs one Check at a time and warns that a container may be stopped for lack of memory", async (t) => {
-  const r = await runWith(t, 8, 3 * GiB);
+  test("a daemon with 8 CPUs and 3 GiB runs one Check at a time and warns that a container may be stopped for lack of memory", async (t) => {
+    const r = await runWith(t, 8, 3 * GiB);
 
-  assert.equal(peakRunning(r.docker), 1);
-  assert.match(
-    r.stderr,
-    /memory of the Docker daemon \(3 GiB\) lowers the Checks in parallel from 4 to 1/,
-  );
-  assert.match(
-    r.stderr,
-    /warning: the Docker daemon has 3 GiB of memory, less than the 4 GiB of one container; a container may be stopped for lack of memory/,
-  );
-});
+    assert.equal(peakRunning(r.docker), 1);
+    assert.match(
+      r.stderr,
+      /memory of the Docker daemon \(3 GiB\) lowers the Checks in parallel from 4 to 1/,
+    );
+    assert.match(
+      r.stderr,
+      /warning: the Docker daemon has 3 GiB of memory, less than the 4 GiB of one container; a container may be stopped for lack of memory/,
+    );
+  });
 
-test("a daemon with 16 CPUs and 64 GiB runs four Checks at once and says nothing about memory", async (t) => {
-  const r = await runWith(t, 16, 64 * GiB);
+  test("a daemon with 16 CPUs and 64 GiB runs four Checks at once and says nothing about memory", async (t) => {
+    const r = await runWith(t, 16, 64 * GiB);
 
-  assert.ok(
-    peakRunning(r.docker) >= 3,
-    `peak ${String(peakRunning(r.docker))}`,
-  );
-  assert.ok(peakRunning(r.docker) <= 4);
-  assert.doesNotMatch(r.stderr, /lowers the Checks in parallel/);
-  assert.doesNotMatch(r.stderr, /for lack of memory/);
+    assert.ok(
+      peakRunning(r.docker) >= 3,
+      `peak ${String(peakRunning(r.docker))}`,
+    );
+    assert.ok(peakRunning(r.docker) <= 4);
+    assert.doesNotMatch(r.stderr, /lowers the Checks in parallel/);
+    assert.doesNotMatch(r.stderr, /for lack of memory/);
+  });
 });
