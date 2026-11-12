@@ -61,7 +61,7 @@ function baseDoc(name: string): unknown {
   }
   const base = oracle.bases[name];
   assert.ok(base !== undefined, `no base ${name}`);
-  // The Go build wrote the schema 0.4.0: read its Report as the schema 0.5.0
+  // The Go build wrote the schema 0.4.0: read its Report as the current schema
   // holds it, so every problem the oracle names is still the one found.
   return upgradeGoDocument(JSON.parse(base));
 }

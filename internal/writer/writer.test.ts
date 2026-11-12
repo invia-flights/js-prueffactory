@@ -232,6 +232,52 @@ function withLongEvidence(): Set {
   return s;
 }
 
+// Spec 15 (finding M1): a Finding in a symbolic link, in a file that an install
+// script or a test created in the Working copy, or in a file that vanished has
+// no Snapshot content to hash. Its location says so with null.
+test("a location without Snapshot content has a null hash and the Report is valid", (t) => {
+  const s = withLongEvidence();
+  const f = s.findings[0];
+  const loc = f?.locations[0];
+  assert.ok(f && loc);
+  // A Gate, so that report.md describes the Finding in detail.
+  f.gate = true;
+  loc.path = "main-link.js";
+  loc.file_sha256 = null;
+  finalize(s);
+  const dir = join(tempDir(t), "run");
+  write(dir, s, { json: true, markdown: true });
+  assert.ok(!existsSync(join(dir, "report.invalid.json")));
+  const json = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as {
+    findings: { locations: { path: string; file_sha256: string | null }[] }[];
+  };
+  assert.deepEqual(
+    json.findings[0]?.locations.map((l) => [l.path, l.file_sha256]),
+    [["main-link.js", null]],
+  );
+  const md = readFileSync(join(dir, "report.md"), "utf8");
+  const line = md.split("\n").find((l) => l.startsWith("- Location"));
+  assert.ok(line !== undefined);
+  assert.ok(line.includes("main-link.js"), "the location is shown");
+  assert.ok(!line.includes("SHA-256"), `no hash in: ${line}`);
+});
+
+test("an empty file_sha256 is refused", (t) => {
+  const s = withLongEvidence();
+  const loc = s.findings[0]?.locations[0];
+  assert.ok(loc);
+  loc.file_sha256 = "";
+  const dir = join(tempDir(t), "run");
+  const err = invalidError(() => {
+    write(dir, s, { json: true, markdown: true });
+  });
+  assert.ok(
+    err.problems.some((p) => p.includes("file_sha256")),
+    err.problems.join("\n"),
+  );
+  assert.deepEqual(names(dir), ["report.invalid.json"]);
+});
+
 // Go: TestWriterSavesArtifactsNextToTheReportsAndLinksThemFromMarkdown.
 test("artifacts are saved next to the reports and linked from report.md", (t) => {
   const s = withLongEvidence();

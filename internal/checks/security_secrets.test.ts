@@ -113,7 +113,7 @@ test("secrets are read from the Snapshot by file and position", (t) => {
   assert.equal(loc?.path, "src/config.js");
   assert.deepEqual(loc.start, { line: 2, column: 16 });
   assert.deepEqual(loc.end, { line: 2, column: 56 });
-  assert.notEqual(loc.file_sha256, "");
+  assert.match(loc.file_sha256 ?? "", /^[0-9a-f]{64}$/);
   assert.equal(loc.role, "primary");
   assert.deepEqual(f.reproduction.verified_by, ["security.secrets"]);
   assert.equal(f.evidence[0]?.text, "Uncovered github-pat.");
@@ -171,7 +171,7 @@ test("an unreadable file still gives a Finding but no value", (t) => {
   );
   assert.equal(findings.length, 1);
   assert.deepEqual(values, []);
-  assert.equal(findings[0]?.locations[0]?.file_sha256, "");
+  assert.equal(findings[0]?.locations[0]?.file_sha256, null);
 });
 
 test("an empty report has no Findings, garbage is an error", (t) => {

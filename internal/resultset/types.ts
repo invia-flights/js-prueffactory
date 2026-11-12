@@ -22,7 +22,7 @@ import {
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.5.0";
+export const SchemaVersion = "0.6.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
@@ -551,7 +551,13 @@ export interface Location {
   path: string;
   start: Position | null;
   end: Position | null;
-  file_sha256: string;
+  /**
+   * file_sha256 is the SHA-256 of the file in the Snapshot. It is null when
+   * the path is not a regular file of the Snapshot (a symbolic link, a file
+   * made in the Working copy, a file that vanished): there is no Snapshot
+   * content to compare. It is never an empty string.
+   */
+  file_sha256: string | null;
   snippet: Snippet | null;
 }
 
@@ -1025,7 +1031,7 @@ export const LocationShape = object<Location>([
   ["path", string, "identifier"],
   ["start", nullable(PositionShape)],
   ["end", nullable(PositionShape)],
-  ["file_sha256", string, "identifier"],
+  ["file_sha256", nullable(string), "identifier"],
   ["snippet", nullable(SnippetShape)],
 ]);
 

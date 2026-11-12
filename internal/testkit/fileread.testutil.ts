@@ -8,6 +8,8 @@ import type { TestContext } from "node:test";
 export interface FileReads {
   /** largestRead is the most bytes one call of a reader returned of one such file. */
   largestRead(): number;
+  /** opens is how often each such file was opened, by its path. */
+  opens(): ReadonlyMap<string, number>;
 }
 
 /**
@@ -20,6 +22,7 @@ export interface FileReads {
 export function watchFileReads(t: TestContext, suffix: string): FileReads {
   const paths = new Set<number>();
   let largest = 0;
+  const opened = new Map<string, number>();
   const watched = (p: unknown): boolean =>
     (typeof p === "string" || Buffer.isBuffer(p)) &&
     p.toString().endsWith(suffix);
@@ -34,6 +37,8 @@ export function watchFileReads(t: TestContext, suffix: string): FileReads {
     const fd = openSync(...args);
     // The number of a closed file may come back for another one.
     if (watched(args[0])) {
+      const name = String(args[0]);
+      opened.set(name, (opened.get(name) ?? 0) + 1);
       paths.add(fd);
     } else {
       paths.delete(fd);
@@ -61,5 +66,5 @@ export function watchFileReads(t: TestContext, suffix: string): FileReads {
     t.mock.restoreAll();
     syncBuiltinESMExports();
   });
-  return { largestRead: () => largest };
+  return { largestRead: () => largest, opens: () => opened };
 }
