@@ -188,7 +188,7 @@ test("tests.existing: a secret across the cut of a failing test's title and mess
   const s = reportOf(r);
   const f = s.findings.find((x) => x.rule_id === "test-failed");
   assert.ok(f, JSON.stringify(s.findings));
-  assert.match(f.title, /^Test fails: adds numbers: /);
+  assert.match(f.title, /^Test fails: `adds numbers: /);
   assertNoFragment(r);
 });
 
