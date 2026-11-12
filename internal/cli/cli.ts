@@ -33,6 +33,7 @@ import { checkNodeVersion } from "./node_guard.js";
 import { hardStop } from "./interrupt.ts";
 import { ErrHelp, type Formats, type Options, parse } from "./options.ts";
 import { type OutputPlan, resolveOriginal, resolveOutput } from "./paths.ts";
+import { ReportFolderClaim } from "./reportfolder.ts";
 import { type DockerSetup, preflightDocker } from "./preflight.ts";
 import { runListChecks } from "./selection.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -163,6 +164,7 @@ async function runTest(
   let original: string;
   let id: string;
   let out: OutputPlan;
+  let claim: ReportFolderClaim;
   const start = new Date();
   try {
     budget = resolveBudget(opts.budgetFlag, opts.fast, getenv, (msg) => {
@@ -172,32 +174,48 @@ async function runTest(
     original = resolveOriginal(opts.path);
     id = newRunID(start, base(original), randomSuffix);
     out = resolveOutput(opts.outputDir, original, id, getenv);
+    // The report folder exists and is ours before any Docker work: a folder
+    // that cannot be written fails now, not after the last Check.
+    claim = ReportFolderClaim.claim(out.dir, {
+      runID: id,
+      host: hostname(),
+      pid: process.pid,
+      start,
+    });
   } catch (err) {
     return fail(err);
   }
 
-  // From here on Docker is needed. Check it before any file is copied.
-  const docker = await preflightDocker(getenv, signal, stderr);
-  if (typeof docker === "number") {
-    return docker;
+  const warn = (message: string): void => {
+    log.print(message);
+  };
+  try {
+    // From here on Docker is needed. Check it before any file is copied.
+    const docker = await preflightDocker(getenv, signal, stderr);
+    if (typeof docker === "number") {
+      return docker;
+    }
+    return await startRun(
+      {
+        command,
+        original,
+        reportDir: out.dir,
+        excludeFromSnapshot: out.excludeFromSnapshot,
+        formats: opts.formats,
+        selection: opts.selection,
+        runID: id,
+        start,
+        budget: budget.budget,
+        budgetSource: budget.source,
+        docker,
+        limits,
+      },
+      { getenv, stdout, stderr, signal, log, claim },
+    );
+  } finally {
+    // A Run that wrote no Report leaves no marker, and no folder it created.
+    claim.release(warn);
   }
-  return startRun(
-    {
-      command,
-      original,
-      reportDir: out.dir,
-      excludeFromSnapshot: out.excludeFromSnapshot,
-      formats: opts.formats,
-      selection: opts.selection,
-      runID: id,
-      start,
-      budget: budget.budget,
-      budgetSource: budget.source,
-      docker,
-      limits,
-    },
-    { getenv, stdout, stderr, signal, log },
-  );
 }
 
 /** RunPlan is everything the command line settled before a Run starts. */
@@ -223,6 +241,8 @@ interface RunIO {
   stderr: Writable;
   signal: AbortSignal;
   log: Logger;
+  /** claim is the Run's hold on the report folder. */
+  claim: ReportFolderClaim;
 }
 
 /**
@@ -237,7 +257,7 @@ function interrupted(stderr: Writable): number {
 // startRun sweeps what dead Runs left in Docker, removes the toolset volumes
 // of other toolset versions and runs the engine (Go: the rest of runTest).
 async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
-  const { getenv, stdout, stderr, signal, log } = io;
+  const { getenv, stdout, stderr, signal, log, claim } = io;
   const host = hostname();
   const scoped = plan.docker.base.withScope({
     runID: plan.runID,
@@ -290,6 +310,10 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
     stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
     return ExitInternalError;
   }
+  // The Report is whole: the folder is no longer claimed.
+  claim.complete((message) => {
+    log.print(message);
+  });
   stdout.write(res.reportDir + "\n");
   return res.exitCode;
 }

@@ -125,7 +125,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 | `--exclude <checks>` | all | none | Applied after `--only`. Same syntax. |
 | `--budget <duration>` | `test`, `benchmark` | `2h`, `30m` with `--fast` | Maximum time of the whole Run as a Go duration, such as `45m`. Always wins over `--fast`. |
 | `--fast` | all | off | Lowers the default Budget to 30 minutes. |
-| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty. |
+| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty; the Run creates it at the start and claims it with a marker (see below). |
 | `--format <list>` | all | both | `json`, `markdown` or `json,markdown`. `list-checks` prints one of them to stdout. |
 
 ### Selecting Checks
@@ -146,6 +146,15 @@ js-prueffactory test . --only tests.existing,lint.existing
 Without `--output-dir`, every Run gets a new folder `${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/`. The run ID is the UTC start time, the project folder name and four random characters, such as `20261025T101500Z-my-service-k3f9`. No Run overwrites an earlier Report.
 
 A report folder inside the project is allowed only when you pass it with `--output-dir`, as CI jobs do. The tool then leaves it out of the Snapshot and the unchanged-check.
+
+The tool creates the report folder with its parents right after it has read the arguments, before it calls Docker, for `--output-dir` and for the default folder alike. A folder that cannot be created is a usage error with exit code 3 that carries the system's reason, so a read-only volume or an `XDG_STATE_HOME` that points at a file fails in the first second and not after the last Check.
+
+The Run then creates the marker `.js-prueffactory-run` in the folder, with exclusive creation, so only one Run can hold a folder. The marker holds the run ID, the host name, the process ID and the start time. It is removed after the last file of the Report is written, and `reportcheck` ignores it. Two messages tell you about a marker:
+
+- `another Run is writing into this folder, or one died there` is a usage error that prints the marker's content. Two jobs with the same new `--output-dir` end this way for the second job; no Docker resource is created.
+- `belongs to a Run that did not finish and can be deleted` is the usage error for a folder that holds only a marker whose Run is not running on this machine any more. Delete the folder and start again. When the marker names another host, the message says to make sure that its Run has ended first.
+
+A folder that holds other content next to a marker keeps the refusal for a folder that is not empty. A Run that ends without a Report, for example after a failed Docker check, removes its marker and, when it created the folder, the folder too; a folder that existed before is left empty. stdout still carries one line at the end, the report folder.
 
 ### Stopping a Run
 
