@@ -316,5 +316,6 @@ test("classifyInstall reads npm's lines as Go does", () => {
   // A vertical tab is no space for RE2: it belongs to the code.
   v = classifyInstall(1, false, "npm error code E401\v\n");
   assert.equal(v.reasonCode, "npm_failed");
-  assert.ok(v.reason.includes(`"E401\\v"`), v.reason);
+  assert.ok(v.reason.includes("(code with unusual characters)"), v.reason);
+  assert.ok(!v.reason.includes("E401"), v.reason);
 });

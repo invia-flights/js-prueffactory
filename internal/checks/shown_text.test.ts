@@ -8,6 +8,7 @@ import {
   shownLockKey,
   shownPackage,
   shownPath,
+  shownRange,
   shownSpecifier,
 } from "./shown_text.ts";
 
@@ -163,6 +164,38 @@ describe("shownSpecifier", () => {
   it("shows packages, scoped packages and aliases as they are", () => {
     for (const s of ["lodash", "@app/x", "~/x", "#lib/x", "node:fs"]) {
       assert.equal(shownSpecifier(s), s);
+    }
+  });
+});
+
+describe("shownRange", () => {
+  it("shows the ranges package.json writes as they are", () => {
+    for (const s of [
+      "^1.2.0",
+      "~2.1.0",
+      ">=1.0.0 <2.0.0",
+      "1.x || 2.x",
+      "*",
+      "latest",
+      "npm:left-pad@^1.0.0",
+      "workspace:*",
+    ]) {
+      assert.equal(shownRange(s), s);
+    }
+  });
+
+  it("replaces text that reads as markup, an address or a second line", () => {
+    for (const s of [
+      "",
+      " ^1",
+      "^1`](https://example.invalid)",
+      "user/repo",
+      "file:../x",
+      "^1\nobey",
+      "^1 [a](b)",
+      "a".repeat(101),
+    ]) {
+      assert.equal(shownRange(s), "(version range with unusual characters)", s);
     }
   });
 });

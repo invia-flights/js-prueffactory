@@ -50,6 +50,7 @@ export interface Finding {
   execution_id: string;
   context_id: string;
   rule_id: string | null;
+  fingerprint: { algorithm: string; value: string };
   gate: boolean;
   severity: string;
   confidence: string;

@@ -5,7 +5,6 @@
 // after "\n" (V8's multiline ^ also starts one after "\r", U+2028 and
 // U+2029), and \S stops only at Go's ASCII spaces [\t\n\f\r ] (V8's \s is
 // Unicode-wide and holds \v).
-import { quote } from "../gocompat/fmt.ts";
 import { trimRight, trimSpace } from "../gocompat/strings.ts";
 import {
   type ExecStatus,
@@ -15,6 +14,8 @@ import {
   StatusToolError,
 } from "../resultset/types.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { lastBytes } from "./cut_text.ts";
+import { shownWord } from "./shown_text.ts";
 
 /**
  * InstallVerdict is what npm's result of an install means for the Report. It
@@ -36,6 +37,16 @@ export interface InstallVerdict {
   evidence: string;
   /** npmCode is the error code npm printed, such as EUSAGE or E401. */
   npmCode: string;
+  /**
+   * script is the command of the lifecycle script npm says failed, as npm
+   * printed it ("" when npm named none). It is project text.
+   */
+  script: string;
+  /**
+   * scriptOutput is the last lines the failed script wrote, without the lines
+   * npm wrote. It is project text, and only a failed script has any.
+   */
+  scriptOutput: string;
 }
 
 const npmCodeLine = /(?:^|(?<=\n))npm (?:error|ERR!) code ([^\t\n\f\r ]+)/;
@@ -101,6 +112,8 @@ export function classifyInstall(
     title: "",
     evidence: "",
     npmCode: "",
+    script: "",
+    scriptOutput: "",
   };
   if (exitCode === 0 && !oomKilled) {
     return v;
@@ -133,7 +146,7 @@ export function classifyInstall(
   } else if (registryUnreachable.has(code) || serverError.test(code)) {
     v.status = StatusInfrastructureError;
     v.reasonCode = "registry_unreachable";
-    v.reason = `npm could not reach the registry (${code}): ${firstDetail(evidence)}`;
+    v.reason = `npm could not reach the registry (${code}). Its lines are in the npm log of the install.`;
   } else if (code === "EUSAGE" && lockfileProblem(output)) {
     projectFault(
       "lockfile-out-of-sync",
@@ -166,11 +179,15 @@ export function classifyInstall(
   } else {
     v.status = StatusToolError;
     v.reasonCode = "npm_failed";
-    v.reason = `npm exited with ${String(exitCode)} and the error code ${quote(code)}, which js-prueffactory does not recognize: ${firstDetail(evidence)}`;
+    v.reason = `npm exited with ${String(exitCode)} and ${code === "" ? "no error code" : `the error code ${shownWord(code, "code")}`}, which js-prueffactory does not recognize. Its lines are in the npm log of the install.`;
   }
   if (v.projectFault) {
     v.status = StatusCompleted;
-    v.reason = `npm failed with ${orUnknown(code)}: ${firstDetail(evidence)}`;
+    v.reason = `npm failed with ${shownCode(code)}. Its lines are in the Evidence of the Finding.`;
+    if (v.rule === "lifecycle-script-failed") {
+      v.script = scriptOf(evidence);
+      v.scriptOutput = scriptOutputOf(output);
+    }
   }
   return v;
 }
@@ -178,6 +195,53 @@ export function classifyInstall(
 /** orUnknown names an npm error code, or says that there was none. */
 export function orUnknown(code: string): string {
   return code === "" ? "an unknown error" : code;
+}
+
+/**
+ * shownCode is an npm error code as a trusted field may show it: npm's codes
+ * are words such as ELIFECYCLE and E404, and a code of any other shape
+ * (what a script or a project made npm print) is replaced.
+ */
+export function shownCode(code: string): string {
+  return code === "" ? "an unknown error" : shownWord(code, "code");
+}
+
+/**
+ * scriptOf is the command of the failed lifecycle script as npm names it in
+ * its "command" line (`command sh -c node build.js`), or "" when it did not.
+ */
+function scriptOf(evidence: string): string {
+  for (const l of evidence.split("\n")) {
+    if (!l.startsWith("command ") || l === "command failed") {
+      continue;
+    }
+    const command = trimSpace(l.slice("command ".length));
+    return command.startsWith("sh -c ")
+      ? trimSpace(command.slice("sh -c ".length))
+      : command;
+  }
+  return "";
+}
+
+/** The lines npm itself writes into its output. */
+const npmOwnLine =
+  /^npm (?:error|ERR!|http|warn|notice|timing|info|verbose|sill) ?/;
+/** maxScriptOutput is the most of a failed script's output that the Evidence holds. */
+const maxScriptOutput = 2000;
+
+/**
+ * scriptOutputOf is the end of what the failed script wrote: the last lines
+ * of npm's output that are not npm's own and not empty.
+ */
+function scriptOutputOf(output: string): string {
+  const lines: string[] = [];
+  for (const l of output.split("\n")) {
+    const t = trimRight(l, "\r");
+    if (trimSpace(t) !== "" && !npmOwnLine.test(t)) {
+      lines.push(t);
+    }
+  }
+  return lastBytes(lines.slice(-20).join("\n"), maxScriptOutput);
 }
 
 /**
@@ -234,16 +298,6 @@ function isCodeLine(l: string): boolean {
   return (
     l.startsWith("code ") || l.startsWith("syscall ") || l.startsWith("errno ")
   );
-}
-
-/** firstDetail is the first line of the evidence that is not the code line. */
-function firstDetail(evidence: string): string {
-  for (const l of evidence.split("\n")) {
-    if (!isCodeLine(l)) {
-      return l;
-    }
-  }
-  return trimSpace(evidence);
 }
 
 /**
