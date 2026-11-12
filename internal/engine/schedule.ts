@@ -10,6 +10,7 @@ import {
   StatusCancelled,
   StatusCompleted,
   StatusInfrastructureError,
+  StatusTimedOut,
   StatusToolError,
 } from "../resultset/types.ts";
 import {
@@ -285,7 +286,14 @@ export async function execute(
       !(res.keepsStatus === true && !signal.aborted)
     ) {
       const status = endReason(signal, budget, own.signal);
-      if (status !== null) {
+      if (
+        status !== null &&
+        !(
+          status === StatusTimedOut &&
+          res.status === StatusTimedOut &&
+          res.timeoutReasonStands === true
+        )
+      ) {
         res.status = status;
         [res.reasonCode, res.reason] = reasonFor(status, limit);
       }

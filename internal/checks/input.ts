@@ -323,6 +323,14 @@ export interface Result {
    * cancellation by the user is always left to the engine.
    */
   keepsStatus?: boolean;
+  /**
+   * timeoutReasonStands says that a `timed_out` status of this Result keeps
+   * its reason when the execution's own time limit ended too, in place of the
+   * engine's "the Check ran into its time limit of ...". A Check that waited
+   * for a shared run which hit its time limit uses it to name that run. A
+   * Budget that ended or a cancellation still decide the status and reason.
+   */
+  timeoutReasonStands?: boolean;
 
   // What the suite Checks keep for each other (Go: the private fields of
   // Result). They never leave the checks package.

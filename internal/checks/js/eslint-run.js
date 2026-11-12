@@ -26,6 +26,12 @@
 // Paths come from the project. They are given to ESLint after `--` and with a
 // `./` prefix, so that a name such as "-x.js" never reads as an option, and the
 // helper looks at each file again: only regular files below the size cap go in.
+//
+// Test code and Source code are told apart by a lookup in a set, never by a
+// glob: ESLint matches every file against every pattern of a config object
+// that has `files`, which costs seconds for thousands of files. The files of
+// each class are linted by an ESLint run of their own, with a config that
+// holds the rules of that class and has no `files` scope for them.
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -49,11 +55,6 @@ const globals = createRequire(path.join(input.globals, "package.json"))(
   "./index.js",
 );
 
-// escapeGlob makes a file path a literal pattern for the config's `files`.
-function escapeGlob(p) {
-  return p.replace(/[\\*?[\]{}()!+@#]/g, "\\$&");
-}
-
 function sortedGlobals(set) {
   const out = {};
   for (const name of Object.keys(set).sort()) out[name] = set[name];
@@ -73,6 +74,7 @@ const PLUGINS = {
 // a group's plugins, settings and files scope stay with it.
 const groupRules = {};
 const rules = {};
+// scope is "test" or "source" for a group of one class, and "" for the others.
 const groupConfigs = [];
 const pluginVersions = {};
 const measureKinds = {};
@@ -111,19 +113,10 @@ for (const group of input.groups) {
     const config = { plugins: group.plugins || [], rules: explicit };
     if (group.settings && Object.keys(group.settings).length > 0)
       config.settings = group.settings;
-    if (group.test_only) {
-      // Test code only, and nothing when there is none.
-      if (input.test_files.length > 0)
-        config.files = input.test_files.map(escapeGlob);
-      else continue;
-    }
-    if (group.source_only) {
-      // Source code only, and nothing when there is none.
-      if (input.source_files.length > 0)
-        config.files = input.source_files.map(escapeGlob);
-      else continue;
-    }
-    groupConfigs.push(config);
+    let scope = "";
+    if (group.test_only) scope = "test";
+    if (group.source_only) scope = "source";
+    groupConfigs.push({ scope, config });
   }
 }
 
@@ -132,27 +125,29 @@ const mochaGlobals = sortedGlobals(globals.mocha);
 const jsFile = input.files.find((f) => f.path.endsWith(".js"));
 const jsSourceType = jsFile ? jsFile.source_type : "commonjs";
 
-const flatConfig = [
-  {
-    linterOptions: {
-      noInlineConfig: true,
-      reportUnusedDisableDirectives: "off",
+// flatConfigFor is the config of one class of files: "test", "source" or "other"
+// (a file that is in neither list).
+function flatConfigFor(cls) {
+  const flatConfig = [
+    {
+      linterOptions: {
+        noInlineConfig: true,
+        reportUnusedDisableDirectives: "off",
+      },
+      languageOptions: { ecmaVersion: "latest", globals: nodeGlobals },
+      rules,
     },
-    languageOptions: { ecmaVersion: "latest", globals: nodeGlobals },
-    rules,
-  },
-  { files: ["**/*.mjs"], languageOptions: { sourceType: "module" } },
-  { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
-  { files: ["**/*.js"], languageOptions: { sourceType: jsSourceType } },
-];
-if (input.mocha && input.test_files.length > 0) {
-  flatConfig.push({
-    files: input.test_files.map(escapeGlob),
-    languageOptions: { globals: mochaGlobals },
-  });
-}
-for (const g of groupConfigs) {
-  flatConfig.push(g);
+    { files: ["**/*.mjs"], languageOptions: { sourceType: "module" } },
+    { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
+    { files: ["**/*.js"], languageOptions: { sourceType: jsSourceType } },
+  ];
+  if (input.mocha && cls === "test") {
+    flatConfig.push({ languageOptions: { globals: mochaGlobals } });
+  }
+  for (const g of groupConfigs) {
+    if (g.scope === "" || g.scope === cls) flatConfig.push(g.config);
+  }
+  return flatConfig;
 }
 
 // The description of the config holds what decides the rules and globals, and
@@ -200,7 +195,6 @@ for (const group of input.groups) {
 // The config is an ES module, because the plugins are loaded from their files.
 // Plugin names in the generated objects are replaced by the plugin objects.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "eslint-"));
-const configFile = path.join(work, "eslint.config.mjs");
 const pluginImports = Object.keys(pluginVersions).map((name) => {
   const url = pathToFileURL(
     path.join(input.tools, PLUGINS[name].dir, PLUGINS[name].entry),
@@ -209,19 +203,24 @@ const pluginImports = Object.keys(pluginVersions).map((name) => {
     "  " + JSON.stringify(name) + ": await load(" + JSON.stringify(url) + ")"
   );
 });
-fs.writeFileSync(
-  configFile,
-  [
-    "const load = async (url) => { const m = await import(url); return m.default ?? m; };",
-    "const plugins = {",
-    pluginImports.join(",\n"),
-    "};",
-    "const config = " + JSON.stringify(flatConfig) + ";",
-    "for (const c of config) if (c.plugins) c.plugins = Object.fromEntries(c.plugins.map((n) => [n, plugins[n]]));",
-    "export default config;",
-    "",
-  ].join("\n"),
-);
+// writeConfig writes the config of a class and returns its path.
+function writeConfig(cls) {
+  const configFile = path.join(work, "eslint-" + cls + ".config.mjs");
+  fs.writeFileSync(
+    configFile,
+    [
+      "const load = async (url) => { const m = await import(url); return m.default ?? m; };",
+      "const plugins = {",
+      pluginImports.join(",\n"),
+      "};",
+      "const config = " + JSON.stringify(flatConfigFor(cls)) + ";",
+      "for (const c of config) if (c.plugins) c.plugins = Object.fromEntries(c.plugins.map((n) => [n, plugins[n]]));",
+      "export default config;",
+      "",
+    ].join("\n"),
+  );
+  return configFile;
+}
 
 const files = input.files.filter((f) => {
   try {
@@ -232,32 +231,41 @@ const files = input.files.filter((f) => {
   }
 });
 
-const baseArgs = [
-  path.join(input.eslint, "bin", "eslint.js"),
-  "--no-config-lookup",
-  "--no-inline-config",
-  "--config",
-  configFile,
-  "--format",
-  "json",
-];
-
-// Batches keep the argument list short. A normal package is one batch, which is
-// one ESLint run.
-const batches = [];
-let batch = [];
-let size = 0;
+// The files of each class, found by a lookup in a set.
+const testSet = new Set(input.test_files);
+const sourceSet = new Set(input.source_files);
+const byClass = { test: [], source: [], other: [] };
 for (const f of files) {
-  const arg = "./" + f.path;
-  if (batch.length > 0 && size + arg.length + 1 > MAX_ARGV_BYTES) {
-    batches.push(batch);
-    batch = [];
-    size = 0;
-  }
-  batch.push(arg);
-  size += arg.length + 1;
+  const cls = testSet.has(f.path)
+    ? "test"
+    : sourceSet.has(f.path)
+      ? "source"
+      : "other";
+  byClass[cls].push(f);
 }
-if (batch.length > 0) batches.push(batch);
+
+// Batches keep the argument list short. A package whose files of a class fit
+// one batch is one ESLint run for that class.
+const batches = [];
+for (const [cls, list] of Object.entries(byClass)) {
+  let batch = [];
+  let size = 0;
+  for (const f of list) {
+    const arg = "./" + f.path;
+    if (batch.length > 0 && size + arg.length + 1 > MAX_ARGV_BYTES) {
+      batches.push({ cls, args: batch });
+      batch = [];
+      size = 0;
+    }
+    batch.push(arg);
+    size += arg.length + 1;
+  }
+  if (batch.length > 0) batches.push({ cls, args: batch });
+}
+const configFiles = {};
+for (const { cls } of batches) {
+  configFiles[cls] ??= writeConfig(cls);
+}
 
 // How each measuring rule says its value. The rules are pinned, and a message
 // that does not match is counted, not guessed at.
@@ -286,11 +294,23 @@ let measuresUnreadable = 0;
 let dropped = 0;
 let total = 0;
 let exitCode = 0;
-batches.forEach((args, i) => {
+batches.forEach(({ cls, args }, i) => {
   const outFile = path.join(work, "out-" + i + ".json");
   const run = spawnSync(
     process.execPath,
-    [...baseArgs, "--output-file", outFile, "--", ...args],
+    [
+      path.join(input.eslint, "bin", "eslint.js"),
+      "--no-config-lookup",
+      "--no-inline-config",
+      "--config",
+      configFiles[cls],
+      "--format",
+      "json",
+      "--output-file",
+      outFile,
+      "--",
+      ...args,
+    ],
     {
       cwd: input.root,
       encoding: "utf8",
