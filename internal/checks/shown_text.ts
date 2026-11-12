@@ -72,6 +72,9 @@ const packagePattern =
   /^(?:@[A-Za-z0-9~][A-Za-z0-9._~-]{0,213}\/)?[A-Za-z0-9~][A-Za-z0-9._~-]{0,213}$/;
 // A version, a semantic one or an npm tag-like text.
 const versionPattern = /^[A-Za-z0-9._+~-]{1,100}$/;
+// A version range of a dependency: words, operators and single spaces.
+const rangePattern =
+  /^[A-Za-z0-9*^~<>=|.+_:@-][A-Za-z0-9 *^~<>=|.+_:@-]{0,99}$/;
 // One hash of an integrity value, such as sha512-AbC+/==.
 const integrityPattern = /^[A-Za-z0-9][A-Za-z0-9+/=_.-]{0,199}$/;
 
@@ -119,6 +122,15 @@ export function shownPath(s: string): string {
 /** shownURL is s when it looks like an address, otherwise a placeholder. */
 export function shownURL(s: string, what: string): string {
   return shownURLPattern.test(s) ? s : `(${what} with unusual characters)`;
+}
+
+/**
+ * shownImage is the image of a compose service as the project declares it, when
+ * it looks like an image reference (variables such as ${NAME} included),
+ * otherwise a placeholder. An empty text stays empty: no image is declared.
+ */
+export function shownImage(s: string): string {
+  return s === "" ? "" : shownURL(s, "image");
 }
 
 /** shownEnvName is s when it looks like the name of an environment variable, otherwise a placeholder. */
@@ -193,6 +205,18 @@ export function shownVersion(version: string): string {
   return versionPattern.test(version)
     ? version
     : "(version with unusual characters)";
+}
+
+/**
+ * shownRange is a version range of a dependency, as package.json writes it
+ * (`^1.2.0`, `>=1 <2`, `1.x || 2.x`, `npm:name@^1`), when it looks like one,
+ * otherwise a placeholder. It has no slash, quote, backtick or bracket, so an
+ * address, a path and a link are never shown.
+ */
+export function shownRange(range: string): string {
+  return rangePattern.test(range)
+    ? range
+    : "(version range with unusual characters)";
 }
 
 /** shownPair is a name@version pair, each part shown on its own. */

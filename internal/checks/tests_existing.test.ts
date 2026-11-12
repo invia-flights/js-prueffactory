@@ -375,12 +375,17 @@ test("the program name in the note is cleaned because it comes from the project"
       foundAdd,
       foundSub,
       passedAdd,
-      failedWith("spawn `rm -rf` ENOENT"),
+      failedWith("spawn bad`name ENOENT"),
       endOfSuite,
     ),
     "test-failed",
   );
-  assert.equal(f.message.split("`").length - 1, 2, f.message);
+  // The error text is cut to one line as it is; the note does not repeat the name.
+  assert.ok(
+    f.message.includes("The program that the test tries to start is missing"),
+    f.message,
+  );
+  assert.ok(!f.message.includes("`bad`name` that the test tries"), f.message);
 });
 
 test("tests.existing is implemented, per package, can fire Gates and needs the packages' install", (t) => {

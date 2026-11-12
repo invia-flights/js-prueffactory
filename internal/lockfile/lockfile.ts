@@ -11,17 +11,26 @@ import { goString, text, trimSpaceBytes } from "../gocompat/utf8.ts";
 // SyntaxError says that a document is not what it should be: not valid JSON,
 // or valid JSON of the wrong shape. line and column are 1-based and zero
 // when the position is unknown. message is the text Go's Error() prints,
-// detail the text without the position (Go's Message field).
+// detail the text without the position (Go's Message field). detailHoldsProjectText
+// says that detail names a key of the document, which the project wrote: a
+// trusted field of the Report must not show it.
 export class SyntaxError extends Error {
   readonly line: number;
   readonly column: number;
   readonly detail: string;
-  constructor(detail: string, line = 0, column = 0) {
+  readonly detailHoldsProjectText: boolean;
+  constructor(
+    detail: string,
+    line = 0,
+    column = 0,
+    detailHoldsProjectText = false,
+  ) {
     super(line > 0 ? `${String(line)}:${String(column)}: ${detail}` : detail);
     this.name = "SyntaxError";
     this.line = line;
     this.column = column;
     this.detail = detail;
+    this.detailHoldsProjectText = detailHoldsProjectText;
   }
 }
 
@@ -226,6 +235,7 @@ export function decode(data: Uint8Array, schema: json.Schema): unknown {
         `${what} must be a ${err.type}, found a ${err.value}`,
         line,
         col,
+        err.field !== "",
       );
     }
     throw err;

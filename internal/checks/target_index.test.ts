@@ -106,7 +106,8 @@ test("a link out of the project, a folder and a missing file get their own answe
   assert.equal(index.file("dir.yaml").kind, "not_regular");
   const missing = index.file("gone.yaml");
   assert.ok(missing.kind === "unreadable");
-  assert.match(missing.message, /gone\.yaml/);
+  // The cause is told without the path of the host.
+  assert.equal(missing.message, "no such file or directory");
   releaseTargetIndex(proj);
 });
 
