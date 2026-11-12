@@ -22,7 +22,9 @@ import {
   lookRegular,
   openRegular,
   readRegular,
+  type Opened,
   type ReadOutcome,
+  type Refused,
 } from "../safefile/safefile.ts";
 import { cutList } from "./cut_text.ts";
 import { shownPath } from "./shown_text.ts";
@@ -166,6 +168,20 @@ export function readGuarded(
     noteOutside(root, rel);
   }
   return out;
+}
+
+/**
+ * openGuarded opens the regular file at rel under root for a reader that
+ * streams or reads a part of it, by the rules of readGuarded and without a
+ * size cap. The caller closes the descriptor of an "opened" outcome. An
+ * outcome "outside" has been noted for the Report.
+ */
+export function openGuarded(root: string, rel: string): Opened | Refused {
+  const opened = openRegular(join(root, rel), { root });
+  if (opened.kind === "outside") {
+    noteOutside(root, rel);
+  }
+  return opened;
 }
 
 // leadsNowhere says whether the last element of path is a link that cannot be

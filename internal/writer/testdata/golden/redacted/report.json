@@ -327,7 +327,8 @@
     "redaction": {
       "applied": true,
       "count": 3,
-      "reason": null
+      "reason": null,
+      "unread_values": 0
     },
     "trusted_text_repaired": 0
   }

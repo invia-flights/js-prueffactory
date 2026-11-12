@@ -334,11 +334,12 @@
         "missing_artifacts": { "$ref": "#/$defs/strings" },
         "redaction": {
           "type": "object", "additionalProperties": false,
-          "required": ["applied", "count", "reason"],
+          "required": ["applied", "count", "reason", "unread_values"],
           "properties": {
             "applied": { "type": "boolean" },
             "count": { "type": "integer", "minimum": 0 },
-            "reason": { "type": ["string", "null"] }
+            "reason": { "type": ["string", "null"] },
+            "unread_values": { "type": "integer", "minimum": 0 }
           }
         },
         "trusted_text_repaired": { "type": "integer", "minimum": 0 }

@@ -102,6 +102,7 @@ export function minimal(): Set {
         applied: false,
         count: 0,
         reason: "secrets scan not available",
+        unread_values: 0,
       },
       trusted_text_repaired: 0,
     },

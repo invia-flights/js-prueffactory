@@ -389,6 +389,7 @@ export async function execute(
     inventory: res.inventory ?? null,
     contextTools: res.contextTools ?? [],
     redact: res.redact ?? [],
+    unreadValues: res.unreadValues ?? 0,
     services: res.services ?? [],
     registryDate: res.registryDataDate ?? null,
   });

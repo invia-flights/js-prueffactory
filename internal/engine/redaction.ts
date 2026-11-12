@@ -29,6 +29,8 @@ export interface SecretScan {
   seen: boolean;
   status: ExecStatus;
   reason: string;
+  /** unread is how many values the scan flagged and the tool could not read. */
+  unread: number;
 }
 
 /**
@@ -46,6 +48,7 @@ export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
     seen: true,
     status: res.exec.status,
     reason: res.exec.reason ?? "",
+    unread: res.unreadValues,
   };
   r.redactor.addAllFrom(gitleaksSource, res.redact);
   if (!res.p.prerequisite) {
@@ -131,6 +134,27 @@ export function envFilesNotReadLimitation(count: number): Limitation | null {
   };
 }
 
+/**
+ * valuesNotRedactedLimitation tells the reader how many values the secret
+ * scan flagged that the tool could not read, so that it did not redact them,
+ * or returns null when there are none.
+ */
+export function valuesNotRedactedLimitation(unread: number): Limitation | null {
+  if (unread === 0) {
+    return null;
+  }
+  const values =
+    unread === 1
+      ? "1 value that the secret scan flagged"
+      : `${String(unread)} values that the secret scan flagged`;
+  return {
+    reason_code: "secret_values_not_redacted",
+    message: `${values} could not be read, so ${unread === 1 ? "it is" : "they are"} not redacted. Check the Report for ${unread === 1 ? "it" : "them"} before you share it. The Findings of security.secrets say which matches these are, and report_completeness.redaction.unread_values holds the count.`,
+    check_id: null,
+    path: null,
+  };
+}
+
 /** maxNamedEnv is how many variable names the Limitation lists. */
 const maxNamedEnv = 10;
 
@@ -174,6 +198,7 @@ export function redactSet(r: RunState, s: ResultSet): void {
   for (const l of [
     envFilesNotReadLimitation(r.envFilesNotRead),
     envRuleLimitation(r.env.left, r.env.cappedValues),
+    valuesNotRedactedLimitation(r.scan.unread),
   ]) {
     if (l !== null) {
       s.limitations.push(l);
@@ -213,8 +238,9 @@ export function redactionOutcome(
   redactedReason: string,
   count: number,
 ): Redaction {
+  const unread_values = scan.unread;
   if (scan.seen && scan.status === StatusCompleted) {
-    return { applied: true, count, reason: null };
+    return { applied: true, count, reason: null, unread_values };
   }
   let reason: string;
   if (!scan.seen) {
@@ -226,5 +252,5 @@ export function redactionOutcome(
       reason += ": " + redactedReason;
     }
   }
-  return { applied: false, count, reason };
+  return { applied: false, count, reason, unread_values };
 }

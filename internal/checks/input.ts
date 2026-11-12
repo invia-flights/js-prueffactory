@@ -340,6 +340,12 @@ export interface Result {
    * whether or not the Check is selected. They never enter the Report.
    */
   redact?: (string | Uint8Array)[];
+  /**
+   * unreadValues counts the secrets the Check found but could not read, so
+   * they are not in redact. The engine records the count in the Report's
+   * completeness and adds a Limitation.
+   */
+  unreadValues?: number;
   /** contextTools are the tools the Check used; the engine records them in the Context. */
   contextTools?: ToolRef[];
   /** services are the test Services the execution started or failed to start. */
