@@ -105,7 +105,7 @@ function assertCleanedUp(s: Started): void {
   assert.deepEqual(readdirSync(s.tmp), [], "the Snapshot copy is left");
 }
 
-for (const sig of ["SIGINT", "SIGTERM"] as const) {
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   test(`${sig} while a Check runs cancels the Run: exit 130, a cancelled Report, everything cleaned up`, async (t) => {
     const s = startRun(t);
 
@@ -125,6 +125,103 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
     assertCleanedUp(s);
   });
 }
+
+// A reader that goes away (`js-prueffactory test . 2>&1 | head`) closes the
+// read end of stderr while a Check runs. The next progress line fails to
+// write. That counts as the first interrupt.
+test("a closed stderr while a Check runs cancels the Run: exit 130, a cancelled Report, everything cleaned up", async (t) => {
+  const s = startRun(t);
+
+  await s.program.waitFor(
+    () => containerStarted(s.docker, hung) && s.program.stderr !== "",
+    `the container ${hung} to start after a first progress line`,
+    waitMs,
+  );
+  s.program.closeStderr();
+  const r = await s.program.result;
+
+  assert.equal(r.timedOut, false, r.stderr);
+  assert.equal(r.code, 130, r.stderr);
+  assert.equal(r.signal, null);
+  assertCancelledReport(r);
+  assertCleanedUp(s);
+});
+
+// A second interrupt of any kind is the hard stop: no Report, and still
+// everything removed.
+const hardStops = [
+  { first: "SIGHUP", second: "SIGINT" },
+  { first: "SIGTERM", second: "SIGHUP" },
+  { first: "closed stderr", second: "SIGTERM" },
+] as const;
+for (const { first, second } of hardStops) {
+  test(`${second} after ${first === "closed stderr" ? "a closed stderr" : first} skips the Report and still removes everything`, async (t) => {
+    // The first cleanup is slow, so that the second interrupt arrives while
+    // the Run is still cancelling.
+    const s = startRun(t, {
+      calls: [{ match: "network rm *", delayMs: 3000, slow: true }],
+    });
+
+    await s.program.waitFor(
+      () => containerStarted(s.docker, hung) && s.program.stderr !== "",
+      `the container ${hung} to start`,
+      waitMs,
+    );
+    if (first === "closed stderr") {
+      s.program.closeStderr();
+    } else {
+      s.program.signal(first);
+    }
+    await s.program.waitFor(
+      () => s.docker.lines().some((l) => l.startsWith("network rm ")),
+      "the cleanup of the first interrupt to remove the network",
+      waitMs,
+    );
+    s.program.signal(second);
+    const r = await s.program.result;
+
+    assert.equal(r.timedOut, false, r.stderr);
+    assert.equal(r.code, 130, r.stderr);
+    assert.equal(r.stdout, "", "a Report was written");
+    assertCleanedUp(s);
+  });
+}
+
+// stdout is written once, at the end. A reader that is gone then changes
+// nothing: the Report is on disk and the exit code is the one the Run earned.
+test("a closed stdout at the end of a Run changes neither the Report nor the exit code", async (t) => {
+  const original = copyProject(t, "typed-js-handlers");
+  const run = async (closeStdout: boolean) => {
+    const docker = standInDocker(t, {});
+    const tmp = tempDir(t);
+    const out = join(tempDir(t), "reports", "run");
+    const program = startProgram(t, {
+      args: ["test", original, "--output-dir", out],
+      env: standInEnv(t, docker, tmp),
+      timeoutMs: 120_000,
+    });
+    if (closeStdout) {
+      program.closeStdout();
+    }
+    return { r: await program.result, out, tmp, docker };
+  };
+
+  const control = await run(false);
+  const closed = await run(true);
+
+  assert.equal(control.r.timedOut, false, control.r.stderr);
+  assert.equal(closed.r.timedOut, false, closed.r.stderr);
+  assert.notEqual(control.r.code, 130, control.r.stderr);
+  assert.equal(closed.r.code, control.r.code, closed.r.stderr);
+  assert.deepEqual(check(closed.out), []);
+  const report = JSON.parse(
+    readFileSync(join(closed.out, "report.json"), "utf8"),
+  ) as { run: { exit_code: number } };
+  assert.equal(report.run.exit_code, control.r.code);
+  assert.doesNotMatch(closed.r.stderr, /EPIPE|Error:/);
+  assert.deepEqual(readdirSync(closed.tmp), []);
+  closed.docker.assertNothingLeft();
+});
 
 test("a second SIGINT while the first is being handled is the hard stop: exit 130, no Report, cleaned up at once", async (t) => {
   // The first cleanup is slow: removing the network takes a few seconds, so

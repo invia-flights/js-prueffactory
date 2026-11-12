@@ -153,6 +153,11 @@ export class Program {
     });
   }
 
+  /** closeStdout closes the read end of the program's stdout at once. */
+  closeStdout(): void {
+    this.#child.stdout?.destroy();
+  }
+
   /** closeStderr closes the read end of the program's stderr. */
   closeStderr(): void {
     this.#child.stderr?.destroy();
