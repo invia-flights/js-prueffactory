@@ -132,13 +132,17 @@ export async function hold(
       `refusing to hold ${quote(volume)}: not a js-prueffactory volume`,
     );
   }
-  const args = ["create", "--name", d.name(suffix), "--pull", "never"];
-  args.push(
+  const args = [
+    "create",
+    "--name",
+    d.name(suffix),
+    "--pull",
+    "never",
     ...d.labels(),
     "--volume",
     volume + ":" + mountPath + ":ro",
     image,
     "true",
-  );
+  ];
   await d.output(signal, args);
 }

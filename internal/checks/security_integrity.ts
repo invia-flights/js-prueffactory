@@ -19,6 +19,7 @@ import {
   readNpmrc,
   shownByteString,
 } from "./lockfile_support.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const securityIntegrityID = "security.integrity";
 
@@ -59,14 +60,15 @@ export const securityIntegrity: Check = {
     turns.stop();
     const trusted = trustedRegistryHosts(input, lock.dir);
     await lock.prepareLocations(signal);
-    const res: Result = { status: StatusCompleted, findings: [] };
+    const findings: Finding[] = [];
+    const res: Result = { status: StatusCompleted, findings };
     for (const key of lock.keys()) {
       await turns.next();
       const e = lock.packages.get(key);
       if (e === undefined || e.link || e.inBundle) {
         continue;
       }
-      res.findings?.push(...integrityFindings(lock, trusted, key, e));
+      appendAll(findings, integrityFindings(lock, trusted, key, e));
     }
     return res;
   },

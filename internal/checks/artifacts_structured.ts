@@ -42,6 +42,7 @@ import { shownPath } from "./shown_text.ts";
 import { buildOutputRoot } from "./syntax_parse.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { atoiClamped } from "../gocompat/strconv.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const structuredID = "artifacts.structured";
 export const ruleInvalidJSON = "invalid-json";
@@ -106,7 +107,7 @@ function runStructured(input: Input): Result {
     compareBytes(a.locations[0]?.path ?? "", b.locations[0]?.path ?? ""),
   );
 
-  limitations.push(...tooLargeLimitation(structuredID, tooLarge));
+  appendAll(limitations, tooLargeLimitation(structuredID, tooLarge));
   if (unreadable.length > 0) {
     res.status = StatusPartial;
     res.reasonCode = "check_could_not_run_on_some_files";

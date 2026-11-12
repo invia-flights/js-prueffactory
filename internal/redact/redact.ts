@@ -221,7 +221,7 @@ export class Redactor {
    * replaced in artifacts and in their JSON spelling, as Go replaced them.
    */
   add(...values: (string | Uint8Array)[]): void {
-    this.addFrom(UnnamedSource, ...values);
+    this.addAllFrom(UnnamedSource, values);
   }
 
   /**
@@ -230,6 +230,14 @@ export class Redactor {
    * must not contain a secret.
    */
   addFrom(source: string, ...values: (string | Uint8Array)[]): void {
+    this.addAllFrom(source, values);
+  }
+
+  /**
+   * addAllFrom is addFrom for a list of any length: a call that spreads a
+   * list of that size overflows the stack.
+   */
+  addAllFrom(source: string, values: readonly (string | Uint8Array)[]): void {
     for (const value of values) {
       let v: string;
       if (typeof value === "string") {
@@ -261,7 +269,7 @@ export class Redactor {
    * that add already holds.
    */
   addTextOnly(...values: string[]): void {
-    this.addTextOnlyFrom(UnnamedSource, ...values);
+    this.addAllTextOnlyFrom(UnnamedSource, values);
   }
 
   /**
@@ -269,6 +277,11 @@ export class Redactor {
    * values, such as "env-secret-name (.env DB_PASSWORD)".
    */
   addTextOnlyFrom(source: string, ...values: string[]): void {
+    this.addAllTextOnlyFrom(source, values);
+  }
+
+  /** addAllTextOnlyFrom is addTextOnlyFrom for a list of any length. */
+  addAllTextOnlyFrom(source: string, values: readonly string[]): void {
     for (const v of values) {
       if (utf8Length(v) < MinLength) {
         continue;

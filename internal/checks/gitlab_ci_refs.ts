@@ -10,6 +10,7 @@ import { jsonPointerToken } from "./gitlab_ci_yaml.ts";
 import type { Input } from "./input.ts";
 import { gitlabFinding } from "./repository_gitlab_ci.ts";
 import { shownName } from "./shown_text.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 const ruleGitlabUnknownJob = "gitlab-ci.unknown-job";
 const ruleGitlabUnknownStage = "gitlab-ci.unknown-stage";
@@ -54,7 +55,7 @@ export function referenceFindings(input: Input, res: CIResolution): Finding[] {
     }
     // The main file's stages replace the included ones.
     if (i === 0 || !mainDeclares) {
-      declared.push(...stringsOf(top.get("stages") ?? null));
+      appendAll(declared, stringsOf(top.get("stages") ?? null));
     }
     if (i === 0) {
       mainDeclares = declared.length > 0;

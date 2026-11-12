@@ -63,6 +63,7 @@ import {
 import { type PidAlive, type SweepResult, sweepLeftovers } from "./sweep.ts";
 import { type File, tarFiles } from "./tar.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export {
   LabelDeadline,
@@ -546,7 +547,8 @@ export class Driver {
     if (internal) {
       args.push("--internal");
     }
-    args.push(...this.labels(), name);
+    appendAll(args, this.labels());
+    args.push(name);
     await this.output(signal, args);
     return name;
   }
@@ -580,7 +582,9 @@ export class Driver {
     const name = this.name(suffix);
 
     const args = ["create", "--name", name, "--pull", "never"];
-    args.push(...this.labels(), ...hardening(), ...netArgs);
+    appendAll(args, this.labels());
+    appendAll(args, hardening());
+    appendAll(args, netArgs);
     // Every container is limited, whatever the caller asks for.
     let cpus = spec.cpus ?? 0;
     let memoryMB = spec.memoryMB ?? 0;
@@ -606,7 +610,8 @@ export class Driver {
     if (spec.entrypoint !== undefined && spec.entrypoint !== "") {
       args.push("--entrypoint", spec.entrypoint);
     }
-    args.push(spec.image, ...(spec.cmd ?? []));
+    args.push(spec.image);
+    appendAll(args, spec.cmd ?? []);
 
     await this.output(signal, args);
     try {
@@ -744,7 +749,8 @@ export class Driver {
     }
     const name = this.name(`loader${String(this.nextSeq())}`);
     const args = ["create", "--name", name, "--pull", "never"];
-    args.push(...this.labels(), ...hardening());
+    appendAll(args, this.labels());
+    appendAll(args, hardening());
     args.push(
       "--network",
       NetworkNone,

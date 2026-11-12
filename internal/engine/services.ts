@@ -22,6 +22,7 @@ import { serviceFamilyNamed } from "../toolset/services.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import type { ExecResult } from "./execution.ts";
 import { type Planned, runnable } from "./plan.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
  * serviceImages returns the pinned images of the test Services, when any
@@ -80,7 +81,7 @@ export function reportServices(
         });
         continue;
       }
-      cur.context_ids.push(...sv.context_ids);
+      appendAll(cur.context_ids, sv.context_ids);
       if (
         (serviceRank.get(sv.status) ?? 0) > (serviceRank.get(cur.status) ?? 0)
       ) {

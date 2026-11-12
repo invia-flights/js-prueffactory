@@ -21,6 +21,7 @@ import {
   schemaFindings,
 } from "./repository_gitlab_ci.ts";
 import { shownGlob, shownPath, shownURL } from "./shown_text.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 const ruleGitlabIncludeMissing = "gitlab-ci.include-missing";
 export const reasonIncludeNotResolved = "include_not_resolved";
@@ -119,7 +120,7 @@ class Resolver {
     }
     const file: CIFile = { path: rel, class: cls, doc };
     this.res.files.push(file);
-    this.res.findings.push(...schemaFindings(this.input, rel, cls, doc));
+    appendAll(this.res.findings, schemaFindings(this.input, rel, cls, doc));
     await this.followIncludes(file);
   }
 

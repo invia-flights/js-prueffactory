@@ -151,7 +151,9 @@ if (input.mocha && input.test_files.length > 0) {
     languageOptions: { globals: mochaGlobals },
   });
 }
-flatConfig.push(...groupConfigs);
+for (const g of groupConfigs) {
+  flatConfig.push(g);
+}
 
 // The description of the config holds what decides the rules and globals, and
 // nothing that is specific to the project. Its hash goes into the Benchmark
