@@ -109,9 +109,7 @@ export function main(
       // the same exit codes, and adds the score to the Report.
       return runTest(command, rest, getenv, stdout, stderr, signal, table);
     case "list-checks":
-      return Promise.resolve(
-        runListChecksCommand(command, rest, stdout, stderr),
-      );
+      return runListChecksCommand(command, rest, stdout, stderr, signal);
     default:
       stderr.write(
         `js-prueffactory: unknown command ${quote(command)}\n${usage}`,
@@ -351,15 +349,16 @@ async function sweepLeftovers(
 
 // runListChecksCommand parses the arguments of list-checks and prints the
 // listing.
-function runListChecksCommand(
+async function runListChecksCommand(
   command: string,
   args: readonly string[],
   stdout: Writable,
   stderr: Writable,
-): number {
+  signal: AbortSignal,
+): Promise<number> {
   const opts = parseOrExit(command, args, stdout, stderr);
   if (typeof opts === "number") {
     return opts;
   }
-  return runListChecks(opts, stdout, stderr);
+  return runListChecks(opts, stdout, stderr, signal);
 }

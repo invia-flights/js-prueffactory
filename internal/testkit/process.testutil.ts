@@ -116,6 +116,10 @@ export class Program {
         });
       });
     });
+    // A stalled reader must still see the end of the stream.
+    child.on("exit", () => {
+      child.stdout.resume();
+    });
     t.after(() => {
       if (!this.#exited) {
         child.kill("SIGKILL");
@@ -136,6 +140,34 @@ export class Program {
   /** stderr is what the program has written to stderr so far. */
   get stderr(): string {
     return this.#stderr;
+  }
+
+  /**
+   * closeStdoutAfterFirstData closes the read end of the program's stdout as
+   * soon as the first chunk arrived, as `head` does when it has read enough:
+   * the program's next write fails with EPIPE. What arrived stays in stdout.
+   */
+  closeStdoutAfterFirstData(): void {
+    this.#child.stdout?.once("data", () => {
+      this.#child.stdout?.destroy();
+    });
+  }
+
+  /** closeStderr closes the read end of the program's stderr. */
+  closeStderr(): void {
+    this.#child.stderr?.destroy();
+  }
+
+  /**
+   * stallStdoutAfterFirstData stops reading the program's stdout after the
+   * first chunk, so that the pipe fills up and the program's writes wait for
+   * a reader. Reading goes on by itself when the program has ended, so that
+   * `result` still settles.
+   */
+  stallStdoutAfterFirstData(): void {
+    this.#child.stdout?.once("data", () => {
+      this.#child.stdout?.pause();
+    });
   }
 
   /** signal sends a signal to the program now. */
