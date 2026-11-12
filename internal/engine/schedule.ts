@@ -14,6 +14,7 @@ import {
   StatusToolError,
 } from "../resultset/types.ts";
 import {
+  elapsedMs,
   endReason,
   isTestSuite,
   parallelism,
@@ -62,7 +63,7 @@ export async function executeAll(
 ): Promise<void> {
   const budget = withDeadline(
     signal,
-    reserveStart(r.cfg.start, r.cfg.budget, r.limits),
+    reserveStart(r.cfg.startMono, r.cfg.budget, r.limits),
   );
   try {
     const results = new Array<ExecResult>(r.planned.length);
@@ -276,6 +277,7 @@ export async function execute(
 ): Promise<ExecResult> {
   r.log.print(`running ${p.entry.id} in ${p.context.id} (${p.context.path})`);
   const started = new Date();
+  const startedMono = performance.now();
   const limit = timeLimit(p.entry.id, r.limits);
   const own = withTimeout(budget, limit);
   let res: Result;
@@ -307,7 +309,7 @@ export async function execute(
   e.reason_code = strPtr(res.reasonCode);
   e.reason = strPtr(res.reason);
   e.started_at = started;
-  e.duration_ms = Date.now() - started.getTime();
+  e.duration_ms = elapsedMs(startedMono);
   e.tool = res.tool ?? null;
   e.command = res.command ?? [];
   recordTools(p.context, res.toolRefs ?? []);

@@ -18,6 +18,7 @@ import { FormatID, SchemaVersion } from "../resultset/types.ts";
 import { newSet } from "../resultset/zero.ts";
 import type { Snapshot } from "../snapshot/snapshot.ts";
 import { version as toolsetVersion } from "../toolset/all.ts";
+import { elapsedMs } from "./budget.ts";
 import type { RunState } from "./engine.ts";
 import { prerequisitesRun } from "./prerequisites.ts";
 import { redactSet } from "./redaction.ts";
@@ -84,8 +85,12 @@ export function assemble(
   proj: Project,
   sel: Selection,
 ): ResultSet {
-  const finished = new Date();
   const cfg = r.cfg;
+  // The duration is measured on the monotonic clock and finished_at is
+  // started_at plus it, so a wall clock that was set during the Run cannot
+  // give a negative duration or a Run that ends before it began.
+  const duration = elapsedMs(cfg.startMono);
+  const finished = new Date(cfg.start.getTime() + duration);
 
   const s = newSet({
     format: FormatID,
@@ -96,7 +101,7 @@ export function assemble(
   s.run.command = cfg.command;
   s.run.started_at = cfg.start;
   s.run.finished_at = finished;
-  s.run.duration_ms = finished.getTime() - cfg.start.getTime();
+  s.run.duration_ms = duration;
   s.run.budget_seconds = Number(cfg.budget / second);
   s.run.budget_source = cfg.budgetSource;
   s.run.status = RunCompleted;

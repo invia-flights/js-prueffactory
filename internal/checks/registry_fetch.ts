@@ -530,7 +530,7 @@ export function registryDeadline(signal: AbortSignal): Duration {
   const at = deadline(signal);
   if (at !== undefined) {
     const left =
-      BigInt(Math.trunc(at - Date.now())) * millisecond -
+      BigInt(Math.trunc(at - performance.now())) * millisecond -
       registryDeadlineMargin;
     if (left < limit) {
       limit = left;
