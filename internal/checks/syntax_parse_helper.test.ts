@@ -6,15 +6,9 @@
 // image.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import {
-  closeSync,
-  constants,
-  openSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { type TestContext, test } from "node:test";
+import { after, type TestContext, test } from "node:test";
 
 import type {
   ContainerResult,
@@ -181,12 +175,53 @@ interface Prepared {
   root: string;
 }
 
+/** roots are the project folders of this file's tests: the leftover check looks for children that name one. */
+const roots = new Set<string>();
+
+/** survivors lists the processes of the machine whose command line names a root of this file. */
+function survivors(): string[] {
+  const table = execFileSync("ps", ["-axo", "pid=,command="], {
+    encoding: "utf8",
+  });
+  return table
+    .split("\n")
+    .filter((line) => [...roots].some((root) => line.includes(root)));
+}
+
+// A test that leaves a `node --check` behind, blocked on a named pipe for
+// good, fills the machine with processes over the days (found in 2026-11:
+// hundreds, hours old). The folders are removed by now, so only a process
+// that is still there can fail this.
+after(async () => {
+  const deadline = Date.now() + 10_000;
+  let left = survivors();
+  while (left.length > 0 && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+    left = survivors();
+  }
+  assert.deepEqual(left, [], "processes of this file's tests still run");
+});
+
+/**
+ * killGroup ends the helper and every process it started, whatever they are
+ * blocked on. The helper leads a group of its own (`detached`).
+ */
+function killGroup(helper: ChildProcess): void {
+  if (helper.pid === undefined) return;
+  try {
+    process.kill(-helper.pid, "SIGKILL");
+  } catch {
+    // the group is gone already
+  }
+}
+
 function prepare(
   t: TestContext,
   project: Record<string, string>,
   prefix = "",
 ): Prepared {
   const root = tempDir(t);
+  roots.add(root);
   writeFiles(root, project);
   const tools = tempDir(t);
   writeFileSync(join(tools, "syntax-parse.js"), helperSource);
@@ -236,7 +271,9 @@ function prepare(
     },
     start(files, limits = {}) {
       writeInput(files);
-      return spawn(process.execPath, args, {
+      // A group of its own: killing the helper alone leaves its `node
+      // --check` children behind, so the test ends the whole group.
+      const helper = spawn(process.execPath, args, {
         cwd: root,
         env: {
           PATH: process.env.PATH ?? "",
@@ -244,7 +281,12 @@ function prepare(
           NODE_V8_COVERAGE: "",
         },
         stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
       });
+      t.after(() => {
+        killGroup(helper);
+      });
+      return helper;
     },
   };
 }
@@ -507,20 +549,13 @@ test("the error output of a child is read up to 1 MiB: over it the message and t
 
 /**
  * fifo makes a named pipe without a writer: `node --check` on it blocks
- * while it opens the file. The test lets go of what is blocked on it when it
- * ends, so no child outlives the helper that was killed.
+ * while it opens the file. The test ends the helper's whole process group
+ * (`killGroup`), so no child outlives it. Letting go of the pipe in an
+ * `after` hook does not do that: the hooks run in the order they were
+ * registered, so the removal of the folder has taken the pipe away by then.
  */
-function fifo(t: TestContext, path: string): void {
+function fifo(path: string): void {
   execFileSync("mkfifo", [path]);
-  t.after(() => {
-    for (let i = 0; i < 4; i++) {
-      try {
-        closeSync(openSync(path, constants.O_WRONLY | constants.O_NONBLOCK));
-      } catch {
-        // nothing waits for it
-      }
-    }
-  });
 }
 
 test("the results of the files checked so far are complete lines when the helper is killed", async (t) => {
@@ -535,8 +570,8 @@ test("the results of the files checked so far are complete lines when the helper
   const p = prepare(t, files);
   // The 51st and 52nd file never finish, so the helper is in the middle of
   // its work when the test ends it.
-  fifo(t, join(p.root, "stuck-1.js"));
-  fifo(t, join(p.root, "stuck-2.js"));
+  fifo(join(p.root, "stuck-1.js"));
+  fifo(join(p.root, "stuck-2.js"));
   names.push("stuck-1.js", "stuck-2.js");
   for (let i = 50; i < 200; i++)
     names.push(`f${String(i).padStart(3, "0")}.js`);
@@ -558,7 +593,7 @@ test("the results of the files checked so far are complete lines when the helper
   while (done() < 50 && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 50));
   }
-  helper.kill("SIGKILL");
+  killGroup(helper);
   await closed;
 
   const complete = out.slice(0, out.lastIndexOf("\n") + 1);
