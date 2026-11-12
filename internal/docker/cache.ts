@@ -108,7 +108,8 @@ export async function removeVolumeIfUnused(
   if (msg.includes("in use")) {
     return false;
   }
-  if (msg.includes("No such volume")) {
+  // Older daemons say "No such volume", Docker 29 says "no such volume".
+  if (/no such volume/i.test(msg)) {
     return true;
   }
   throw new Error(
