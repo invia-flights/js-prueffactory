@@ -8,7 +8,8 @@ import * as yaml from "../yamlv3/yaml.ts";
 import { Source, TestCode } from "./classify.ts";
 import type { File, Package, Project } from "./discovery.ts";
 import { generatorScripts } from "./generators.ts";
-import { cut, parseNodeTestArgs } from "./nodetestargs.ts";
+import { cut } from "./nodetestargs.ts";
+import { nodeTestPatternsTooComplex } from "./nodetestfiles.ts";
 import type { Steps } from "./steps.ts";
 import { resolveTestScript } from "./testchain.ts";
 import {
@@ -49,7 +50,7 @@ export function* readTestInfo(root: string, proj: Project): Steps<void> {
     let tooComplex = false;
     for (const suite of pkg.tests.suites) {
       if (suite.runner === RunnerNodeTest) {
-        tooComplex ||= nodeTestPatternsTooComplex(suite);
+        tooComplex ||= nodeTestPatternsTooComplex(suite.args);
         continue;
       }
       if (suite.runner !== RunnerMocha) continue;
@@ -385,6 +386,7 @@ function loadedByMocha(
   const rels = pkg.files.map((f) => f.packageRel);
   const files: string[] = [];
   let tooComplex = false;
+  const budget = new BraceBudget();
   const add = (found: SpecMatch) => {
     tooComplex ||= found.tooComplex;
     for (const rel of found.files) {
@@ -392,22 +394,12 @@ function loadedByMocha(
     }
   };
   for (const spec of sel.specs) {
-    add(matchSpec(rels, spec, sel.recursive, false));
+    add(matchSpec(rels, spec, sel.recursive, false, budget));
   }
   for (const n of sel.loaded) {
-    add(matchSpec(rels, n, false, true));
+    add(matchSpec(rels, n, false, true, budget));
   }
   return { files, tooComplex };
-}
-
-// nodeTestPatternsTooComplex says whether a file argument of a node:test
-// suite has more brace choices than MaxBracePatterns. The Check that expands
-// the suite's files matches nothing for such an argument.
-function nodeTestPatternsTooComplex(suite: Suite): boolean {
-  for (const a of parseNodeTestArgs(suite.args)) {
-    if (a.file && expandBraces(a.value).tooMany) return true;
-  }
-  return false;
 }
 
 // SpecMatch is what a Mocha file argument names: the package files, and
@@ -428,13 +420,14 @@ function matchSpec(
   spec0: string,
   recursive: boolean,
   withExtension: boolean,
+  budget: BraceBudget,
 ): SpecMatch {
   const spec = clean(spec0.startsWith("./") ? spec0.slice(2) : spec0);
   if (spec === "." || isAbs(spec) || spec === ".." || spec.startsWith("../")) {
     return { files: [], tooComplex: false };
   }
   const out: string[] = [];
-  const expansion = expandBraces(spec);
+  const expansion = expandBraces(spec, budget);
   for (const pat of expansion.patterns) {
     if (/[*?[]/.test(pat)) {
       const parts = pat.split("/");
@@ -495,24 +488,44 @@ export interface BraceExpansion {
   tooMany: boolean;
 }
 
+// BraceBudget is what the brace groups of the file arguments of one script
+// step may still expand to: MaxBracePatterns patterns and maxBraceWork
+// characters in all, not per argument. An argument that runs the budget out
+// and every later argument with a brace group name nothing; the arguments
+// before them are expanded as written.
+export class BraceBudget {
+  patternsLeft = MaxBracePatterns;
+  workLeft = maxBraceWork;
+  exhausted = false;
+}
+
 // expandBraces expands every {a,b} group of a pattern, leftmost group slowest
 // and the choices of a group in the order they are written. It works through
 // a list of patterns that still hold a group, never recurses, and gives up
-// once it has more than MaxBracePatterns results.
-export function expandBraces(p: string): BraceExpansion {
+// once it has more than MaxBracePatterns results. Several calls with one
+// budget share that limit; without a budget the pattern has its own.
+export function expandBraces(
+  p: string,
+  budget: BraceBudget = new BraceBudget(),
+): BraceExpansion {
+  // A pattern without a group is no expansion and costs nothing.
+  if (firstGroup(p) === null) return { patterns: [p], tooMany: false };
+  if (budget.exhausted) return { patterns: [], tooMany: true };
   const patterns: string[] = [];
   const work: string[] = [p];
-  let scanned = 0;
+  const giveUp = (): BraceExpansion => {
+    budget.exhausted = true;
+    return { patterns: [], tooMany: true };
+  };
   while (work.length > 0) {
     const cur = work.pop() ?? "";
-    scanned += cur.length;
-    if (scanned > maxBraceWork) return { patterns: [], tooMany: true };
+    budget.workLeft -= cur.length;
+    if (budget.workLeft < 0) return giveUp();
     const group = firstGroup(cur);
     if (group === null) {
       patterns.push(cur);
-      if (patterns.length > MaxBracePatterns) {
-        return { patterns: [], tooMany: true };
-      }
+      budget.patternsLeft--;
+      if (budget.patternsLeft < 0) return giveUp();
       continue;
     }
     const { open, close, commas } = group;
