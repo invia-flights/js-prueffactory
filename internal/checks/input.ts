@@ -26,6 +26,7 @@ import type {
 } from "../resultset/types.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { TrustUntrusted } from "../resultset/types.ts";
+import { newRedactor, type Redactor } from "../redact/redact.ts";
 import { newLocation } from "../resultset/zero.ts";
 import { sha256File } from "./readcap.ts";
 import type { SuiteRun } from "./runtime_warnings.ts";
@@ -92,11 +93,13 @@ export interface InputFields {
   kubernetesSchemaError: string;
   kubernetesSchemaErrorCode: ReasonCode;
   /**
-   * redactText removes the secret values the Run knows from a text, such as
-   * the log of a Service that echoes a value of the project's .env file.
-   * null means nothing is redacted.
+   * redactor holds the secret values the Run knows. The cut helpers of
+   * cut_redacted.ts take it and redact a text before they shorten it, such
+   * as the log of a Service that echoes a value of the project's .env file.
+   * An Input that was not given one has an empty Redactor, which redacts
+   * nothing.
    */
-  redactText: ((s: string) => string) | null;
+  redactor: Redactor;
   /** selection is what the Run covers; null means all. */
   selection: Selection | null;
   /** shared holds the results that Checks of the Run share; null means no sharing. */
@@ -133,7 +136,7 @@ export class Input implements InputFields {
   kubernetesSchemaVolume = "";
   kubernetesSchemaError = "";
   kubernetesSchemaErrorCode: ReasonCode = "kubernetes_schemas_unavailable";
-  redactText: ((s: string) => string) | null = null;
+  redactor: Redactor = newRedactor();
   selection: Selection | null = null;
   shared: Shared | null = null;
   limits: Readonly<Limits> = defaultLimits;

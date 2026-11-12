@@ -25,7 +25,9 @@ import {
 } from "../resultset/types.ts";
 import { newFinding, newMetric } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
+import { redactedOneLine, redactedShorten } from "./cut_redacted.ts";
 import { shorten } from "./cut_text.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
   planNodeTestArgs,
@@ -36,7 +38,6 @@ import { errorText, type SuiteEvents, type TestErr } from "./test_events.ts";
 import {
   locate,
   nativeTestCommand,
-  oneLine,
   projectFrames,
   relativeStack,
   runnerName,
@@ -440,7 +441,11 @@ function outcomeWords(o: Observation): string {
 }
 
 /** runEvidence is the outcome, attempts and error of one run of a test. */
-function runEvidence(number: number, o: Observation): string {
+function runEvidence(
+  redactor: Redactor,
+  number: number,
+  o: Observation,
+): string {
   let head = `run ${String(number)}`;
   if (number === 1) {
     head += " (first run)";
@@ -469,17 +474,21 @@ function runEvidence(number: number, o: Observation): string {
     return text;
   }
   for (const [i, a] of rec.attempts.entries()) {
-    text += `\n  attempt ${String(i + 1)}: ${attemptText(a.outcome, a.error)}`;
+    text += `\n  attempt ${String(i + 1)}: ${attemptText(redactor, a.outcome, a.error)}`;
   }
-  text += `\n  attempt ${String(total)} (final): ${attemptText(o.outcome, errorText(rec.err))}`;
+  text += `\n  attempt ${String(total)} (final): ${attemptText(redactor, o.outcome, errorText(rec.err))}`;
   return text;
 }
 
-function attemptText(outcome: TestOutcome, err: string | null): string {
+function attemptText(
+  redactor: Redactor,
+  outcome: TestOutcome,
+  err: string | null,
+): string {
   if (err === null || trimSpace(err) === "") {
     return outcome;
   }
-  return outcome + ": " + oneLine(relativeStack(err), 400);
+  return outcome + ": " + redactedOneLine(redactor, relativeStack(err), 400);
 }
 
 /** testIdentity is the file and full title of the test of a key. */
@@ -513,7 +522,7 @@ function flakyFinding(
   for (const [i, o] of obs.entries()) {
     const n = s.runs[i]?.number ?? 0;
     words.push(outcomeWords(o));
-    evidence.push(runEvidence(n, o));
+    evidence.push(runEvidence(input.redactor, n, o));
     switch (o.outcome) {
       case TestPassed:
         passedIn.push(String(n));
@@ -532,9 +541,9 @@ function flakyFinding(
 
   let message: string;
   if (failedIn.length > 0) {
-    message = `The test ${quote(shorten(title, 200))} passed in run ${passedIn.join(", ")} and failed, or never ran because of a failed hook, in run ${failedIn.join(", ")}, of ${String(obs.length)} runs of the same Snapshot. `;
+    message = `The test ${quote(redactedShorten(input.redactor, title, 200))} passed in run ${passedIn.join(", ")} and failed, or never ran because of a failed hook, in run ${failedIn.join(", ")}, of ${String(obs.length)} runs of the same Snapshot. `;
   } else {
-    message = `The test ${quote(shorten(title, 200))} only passed after Mocha retried it, in run ${retried.join(", ")}. `;
+    message = `The test ${quote(redactedShorten(input.redactor, title, 200))} only passed after Mocha retried it, in run ${retried.join(", ")}. `;
   }
   message +=
     "Every run used the same Working copy and fresh Services, so the cause is in the test or in what it reads from outside, such as the clock, timers, random values, the order of files or leftovers in its own package folder. Find what differs between the runs before you change the code under test.";
@@ -555,7 +564,7 @@ function flakyFinding(
     severity: SeverityWarning,
     confidence: ConfidenceConfirmed,
     title: shorten(
-      `Flaky test: ${shorten(oneLine(title, 100), 100)} (runs: ${words.join(", ")})`,
+      `Flaky test: ${redactedShorten(input.redactor, redactedOneLine(input.redactor, title, 100), 100)} (runs: ${words.join(", ")})`,
       200,
     ),
     message,
@@ -607,10 +616,15 @@ function noteFinding(
     severity: SeverityNote,
     confidence: ConfidenceConfirmed,
     title: shorten(
-      "Test found in only some runs: " + shorten(oneLine(title, 100), 100),
+      "Test found in only some runs: " +
+        redactedShorten(
+          input.redactor,
+          redactedOneLine(input.redactor, title, 100),
+          100,
+        ),
       200,
     ),
-    message: `The test ${quote(shorten(title, 200))} was found in run ${runNumbers(inRuns)} but not in run ${runNumbers(notIn)} of the same Snapshot. Tests that a file generates when it loads can differ between runs, so it is not reported as a Flaky test and its outcomes are not compared.`,
+    message: `The test ${quote(redactedShorten(input.redactor, title, 200))} was found in run ${runNumbers(inRuns)} but not in run ${runNumbers(notIn)} of the same Snapshot. Tests that a file generates when it loads can differ between runs, so it is not reported as a Flaky test and its outcomes are not compared.`,
     locations: [input.location("primary", file, 0, 0)],
     reproduction: input.reproduction(testsFlakyID),
     limitations: [],

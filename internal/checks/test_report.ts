@@ -25,7 +25,12 @@ import {
   TestTodo,
 } from "../resultset/types.ts";
 import { newFinding, newTestCase } from "../resultset/zero.ts";
-import { shorten, tail } from "./cut_text.ts";
+import {
+  redactedOneLine,
+  redactedShorten,
+  redactedTail,
+} from "./cut_redacted.ts";
+import { shorten } from "./cut_text.ts";
 import { shownPath } from "./shown_text.ts";
 import { type Input, type SuiteTestCase, untrusted } from "./input.ts";
 import { workMount } from "./package_install.ts";
@@ -271,7 +276,7 @@ export function explainNeverRun(
   for (const [i, h] of ev.hooks.entries()) {
     if (isPrefix(h.scopePath, t.suitePath)) {
       t.hookFinding = hookOf[i] ?? -1;
-      t.neverRunReason = `the hook ${h.title} failed in ${quoteScope(h.scope)}: ${oneLine(errText(h.err), 200)}`;
+      t.neverRunReason = `the hook ${h.title} failed in ${quoteScope(h.scope)}: ${redactedOneLine(input.redactor, errText(h.err), 200)}`;
       return true;
     }
   }
@@ -526,8 +531,8 @@ function testFinding(
     severity: SeverityError,
     confidence: ConfidenceConfirmed,
     gate: true,
-    title: "Test fails: " + shorten(t.fullTitle, 200),
-    message: `The test ${goQuote(t.fullTitle)} fails: ${shorten(oneLine(msg, 400), 400)}`,
+    title: "Test fails: " + redactedShorten(input.redactor, t.fullTitle, 200),
+    message: `The test ${goQuote(t.fullTitle)} fails: ${redactedShorten(input.redactor, redactedOneLine(input.redactor, msg, 400), 400)}`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     expected: err.expected,
     actual: err.actual,
@@ -606,8 +611,9 @@ function hookFinding(
     severity: SeverityError,
     confidence: ConfidenceConfirmed,
     gate: true,
-    title: "A test hook fails: " + shorten(h.title, 200),
-    message: `The hook ${h.title} failed in ${quoteScope(h.scope)}: ${oneLine(msg, 400)}. The tests it guards did not run; they are reported as never run, not as failures.`,
+    title:
+      "A test hook fails: " + redactedShorten(input.redactor, h.title, 200),
+    message: `The hook ${h.title} failed in ${quoteScope(h.scope)}: ${redactedOneLine(input.redactor, msg, 400)}. The tests it guards did not run; they are reported as never run, not as failures.`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(testsExistingID),
     limitations: [],
@@ -702,7 +708,9 @@ function fileFailureFinding(
     confidence: ConfidenceConfirmed,
     gate: true,
     title: title + ": " + shownPath(file),
-    message: trimSpace(what(shownPath(file)) + " " + oneLine(first, 300)),
+    message: trimSpace(
+      what(shownPath(file)) + " " + redactedOneLine(input.redactor, first, 300),
+    ),
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(testsExistingID),
     limitations: [],
@@ -712,7 +720,7 @@ function fileFailureFinding(
     out.evidence = [
       untrusted(
         "tool_output",
-        relativeStack(tail(text, 6000)),
+        relativeStack(redactedTail(input.redactor, text, 6000)),
         runnerName(input),
       ),
     ];
