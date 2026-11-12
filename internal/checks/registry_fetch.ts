@@ -43,7 +43,6 @@ import {
 } from "../resultset/types.ts";
 import { newLimitation, newMetric } from "../resultset/zero.ts";
 import { cutList, shorten } from "./cut_text.ts";
-import { packageFolder } from "./eslint_run.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -574,7 +573,11 @@ function toValidUTF8(data: Uint8Array): string {
 export function projectNPMRC(input: Input): string {
   try {
     return toValidUTF8(
-      readCapped(join(packageFolder(input), ".npmrc"), 1 << 20),
+      readCapped(
+        input.snapshotDir,
+        join(input.context.package?.path ?? ".", ".npmrc"),
+        1 << 20,
+      ),
     );
   } catch {
     return "";
@@ -586,7 +589,8 @@ export function manifestOfPackage(input: Input): Manifest | null {
   try {
     return parseManifest(
       readCapped(
-        join(packageFolder(input), "package.json"),
+        input.snapshotDir,
+        join(input.context.package?.path ?? ".", "package.json"),
         maxProjectFileBytes,
       ),
     );

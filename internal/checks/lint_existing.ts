@@ -13,7 +13,7 @@ import {
   packageInstallID,
   unsupportedInstallReason,
 } from "./package_install.ts";
-import { lstatRegular, readUpTo } from "./readcap.ts";
+import { readPrefix, regularSize } from "./readcap.ts";
 
 export { lintExistingID };
 
@@ -112,7 +112,7 @@ export function hasFlatESLintConfig(root: string, pkg: Package): boolean {
   let d = pkg.path;
   for (;;) {
     for (const name of flatConfigNames) {
-      if (lstatRegular(join(root, d, name)) !== undefined) {
+      if (regularSize(root, join(d, name)) !== undefined) {
         return true;
       }
     }
@@ -174,14 +174,17 @@ export function lintersOf(root: string, pkg: Package): Linters {
       l.legacyESLint = f.packageRel;
     }
   }
-  const abs = join(root, pkg.path, "package.json");
-  const size = lstatRegular(abs);
+  const rel = join(pkg.path, "package.json");
+  const size = regularSize(root, rel);
   if (size === undefined || size > maxLintManifestBytes) {
     return l;
   }
   let m: LintManifest;
   try {
-    m = unmarshal(readUpTo(abs, size + 1), lintManifest) as LintManifest;
+    m = unmarshal(
+      readPrefix(root, rel, size + 1),
+      lintManifest,
+    ) as LintManifest;
   } catch {
     return l;
   }

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdirSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { readProjectFile } from "../checks/readcap.ts";
 import { apply as applyBenchmark } from "../benchmark/benchmark.ts";
 import {
   type ComposeService,
@@ -35,13 +38,14 @@ import {
   newService,
   newTestCase,
 } from "../resultset/zero.ts";
-import { producer } from "./assemble.ts";
+import { assemble, producer } from "./assemble.ts";
 import {
   entry,
   executeOne,
   fakeCheck,
   planned,
   runState,
+  selection,
   tempDir,
   writeTree,
 } from "./engine.testutil.ts";
@@ -594,4 +598,34 @@ test("producer names the package version and no revision when run from the sourc
     version: "0.1.0-dev",
     vcs_revision: null,
   });
+});
+
+test("a read of the Snapshot that the guarded reader refused is a symlink_outside_root Limitation of the Report", (t) => {
+  // Spec 21 (finding E1): the second line of defence says so when it works.
+  const r = runState(t);
+  const snap = r.snap;
+  const proj = r.proj;
+  assert.ok(snap && proj);
+  const outside = tempDir(t);
+  writeTree(outside, { "secret.txt": "sk_prod_outside\n" });
+  mkdirSync(join(snap.dir, "d1/d2"), { recursive: true });
+  symlinkSync(outside, join(snap.dir, "d1/d2/dir-link"));
+  assert.throws(() =>
+    readProjectFile({ snapshotDir: snap.dir }, "d1/d2/dir-link/secret.txt"),
+  );
+
+  const set = assemble(
+    r,
+    new AbortController().signal,
+    snap,
+    proj,
+    selection({}),
+  );
+
+  assert.deepEqual(
+    set.limitations
+      .filter((l) => l.reason_code === "symlink_outside_root")
+      .map((l) => l.path),
+    ["d1/d2/dir-link/secret.txt"],
+  );
 });

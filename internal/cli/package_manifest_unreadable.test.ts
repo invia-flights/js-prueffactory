@@ -37,12 +37,11 @@ test("a lockfile that is a link to nothing is not followed: package.manifest is 
   );
 });
 
-// A package.json that is a link inside the project is followed by Discovery,
-// but the capped reader of the Checks reads regular files only, so
-// package.manifest cannot read it: a failure of the Check with the reason
-// read_failed. Spec 19 decides the link rule for package.json.
+// A package.json that is a link inside the project is followed by Discovery
+// and by the reader of the Checks (spec 21, finding E1), so package.manifest
+// reads it like the file it names.
 
-test("a package.json that is a link gives package.manifest the reason read_failed and no Finding", async (t) => {
+test("a package.json that is a link inside the project is read by package.manifest", async (t) => {
   const dir = tempDir(t);
   writeFiles(dir, {
     "real-package.json": '{"name":"x","version":"1.0.0","private":true}\n',
@@ -53,11 +52,10 @@ test("a package.json that is a link gives package.manifest the reason read_faile
 
   const c = r.report.checks.find((e) => e.check_id === "package.manifest");
   assert.ok(c, r.stderr);
-  assert.equal(c.status, "tool_error", r.stderr);
-  assert.equal(c.reason_code, "read_failed");
-  assert.match(reasonOf(r, "package.manifest"), /^cannot read package\.json: /);
-  assert.deepEqual(
-    r.report.findings.filter((f) => f.check_id === "package.manifest"),
-    [],
+  assert.notEqual(
+    c.reason_code,
+    "read_failed",
+    reasonOf(r, "package.manifest"),
   );
+  assert.notEqual(c.status, "tool_error", r.stderr);
 });

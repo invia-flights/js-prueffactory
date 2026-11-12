@@ -65,13 +65,15 @@ export function lockfileNotRegular(name: string): Unsupported {
   };
 }
 
-// load reads the package.json and the npm lockfile in dir, a package folder
-// of the Snapshot.
-export function load(dir: string): Loaded {
+// load reads the package.json and the npm lockfile of the package at
+// packagePath (relative to root, the Snapshot; the root itself by default).
+// Both reads go through the guarded reader of root.
+export function load(root: string, packagePath = "."): Loaded {
+  const dir = join(root, packagePath);
   const l = new Loaded();
   try {
     l.manifest = parseManifest(
-      readCapped(join(dir, "package.json"), maxProjectFileBytes),
+      readCapped(root, join(packagePath, "package.json"), maxProjectFileBytes),
     );
   } catch (err) {
     l.manifestErr = asError(err);
@@ -92,7 +94,11 @@ export function load(dir: string): Loaded {
   }
   l.lockfileName = l.npmLockfile;
   try {
-    l.lockRaw = readCapped(join(dir, l.npmLockfile), maxProjectFileBytes);
+    l.lockRaw = readCapped(
+      root,
+      join(packagePath, l.npmLockfile),
+      maxProjectFileBytes,
+    );
     l.lock = parseLock(l.lockRaw);
   } catch (err) {
     if (err === errTooLarge) {

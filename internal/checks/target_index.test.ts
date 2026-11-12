@@ -1,12 +1,12 @@
 // The target index (spec 15, P10): one read and one analysis per file for the
 // length of a Run, and nothing kept when it ends.
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { discover } from "../discovery/discovery.ts";
-import { impl, projectContext, tree } from "./checks.testutil.ts";
+import { impl, projectContext, tempDir, tree } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
 import { kubernetesManifests } from "./kubernetes_manifests.ts";
 import { openAPITargets } from "./repo_targets.ts";
@@ -91,14 +91,18 @@ test("the view of a project that the engine makes for the test files shares its 
   assert.equal(targetIndex(view), targetIndex(proj));
 });
 
-test("a link, a folder and a missing file get their own answer", (t) => {
+test("a link out of the project, a folder and a missing file get their own answer, a link inside is followed", (t) => {
   const proj = tree(t, { "real.yaml": "a: 1\n" });
+  const outside = join(tempDir(t), "outside.yaml");
+  writeFileSync(outside, "a: 1\n");
+  symlinkSync(outside, join(proj.root, "out-link.yaml"));
   symlinkSync("real.yaml", join(proj.root, "link.yaml"));
   mkdirSync(join(proj.root, "dir.yaml"));
   const index = targetIndex(proj);
 
   assert.equal(index.file("real.yaml").kind, "read");
-  assert.equal(index.file("link.yaml").kind, "not_regular");
+  assert.equal(index.file("link.yaml").kind, "read");
+  assert.equal(index.file("out-link.yaml").kind, "not_regular");
   assert.equal(index.file("dir.yaml").kind, "not_regular");
   const missing = index.file("gone.yaml");
   assert.ok(missing.kind === "unreadable");
