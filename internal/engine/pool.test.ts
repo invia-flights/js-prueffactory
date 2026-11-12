@@ -7,9 +7,10 @@ import {
   StatusBudgetExhausted,
   StatusCompleted,
   StatusNotStarted,
+  StatusToolError,
 } from "../resultset/types.ts";
 import type { Planned } from "./plan.ts";
-import { type Job, schedule } from "./pool.ts";
+import { type Job, schedule as pool } from "./pool.ts";
 
 // The scheduler on its own (Go: the pool tests in budget_test.go and
 // prereq_test.go). A result is the job's letter and a status.
@@ -17,6 +18,7 @@ import { type Job, schedule } from "./pool.ts";
 interface Tagged {
   id: string;
   status: ExecStatus;
+  error?: string;
 }
 
 function jobsOf(n: number, needsDocker?: (i: number) => boolean): Job[] {
@@ -46,6 +48,19 @@ const sleep = (ms: number) =>
 const noSkip = (j: Job): Tagged => {
   throw new Error(`job ${String(j.index)} was skipped`);
 };
+
+// schedule is the scheduler for a test whose jobs all resolve.
+const schedule = (
+  budget: AbortSignal,
+  jobs: readonly Job[],
+  workers: number,
+  ready: Promise<void> | null,
+  start: (j: Job) => Promise<Tagged>,
+  skip: (j: Job) => Tagged,
+): Promise<Tagged[]> =>
+  pool(budget, jobs, workers, ready, start, skip, (j, err) => {
+    throw new Error(`job ${String(j.index)} failed`, { cause: err });
+  });
 
 test("at most `workers` executions run at once", async () => {
   // Go: TestAtMostWorkersExecutionsRunAtOnce
@@ -255,3 +270,49 @@ test("a cycle of prerequisites ends instead of hanging", async () => {
     [StatusNotStarted, StatusNotStarted],
   );
 });
+
+test(
+  "a job that rejects ends in the result the scheduler is given for it, and the other jobs finish",
+  { timeout: 20_000 },
+  async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const started: number[] = [];
+      const start = async (j: Job) => {
+        started.push(j.index);
+        await sleep(10);
+        if (j.index === 1) {
+          throw new Error("the job broke");
+        }
+        return tag(j, StatusCompleted);
+      };
+      const results = await pool(
+        background(),
+        jobsOf(4),
+        2,
+        null,
+        start,
+        noSkip,
+        (j, err): Tagged => ({
+          id: String.fromCharCode(97 + j.index),
+          status: StatusToolError,
+          error: err instanceof Error ? err.message : "",
+        }),
+      );
+      assert.deepEqual(
+        results.map((r) => r.status),
+        [StatusCompleted, StatusToolError, StatusCompleted, StatusCompleted],
+      );
+      assert.equal(results[1]?.error, "the job broke");
+      assert.deepEqual(started.sort(), [0, 1, 2, 3]);
+      await sleep(20);
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  },
+);
