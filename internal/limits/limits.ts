@@ -40,6 +40,14 @@ export interface Limits {
   lockPollMs: number;
   /** cleanupLockWaitMs is how long the cleanup at the start of a Run waits for the lock. */
   cleanupLockWaitMs: number;
+  /** daemonLockPollMs is how often a waiter tries a lock container of the Docker daemon again. */
+  daemonLockPollMs: number;
+  /**
+   * toolsetStepMs is the limit of the step that takes the toolset lock: how
+   * long a Run waits for it, and how long after it took the lock its deadline
+   * lies. The install under it has 15 minutes.
+   */
+  toolsetStepMs: number;
   /** serviceReadyMs is how long a test Service has to pass its family's probe. */
   serviceReadyMs: number;
   /** servicePollMs is how often the probe of a test Service runs. */
@@ -73,6 +81,8 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   lockBreakerStaleAfterMs: 10_000,
   lockPollMs: 100,
   cleanupLockWaitMs: 5_000,
+  daemonLockPollMs: 2_000,
+  toolsetStepMs: 20 * minute,
   serviceReadyMs: minute,
   servicePollMs: 250,
   pullRetryFirstMs: 2_000,

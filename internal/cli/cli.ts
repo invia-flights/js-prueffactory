@@ -33,7 +33,7 @@ import {
   ExitOK,
 } from "../resultset/exitcode.ts";
 import { newRunID, randomSuffix } from "../runid/runid.ts";
-import { cleanOtherVersions } from "../toolvolume/toolvolume.ts";
+import { cleanOtherVersions, pinnedImage } from "../toolvolume/toolvolume.ts";
 import { resolveBudget } from "./budget.ts";
 import { cacheDir } from "./cachedir.ts";
 import { checkNodeVersion } from "./node_guard.js";
@@ -347,7 +347,7 @@ async function startScopedRun(
   try {
     await cleanOtherVersions(cleanup.signal, {
       docker: scoped,
-      cacheDir: cacheDir(getenv),
+      image: pinnedImage(),
       limits: plan.limits,
       logf: (line) => {
         // A removal that the limit ended is one warning, below.

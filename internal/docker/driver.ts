@@ -94,6 +94,8 @@ export class DaemonSilentError extends Error {
 export {
   LabelDeadline,
   LabelHost,
+  LabelLock,
+  LabelLockTaken,
   LabelPID,
   LabelPIDNamespace,
   LabelPIDStart,
@@ -428,8 +430,9 @@ export class Driver {
     return ++this.#seq.n;
   }
 
-  // labels are the --label flags of a run-owned resource.
-  labels(): string[] {
+  // labels are the --label flags of a run-owned resource. A resource with a
+  // time limit of its own, such as a lock, gives its deadline.
+  labels(deadline: Date = this.scope.deadline): string[] {
     const args = [
       "--label",
       LabelRunID + "=" + this.scope.runID,
@@ -438,7 +441,7 @@ export class Driver {
       "--label",
       `${LabelPID}=${String(this.scope.pid)}`,
       "--label",
-      LabelDeadline + "=" + rfc3339(this.scope.deadline),
+      LabelDeadline + "=" + rfc3339(deadline),
     ];
     if (this.scope.pidStart !== undefined) {
       args.push("--label", LabelPIDStart + "=" + this.scope.pidStart);

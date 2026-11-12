@@ -193,7 +193,13 @@ test("addCoverage says why c8 cannot wrap the run", (t) => {
   assert.deepEqual(cov, {
     ...measured,
     unavailable: "the toolset volume with c8 could not be prepared: no toolset",
+    unavailableCode: "toolset_unavailable",
   });
+
+  // A toolset that stayed locked by another Run has its own reason code.
+  input.toolsetErrorCode = "cache_lock_busy";
+  [, cov] = addCoverage(input, spec);
+  assert.equal(cov?.unavailableCode, "cache_lock_busy");
 
   input.toolsetVolume = "toolset";
   [, cov] = addCoverage(input, spec);
