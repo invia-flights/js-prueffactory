@@ -96,6 +96,29 @@ volume_in_use() {
   return 1
 }
 
+# volumes_filled says whether every volume that container folder $1 mounts is
+# filled, and that it mounts one.
+volumes_filled() {
+  _any=1
+  [ -f "$1/mounts" ] || return 1
+  while IFS= read -r _l; do
+    [ -n "$_l" ] || continue
+    [ -f "$S/v/${_l%%:*}/filled" ] || return 1
+    _any=0
+  done <"$1/mounts"
+  return $_any
+}
+
+# fill_volumes marks the volumes that container folder $1 mounts writable.
+fill_volumes() {
+  [ -f "$1/mounts" ] || return 0
+  while IFS= read -r _l; do
+    case "$_l" in "" | *:ro) continue ;; esac
+    [ -d "$S/v/${_l%%:*}" ] && : >"$S/v/${_l%%:*}/filled"
+  done <"$1/mounts"
+  return 0
+}
+
 # network_in_use says whether a container that still exists joined network $1.
 network_in_use() {
   for _c in "$S"/c/*; do
@@ -147,18 +170,29 @@ list_kind() {
     *) uncovered ;;
     esac
     if [ -n "$fmt" ]; then
-      lab "$d/labels" js-prueffactory.run-id
-      line="$n|$val"
-      lab "$d/labels" js-prueffactory.host
-      line="$line|$val"
-      lab "$d/labels" js-prueffactory.pid
-      line="$line|$val"
-      lab "$d/labels" js-prueffactory.deadline
-      line="$line|$val"
-      lab "$d/labels" js-prueffactory.pid-start
-      line="$line|$val"
-      lab "$d/labels" js-prueffactory.pid-namespace
-      echo "$line|$val"
+      # The Go template of --format: {{.ID}}, {{.Name}} and {{.Label "key"}}.
+      out=
+      rest=$fmt
+      while :; do
+        case "$rest" in
+        *'{{'*) ;;
+        *) break ;;
+        esac
+        out="$out${rest%%'{{'*}"
+        rest=${rest#*'{{'}
+        tok=${rest%%'}}'*}
+        rest=${rest#*'}}'}
+        case "$tok" in
+        .ID | .Name) out="$out$n" ;;
+        .Label\ \"*)
+          key=${tok#*\"}
+          lab "$d/labels" "${key%\"*}"
+          out="$out$val"
+          ;;
+        *) uncovered ;;
+        esac
+      done
+      echo "$out$rest"
     else
       echo "$n"
     fi
@@ -359,10 +393,12 @@ create)
   done
   image=$1
   [ -n "$name" ] && [ -n "$image" ] || uncovered
-  if [ -d "$S/c/$name" ]; then
-    echo "Error response from daemon: Conflict. The container name \"/$name\" is already in use" >&2
+  conflict() {
+    rm -rf "$S/mk.$"
+    echo "Error response from daemon: Conflict. The container name \"/$name\" is already in use by container \"stand-in\". You have to remove (or rename) that container to be able to reuse that name." >&2
     exit 1
-  fi
+  }
+  [ ! -d "$S/c/$name" ] || conflict
   if ! has_image "$image"; then
     echo "Error response from daemon: No such image: $image" >&2
     exit 1
@@ -387,7 +423,16 @@ create)
   printf '%s' "$mounts" >"$mk/mounts"
   echo "$net" >"$mk/net"
   echo "$ans" >"$mk/answer"
+  # A name is taken in one step, as in a daemon: of two creates of one name at
+  # the same time exactly one succeeds. The folder is the mutex of the name for
+  # the two commands between the check and the move.
+  mkdir "$S/creating-$name" 2>/dev/null || conflict
+  if [ -d "$S/c/$name" ]; then
+    rmdir "$S/creating-$name"
+    conflict
+  fi
   mv "$mk" "$S/c/$name"
+  rmdir "$S/creating-$name"
   echo "$name"
   ;;
 cp)
@@ -457,6 +502,9 @@ start)
     exit 1
   fi
   read -r code <"$ans/exit"
+  # A volume that a container filled stays filled for the next one that asks.
+  if [ -f "$ans/filled-only" ] && volumes_filled "$d"; then code=0; fi
+  if [ "$code" = 0 ] && [ -f "$ans/fills" ]; then fill_volumes "$d"; fi
   echo "$code" >"$d/exit"
   if [ "$attach" = 0 ]; then
     # A started Service stays up until it is stopped or removed.
