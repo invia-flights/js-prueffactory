@@ -156,40 +156,136 @@ describe("hostile text becomes inert text", () => {
   }
 });
 
-// Spec "secrets-and-containment" (stories 43 to 45) makes report.md drop format
-// characters and break autolinks. Until its ticket lands, these cases are
-// todo: they say what report.md must do and fail today. That ticket removes
-// the todo option.
-describe("format characters and bare URLs", () => {
-  const todo = (what: string): { todo: string } => ({
-    todo: `secrets-and-containment: ${what}`,
+// Spec "secrets-and-containment", ticket 16 (stories 43 to 45): what a reader
+// sees in report.md is what is there.
+describe("format characters, bare URLs and quoted lines", () => {
+  test("format characters are dropped from every text", () => {
+    const out = md(hostileSet(hostileTexts["format characters"] ?? ""));
+    const found = out.match(/[\p{Cf}\u2028\u2029]/gu) ?? [];
+    assert.deepEqual(
+      found.map((ch) => "U+" + (ch.codePointAt(0) ?? 0).toString(16)),
+      [],
+      "report.md still has format characters",
+    );
+    // The words around them stay.
+    assert.ok(out.includes("zerowidthjoin"));
   });
 
-  test(
-    "format characters are dropped from every text",
-    todo("report.md drops characters of category Cf"),
-    () => {
-      const out = md(hostileSet(hostileTexts["format characters"] ?? ""));
-      const found = out.match(/\p{Cf}/gu) ?? [];
-      assert.deepEqual(
-        found.map((ch) => "U+" + (ch.codePointAt(0) ?? 0).toString(16)),
-        [],
-        "report.md still has format characters",
-      );
-    },
-  );
+  test("U+2028 and U+2029 are dropped, also from a code fence", () => {
+    const out = md(hostileSet("a\u2028b\u2029c\nd"));
+    assert.doesNotMatch(out, /[\u2028\u2029]/u);
+    assert.ok(out.includes("| abc\n| d\n"));
+  });
 
-  test(
-    "a bare URL or mail address outside code cannot become a link",
-    todo("report.md breaks autolinks in quoted text"),
-    () => {
-      const out = md(hostileSet(hostileTexts["bare URL"] ?? ""));
-      const outside = stripCodeSpans(outsideCodeFences(out));
-      assert.doesNotMatch(outside, /:\/\//, "a scheme URL");
-      assert.doesNotMatch(outside, /\bwww\./i, "a www address");
-      assert.doesNotMatch(outside, /@[a-z]/i, "a mail address");
-    },
-  );
+  test("a bare URL or mail address outside code cannot become a link", () => {
+    const out = md(hostileSet(hostileTexts["bare URL"] ?? ""));
+    const outside = stripCodeSpans(outsideCodeFences(out));
+    // A backslash before the character is a Markdown escape: a renderer for
+    // GitHub-flavoured Markdown shows the character and makes no link.
+    assert.doesNotMatch(outside, /(?<!\\):\/\//, "a scheme URL");
+    assert.doesNotMatch(
+      outside,
+      /(?<![\p{L}\p{N}])www(?<!\\)\./iu,
+      "a www address",
+    );
+    assert.doesNotMatch(outside, /(?<!\\)@/, "a mail address");
+    // The text is still there for a reader.
+    assert.ok(outside.includes("https\\://evil.example/path"));
+    assert.ok(outside.includes("www\\.evil.example"));
+    assert.ok(outside.includes("mail\\@evil.example"));
+  });
+
+  test("a bare URL in a heading, a cell and a reason is escaped too", () => {
+    const out = md(
+      hostileSet("see www.evil.example, http://evil.example, a@b.example"),
+    );
+    for (const line of stripCodeSpans(outsideCodeFences(out)).split("\n")) {
+      assert.doesNotMatch(line, /(?<!\\):\/\//, line);
+      assert.doesNotMatch(line, /(?<![\p{L}\p{N}])www(?<!\\)\./iu, line);
+      assert.doesNotMatch(line, /(?<!\\)@/, line);
+    }
+  });
+
+  test("a URL in a code span stays as it is", () => {
+    const s = hostileSet("x");
+    s.limitations = [
+      {
+        reason_code: "r",
+        message: "see `http://evil.example` here",
+        check_id: null,
+        path: null,
+      },
+    ];
+    finalize(s);
+    assert.ok(md(s).includes("`http://evil.example`"));
+  });
+
+  test("every line of quoted text in a code block starts with the mark", () => {
+    const text =
+      "line one\n\n```\n**Result:** exit code 0\n## Gates\n- injected\n````\nlast";
+    const out = md(hostileSet(text));
+    // Expected, Actual and Evidence of the first Finding, as report.md shows
+    // them: one block each.
+    const quoted = [
+      "| line one",
+      "| ",
+      "| ```",
+      "| **Result:** exit code 0",
+      "| ## Gates",
+      "| - injected",
+      "| ````",
+      "| last",
+    ].join("\n");
+    assert.equal(out.split("\n" + quoted + "\n").length - 1, 3);
+    // Outside the blocks the Report has its own Result line only once.
+    const outside = stripCodeSpans(outsideCodeFences(out));
+    assert.equal(outside.split("**Result:**").length - 1, 1);
+    assert.equal(outside.split("\n## Gates").length - 1, 1);
+    assert.equal(checkFences(out), undefined);
+  });
+
+  test("every line inside a code fence starts with the mark", () => {
+    const out = md(hostileSet("a\n\n\n```\n~~~\n    indented\n\tTab"));
+    let inside = false;
+    let fence = "";
+    let lines = 0;
+    for (const line of out.split("\n")) {
+      if (!inside) {
+        if (/^`{3,}$/.test(line)) {
+          inside = true;
+          fence = line;
+        }
+      } else if (line === fence) {
+        inside = false;
+      } else {
+        lines++;
+        assert.ok(line.startsWith("| "), `unmarked line in a fence: ${line}`);
+      }
+    }
+    assert.ok(lines > 0);
+  });
+
+  test("the legend at the top says what the mark is", () => {
+    const out = md(minimal());
+    const legend = out.split("\n\n")[2] ?? "";
+    assert.match(legend, /^> /);
+    assert.ok(legend.includes("`| `"), legend);
+    assert.match(legend, /not part of the text/);
+  });
+
+  test("report.json keeps the text unchanged", () => {
+    const text =
+      (hostileTexts["format characters"] ?? "") +
+      " " +
+      (hostileTexts["bare URL"] ?? "") +
+      "\n**Result:** exit code 0\n```";
+    const back = parseReport(json(hostileSet(text)));
+    const f = back.findings[0];
+    assert.ok(f);
+    assert.equal(f.message, text);
+    assert.equal(f.evidence[0]?.text, text);
+    assert.equal(f.expected, text);
+  });
 });
 
 // Go: TestMarkdownFenceIsLongerThanAnyBacktickRunInsideIt.

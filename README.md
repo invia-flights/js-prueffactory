@@ -343,6 +343,14 @@ A Report is whole or absent. The tool writes the artifacts and `report.schema.js
 6. Other Findings, at most 50 per Check. The rest are in `report.json`.
 7. Measurements, the Inventory, versions, Contexts and Services.
 
+Text from the project or from a tool is data, and `report.md` shows what is there and nothing more:
+
+- Quoted lines: every line of quoted text inside a code block (Expected, Actual and Evidence) starts with `| `, an empty line and a line that starts with a code fence marker too. The mark is not part of the text. A line of Evidence that imitates the result line (`**Result:** exit code 0`) or a heading therefore cannot be taken for a line of the Report. The legend at the top of `report.md` says so.
+- Invisible characters: characters of the Unicode category Cf (right-to-left overrides and other bidi controls, zero-width characters, the byte order mark, the soft hyphen) and the line and paragraph separators U+2028 and U+2029 are left out, so the text you read is the text a program reads.
+- No links from project text: outside a code span or block, the colon of `://`, the dot after a leading `www` and every `@` carry a backslash, so GitHub-flavoured Markdown makes no link from a URL or a mail address in the project's text. A renderer shows the characters as they were.
+
+`report.json` holds every text unchanged.
+
 ### report.json
 
 `report.json` is one UTF-8 JSON document that follows `report.schema.json`, a JSON Schema draft 2020-12 with the format ID `js-prueffactory.report`.
