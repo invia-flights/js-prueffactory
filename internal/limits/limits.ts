@@ -16,6 +16,12 @@ export interface Limits {
   repeatRunsMs: number;
   /** registryMs is the limit of the registry-data step of deps.deprecated and deps.outdated. */
   registryMs: number;
+  /** preflightCallMs is the limit of each docker call of the Docker setup check (preflight) at the start of a Run. */
+  preflightCallMs: number;
+  /** sweepMs is the limit of the whole sweep of leftovers of dead Runs at the start of a Run. */
+  sweepMs: number;
+  /** oldToolsetCleanupMs is the limit of the removal of toolset volumes of other versions at the start of a Run. */
+  oldToolsetCleanupMs: number;
   /** reserveMs is the end of the Budget kept for writing the Report. */
   reserveMs: number;
   /** exitGraceMs is how long a test process gets to exit after its reporter finished. */
@@ -49,6 +55,9 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   checkMs: 10 * minute,
   repeatRunsMs: 24 * 60 * minute,
   registryMs: 5 * minute,
+  preflightCallMs: 30_000,
+  sweepMs: 2 * minute,
+  oldToolsetCleanupMs: minute,
   reserveMs: minute,
   exitGraceMs: 30_000,
   hardStopGraceMs: 10_000,

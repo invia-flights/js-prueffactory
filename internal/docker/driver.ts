@@ -68,6 +68,22 @@ import { type File, tarFiles } from "./tar.ts";
 import { TarFileStream } from "./tarread.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { appendAll } from "../gocompat/append.ts";
+import { isDeadline, withTimeout } from "../gocompat/context.ts";
+import { durationString, millisecond } from "../gocompat/time.ts";
+import { defaultLimits } from "../limits/limits.ts";
+
+/**
+ * DaemonSilentError is the failure of a docker call of the setup check that
+ * the daemon did not answer within its limit.
+ */
+export class DaemonSilentError extends Error {
+  constructor(callMs: number) {
+    super(
+      `the Docker daemon did not answer within ${durationString(BigInt(callMs) * millisecond)}`,
+    );
+    this.name = "DaemonSilentError";
+  }
+}
 
 export {
   LabelDeadline,
@@ -497,17 +513,49 @@ export class Driver {
     return Buffer.concat(out);
   }
 
-  // preflight checks that the daemon is reachable and reads its facts.
-  async preflight(signal: AbortSignal): Promise<Info> {
+  // preflight checks that the daemon is reachable and reads its facts. Each
+  // docker call has callMs milliseconds; a daemon that does not answer in time
+  // fails the check with a DaemonSilentError. An ended signal fails it with
+  // the signal's own error.
+  async preflight(
+    signal: AbortSignal,
+    callMs: number = defaultLimits.preflightCallMs,
+  ): Promise<Info> {
+    // timed runs one call under its own limit, and tells the limit from the
+    // end of the Run's signal, which is not the daemon's fault. A CLI that
+    // was killed at the limit has an exit code, which is not an answer.
+    const timed = async <T>(
+      call: (s: AbortSignal) => Promise<T>,
+    ): Promise<T> => {
+      const ctx = withTimeout(signal, BigInt(callMs) * millisecond);
+      try {
+        const answer = await call(ctx.signal).catch((err: unknown) => {
+          throw isDeadline(ctx.signal) && !signal.aborted
+            ? new DaemonSilentError(callMs)
+            : err;
+        });
+        if (isDeadline(ctx.signal) && !signal.aborted) {
+          throw new DaemonSilentError(callMs);
+        }
+        return answer;
+      } finally {
+        ctx.cancel();
+      }
+    };
     const out: Buffer[] = [];
     const errb: Buffer[] = [];
     let code: number;
     try {
-      code = await this.run(signal, ["info", "--format", "{{json .}}"], {
-        stdout: (p) => out.push(p),
-        stderr: (p) => errb.push(p),
-      });
+      code = await timed((s) =>
+        this.run(s, ["info", "--format", "{{json .}}"], {
+          stdout: (p) => out.push(p),
+          stderr: (p) => errb.push(p),
+        }),
+      );
     } catch (err) {
+      if (err instanceof DaemonSilentError) {
+        throw err;
+      }
       throw new Error(`cannot run docker: ${errorMessage(err)}`, {
         cause: err,
       });
@@ -529,12 +577,13 @@ export class Driver {
 
     let vout: Buffer;
     try {
-      vout = await this.output(signal, [
-        "version",
-        "--format",
-        "{{json .Server}}",
-      ]);
+      vout = await timed((s) =>
+        this.output(s, ["version", "--format", "{{json .Server}}"]),
+      );
     } catch (err) {
+      if (err instanceof DaemonSilentError) {
+        throw err;
+      }
       throw new Error(
         `the Docker daemon is not reachable: ${errorMessage(err)}`,
         {

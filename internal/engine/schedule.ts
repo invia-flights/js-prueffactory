@@ -111,6 +111,7 @@ export async function executeAll(
     const workers =
       r.cfg.dockerInfo === null ? 1 : parallelism(r.cfg.dockerInfo.cpus);
     linkAfter(jobs);
+    let executionsStarted = 0;
     const start = async (j: Job): Promise<ExecResult> => {
       let res = blockedByPrerequisite(r, j.p);
       if (res !== null) {
@@ -120,6 +121,7 @@ export async function executeAll(
       } else if (j.needsDocker && prepareErr !== null) {
         res = failedPreparation(r, signal, budget.signal, j.p, prepareErr);
       } else {
+        executionsStarted++;
         res = await execute(r, signal, budget.signal, j.p, j.needsDocker);
       }
       r.finish(j.p, res);
@@ -138,6 +140,15 @@ export async function executeAll(
       start,
       skip,
     );
+    if (
+      jobs.length > 0 &&
+      executionsStarted === 0 &&
+      budget.signal.aborted &&
+      !signal.aborted
+    ) {
+      // The Report is full of budget_exhausted; say why on screen.
+      r.log.print("warning: the Budget ended during Preparation; no Check ran");
+    }
     jobs.forEach((j, i) => {
       const res = out[i];
       if (res !== undefined) {
