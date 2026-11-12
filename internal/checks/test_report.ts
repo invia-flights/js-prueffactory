@@ -40,6 +40,7 @@ import {
 } from "./test_events.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
 import { ruleTestFileLoadFailed } from "./names.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 const testsExistingID = "tests.existing";
 
@@ -139,7 +140,8 @@ export function suiteResults(
         tc.findings = [t.hookFinding];
       }
     } else {
-      tc.testCase.attempts.push(...t.attempts, {
+      appendAll(tc.testCase.attempts, t.attempts);
+      tc.testCase.attempts.push({
         outcome: t.outcome,
         duration_ms: t.durationMS,
         error: errorText(t.err),

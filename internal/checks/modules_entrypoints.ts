@@ -5,6 +5,7 @@ import { base, clean, isAbs, join } from "../gocompat/path.ts";
 import { fields, sortStrings, utf8Length } from "../gocompat/strings.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { envAssignment } from "./quality_unused_mocha.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** deploymentFilesLookedFor names the deployment files, for the Limitation of a package without entry points. */
 export const deploymentFilesLookedFor =
@@ -68,7 +69,7 @@ export function productionEntryPoints(
   }
   const out: string[] = [];
   const seen = new Set<string>();
-  const add = (...files: string[]): void => {
+  const add = (files: readonly string[]): void => {
     for (const f of files) {
       if (f !== "" && !seen.has(f)) {
         seen.add(f);
@@ -84,10 +85,10 @@ export function productionEntryPoints(
   const main = manifestString(m.main);
   if (main === undefined || main === "" || !namesAFile(main, exists)) {
     if (covered.has("index.js")) {
-      add("index.js");
+      add(["index.js"]);
     }
   } else {
-    add(resolveLikeRequire(main, covered));
+    add([resolveLikeRequire(main, covered)]);
   }
 
   const exportFiles: string[] = [];
@@ -100,11 +101,11 @@ export function productionEntryPoints(
     }
     if (tree !== undefined) {
       for (const target of stringLeaves(tree)) {
-        exportFiles.push(...exportTargets(target, covered));
+        appendAll(exportFiles, exportTargets(target, covered));
       }
     }
   }
-  add(...sortStrings(exportFiles));
+  add(sortStrings(exportFiles));
 
   const bins: string[] = [];
   const bin = manifestString(m.bin);
@@ -124,13 +125,13 @@ export function productionEntryPoints(
       }
     }
   }
-  add(...sortStrings(bins));
+  add(sortStrings(bins));
 
   const start = manifestString(m.scripts?.get("start") ?? null);
   if (start !== undefined) {
     const file = nodeScriptFile(start);
     if (file !== "") {
-      add(resolveLikeRequire(file, covered));
+      add([resolveLikeRequire(file, covered)]);
     }
   }
   return out;

@@ -41,6 +41,7 @@ import {
 import type { Input, Result } from "./input.ts";
 import { shownName } from "./shown_text.ts";
 import { oneLine } from "./test_report.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const serviceNotStarted = "service_not_started";
 
@@ -357,7 +358,7 @@ export function markServicesNotStarted(
     f.gate = false;
     f.confidence = ConfidenceSuspected;
     f.message += " " + note;
-    f.limitations.push(...reasonCodesOf(needs));
+    appendAll(f.limitations, reasonCodesOf(needs));
   }
   for (const m of marks) {
     (res.limitations ??= []).push(
@@ -529,7 +530,7 @@ export function noteServicesNotStarted(
   const what = f.severity === SeverityNote ? "note" : "warning";
   f.message += " " + serviceNote(suite, needs, what);
   f.confidence = ConfidenceSuspected;
-  f.limitations.push(...reasonCodesOf(needs));
+  appendAll(f.limitations, reasonCodesOf(needs));
 }
 
 /**
@@ -552,7 +553,7 @@ export function serviceNotStartedStatus(
     if (needs.length === 0) {
       continue;
     }
-    all.push(...needs);
+    appendAll(all, needs);
     const what: string[] = [];
     const plain = needs.filter((n) => typeof n === "string");
     if (plain.length > 0) {

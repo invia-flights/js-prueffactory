@@ -19,6 +19,7 @@ import {
   type TestSetup,
 } from "./testcommand.ts";
 import { readRegular } from "./tsemit.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 // mochaConfigNames are the Mocha config files in a package's folder, in the
 // order Mocha looks for them.
@@ -345,9 +346,9 @@ class MochaSelection {
       return;
     }
     const get = (k: string) => cfg?.get(k);
-    this.specs.push(...stringsOf(get("spec")));
+    appendAll(this.specs, stringsOf(get("spec")));
     for (const k of ["require", "import", "file"]) {
-      this.loaded.push(...stringsOf(get(k)));
+      appendAll(this.loaded, stringsOf(get(k)));
     }
     if (get("recursive") === true) this.recursive = true;
   }

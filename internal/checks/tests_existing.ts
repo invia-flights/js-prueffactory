@@ -62,6 +62,7 @@ import {
   overrideLimitations,
 } from "./tests_existing_suite.ts";
 import { runNodeTest } from "./tests_existing_nodetest.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const testsExistingID = "tests.existing";
 
@@ -440,9 +441,9 @@ export function planMochaArgs(
       p.overrides.push(a.words.join(" "));
       continue;
     }
-    p.args.push(...a.words);
+    appendAll(p.args, a.words);
     if (!a.file) {
-      p.nativeOptions.push(...a.words);
+      appendAll(p.nativeOptions, a.words);
     }
   }
   p.args.push("--reporter", reporter, "--no-bail");

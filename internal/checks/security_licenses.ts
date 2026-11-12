@@ -7,6 +7,7 @@ import {
   loadPackageLockfile,
 } from "./lockfile_support.ts";
 import { metricLicensePrefix, licenseNoneInLockfile } from "./names.ts";
+import { Turns } from "./turns.ts";
 
 export const securityLicensesID = "security.licenses";
 
@@ -27,13 +28,16 @@ export const securityLicenses: Check = {
     return lockfileApplicability(securityLicensesID, c);
   },
 
-  run(_signal, input) {
+  async run(signal, input) {
     const [lock, unsupported] = loadPackageLockfile(input);
     if (unsupported !== null) {
-      return Promise.resolve(unsupported);
+      return unsupported;
     }
+    const turns = new Turns(signal);
+    turns.stop();
     const counts = new Map<string, number>();
     for (const key of lock.keys()) {
+      await turns.next();
       const e = lock.packages.get(key);
       if (e === undefined || e.link) {
         continue;
@@ -50,7 +54,7 @@ export const securityLicenses: Check = {
       (a, b) =>
         (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || compareBytes(a, b),
     );
-    return Promise.resolve({
+    return {
       status: StatusCompleted,
       metrics: names.map((name) =>
         newMetric({
@@ -59,7 +63,7 @@ export const securityLicenses: Check = {
           unit: "packages",
         }),
       ),
-    });
+    };
   },
 };
 

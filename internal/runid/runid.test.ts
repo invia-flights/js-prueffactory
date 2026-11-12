@@ -42,6 +42,31 @@ test("the run ID is in UTC", () => {
   assert.equal(newRunID(berlin, "x", fixed("aaaa")), "20261025T101500Z-x-aaaa");
 });
 
+test("the run ID keeps at most 40 characters of the folder name", () => {
+  const forty = "a".repeat(40);
+  assert.equal(
+    newRunID(start, forty, fixed("aaaa")),
+    `20261025T101500Z-${forty}-aaaa`,
+  );
+  const long = newRunID(start, "a".repeat(240), fixed("aaaa"));
+  assert.equal(long, `20261025T101500Z-${forty}-aaaa`);
+  assert.equal(long.length, 62);
+});
+
+test("a name cut at a hyphen has no hyphen at its end", () => {
+  // The 40th character is a hyphen, then more letters follow.
+  const name = `${"b".repeat(39)}-${"c".repeat(20)}`;
+  assert.equal(
+    newRunID(start, name, fixed("aaaa")),
+    `20261025T101500Z-${"b".repeat(39)}-aaaa`,
+  );
+  // Every run of other characters is one hyphen, so a cut leaves one at most.
+  assert.equal(
+    newRunID(start, `${"b".repeat(39)}...${"c".repeat(9)}`, fixed("aaaa")),
+    `20261025T101500Z-${"b".repeat(39)}-aaaa`,
+  );
+});
+
 test("the random suffix is four lowercase base32 characters", () => {
   const seen = new Set<string>();
   for (let i = 0; i < 50; i++) {

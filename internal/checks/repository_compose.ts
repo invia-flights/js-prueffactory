@@ -42,6 +42,7 @@ import {
 } from "./repo_tools.ts";
 import { shownURL } from "./shown_text.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const composeID = "repository.compose";
 
@@ -145,7 +146,7 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
       composeSetLabel(set),
     );
     if (found !== undefined) {
-      findings.push(...found);
+      appendAll(findings, found);
     }
   }
 

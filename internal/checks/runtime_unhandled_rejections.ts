@@ -65,6 +65,7 @@ import {
   SuiteRuns,
   testKeyInSuite,
 } from "./tests_repeat.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const runtimeUnhandledRejectionsID = "runtime.unhandled-rejections";
 
@@ -193,7 +194,7 @@ export const runtimeUnhandledRejections: Check = {
       });
       sr.readServices(runtimeUnhandledRejectionsID, p, [res]);
       suites.push(sr);
-      (out.artifacts ??= []).push(...(res.artifacts ?? []));
+      appendAll((out.artifacts ??= []), res.artifacts ?? []);
       if (out.command === undefined) {
         if (res.command !== undefined) {
           out.command = res.command;
@@ -228,7 +229,7 @@ export const runtimeUnhandledRejections: Check = {
         explained,
         several,
       );
-      (out.findings ??= []).push(...fs);
+      appendAll((out.findings ??= []), fs);
       left += skipped;
       if (end === RepeatBudget || end === RepeatCancelled) {
         break;
@@ -256,7 +257,7 @@ export const runtimeUnhandledRejections: Check = {
       return out;
     }
 
-    (out.limitations ??= []).push(...serviceLimitations(suites));
+    appendAll((out.limitations ??= []), serviceLimitations(suites));
     if (!flakyKnown) {
       let why = "tests.flaky is not selected";
       if (input.selection === null || selected(input.selection, testsFlakyID)) {

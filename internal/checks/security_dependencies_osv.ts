@@ -28,6 +28,7 @@ import { newLimitation } from "../resultset/zero.ts";
 import { shownByteString } from "./lockfile_support.ts";
 import { shownWord } from "./shown_text.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** advisory is one vulnerability that affects one locked package version. */
 export interface Advisory {
@@ -332,9 +333,10 @@ export function interpretOSV(report: Uint8Array, lock: Lock): Advisory[] {
     return [];
   }
   let out: Advisory[] = [];
+  const scopes = scopeIndex(lock);
   for (const packages of parseReport(trimmed)) {
     for (const p of packages) {
-      out.push(...advisoriesOf(p, lock));
+      appendAll(out, advisoriesOf(p, scopes));
     }
   }
   // The same package version can show up in several results.
@@ -351,7 +353,7 @@ export function interpretOSV(report: Uint8Array, lock: Lock): Advisory[] {
 }
 
 /** advisoriesOf builds the advisories of one package version, one per group of IDs that belong together. */
-function advisoriesOf(p: OsvPackage, lock: Lock): Advisory[] {
+function advisoriesOf(p: OsvPackage, scopes: ScopeIndex): Advisory[] {
   const { name, version } = p.package;
   const byID = new Map<string, OsvVuln>();
   for (const v of p.vulnerabilities) {
@@ -385,7 +387,7 @@ function advisoriesOf(p: OsvPackage, lock: Lock): Advisory[] {
     [a.severity, a.severityNote] = severityOf(a.ids, g.maxSeverity, vulns);
     a.fixed = fixedVersion(name, version, vulns);
     a.summary = vulns.find((v) => v.summary !== "")?.summary ?? "";
-    [a.scope, a.lockKey] = scopeOf(lock, name, version);
+    [a.scope, a.lockKey] = scopeIn(scopes, name, version);
     out.push(a);
   }
   return out;
@@ -394,15 +396,19 @@ function advisoriesOf(p: OsvPackage, lock: Lock): Advisory[] {
 /** mergeAdvisories merges advisories of one package version that share an ID or an alias. */
 function mergeAdvisories(input: Advisory[]): Advisory[] {
   const out: Advisory[] = [];
+  // The advisories kept so far of each package version, in order.
+  const byVersion = new Map<string, Advisory[]>();
   for (const a of input) {
-    const b = out.find(
-      (x) =>
-        x.package === a.package &&
-        x.version === a.version &&
-        x.ids.some((id) => a.ids.includes(id)),
-    );
+    const versionKey = pairKey(a.package, a.version);
+    const same = byVersion.get(versionKey);
+    const b = same?.find((x) => x.ids.some((id) => a.ids.includes(id)));
     if (b === undefined) {
       out.push(a);
+      if (same === undefined) {
+        byVersion.set(versionKey, [a]);
+      } else {
+        same.push(a);
+      }
       continue;
     }
     b.ids = sortStrings([...new Set([...b.ids, ...a.ids])]);
@@ -536,6 +542,37 @@ function fixedVersion(
 }
 
 /**
+ * ScopeIndex holds the entries of a lockfile by package version, each list
+ * in the byte order of the keys: what scopeIn looks through for one advisory
+ * instead of the whole lockfile.
+ */
+export type ScopeIndex = ReadonlyMap<string, readonly [string, Entry][]>;
+
+/** pairKey names a package version; no two pairs share a key. */
+function pairKey(name: string, version: string): string {
+  return JSON.stringify([name, version]);
+}
+
+/** scopeIndex sorts the entries of the lockfile into lists by package version, without the root package and links. */
+export function scopeIndex(lock: Lock): ScopeIndex {
+  const out = new Map<string, [string, Entry][]>();
+  for (const k of sortStrings([...lock.packages.keys()])) {
+    const e = lock.packages.get(k);
+    if (e === undefined || k === "" || e.link) {
+      continue;
+    }
+    const id = pairKey(packageName(k, e), e.version);
+    const same = out.get(id);
+    if (same === undefined) {
+      out.set(id, [[k, e]]);
+    } else {
+      same.push([k, e]);
+    }
+  }
+  return out;
+}
+
+/**
  * scopeOf says whether a package version is a production or a development
  * dependency, from the dev flag of its lockfile entries. One entry that is
  * not development-only makes the version a production dependency. It also
@@ -546,20 +583,18 @@ export function scopeOf(
   name: string,
   version: string,
 ): [scope: string, key: string] {
-  const keys = sortStrings([...lock.packages.keys()]);
+  return scopeIn(scopeIndex(lock), name, version);
+}
+
+/** scopeIn is scopeOf over the index of the lockfile. */
+export function scopeIn(
+  index: ScopeIndex,
+  name: string,
+  version: string,
+): [scope: string, key: string] {
   let scope = "";
   let key = "";
-  for (const k of keys) {
-    const e = lock.packages.get(k);
-    if (
-      e === undefined ||
-      k === "" ||
-      e.link ||
-      e.version !== version ||
-      packageName(k, e) !== name
-    ) {
-      continue;
-    }
+  for (const [k, e] of index.get(pairKey(name, version)) ?? []) {
     if (!e.dev) {
       return ["prod", k];
     }

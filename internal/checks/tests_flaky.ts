@@ -72,6 +72,7 @@ import {
 import { ruleFlakyTest } from "./names.ts";
 import { testsExistingID } from "./tests_existing.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const testsFlakyID = "tests.flaky";
 
@@ -185,7 +186,7 @@ export const testsFlaky: Check = {
           nodeOptions: "",
         });
         own.push(res);
-        (out.artifacts ??= []).push(...(res.artifacts ?? []));
+        appendAll((out.artifacts ??= []), res.artifacts ?? []);
         if (out.command === undefined) {
           if (res.command !== undefined) {
             out.command = res.command;
@@ -254,7 +255,7 @@ export const testsFlaky: Check = {
         (out.findings ??= []).push(f);
       }
     }
-    (out.limitations ??= []).push(...serviceLimitations(suites));
+    appendAll((out.limitations ??= []), serviceLimitations(suites));
     if (omitted > 0) {
       out.limitations.push({
         reason_code: "notes_truncated",
