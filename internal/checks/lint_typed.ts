@@ -31,7 +31,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join as osJoin } from "node:path";
 
-import type { ContainerResult } from "../docker/driver.ts";
+import type { ContainerResult, File } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
 import { clean, dir as pathDir, join } from "../gocompat/path.ts";
@@ -55,6 +55,7 @@ import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
 import { TestCode } from "../discovery/discovery.ts";
 import { type Check, register } from "./check.ts";
 import { cutList, tail } from "./cut_text.ts";
+import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
 import {
   eslintMaxFileBytes,
   packageFolder,
@@ -204,6 +205,8 @@ export function typedLintRulesHash(): string {
 }
 
 const typedLintConfigPath = "/jspf/eslint.config.mjs";
+/** typedLintFilesPath holds the names of the files ESLint reads. */
+const typedLintFilesPath = "/jspf/typedlint-files.json";
 /** typedLintToolsName is the Context tool whose digest is the rule list hash. */
 const typedLintToolsName = "typed-lint-rules";
 
@@ -282,23 +285,32 @@ export function typedLintTsconfig(input: Input): string {
 }
 
 /**
- * typedLintCommand is the ESLint command line. File names come from the
- * project: they follow `--` and carry a prefix, so that no name reads as an
- * option.
+ * typedLintCommand is the ESLint command line. The names of the files are not
+ * on it: they come from typedLintFilesPath, appended after the `--` (see
+ * file_list_tool.ts), so the command is as long for 25,000 files as for one.
  */
-export function typedLintCommand(files: readonly string[]): string[] {
-  return [
-    "node",
+export function typedLintCommand(): string[] {
+  return fileListCommand(
+    typedLintFilesPath,
     ToolBin + "/eslint/bin/eslint.js",
-    "--no-config-lookup",
-    "--no-inline-config",
-    "--config",
-    typedLintConfigPath,
-    "--format",
-    "json",
-    "--",
-    ...files.map((f) => "./" + f),
-  ];
+    [
+      "--no-config-lookup",
+      "--no-inline-config",
+      "--config",
+      typedLintConfigPath,
+      "--format",
+      "json",
+      "--",
+    ],
+  );
+}
+
+/**
+ * typedLintFileNames are the arguments that follow the `--`. File names come
+ * from the project and carry a prefix, so that no name reads as an option.
+ */
+export function typedLintFileNames(files: readonly string[]): string[] {
+  return files.map((f) => "./" + f);
 }
 
 /**
@@ -829,6 +841,7 @@ async function runLintTyped(
   const start = async (
     name: string,
     cmd: string[],
+    extra: readonly File[] = [],
   ): Promise<ContainerResult | Result> => {
     try {
       return await docker.runContainer(signal, {
@@ -841,15 +854,19 @@ async function runLintTyped(
           { volume: input.workVolume, path: workMount, readOnly: true },
           { volume: input.toolsetVolume, path: MountPath, readOnly: true },
         ],
-        files: configs,
+        files: [...configs, ...extra],
       });
     } catch (err) {
       return failedToRun({ status: StatusInfrastructureError }, err);
     }
   };
 
-  const command = typedLintCommand(lint);
-  const container = await start("typedlint", command);
+  const command = typedLintCommand();
+  const container = await start(
+    "typedlint",
+    command,
+    fileListFiles(typedLintFilesPath, typedLintFileNames(lint)),
+  );
   if (!("exitCode" in container)) {
     container.command = command;
     return container;
@@ -908,11 +925,8 @@ async function runLintTyped(
   }
 
   const out = interpretTypedLint(input, run);
-  // The file list can be long, so the Report keeps the command up to the files.
-  out.command = [
-    ...command.slice(0, command.length - lint.length),
-    `(${String(lint.length)} files)`,
-  ];
+  // The file list can be long, so the Report names its length and not the files.
+  out.command = [...command, `(${String(lint.length)} files)`];
   out.artifacts = [
     ...(out.artifacts ?? []),
     newArtifact({

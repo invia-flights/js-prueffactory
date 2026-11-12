@@ -16,9 +16,11 @@ import {
   parseTypedLintOutput,
   typedLintCommand,
   typedLintConfigModule,
+  typedLintFileNames,
   typedLintRuleNames,
   typedLintTsconfig,
 } from "./lint_typed.ts";
+import { fileListFiles } from "./file_list_tool.ts";
 import { typesInput } from "./types.testutil.ts";
 
 /**
@@ -100,7 +102,16 @@ test("the three rules report on a prepared package, and a promise chain that end
     "tsconfig.json": onHost(typedLintTsconfig(input), paths),
   });
 
-  const command = typedLintCommand(["src/a.js"]).map((a) => onHost(a, paths));
+  // What a container holds besides the config: the helper and the list.
+  for (const f of fileListFiles(
+    "/jspf/typedlint-files.json",
+    typedLintFileNames(["src/a.js"]),
+  )) {
+    writeFiles(config, {
+      [onHost(f.path, paths).slice(config.length)]: f.content,
+    });
+  }
+  const command = typedLintCommand().map((a) => onHost(a, paths));
   const run = spawnSync(process.execPath, command.slice(1), {
     cwd: work,
     encoding: "buffer",

@@ -339,7 +339,22 @@ test("the typed lint config, rule list and command are Go's", (t) => {
       withCurrentHelper(want.module as string),
     );
     assert.equal(typedLintRulesHash(), want.hash);
-    assert.deepEqual(typedLintCommand(["src/a.js", "-x.js"]), want.command);
+    // Spec 15, ticket 16 (Q8): the file names are no arguments, they are a file
+    // of the container. Go's recorded command line, with one argument per
+    // file, is not compared; the rest of the entry is.
+    assert.deepEqual(typedLintCommand(), [
+      "node",
+      "/jspf/file-list-tool.js",
+      "/jspf/typedlint-files.json",
+      "/toolset/node_modules/eslint/bin/eslint.js",
+      "--no-config-lookup",
+      "--no-inline-config",
+      "--config",
+      "/jspf/eslint.config.mjs",
+      "--format",
+      "json",
+      "--",
+    ]);
     const res = interpretTypedLint(input, newTypedLintRun());
     const list = res.artifacts?.find((a) => a.path.endsWith("-rules.json"));
     assert.equal(Buffer.from(list?.content ?? []).toString(), want.ruleList);
