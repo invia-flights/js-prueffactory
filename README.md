@@ -84,7 +84,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
    js-prueffactory list-checks testdata/projects/failing-test
    ```
 
-   It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. A package whose tests the tool cannot run shows the reason here.
+   It prints every Check with its Applicability, the Contexts with the Node version chosen for each, the Suites of every package and the compose services, each with whether the Run starts it. `unknown` means the answer depends on something only the install reveals. `tool_error` means the Check failed while the tool decided whether it applies, a bug of the tool and not of your project: the row says so, followed by the name of the error's class, and stderr gets one warning with the Check ID and the stack for a bug report. `list-checks` still exits 0 and every other row is unaffected. A Run reports that execution as `tool_error` with reason code `internal_error`, without running the Check, and exits 2 unless a Gate fires; a Check the Selection leaves out is reported as left out, and the exit code does not change. A package whose tests the tool cannot run shows the reason here.
 
 2. Run the Checks.
 
@@ -125,7 +125,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 | `--exclude <checks>` | all | none | Applied after `--only`. Same syntax. |
 | `--budget <duration>` | `test`, `benchmark` | `2h`, `30m` with `--fast` | Maximum time of the whole Run as a Go duration, such as `45m`. Always wins over `--fast`. |
 | `--fast` | all | off | Lowers the default Budget to 30 minutes. |
-| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty. |
+| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty; the Run creates it at the start and claims it with a marker (see below). |
 | `--format <list>` | all | both | `json`, `markdown` or `json,markdown`. `list-checks` prints one of them to stdout. |
 
 ### Selecting Checks
@@ -146,6 +146,15 @@ js-prueffactory test . --only tests.existing,lint.existing
 Without `--output-dir`, every Run gets a new folder `${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/`. The run ID is the UTC start time, the project folder name and four random characters, such as `20261025T101500Z-my-service-k3f9`. No Run overwrites an earlier Report.
 
 A report folder inside the project is allowed only when you pass it with `--output-dir`, as CI jobs do. The tool then leaves it out of the Snapshot and the unchanged-check.
+
+The tool creates the report folder with its parents right after it has read the arguments, before it calls Docker, for `--output-dir` and for the default folder alike. A folder that cannot be created is a usage error with exit code 3 that carries the system's reason, so a read-only volume or an `XDG_STATE_HOME` that points at a file fails in the first second and not after the last Check.
+
+The Run then creates the marker `.js-prueffactory-run` in the folder, with exclusive creation, so only one Run can hold a folder. The marker holds the run ID, the host name, the process ID and the start time. It is removed after the last file of the Report is written, and `reportcheck` ignores it. Two messages tell you about a marker:
+
+- `another Run is writing into this folder, or one died there` is a usage error that prints the marker's content. Two jobs with the same new `--output-dir` end this way for the second job; no Docker resource is created.
+- `belongs to a Run that did not finish and can be deleted` is the usage error for a folder that holds only a marker whose Run is not running on this machine any more. Delete the folder and start again. When the marker names another host, the message says to make sure that its Run has ended first.
+
+A folder that holds other content next to a marker keeps the refusal for a folder that is not empty. A Run that ends without a Report, for example after a failed Docker check, removes its marker and, when it created the folder, the folder too; a folder that existed before is left empty. stdout still carries one line at the end, the report folder.
 
 ### Stopping a Run
 
@@ -200,6 +209,7 @@ The tool reads `scripts.test` from `package.json` and runs the same runner with 
 - `mocha …` and `node --test …` are recognized, also behind `VAR=value`, `cross-env`, `c8` or `nyc`.
 - A chain joined by `&&`, including `npm run <script>` steps up to 5 levels deep, becomes one Suite per runner step. Every Suite runs, even after an earlier one fails, each in its own container with fresh Services. A step that runs `eslint` or `biome` is left to `lint.existing`.
 - Shell scripts, `||`, `;`, pipes, Jest, `pre` and `post` scripts and workspace options make `tests.existing` `unsupported`. The reason names the refused step.
+- Two limits keep a generated script from stalling the tool. A script with more than 200 steps makes `tests.existing` `unsupported` with the reason "the test script has more than 200 steps". A test file pattern with brace groups (`test/{a,b}/{c,d}.js`) is expanded up to 1,024 patterns. Beyond that the pattern names no file, the Suite still runs with the arguments as written, the default rules for Test code still apply, and the Report holds the Limitation `test_file_patterns_too_complex` ("the test file patterns of a test script expand to more than 1,024 patterns and were not used to find test files"). `list-checks` shows it in its table "Limitations of Discovery".
 
 The tool changes a few things and lists each change in the Report. Mocha and `node:test` run with the tool's own reporters, which write every event to a file so results survive a crash. Mocha's `bail` is switched off. c8 wraps the runner for Coverage. The tool stops the process 30 seconds after the last test, and `runtime.warnings` reports what kept it alive.
 
@@ -386,7 +396,7 @@ A Check execution has independent fields, so a crashed tool never reads as a fai
 
 | Field | Values |
 |---|---|
-| Applicability | `applicable`, `not_applicable`, `unknown` |
+| Applicability | `applicable`, `not_applicable`, `unknown`. `list-checks` also shows `tool_error` for a Check that failed while the tool decided whether it applies; the Report then has `unknown` and the execution status `tool_error` with reason code `internal_error`. |
 | Execution status | `not_started`, `completed`, `partial`, `blocked`, `unsupported`, `timed_out`, `budget_exhausted`, `cancelled`, `tool_error`, `infrastructure_error` |
 | Outcome | `passed` (completed, no Findings), `failed` (a Gate fired), `observations_only` (Findings but no Gate), `unknown` |
 | Test case outcome | `passed`, `failed`, `skipped`, `todo`, `never_run` |
@@ -395,6 +405,7 @@ A Check execution has independent fields, so a crashed tool never reads as a fai
 
 An execution that does not end `completed` carries a `reason_code` and a `reason`. One code is worth knowing when you triage a Report:
 
+- **`lockfile_too_large`**: the lockfile of the package is larger than 16 MiB, so no Check that reads it on the host parsed it. The Checks end `unsupported`; the Checks that need only the installed tree and `package.install` ran as usual. See the limits above.
 - **`tool_output_unreadable`**: the tool ran, but what it printed did not have the shape it documents, for example a changed JSON format, truncated output or plain text. The Check ends `tool_error`, or `partial` when the tool's output could be read for other files. A reading failure is a problem of the tool or of this build, never of your project, so it produces no Finding and no Gate. The reason names two artifacts, `artifacts/<check>/<context>/<call>.stdout.txt` and `.stderr.txt`, with the raw output of that call. They are redacted like every file and cut to 1 MiB each; a cut file ends with a line that says how many bytes the tool wrote, and its `truncated` field in `report.json` is true. For a Check that runs its tool many times, only the first three affected calls keep their output. A tool whose answer is a file, such as the coverage summary of c8, keeps that file instead (`<call>.coverage-summary.json`). Redocly, Ajv, hadolint, ShellCheck, Helm, kubeconform, actionlint, zizmor, `docker compose config`, the ESLint and Biome runs of `lint.existing`, ESLint (the combined run and `lint.typed`), Knip, dependency-cruiser, jscpd, tsc, type-coverage, c8, gitleaks, osv-scanner, njsscan, semgrep, `npm ls`, `npm sbom`, the helpers for the registry data, schema drift and `node --check`, and the test reporters follow this rule; a tool counts as blaming your project only when it says so in its own documented way, such as a compose message about the set, a Biome diagnostic about its configuration, Redocly's "Failed to parse API description" message or the diagnostics of tsc. Redocly's message is a warning about the file (`redocly-parse-error`, confidence `likely`, with Redocly's words as untrusted Evidence) when the tool's own YAML or JSON parser accepts the file, because then the two readers disagree and the file is not known to be broken. When the tool's parser rejects the file too, `artifacts.structured` reports it, and `api.lint` adds a Limitation, or reports an `unparseable` error without a Gate when `artifacts.structured` is not in the Run. Any other Redocly output that is not its JSON report stays `tool_output_unreadable`. A test run whose runner exited cleanly while the reporter's event file holds no event line is unreadable too. The runner's output is already in the run's command log (`test-output.log`, `test-output-2-<suite>.log` for a package with several suites), so `tests.existing` keeps only the event file beside it, named like the log (`test-output.events.jsonl`), and the reason names both; a last event line that is cut off is skipped as before, and the results read so far stay. gitleaks is the one tool whose raw output is not kept: its report may hold the very secrets it flagged, and redaction learns those values only from a report that was read, so the reason says the raw output is not kept. When a Check that was already `partial` for another reason also has unreadable output, the reason code is `tool_output_unreadable` and the earlier code and reason follow in the text after "Also".
 
 ### Completeness
@@ -467,6 +478,9 @@ docker volume rm $(docker volume ls -q --filter label=js-prueffactory.cache)
 | Checks in parallel | half the Docker daemon's CPUs, 1 to 4 |
 | Project and tool containers | 2 CPUs, 4 GB memory each |
 | Service containers | 1 CPU, 1 GB memory each |
+| Lockfile and `package.json` read on the host | 16 MiB each |
+
+A lockfile over 16 MiB is not parsed. Every Check that reads it on the host (`package.manifest` for the lockfile part, `security.integrity`, `security.licenses`, `security.dependencies`, `package.install-scripts`, `deps.outdated`, `deps.deprecated` and `sbom.generate`) ends `unsupported` with the reason code `lockfile_too_large` and the reason "the lockfile is larger than 16 MiB"; `package.manifest` still checks `package.json` and ends `partial`. `package.install` and the Checks that need only the installed tree still run. A `package.json` over 16 MiB makes its package `unsupported` with the reason code `manifest_too_large` and the reason "package.json is larger than 16 MiB". A lockfile that is a symbolic link or no regular file is not followed: the same Checks end `unsupported` with `lockfile_unreadable`. The tool parses the lockfile of a package once per Run, however many Checks read it.
 
 Every per-step limit is also bounded by the remaining Budget. Checks that never started because the Budget ran out are `budget_exhausted`, never passed. When `CI_JOB_TIMEOUT` is set and shorter than the Budget, the Budget becomes `CI_JOB_TIMEOUT` minus five minutes, so the Report is written before CI kills the job.
 

@@ -16,6 +16,7 @@ import { rmSync } from "node:fs";
 import { apply as applyBenchmark } from "../benchmark/benchmark.ts";
 import "../checks/all.ts";
 import { catalog } from "../checks/catalog.ts";
+import { applicabilityWarning } from "../checks/placement.ts";
 import { resolve, type Selection } from "../checks/selection.ts";
 import { Shared } from "../checks/shared.ts";
 import { discover, type Project } from "../discovery/discovery.ts";
@@ -318,6 +319,11 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     const sel = cfg.selection ?? resolve(catalog(), [], []);
     r.selection = sel;
     r.planned = plan(proj, sel);
+    for (const p of r.planned) {
+      if (p.failure !== null) {
+        r.log.print(applicabilityWarning(p.entry.id, p.context.id, p.failure));
+      }
+    }
     r.shared = new Shared();
     await executeAll(r, signal);
     collectNpmrcSecrets(r);

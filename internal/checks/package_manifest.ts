@@ -16,7 +16,7 @@ import {
   SpecifierMismatch,
   MissingDependency,
 } from "../lockfile/consistency.ts";
-import { type Loaded, load } from "../lockfile/load.ts";
+import { type Loaded, manifestTooLarge } from "../lockfile/load.ts";
 import { SyntaxError } from "../lockfile/lockfile.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -33,11 +33,14 @@ import {
   StatusCompleted,
   StatusPartial,
   StatusToolError,
+  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import type { Input, Result } from "./input.ts";
+import { loadPackage } from "./lockfile_support.ts";
 import { ruleLockfileMissing } from "./names.ts";
+import { errTooLarge } from "./readcap.ts";
 
 export const packageManifestID = "package.manifest";
 
@@ -77,10 +80,15 @@ function runManifest(input: Input): Result {
     findings: [],
   };
   const rel = (name: string): string => join(pkg.path, name);
-  const dir =
-    pkg.path === "." ? input.snapshotDir : join(input.snapshotDir, pkg.path);
-  const loaded = load(dir);
+  const loaded = loadPackage(input);
 
+  if (loaded.manifestErr === errTooLarge) {
+    return {
+      status: StatusUnsupported,
+      reasonCode: manifestTooLarge.code,
+      reason: manifestTooLarge.reason,
+    };
+  }
   if (loaded.manifestErr !== null) {
     if (!(loaded.manifestErr instanceof SyntaxError)) {
       return readFailure(res, rel("package.json"), loaded.manifestErr);

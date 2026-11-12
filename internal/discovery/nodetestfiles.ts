@@ -54,7 +54,7 @@ export function nodeTestFiles(
     if (pat === "." || isAbs(pat) || pat === ".." || pat.startsWith("../")) {
       continue;
     }
-    for (const p of expandBraces(pat)) {
+    for (const p of expandBraces(pat).patterns) {
       if (!/[*?[]/.test(p)) {
         for (const rel of rels) if (rel === p) add(rel);
         continue;

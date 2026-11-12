@@ -58,7 +58,7 @@ for (const [pattern, indexes] of Object.entries(recorded.glob)) {
 for (const [pattern, indexes] of Object.entries(recorded.braces)) {
   test(`pattern ${pattern} after brace expansion matches the paths the old matchers matched`, () => {
     const found = new Set<number>();
-    for (const expanded of expandBraces(pattern)) {
+    for (const expanded of expandBraces(pattern).patterns) {
       for (const i of matching(expanded)) found.add(i);
     }
     assert.deepEqual(names([...found].sort((a, b) => a - b)), names(indexes));

@@ -11,6 +11,7 @@ import {
 import { quote } from "../gocompat/fmt.ts";
 import { isNotExist } from "../gocompat/os.ts";
 import { base, clean, dir, join } from "../gocompat/path.ts";
+import { markerName, markerOnlyError } from "./reportfolder.ts";
 import { usageError } from "./usage.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -134,6 +135,9 @@ function requireNewOrEmpty(absolute: string, shown: string): void {
     throw usageError(
       `cannot read --output-dir ${quote(shown)}: ${errorMessage(err)}`,
     );
+  }
+  if (entries.length === 1 && entries[0] === markerName) {
+    throw markerOnlyError(absolute, shown);
   }
   if (entries.length > 0) {
     throw usageError(

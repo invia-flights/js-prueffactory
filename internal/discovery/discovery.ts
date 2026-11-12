@@ -72,6 +72,13 @@ export interface File {
   contextID: string;
 }
 
+// DiscoveryLimitation is a gap in what Discovery read, such as a pattern it
+// did not expand.
+export interface DiscoveryLimitation {
+  readonly reason_code: string;
+  readonly message: string;
+}
+
 // Package is a folder with a package.json outside node_modules, Test data
 // and Build output.
 export class Package {
@@ -92,6 +99,11 @@ export class Package {
   // dependencies: another package manager, or an npm workspace. Everything
   // that needs the installed dependencies is unsupported too.
   installUnsupported: Unsupported | null = null;
+  // lockfileUnsupported is set when the Checks that read the npm lockfile on
+  // the host cannot: the lockfile is over 16 MiB or no regular file, or the
+  // package.json is over 16 MiB. package.install and the Checks that need
+  // only the installed tree are not affected by the lockfile.
+  lockfileUnsupported: Unsupported | null = null;
   // nodeChoice is the Node version and image variant the package runs on,
   // where they came from, and whether the version is unsupported.
   nodeChoice: NodeChoice = newNodeChoice();
@@ -109,6 +121,10 @@ export class Package {
   // initServiceRefs lists the Init services that prepare a Service the
   // package's suites may use, one per Init service (see InitServiceRef).
   initServiceRefs: InitServiceRef[] = [];
+  // limitations are the gaps Discovery found in what it read for this
+  // package, each with a fixed reason code and text. The Report lists them
+  // and list-checks shows them next to the package's Context.
+  limitations: DiscoveryLimitation[] = [];
   // files holds the files whose nearest enclosing package this is.
   files: File[] = [];
 
