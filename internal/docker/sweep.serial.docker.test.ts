@@ -8,6 +8,7 @@ import { type TestContext, test } from "node:test";
 import { tempDir } from "../testkit/fs.testutil.ts";
 
 import { Driver, env, locate, rfc3339 } from "./driver.ts";
+import { processNamespace, processStart } from "./procid.ts";
 import { docker, never, realDriver } from "./realdocker.testutil.ts";
 
 type Kind = "volume" | "network" | "container";
@@ -22,8 +23,11 @@ function plant(
   host: string,
   pid: number,
   deadline: Date,
+  // start is the start time the labels name for the process; "" names none.
+  start = processStart(pid) ?? "",
 ): string {
   const name = `jspf-${runID}-planted`;
+  const namespace = processNamespace();
   const labels = [
     "--label",
     "js-prueffactory.run-id=" + runID,
@@ -34,6 +38,12 @@ function plant(
     "--label",
     "js-prueffactory.deadline=" + rfc3339(deadline),
   ];
+  if (start !== "") {
+    labels.push("--label", "js-prueffactory.pid-start=" + start);
+  }
+  if (namespace !== undefined) {
+    labels.push("--label", "js-prueffactory.pid-namespace=" + namespace);
+  }
   const args =
     kind === "container"
       ? ["create", "--name", name, ...labels, image, "true"]
@@ -85,10 +95,11 @@ test("the sweep removes leftovers of dead Runs and spares live ones", async (t) 
     deadline: Date,
     wantGone: boolean,
     why: string,
+    start?: string,
   ): void => {
     all.push({
       kind,
-      name: plant(t, kind, image, id, h, pid, deadline),
+      name: plant(t, kind, image, id, h, pid, deadline, start),
       wantGone,
       why,
     });
@@ -102,7 +113,7 @@ test("the sweep removes leftovers of dead Runs and spares live ones", async (t) 
       me,
       new Date(now.getTime() - 60_000),
       true,
-      "past its deadline, even though its process runs",
+      "another host and past its deadline, even though its process number runs here",
     );
     add(
       kind,
@@ -112,6 +123,36 @@ test("the sweep removes leftovers of dead Runs and spares live ones", async (t) 
       new Date(now.getTime() + hour),
       true,
       "from this host, process gone",
+      "1",
+    );
+    add(
+      kind,
+      `20250101T000000Z-reused-${nonce}${k}`,
+      host,
+      me,
+      new Date(now.getTime() + hour),
+      true,
+      "from this host, and the process under its number started at another time",
+      "1",
+    );
+    add(
+      kind,
+      `20250101T000000Z-slept-${nonce}${k}`,
+      host,
+      me,
+      new Date(now.getTime() - hour),
+      false,
+      "past its deadline, but its process runs on this host",
+    );
+    add(
+      kind,
+      `20250101T000000Z-old-${nonce}${k}`,
+      host,
+      dead,
+      new Date(now.getTime() + hour),
+      false,
+      "an older build, without a start time: judged by its deadline only",
+      "",
     );
     add(
       kind,
@@ -129,7 +170,7 @@ test("the sweep removes leftovers of dead Runs and spares live ones", async (t) 
       dead,
       new Date(now.getTime() + hour),
       false,
-      "another host, so its process cannot be judged",
+      "another host, so its process cannot be judged, and its deadline has not passed",
     );
   }
   // A cache volume has a cache label and no run label: never touched.

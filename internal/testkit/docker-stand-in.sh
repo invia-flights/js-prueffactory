@@ -150,6 +150,10 @@ list_kind() {
       lab "$d/labels" js-prueffactory.pid
       line="$line|$val"
       lab "$d/labels" js-prueffactory.deadline
+      line="$line|$val"
+      lab "$d/labels" js-prueffactory.pid-start
+      line="$line|$val"
+      lab "$d/labels" js-prueffactory.pid-namespace
       echo "$line|$val"
     else
       echo "$n"

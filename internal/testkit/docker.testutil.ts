@@ -325,6 +325,26 @@ export class StandInDocker {
     );
   }
 
+  /**
+   * plant makes a container, network or volume exist as a Run of an earlier
+   * time left it, with the labels the test states. It is not a call: the
+   * record does not show it.
+   */
+  plant(
+    kind: "container" | "network" | "volume",
+    name: string,
+    labels: Readonly<Record<string, string>>,
+  ): void {
+    const dir = join(this.#state, kind.slice(0, 1), name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "labels"),
+      Object.entries(labels)
+        .map(([k, v]) => `${k}=${v}\n`)
+        .join(""),
+    );
+  }
+
   /** calls returns every call so far as its argument list, in order. */
   calls(): string[][] {
     return readRecords(join(this.#state, "calls"));

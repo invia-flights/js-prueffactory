@@ -3,31 +3,37 @@ import {
   LabelDeadline,
   LabelHost,
   LabelPID,
+  LabelPIDNamespace,
+  LabelPIDStart,
   LabelRunID,
   trimSpace,
 } from "./common.ts";
 import type { Driver } from "./driver.ts";
+import { type ProcessView, realProcesses } from "./procid.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
 
-// PidAlive says whether a process of this host runs.
-export type PidAlive = (pid: number) => boolean;
-
 // sweepLeftovers removes the containers, networks and volumes that dead Runs
-// left behind. A resource of another Run is removed when its deadline has
-// passed, or when it comes from host and its process ID no longer runs.
-// Resources of live Runs, cache volumes (they carry no run label) and anything
-// that is not ours are never touched, and neither is a resource of the Run
-// this Driver belongs to.
+// left behind. A resource is abandoned when its Run's process is known to be
+// dead, or when its deadline has passed and the process is not known to be
+// alive. A live process that the sweep can judge protects its resources past
+// the deadline: a laptop that slept during a Run must not lose that Run's
+// containers to the next Run. The sweep can judge a process only when the
+// labels say it ran on this host in this process namespace and name its start
+// time (see judge). Resources of a Run of an older build, without the start
+// time, are judged by their deadline only. Cache volumes (they carry no run
+// label) and anything that is not ours are never touched, and neither is a
+// resource of the Run this Driver belongs to.
 //
-// pidAlive may be left out; processRunning is used then. It returns what was
-// removed and, after trying everything, an error naming what failed.
+// processes may be left out; the processes of this machine are used then. It
+// returns what was removed and, after trying everything, an error naming what
+// failed.
 export async function sweepLeftovers(
   d: Driver,
   signal: AbortSignal,
   now: Date,
   host: string,
-  pidAlive: PidAlive = processRunning,
+  processes: ProcessView = realProcesses(),
 ): Promise<SweepResult> {
   const label = (key: string): string => `{{.Label "${key}"}}`;
   const fieldList = [
@@ -35,6 +41,8 @@ export async function sweepLeftovers(
     label(LabelHost),
     label(LabelPID),
     label(LabelDeadline),
+    label(LabelPIDStart),
+    label(LabelPIDNamespace),
   ].join("|");
   // Containers go first, because a container can hold on to a volume.
   const kinds: { name: string; list: string[]; rm: string[] }[] = [
@@ -88,15 +96,17 @@ export async function sweepLeftovers(
     const doomed: string[] = [];
     for (const line of out.toString().split("\n")) {
       const parts = trimSpace(line).split("|");
-      const [id, runID, ownerHost, pid, deadline] = parts;
+      const [id, runID, ownerHost, pid, deadline, start, namespace] = parts;
       if (
-        parts.length !== 5 ||
+        parts.length !== 7 ||
         id === undefined ||
         id === "" ||
         runID === undefined ||
         ownerHost === undefined ||
         pid === undefined ||
-        deadline === undefined
+        deadline === undefined ||
+        start === undefined ||
+        namespace === undefined
       ) {
         continue;
       }
@@ -105,10 +115,16 @@ export async function sweepLeftovers(
       }
       if (
         abandoned(
-          { host: ownerHost, pid: atoiOrZero(pid), deadline },
+          {
+            host: ownerHost,
+            pid: atoiOrZero(pid),
+            deadline,
+            start,
+            namespace,
+          },
           now,
           host,
-          pidAlive,
+          processes,
         )
       ) {
         doomed.push(id);
@@ -144,27 +160,60 @@ export interface SweepResult {
 }
 
 // ResourceOwner is what the labels of a resource say about the Run behind it.
+// start and namespace are empty for a label that is absent.
 interface ResourceOwner {
   readonly host: string;
   readonly pid: number;
   readonly deadline: string;
+  readonly start: string;
+  readonly namespace: string;
 }
 
-// abandoned reports whether the Run behind the resource is dead: its deadline
-// has passed, or it ran on this host under a process ID that no longer runs.
-// Labels that cannot be read never make a resource look abandoned on their
-// own; without a readable deadline only the process check applies.
+// judge says what is known about the process of a Run: "alive", "dead" or
+// "unknown". It is known only when the process number means something here:
+// the labels name this host and this process namespace (on macOS neither side
+// has one), and the Run labelled the start time of its process. A number whose
+// process started at another time is the number of another process, and the
+// Run is dead.
+function judge(
+  o: ResourceOwner,
+  host: string,
+  processes: ProcessView,
+): "alive" | "dead" | "unknown" {
+  if (
+    o.host !== host ||
+    o.pid <= 0 ||
+    o.start === "" ||
+    o.namespace !== (processes.namespace ?? "")
+  ) {
+    return "unknown";
+  }
+  const look = processes.look(o.pid);
+  if (!look.running) {
+    return "dead";
+  }
+  if (look.start === undefined) {
+    return "unknown";
+  }
+  return look.start === o.start ? "alive" : "dead";
+}
+
+// abandoned reports whether the Run behind the resource is gone: its process
+// is known to be dead, or its deadline has passed and its process is not known
+// to be alive. A deadline that cannot be read never makes a resource look
+// abandoned on its own.
 function abandoned(
   o: ResourceOwner,
   now: Date,
   host: string,
-  pidAlive: PidAlive,
+  processes: ProcessView,
 ): boolean {
-  const dl = parseRFC3339(o.deadline);
-  if (dl !== undefined && now.getTime() > dl) {
-    return true;
+  const verdict = judge(o, host, processes);
+  if (verdict !== "unknown") {
+    return verdict === "dead";
   }
-  return o.host === host && o.pid > 0 && !pidAlive(o.pid);
+  const dl = parseRFC3339(o.deadline);
+  return dl !== undefined && now.getTime() > dl;
 }
 
 // parseRFC3339 reads a time as Go's time.Parse(time.RFC3339) does, in
@@ -177,17 +226,6 @@ function parseRFC3339(s: string): number | undefined {
   }
   const t = Date.parse(s);
   return Number.isNaN(t) ? undefined : t;
-}
-
-// processRunning reports whether a process with the given ID exists. A process
-// that belongs to another user still counts as running.
-export function processRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
 }
 
 // goneAlready reports whether a failed removal only says the resource no
