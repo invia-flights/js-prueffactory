@@ -394,12 +394,12 @@ export async function eslintRunOf(
   checkID: string,
 ): Promise<{ run: ESLintRun } | { failed: Result }> {
   const shared = input.shared ?? newShared();
-  let started = false;
+  const ran = { started: false };
   const o = await shared.do<ESLintOutcome>(
     signal,
     "eslint/" + input.context.id,
     async (s) => {
-      started = true;
+      ran.started = true;
       const [run, failed, unreadable] = await runESLintContainer(
         s,
         input,
@@ -422,7 +422,7 @@ export async function eslintRunOf(
       ];
     },
   );
-  if (o.timedOutIn !== "" && !started) {
+  if (o.timedOutIn !== "" && !ran.started) {
     return {
       failed: {
         status: StatusTimedOut,

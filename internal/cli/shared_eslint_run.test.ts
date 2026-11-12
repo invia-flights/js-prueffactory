@@ -57,17 +57,16 @@ test(
     );
 
     // The Check that started the run ran into its own limit as today.
-    const started = r.report.checks.find(
-      (c) => c.status === "timed_out" && /time limit of/.test(c.reason ?? ""),
+    const started = readers.filter((id) =>
+      reasonOf(r, id).startsWith("the Check ran into its time limit of "),
     );
-    assert.ok(started, "a Check that hit its own limit");
+    assert.equal(started.length, 1, "one Check hit its own limit");
     for (const id of readers) {
-      const e = executionOf(r, id);
-      assert.equal(e?.reason_code, "timeout", id);
-      if (e === started) continue;
+      assert.equal(executionOf(r, id)?.reason_code, "timeout", id);
+      if (id === started[0]) continue;
       assert.equal(
         reasonOf(r, id),
-        `the shared run hit its time limit in ${started.check_id}`,
+        `the shared run hit its time limit in ${started[0] ?? ""}`,
         id,
       );
     }
