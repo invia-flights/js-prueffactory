@@ -1,7 +1,9 @@
 // The toolset cache volume (Go: toolvolume.go): the npm tools of one toolset
 // version, installed once with `npm ci` and reused by every later Run on the
 // same Docker host. Its name, labels and completion marker are the Go
-// build's, so a Run of either build reuses what the other installed.
+// build's, so a Run of either build reuses what the other installed. The lock
+// that protects the install is a container in the daemon (see
+// ../docker/lock.ts), so every Run on the daemon sees it.
 import {
   type ContainerResult,
   type Driver,
@@ -9,14 +11,8 @@ import {
   LabelToolsetVersion,
 } from "../docker/driver.ts";
 import { background, withTimeout } from "../gocompat/context.ts";
-import { join } from "../gocompat/path.ts";
 import { trimSpace } from "../gocompat/strings.ts";
-import {
-  type Duration,
-  durationString,
-  millisecond,
-  minute,
-} from "../gocompat/time.ts";
+import { type Duration, durationString, minute } from "../gocompat/time.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { Helm, type HelmBinary } from "../toolset/helm.ts";
 import {
@@ -25,9 +21,11 @@ import {
   npmManifestBytes,
 } from "../toolset/npmtools.ts";
 import { version as toolsetVersion } from "../toolset/all.ts";
+import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
+import { imageRef } from "../toolset/toolset.ts";
 import { helmChecksumMarker, helmInstallScript, MountPath } from "./helm.ts";
 import { defaultLimits, type Limits } from "../limits/limits.ts";
-import { acquire } from "./lock.ts";
+import { type HeldLock, LockBusyError, takeLock } from "../docker/lock.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 export { HelmBin, MountPath } from "./helm.ts";
@@ -47,13 +45,11 @@ export const ToolBin = MountPath + "/node_modules";
 
 /** Config says what ensure works on. */
 export interface Config {
-  /** docker is the Run's driver. The install and holding containers belong to the Run; the volume does not. */
+  /** docker is the Run's driver. The install, holding and lock containers belong to the Run; the volume does not. */
   docker: Driver;
-  /** cacheDir is the host folder of js-prueffactory's cache. The lock file lives there. */
-  cacheDir: string;
   /** version is the toolset version; the default is the toolset's own. */
   version?: string;
-  /** image is the pinned Node image that installs the tools (repository@digest). */
+  /** image is the pinned Node image that installs the tools and that the lock containers are made from (repository@digest). */
   image?: string;
   /** helm is the Helm release to install; tests feed a wrong checksum with it. */
   helm?: HelmBinary;
@@ -89,12 +85,28 @@ function isDeadlineError(err: unknown): boolean {
   return false;
 }
 
-const lockFile = (cfg: Config): string => join(cfg.cacheDir, "toolset.lock");
+/**
+ * pinnedImage is the pinned Node image (repository@digest) that installs the
+ * toolset and that its lock containers are made from, or "" when the toolset
+ * has none.
+ */
+export function pinnedImage(): string {
+  const img = nodeImage(DefaultNodeMajor, VariantDebian);
+  return img === undefined ? "" : imageRef(img);
+}
+
+/** lockName is the name of the lock container of a toolset version. */
+export function lockName(version: string): string {
+  return "jspf-lock-toolset-" + version;
+}
 
 /**
  * ensure returns the toolset volume of the toolset version, filling it first
- * if it does not exist yet. It works under a host-side lock, so Runs that
- * start at the same time never fill the same volume twice. It also keeps the
+ * if it does not exist yet. It works under the lock container of the toolset
+ * version, so Runs on one daemon that start at the same time never fill the
+ * same volume twice. A Run that gives up waiting for the lock throws the
+ * LockBusyError, and any other failure of the lock step is an Error with its
+ * own cause. It also keeps the
  * volume in use by the Run until the Run's cleanup, and removes the toolset
  * volumes of other versions that nothing uses.
  */
@@ -110,11 +122,21 @@ export async function ensure(
   const name = volumeName(version);
   const d = cfg.docker;
 
-  logf(`waiting for the toolset lock in ${cfg.cacheDir}`);
-  let l;
+  const limits = cfg.limits ?? defaultLimits;
+  logf(`waiting for the toolset lock ${lockName(version)}`);
+  let l: HeldLock;
   try {
-    l = await acquire(signal, lockFile(cfg), cfg.limits);
+    l = await takeLock(d, signal, {
+      name: lockName(version),
+      image: cfg.image ?? "",
+      stepMs: limits.toolsetStepMs,
+      pollMs: limits.daemonLockPollMs,
+      warn: logf,
+    });
   } catch (err) {
+    if (err instanceof LockBusyError) {
+      throw err;
+    }
     throw new Error(`toolset lock: ${errorMessage(err)}`, { cause: err });
   }
   try {
@@ -148,10 +170,10 @@ export async function ensure(
     // binary version cannot remove it between this install and the Checks'
     // use.
     await d.hold(signal, "toolset-hold", cfg.image ?? "", name, MountPath);
-    await removeOtherVersions(signal, cfg, name, logf);
+    await removeOtherVersions(signal, cfg, name, logf, false);
     return vol;
   } finally {
-    l.release();
+    await l.release();
   }
 }
 
@@ -286,10 +308,11 @@ async function install(
  * at the start of a Run, whether or not the Run needs the toolset at all. It
  * never removes the current version's volume, and `docker volume rm` leaves
  * any volume that a container uses, so a volume held by a live Run stays. It
- * works under the same lock as ensure, so it cannot remove the volume of a
- * Run that is just creating it and has not held it yet. If another Run holds
- * the lock (it may be installing for minutes), this one does not wait: that
- * Run's ensure does the cleanup itself. It never fails the Run.
+ * takes the lock of the version whose volume it removes, so it cannot remove
+ * the volume of a Run that is just creating it and has not held it yet. If
+ * another Run holds that lock (it may be installing for minutes), this one
+ * waits a few seconds, then leaves that volume: that Run's own ensure does
+ * the cleanup. It never fails the Run.
  */
 export async function cleanOtherVersions(
   signal: AbortSignal,
@@ -300,58 +323,70 @@ export async function cleanOtherVersions(
     cfg.version === undefined || cfg.version === ""
       ? toolsetVersion()
       : cfg.version;
-  const wait = withTimeout(
-    signal,
-    BigInt((cfg.limits ?? defaultLimits).cleanupLockWaitMs) * millisecond,
-  );
-  let l;
-  try {
-    l = await acquire(wait.signal, lockFile(cfg), cfg.limits);
-  } catch {
-    if (!signal.aborted) {
-      logf("not cleaning up old toolset volumes now: the toolset lock is busy");
-    }
-    return;
-  } finally {
-    wait.cancel();
-  }
-  try {
-    await removeOtherVersions(signal, cfg, volumeName(version), logf);
-  } finally {
-    l.release();
-  }
+  await removeOtherVersions(signal, cfg, volumeName(version), logf, true);
 }
 
 /**
- * removeOtherVersions removes the toolset volumes of other toolset versions.
- * Docker refuses to remove a volume that a container uses, and such a volume
- * belongs to a live Run, so it is left alone.
+ * removeOtherVersions removes the toolset volumes of other toolset versions,
+ * each under the lock of its own version. Docker refuses to remove a volume
+ * that a container uses, and such a volume belongs to a live Run, so it is
+ * left alone. The lock containers are made from the pinned Node image, which
+ * a Run that has not prepared yet may still miss: `pull` makes sure of it
+ * before the first lock, and only when there is a volume to remove.
  */
 async function removeOtherVersions(
   signal: AbortSignal,
   cfg: Config,
   keep: string,
   logf: (line: string) => void,
+  pull: boolean,
 ): Promise<void> {
+  const d = cfg.docker;
+  const limits = cfg.limits ?? defaultLimits;
   let names: string[];
   try {
-    names = await cfg.docker.listVolumes(signal, `label=${LabelCache}=toolset`);
+    names = await d.listVolumes(signal, `label=${LabelCache}=toolset`);
   } catch (err) {
     logf(`warning: cannot list toolset volumes: ${errorMessage(err)}`);
     return;
   }
+  let pulled = !pull;
   for (const n of names) {
     if (n === keep || !n.startsWith(volumePrefix)) {
       continue;
     }
     try {
-      if (await cfg.docker.removeVolumeIfUnused(signal, n)) {
-        logf(`removed the toolset volume ${n} of another version`);
+      if (!pulled) {
+        await d.pull(signal, cfg.image ?? "");
+        pulled = true;
+      }
+      const l = await takeLock(d, signal, {
+        name: lockName(n.slice(volumePrefix.length)),
+        image: cfg.image ?? "",
+        stepMs: limits.cleanupLockWaitMs,
+        pollMs: limits.daemonLockPollMs,
+        warn: logf,
+      });
+      try {
+        if (await d.removeVolumeIfUnused(signal, n)) {
+          logf(`removed the toolset volume ${n} of another version`);
+        }
+      } finally {
+        await l.release();
       }
     } catch (err) {
-      logf(
-        `warning: cannot remove the toolset volume ${n} of another version: ${errorMessage(err)}`,
-      );
+      if (signal.aborted) {
+        return;
+      }
+      if (err instanceof LockBusyError) {
+        logf(
+          `not cleaning up the toolset volume ${n} of another version now: its toolset lock is busy`,
+        );
+      } else {
+        logf(
+          `warning: cannot remove the toolset volume ${n} of another version: ${errorMessage(err)}`,
+        );
+      }
     }
   }
 }

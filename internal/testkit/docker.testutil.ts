@@ -59,6 +59,17 @@ export interface Answer {
   /** oomKilled sets OOMKilled in the container's state. */
   readonly oomKilled?: boolean;
   /**
+   * fills makes a container that ends with exit 0 leave the volumes it mounts
+   * for writing filled, as an install does. A volume stays filled.
+   */
+  readonly fills?: boolean;
+  /**
+   * filledOnly makes the container exit 0 when every volume it mounts is
+   * filled and with the answer's exit code otherwise, as the probe of the
+   * toolset volume does. Without a mounted volume it never exits 0.
+   */
+  readonly filledOnly?: boolean;
+  /**
    * files are what `docker cp CONTAINER:PATH -` copies out of the container:
    * the absolute path in the container and the bytes.
    */
@@ -258,6 +269,12 @@ function writeAnswer(dir: string, a: Answer, pattern: string): void {
   }
   if (a.oomKilled === true) {
     writeFileSync(join(dir, "oom"), "");
+  }
+  if (a.fills === true) {
+    writeFileSync(join(dir, "fills"), "");
+  }
+  if (a.filledOnly === true) {
+    writeFileSync(join(dir, "filled-only"), "");
   }
   for (const [path, bytes] of Object.entries(a.files ?? {})) {
     const file = join(dir, "files", path);
