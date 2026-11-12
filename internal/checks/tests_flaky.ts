@@ -25,8 +25,7 @@ import {
 } from "../resultset/types.ts";
 import { newFinding, newMetric } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { redactedOneLine, redactedShorten } from "./cut_redacted.ts";
-import { shorten } from "./cut_text.ts";
+import { redactedOneLine, redactedQuotedTitle } from "./cut_redacted.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -541,9 +540,9 @@ function flakyFinding(
 
   let message: string;
   if (failedIn.length > 0) {
-    message = `The test ${quote(redactedShorten(input.redactor, title, 200))} passed in run ${passedIn.join(", ")} and failed, or never ran because of a failed hook, in run ${failedIn.join(", ")}, of ${String(obs.length)} runs of the same Snapshot. `;
+    message = `The test ${redactedQuotedTitle(input.redactor, title)} passed in run ${passedIn.join(", ")} and failed, or never ran because of a failed hook, in run ${failedIn.join(", ")}, of ${String(obs.length)} runs of the same Snapshot. `;
   } else {
-    message = `The test ${quote(redactedShorten(input.redactor, title, 200))} only passed after Mocha retried it, in run ${retried.join(", ")}. `;
+    message = `The test ${redactedQuotedTitle(input.redactor, title)} only passed after Mocha retried it, in run ${retried.join(", ")}. `;
   }
   message +=
     "Every run used the same Working copy and fresh Services, so the cause is in the test or in what it reads from outside, such as the clock, timers, random values, the order of files or leftovers in its own package folder. Find what differs between the runs before you change the code under test.";
@@ -563,10 +562,7 @@ function flakyFinding(
     kind: KindDefect,
     severity: SeverityWarning,
     confidence: ConfidenceConfirmed,
-    title: shorten(
-      `Flaky test: ${redactedShorten(input.redactor, redactedOneLine(input.redactor, title, 100), 100)} (runs: ${words.join(", ")})`,
-      200,
-    ),
+    title: `Flaky test: ${redactedQuotedTitle(input.redactor, title, 100)} (runs: ${words.join(", ")})`,
     message,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(testsFlakyID),
@@ -615,16 +611,10 @@ function noteFinding(
     kind: KindHint,
     severity: SeverityNote,
     confidence: ConfidenceConfirmed,
-    title: shorten(
+    title:
       "Test found in only some runs: " +
-        redactedShorten(
-          input.redactor,
-          redactedOneLine(input.redactor, title, 100),
-          100,
-        ),
-      200,
-    ),
-    message: `The test ${quote(redactedShorten(input.redactor, title, 200))} was found in run ${runNumbers(inRuns)} but not in run ${runNumbers(notIn)} of the same Snapshot. Tests that a file generates when it loads can differ between runs, so it is not reported as a Flaky test and its outcomes are not compared.`,
+      redactedQuotedTitle(input.redactor, title, 100),
+    message: `The test ${redactedQuotedTitle(input.redactor, title)} was found in run ${runNumbers(inRuns)} but not in run ${runNumbers(notIn)} of the same Snapshot. Tests that a file generates when it loads can differ between runs, so it is not reported as a Flaky test and its outcomes are not compared.`,
     locations: [input.location("primary", file, 0, 0)],
     reproduction: input.reproduction(testsFlakyID),
     limitations: [],

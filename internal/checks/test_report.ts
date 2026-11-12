@@ -3,10 +3,10 @@
 // everything an agent needs to fix it, the project's own command to re-run
 // it included.
 import { RunnerMocha, RunnerNodeTest } from "../discovery/discovery.ts";
-import { quote as goQuote } from "../gocompat/fmt.ts";
 import { clean, ext, isAbs, join } from "../gocompat/path.ts";
 import { quoteMeta } from "../gocompat/quotemeta.ts";
 import { compareBytes, fields, trimSpace } from "../gocompat/strings.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   ConfidenceConfirmed,
@@ -26,8 +26,9 @@ import {
 } from "../resultset/types.ts";
 import { newFinding, newTestCase } from "../resultset/zero.ts";
 import {
+  redactedErrorText,
   redactedOneLine,
-  redactedShorten,
+  redactedQuotedTitle,
   redactedTail,
 } from "./cut_redacted.ts";
 import { shorten } from "./cut_text.ts";
@@ -299,6 +300,11 @@ export function explainNeverRun(
   return true;
 }
 
+/** shownScope is a scope for a trusted field: a quoted title, or the root scope. */
+function shownScope(redactor: Redactor, scope: string): string {
+  return scope === "" ? "the root scope" : redactedQuotedTitle(redactor, scope);
+}
+
 function quoteScope(scope: string): string {
   return scope === "" ? "the root scope" : `"${scope}"`;
 }
@@ -531,8 +537,8 @@ function testFinding(
     severity: SeverityError,
     confidence: ConfidenceConfirmed,
     gate: true,
-    title: "Test fails: " + redactedShorten(input.redactor, t.fullTitle, 200),
-    message: `The test ${goQuote(t.fullTitle)} fails: ${redactedShorten(input.redactor, redactedOneLine(input.redactor, msg, 400), 400)}`,
+    title: "Test fails: " + redactedQuotedTitle(input.redactor, t.fullTitle),
+    message: `The test ${redactedQuotedTitle(input.redactor, t.fullTitle)} fails: ${redactedErrorText(input.redactor, msg, 400)}`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     expected: err.expected,
     actual: err.actual,
@@ -611,9 +617,8 @@ function hookFinding(
     severity: SeverityError,
     confidence: ConfidenceConfirmed,
     gate: true,
-    title:
-      "A test hook fails: " + redactedShorten(input.redactor, h.title, 200),
-    message: `The hook ${h.title} failed in ${quoteScope(h.scope)}: ${redactedOneLine(input.redactor, msg, 400)}. The tests it guards did not run; they are reported as never run, not as failures.`,
+    title: "A test hook fails: " + redactedQuotedTitle(input.redactor, h.title),
+    message: `The hook ${redactedQuotedTitle(input.redactor, h.title)} failed in ${shownScope(input.redactor, h.scope)}: ${redactedErrorText(input.redactor, msg, 400)}. The tests it guards did not run; they are reported as never run, not as failures.`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(testsExistingID),
     limitations: [],
@@ -709,7 +714,9 @@ function fileFailureFinding(
     gate: true,
     title: title + ": " + shownPath(file),
     message: trimSpace(
-      what(shownPath(file)) + " " + redactedOneLine(input.redactor, first, 300),
+      what(shownPath(file)) +
+        " " +
+        redactedErrorText(input.redactor, first, 300),
     ),
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(testsExistingID),

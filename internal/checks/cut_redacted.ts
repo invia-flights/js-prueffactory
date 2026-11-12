@@ -6,8 +6,9 @@
 //
 // The helpers of cut_text.ts cut raw text. They stay for the Checks that have
 // not moved yet, and the helpers here take over from them one Check at a time.
-import { fields } from "../gocompat/strings.ts";
+import { cutUTF8, fields, utf8Length } from "../gocompat/strings.ts";
 import type { Redactor } from "../redact/redact.ts";
+import { quote, withoutControls } from "../resultset/quote.ts";
 import { cutBytes, lastBytes, shorten, tail } from "./cut_text.ts";
 
 /** redacted is s with every value the Redactor knows replaced. */
@@ -57,4 +58,66 @@ export function redactedOneLine(
   n: number,
 ): string {
   return shorten(fields(redacted(redactor, s)).join(" "), n);
+}
+
+// Format characters (Cf): the bidi controls and the zero-width characters.
+// A title in a code span that held one would read differently from its bytes.
+const formatCharacters = /\p{Cf}/gu;
+
+/**
+ * oneLineOfProjectText is project text made safe to show in a trusted field,
+ * before any cut: the known secrets replaced, control and format characters
+ * dropped, and every run of white space (line breaks of every kind included)
+ * one space.
+ */
+function oneLineOfProjectText(redactor: Redactor, s: string): string {
+  return fields(
+    withoutControls(redacted(redactor, s)).replace(formatCharacters, ""),
+  ).join(" ");
+}
+
+/** maxQuotedTitleBytes is the most a quoted title takes, its delimiters included. */
+export const maxQuotedTitleBytes = 200;
+
+/**
+ * redactedQuotedTitle is the free text of a test (a title, a scope) for a
+ * trusted field (title, message, reason): the redacted text on one line as a
+ * Markdown code span of at most max bytes (200 unless the title of the
+ * Finding has less room), the delimiters included, with "..." where the text was cut. A long run of backticks in the
+ * text makes a long delimiter, so the text is cut shorter until the span fits.
+ * The full text belongs in the test case and in Evidence.
+ */
+export function redactedQuotedTitle(
+  redactor: Redactor,
+  title: string,
+  max = maxQuotedTitleBytes,
+): string {
+  const line = oneLineOfProjectText(redactor, title);
+  const floor = 8;
+  let room = max;
+  for (;;) {
+    const kept =
+      utf8Length(line) > room ? cutUTF8(line, room - 3) + "..." : line;
+    const span = quote(kept);
+    const excess = utf8Length(span) - max;
+    if (excess <= 0 || room <= floor) {
+      return span;
+    }
+    room = Math.max(floor, room - excess);
+  }
+}
+
+/**
+ * redactedErrorText is the text of an error, a warning or a tool for the
+ * message of a Finding: the redacted text on one line, without control and
+ * format characters, cut to about n bytes with "..." where it was cut. The
+ * full text belongs in Evidence. n is at most 497, so that the text stays
+ * within 500 bytes.
+ */
+export function redactedErrorText(
+  redactor: Redactor,
+  s: string,
+  n: number,
+): string {
+  return shorten(oneLineOfProjectText(redactor, s), Math.min(n, 497));
 }
