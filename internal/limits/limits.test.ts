@@ -150,7 +150,7 @@ test("the entry script passes no table of limits", () => {
     join(root, "cmd", "js-prueffactory", "main.ts"),
     "utf8",
   );
-  const call = /await main\(([\s\S]*?)\n\);/.exec(entry)?.[1] ?? "";
+  const call = /= main\(([\s\S]*?)\n\);/.exec(entry)?.[1] ?? "";
   // args, environment lookup, stdout, stderr, signal: five parameters.
   assert.equal(call.split(",").filter((p) => p.trim() !== "").length, 5, call);
   assert.doesNotMatch(entry, /limits/i);

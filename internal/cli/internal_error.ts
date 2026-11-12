@@ -3,7 +3,7 @@
 // holds and gives exit code 3, so that exit code 1 always means a Gate.
 import type { Writable } from "node:stream";
 
-import { RunFailure } from "../engine/failure.ts";
+import { ExpectedFailure } from "../failure/failure.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { GoError } from "../gocompat/os.ts";
 import { cleanUp, defaultCleanupLimitMs } from "../lastresort/lastresort.ts";
@@ -51,7 +51,7 @@ export async function internalErrorExit(
  */
 export function isExpectedFailure(err: unknown): boolean {
   return (
-    err instanceof RunFailure ||
+    err instanceof ExpectedFailure ||
     err instanceof TooLargeError ||
     err instanceof InvalidReportError ||
     err instanceof GoError
@@ -59,12 +59,13 @@ export function isExpectedFailure(err: unknown): boolean {
 }
 
 /**
- * failureExit is the end for an error that stops a command: a usage error
- * prints its message on one line; any other error is an internal error.
+ * failureExit is the end for an error that stops a command: a usage error or
+ * an expected failure prints its message on one line; any other error is an
+ * internal error.
  */
 export function failureExit(err: unknown, stderr: Writable): Promise<number> {
-  if (err instanceof UsageError) {
-    stderr.write(`js-prueffactory: ${err.message}\n`);
+  if (err instanceof UsageError || isExpectedFailure(err)) {
+    stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
     return Promise.resolve(ExitInternalError);
   }
   return internalErrorExit(err, stderr);

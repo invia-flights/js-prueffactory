@@ -5,7 +5,8 @@
 // other files.
 import { lstatSync, readdirSync } from "node:fs";
 
-import { pathError } from "../gocompat/os.ts";
+import { ExpectedFailure } from "../failure/failure.ts";
+import { GoError, pathError } from "../gocompat/os.ts";
 import { base, dir, join } from "../gocompat/path.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import type { Manager } from "../lockfile/detect.ts";
@@ -226,7 +227,12 @@ function* discovering(root: string): Steps<Project> {
       yield;
     }
   } catch (e) {
-    throw new Error("discovery: " + errorMessage(e), { cause: e });
+    // A folder or file that cannot be read is for the user to fix; anything
+    // else is a bug.
+    const message = "discovery: " + errorMessage(e);
+    throw e instanceof GoError
+      ? new ExpectedFailure(message, { cause: e })
+      : new Error(message, { cause: e });
   }
   files.sort((a, b) => compareBytes(a.path, b.path));
   yield;
