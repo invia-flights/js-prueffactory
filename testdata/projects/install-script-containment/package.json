@@ -1,0 +1,13 @@
+{
+  "name": "install-script-containment",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: no dependencies, but its install scripts try to write into the shared npm cache, record the order they run in and print the mounts of their container.",
+  "scripts": {
+    "preinstall": "node scripts/step.js preinstall",
+    "install": "node scripts/step.js install",
+    "postinstall": "node scripts/step.js postinstall",
+    "prepare": "node scripts/step.js prepare",
+    "postprepare": "node scripts/step.js postprepare"
+  }
+}
