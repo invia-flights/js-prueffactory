@@ -144,6 +144,7 @@ export async function executeAll(
 
     const workers = announceParallelism(r);
     linkAfter(jobs);
+    let executionsStarted = 0;
     const start = async (j: Job): Promise<ExecResult> => {
       let res = blockedByPrerequisite(r, j.p);
       // The Preparation phase has finished when a Docker execution starts.
@@ -157,6 +158,7 @@ export async function executeAll(
       } else if (lostImage !== undefined) {
         res = imagePullFailed(r, j.p, lostImage);
       } else {
+        executionsStarted++;
         res = await execute(r, signal, budget.signal, j.p, j.needsDocker);
       }
       r.finish(j.p, res);
@@ -196,6 +198,15 @@ export async function executeAll(
       skip,
       failed,
     );
+    if (
+      jobs.length > 0 &&
+      executionsStarted === 0 &&
+      budget.signal.aborted &&
+      !signal.aborted
+    ) {
+      // The Report is full of budget_exhausted; say why on screen.
+      r.log.print("warning: the Budget ended during Preparation; no Check ran");
+    }
     jobs.forEach((j, i) => {
       const res = out[i];
       if (res !== undefined) {

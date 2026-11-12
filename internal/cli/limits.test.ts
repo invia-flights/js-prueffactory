@@ -189,6 +189,37 @@ test(
 );
 
 test(
+  "the Budget that a CI_JOB_TIMEOUT counted from the start of the job leaves is the Budget of the Report",
+  { timeout: testTimeout },
+  async (t) => {
+    const original = copyProject(t, "typed-js-handlers");
+    const startedAt = new Date(Date.now() - 3600_000)
+      .toISOString()
+      .replace(/\.\d+Z$/, "Z");
+
+    const r = await standInRun(
+      t,
+      ["test", original],
+      {},
+      {
+        env: { CI_JOB_TIMEOUT: "3930", CI_JOB_STARTED_AT: startedAt },
+        // The reserve takes all of the Budget but a millisecond: no work.
+        limits: { reserveMs: 20_000, minimumWorkMs: 1 },
+      },
+    );
+
+    // 3930 s minus an hour and a little minus five minutes: about 29 s.
+    assert.equal(r.report.run.budget_source, "ci_job_timeout", r.stderr);
+    assert.ok(
+      r.report.run.budget_seconds >= 20 && r.report.run.budget_seconds <= 30,
+      String(r.report.run.budget_seconds),
+    );
+    r.docker.assertNothingLeft();
+    assert.deepEqual(check(r.reportDir), []);
+  },
+);
+
+test(
   "a Budget that ends mid-Run keeps the results of the Checks that finished, marks the rest budget_exhausted, leaves the reserve for the Report and cleans up",
   { timeout: testTimeout },
   async (t) => {
