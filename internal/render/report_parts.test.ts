@@ -194,7 +194,7 @@ describe("the Service details", () => {
     assert.deepEqual(rest, []);
     assert.equal(
       line,
-      "- ``a`b`` (redis): blocked, needs &lt;script&gt; and \\[x\\](http://evil.example) # not a heading; declared `redis:8`",
+      "- ``a`b`` (redis): blocked, needs &lt;script&gt; and \\[x\\](http\\://evil.example) # not a heading; declared `redis:8`",
     );
   });
 });
