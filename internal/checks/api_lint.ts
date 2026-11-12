@@ -57,6 +57,7 @@ import {
 import { selected } from "./selection.ts";
 import { shownPath } from "./shown_text.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const apiLintID = "api.lint";
 const reasonNotParseable = "file_not_parseable";
@@ -365,7 +366,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     if (found === undefined) {
       continue;
     }
-    findings.push(...found);
+    appendAll(findings, found);
 
     if (copy !== null) {
       limitations.push({

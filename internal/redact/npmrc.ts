@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 
 import { compareBytes } from "../gocompat/strings.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 const base64Alphabet =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -192,7 +193,7 @@ export function snapshotNpmrcValues(dir: string): NpmrcValue[] {
       return;
     }
     try {
-      out.push(...npmrcValues(readFileSync(p)));
+      appendAll(out, npmrcValues(readFileSync(p)));
     } catch {
       // unreadable: nothing to collect
     }

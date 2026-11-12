@@ -28,6 +28,7 @@ import { newLimitation } from "../resultset/zero.ts";
 import { shownByteString } from "./lockfile_support.ts";
 import { shownWord } from "./shown_text.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** advisory is one vulnerability that affects one locked package version. */
 export interface Advisory {
@@ -334,7 +335,7 @@ export function interpretOSV(report: Uint8Array, lock: Lock): Advisory[] {
   let out: Advisory[] = [];
   for (const packages of parseReport(trimmed)) {
     for (const p of packages) {
-      out.push(...advisoriesOf(p, lock));
+      appendAll(out, advisoriesOf(p, lock));
     }
   }
   // The same package version can show up in several results.

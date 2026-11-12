@@ -71,6 +71,30 @@ export default defineConfig(
       "regexp/no-super-linear-move": "error",
     },
   },
+  // A spread in a call puts every element on the stack, and V8 gives up at
+  // about 120,000: `push(...rows)` of a project-sized array ends the Check as
+  // "the Check panicked". Code that handles project data appends in a loop
+  // (appendAll of internal/gocompat/append.ts, Go's append(s, t...)). A call
+  // whose spread is a short list that the code itself builds is silenced on
+  // its line with the reason. Tests build their own data and are exempt.
+  {
+    ignores: ["**/*.test.ts", "**/*.testutil.ts", "eslint.config.js"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression > SpreadElement.arguments",
+          message:
+            "A spread argument overflows the stack for a long array: append in a loop (appendAll) or, for a short list the code builds itself, silence this line with the reason.",
+        },
+        {
+          selector: "NewExpression > SpreadElement.arguments",
+          message:
+            "A spread argument overflows the stack for a long array: pass the array itself.",
+        },
+      ],
+    },
+  },
   // The helpers: CommonJS scripts at the language level of the oldest project
   // Node major. `no-undef` is on here (tsc does not check them), so the
   // globals of Node that they use are listed.

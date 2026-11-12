@@ -49,6 +49,7 @@ import type { SuiteEvents } from "./test_events.ts";
 import { oneLine, projectRel } from "./test_report.ts";
 import { unsupportedTests } from "./tests_existing.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
  * hasTestFileProbe says whether package.install probes the package's suites:
@@ -100,7 +101,7 @@ export function projectWithProbedTestFiles(
 ): [Project, Context] {
   const files: TestFile[] = [];
   for (const id of contextIDs) {
-    files.push(...probedTestFiles(s, id));
+    appendAll(files, probedTestFiles(s, id));
   }
   const view = proj.withTestFiles(files);
   if (view === proj) {
@@ -373,7 +374,7 @@ export async function addTestFileProbe(
   const suites = pkg.tests?.suites ?? [];
   for (const [i, suite] of suites.entries()) {
     if (suite.runner === RunnerNodeTest) {
-      all.push(...nodeTestFilesOf(pkg, suite));
+      appendAll(all, nodeTestFilesOf(pkg, suite));
       continue;
     }
     if (suite.runner !== RunnerMocha || signal.aborted) {
@@ -400,7 +401,7 @@ export async function addTestFileProbe(
       }
       continue;
     }
-    all.push(...answer.testFiles(pkg, suite.origin));
+    appendAll(all, answer.testFiles(pkg, suite.origin));
   }
   input.shared?.put(testFilesKey(input.context.id), { files: all });
   const moved = input.project.movedTestFiles(pkg, all);
