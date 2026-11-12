@@ -1,0 +1,450 @@
+// The hostile corpus (spec 15, ticket 23): every input of the audit that once
+// crashed or stalled the tool, at full size, generated into a temporary
+// project at test time so the repository holds no junk files. Each case runs
+// `list-checks` through the real program, `bin/js-prueffactory.js` as a child
+// process, with a heap limit of 512 MB and a time limit of 20 seconds, and
+// asserts exit code 0 and the row, Limitation or service that the case's
+// ticket defines. The two inputs whose damage comes after Discovery, a file
+// nested too deep for the Checks that walk it and a folder name too long for
+// the run ID, also go through a Run against the stand-in docker. A new reader of project files that recurses on depth the
+// project controls, does quadratic work or loads a file without a cap fails
+// here: add its hostile input to the table.
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, test, type TestContext } from "node:test";
+
+import { check } from "../../dev/reportcheck/main.ts";
+import { tempDir } from "../../internal/cli/cli.testutil.ts";
+import {
+  applicabilityAt,
+  type ListJSON,
+  rowOf,
+} from "../../internal/cli/listchecks.testutil.ts";
+import { standInEnv } from "../../internal/cli/standin_run.testutil.ts";
+import { standInDocker } from "../../internal/testkit/docker.testutil.ts";
+import { startProgram } from "../../internal/testkit/process.testutil.ts";
+
+// The limits of the ticket. The time limit is generous against the second or
+// so that a case takes: a reader that stalls takes minutes or never ends.
+const heapMb = 512;
+const timeLimitMs = 20_000;
+
+type Files = Record<string, string>;
+
+/** Hostile is one input: the project it makes and what list-checks shows. */
+interface Hostile {
+  /** name says what the input is, with the audit's finding ID. */
+  readonly name: string;
+  /** files are the project's files. */
+  readonly files: Files;
+  /** folder is the name of the project's folder; default "demo". */
+  readonly folder?: string;
+  /** check asserts the listing. */
+  readonly check: (l: ListJSON) => void;
+}
+
+const brackets = (n: number): string => "[".repeat(n) + "]".repeat(n);
+
+const nestedDefaults = (levels: number): string =>
+  "${A:-".repeat(levels) + "redis:7" + "}".repeat(levels);
+
+/** composeImage is a compose file with one service whose image is the value. */
+const composeImage = (image: string): Files => ({
+  "docker-compose.yml": `services:\n  cache:\n    image: ${image}\n`,
+});
+
+/** serviceNames are the names of the compose services the listing shows. */
+const serviceNames = (l: ListJSON): string[] => l.services.map((s) => s.name);
+
+/** rootPackage is the Context of the package at the project's root. */
+function rootPackage(l: ListJSON) {
+  const c = l.contexts.find((x) => x.kind === "package" && x.path === ".");
+  assert.ok(c, "no Context for the root package");
+  return c;
+}
+
+/** scriptProject is a package whose test script is the given text. */
+const scriptProject = (script: string): Files => ({
+  "package.json": JSON.stringify({ name: "demo", scripts: { test: script } }),
+  "test/a.js": "",
+});
+
+/** aliasBomb is a billion-laughs compose file: nine levels of nine aliases. */
+function aliasBomb(): string {
+  let text = "x-a0: &a0 [x, x, x, x, x, x, x, x, x]\n";
+  for (let i = 1; i <= 9; i++) {
+    const refs = Array<string>(9)
+      .fill(`*a${String(i - 1)}`)
+      .join(", ");
+    text += `x-a${String(i)}: &a${String(i)} [${refs}]\n`;
+  }
+  return text + "services:\n  web:\n    image: redis:7\n    command: *a9\n";
+}
+
+// The rows that the three Checks which read YAML and JSON files show for a
+// project that holds a schema, a manifest and an OpenAPI file and nothing
+// hostile: every case that adds a file to it expects the same rows.
+const readers = ["schema.compile", "api.lint", "repository.kubernetes"];
+const base: Files = {
+  "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+  "schemas/user.schema.json": JSON.stringify({
+    $schema: "http://json-schema.org/draft-07/schema#",
+    type: "object",
+  }),
+  "k8s/deploy.yaml":
+    "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n",
+  "api/openapi.yaml":
+    "openapi: 3.0.3\ninfo:\n  title: demo\n  version: '1'\npaths: {}\n",
+};
+
+function readersStayApplicable(l: ListJSON): void {
+  for (const id of readers) {
+    assert.equal(applicabilityAt(l, id, "project")[0], "applicable", id);
+  }
+}
+
+const deepTree = (depth: number): Files => {
+  const files: Files = {};
+  let dir = "";
+  for (let i = 0; i < depth; i++) {
+    dir += "a/";
+    files[dir + "t.js"] = "";
+  }
+  files[dir + "zzz.js"] = "";
+  return files;
+};
+
+const corpus: readonly Hostile[] = [
+  {
+    name: "P1: a YAML file of 5,000 opening and 5,000 closing brackets",
+    files: { ...base, "data.yaml": brackets(5000) + "\n" },
+    check: readersStayApplicable,
+  },
+  {
+    name: "P1: a JSON file of 5,000 nested arrays",
+    files: { ...base, "data.json": brackets(5000) },
+    check: readersStayApplicable,
+  },
+  {
+    name: "P1: a JSON Schema file, a Kubernetes manifest and an OpenAPI file nested 5,000 levels",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "schema.yaml": `$schema: https://json-schema.org/draft/2020-12/schema\nx: ${brackets(5000)}\n`,
+      "k8s/deploy.yaml": `apiVersion: v1\nkind: ConfigMap\ndata: ${brackets(5000)}\n`,
+      "openapi.json": `{"openapi":"3.0.3","x":${brackets(5000)}}`,
+    },
+    check: readersStayApplicable,
+  },
+  {
+    name: "N1: a compose file that repeats one key 8,000 times",
+    files: {
+      "package.json": "{}",
+      "docker-compose.yml": "image: postgres:17-alpine\n".repeat(8000),
+    },
+    check: (l) => {
+      assert.deepEqual(serviceNames(l), []);
+    },
+  },
+  {
+    name: "N2: a compose file with 100,000 different keys",
+    files: {
+      "package.json": "{}",
+      "docker-compose.yml": Array.from(
+        { length: 100_000 },
+        (_, i) => `key${String(i)}: value${String(i)}\n`,
+      ).join(""),
+    },
+    check: (l) => {
+      assert.deepEqual(serviceNames(l), []);
+    },
+  },
+  {
+    name: "N2: a .mocharc.yml with 100,000 different keys",
+    files: {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { test: "mocha" },
+      }),
+      ".mocharc.yml": Array.from(
+        { length: 100_000 },
+        (_, i) => `key${String(i)}: value${String(i)}\n`,
+      ).join(""),
+      "test/a.js": "",
+    },
+    check: (l) => {
+      assert.equal(rootPackage(l).tests?.unsupported, null);
+    },
+  },
+  {
+    name: "N4: a compose value nested 4,000 levels",
+    files: {
+      "docker-compose.yml": `services:\n  db:\n    image: postgres:17\n    environment:\n      A: ${brackets(4000)}\n`,
+    },
+    check: (l) => {
+      assert.deepEqual(serviceNames(l), ["db"]);
+    },
+  },
+  {
+    name: "N4: a compose map key nested 4,000 levels",
+    files: {
+      "docker-compose.yml": `services:\n  db:\n    image: postgres:17\n    environment:\n      ? ${brackets(4000)}\n      : x\n`,
+    },
+    check: (l) => {
+      assert.deepEqual(serviceNames(l), []);
+    },
+  },
+  {
+    name: "G4: a test script of mocha and 18 brace groups",
+    files: scriptProject("mocha " + "{a,b}".repeat(18)),
+    check: (l) => {
+      const c = rootPackage(l);
+      assert.deepEqual(
+        c.tests?.suites.map((s) => s.runner),
+        ["mocha"],
+      );
+      assert.deepEqual(
+        c.limitations.map((x) => x.reason_code),
+        ["test_file_patterns_too_complex"],
+      );
+    },
+  },
+  {
+    name: "G4: a test script glob of 14 `**` segments over a deep tree",
+    files: {
+      ...scriptProject(
+        `mocha ${Array.from({ length: 14 }, () => "**/a").join("/")}/zzz.js`,
+      ),
+      ...deepTree(24),
+    },
+    check: (l) => {
+      assert.deepEqual(
+        rootPackage(l).tests?.suites.map((s) => s.runner),
+        ["mocha"],
+      );
+    },
+  },
+  {
+    name: "G4: a test script of 8,000 steps",
+    files: scriptProject(
+      Array.from({ length: 8000 }, () => "eslint .").join(" && ") + " && mocha",
+    ),
+    check: (l) => {
+      assert.equal(
+        rootPackage(l).tests?.unsupported?.reason,
+        "the test script has more than 200 steps",
+      );
+      const a = rowOf(l, "tests.existing").applicability.find(
+        (x) => x.kind === "package",
+      );
+      assert.equal(
+        a?.reason,
+        "unsupported: the test script has more than 200 steps",
+      );
+    },
+  },
+  {
+    name: "G4: a 160 KB compose image value full of `${`",
+    files: composeImage("${".repeat(80_000)),
+    check: (l) => {
+      const s = l.services.find((x) => x.name === "cache");
+      assert.equal(s?.started, false);
+    },
+  },
+  {
+    name: "G4: a compose image of `${A:-...}` nested 20,000 levels",
+    files: composeImage(nestedDefaults(20_000)),
+    check: (l) => {
+      const s = l.services.find((x) => x.name === "cache");
+      assert.equal(s?.started, false);
+      assert.ok(
+        s.reason.includes("nested deeper than 32 levels"),
+        s.reason.slice(0, 300),
+      );
+    },
+  },
+  {
+    name: "X6: a `workspaces` pattern of 12 `**` segments and a package 18 folders deep",
+    files: {
+      "package.json": JSON.stringify({
+        name: "root",
+        private: true,
+        workspaces: [`${"**/".repeat(12)}other`],
+      }),
+      [`${"a/".repeat(18)}pkg/package.json`]: JSON.stringify({
+        name: "deep",
+        version: "1.0.0",
+      }),
+      [`${"a/".repeat(18)}pkg/index.js`]: "",
+    },
+    check: (l) => {
+      assert.ok(l.contexts.length >= 1);
+    },
+  },
+  {
+    name: "N3: a .gitlab-ci.yml with `stages: [.inf, build]`",
+    files: {
+      "package.json": "{}",
+      ".gitlab-ci.yml":
+        "stages: [.inf, build]\nbuild:\n  stage: build\n  script:\n    - npm ci\n",
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.gitlab-ci", "project")[0],
+        "applicable",
+      );
+    },
+  },
+  {
+    name: "N8: a compose file whose aliases expand without end",
+    files: {
+      "docker-compose.yml": aliasBomb(),
+      "docker-compose.override.yml":
+        "services:\n  cache:\n    image: redis:7\n",
+    },
+    check: (l) => {
+      assert.deepEqual(serviceNames(l), ["cache"]);
+    },
+  },
+  {
+    name: "N8: a compose file with a value that contains itself",
+    files: {
+      "docker-compose.yml":
+        "services:\n  web:\n    image: redis:7\n    command: &a [*a]\n",
+      "docker-compose.override.yml":
+        "services:\n  cache:\n    image: redis:7\n",
+    },
+    check: (l) => {
+      assert.deepEqual(serviceNames(l), ["cache"]);
+    },
+  },
+  {
+    name: "C6: a project in a folder with a 240-letter name",
+    files: { "package.json": JSON.stringify({ name: "demo" }) },
+    folder: "p".repeat(240),
+    check: (l) => {
+      assert.ok(l.contexts.length >= 1);
+    },
+  },
+];
+
+/** writeProject writes the files into a new folder and returns its path. */
+function writeProject(
+  t: TestContext,
+  h: { files: Files; folder?: string },
+): string {
+  const dir = join(tempDir(t), h.folder ?? "demo");
+  mkdirSync(dir, { recursive: true });
+  for (const [name, content] of Object.entries(h.files)) {
+    const p = join(dir, name);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, content);
+  }
+  return dir;
+}
+
+// Four child processes at a time: each case takes a second or two, and the
+// fast tests of the other files run next to this one.
+describe(
+  "the hostile corpus: list-checks survives every input",
+  { concurrency: 4 },
+  () => {
+    for (const h of corpus) {
+      test(h.name, async (t) => {
+        const dir = writeProject(t, h);
+        const program = startProgram(t, {
+          args: ["list-checks", dir, "--format", "json"],
+          env: { PATH: tempDir(t), TMPDIR: tempDir(t) },
+          execArgv: [`--max-old-space-size=${String(heapMb)}`],
+          timeoutMs: timeLimitMs,
+        });
+
+        const r = await program.result;
+
+        assert.equal(r.timedOut, false, "list-checks ran into the time limit");
+        assert.equal(r.code, 0, `exit ${String(r.code)}, stderr ${r.stderr}`);
+        assert.equal(r.stderr, "");
+        h.check(JSON.parse(r.stdout) as ListJSON);
+      });
+    }
+  },
+);
+
+/** RunCase is one input that also goes through a Run. */
+interface RunCase {
+  readonly name: string;
+  readonly files: Files;
+  readonly folder?: string;
+  /** only is the Selection of the Run. */
+  readonly only: string;
+  /** check asserts the Limitations of the Report and the run ID. */
+  readonly check: (report: {
+    run: { id: string };
+    limitations: { reason_code: string; path: string; message: string }[];
+  }) => void;
+}
+
+const runs: readonly RunCase[] = [
+  {
+    name: "P1: a Run on YAML and JSON files nested 5,000 levels names them in one Limitation",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "schema.yaml": `$schema: https://json-schema.org/draft/2020-12/schema\nx: ${brackets(5000)}\n`,
+      "k8s/deploy.yaml": `apiVersion: v1\nkind: ConfigMap\ndata: ${brackets(5000)}\n`,
+      "openapi.json": `{"openapi":"3.0.3","x":${brackets(5000)}}`,
+    },
+    only: "schema.compile,api.lint,repository.kubernetes",
+    check: (report) => {
+      const deep = report.limitations.filter(
+        (l) => l.reason_code === "document_too_deep",
+      );
+      assert.ok(deep.length >= 1, JSON.stringify(report.limitations));
+      for (const l of deep) {
+        assert.ok(
+          l.message.includes("nest deeper than 1,000 levels"),
+          l.message,
+        );
+      }
+    },
+  },
+  {
+    name: "C6: a Run on a project in a folder with a 240-letter name has a run ID of at most 62 characters",
+    files: { "package.json": JSON.stringify({ name: "demo" }) },
+    folder: "p".repeat(240),
+    only: "repository.gitlab-ci",
+    check: (report) => {
+      assert.ok(report.run.id.length <= 62, report.run.id);
+    },
+  },
+];
+
+describe(
+  "the hostile corpus: a Run survives the inputs that need one",
+  { concurrency: 2 },
+  () => {
+    for (const h of runs) {
+      test(h.name, async (t) => {
+        const dir = writeProject(t, h);
+        const docker = standInDocker(t, {});
+        const program = startProgram(t, {
+          args: ["test", dir, "--only", h.only],
+          env: standInEnv(t, docker, tempDir(t)),
+          execArgv: [`--max-old-space-size=${String(heapMb)}`],
+          timeoutMs: timeLimitMs,
+        });
+
+        const r = await program.result;
+
+        assert.equal(r.timedOut, false, "the Run ran into the time limit");
+        assert.equal(r.code, 0, `exit ${String(r.code)}, stderr ${r.stderr}`);
+        const reportDir = r.stdout.trim();
+        assert.deepEqual(check(reportDir), []);
+        h.check(
+          JSON.parse(
+            readFileSync(join(reportDir, "report.json"), "utf8"),
+          ) as Parameters<RunCase["check"]>[0],
+        );
+      });
+    }
+  },
+);
