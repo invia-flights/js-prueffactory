@@ -227,15 +227,14 @@ test("a hanging suite keeps its recorded results when the Budget ends", async (t
   });
 
   // The last 60 seconds of a Budget are kept for the Report, which leaves
-  // 20 seconds for the install and the suite.
-  const r = await realRun(t, [
-    "test",
-    original,
-    "--only",
-    existing,
-    "--budget",
-    "80s",
-  ]);
+  // 20 seconds for the install and the suite. The smallest Budget is the
+  // reserve plus the work time of the table of limits; the table shortens
+  // the work time so that a Budget of 80 seconds is allowed.
+  const r = await realRun(
+    t,
+    ["test", original, "--only", existing, "--budget", "80s"],
+    { limits: { minimumWorkMs: 10_000 } },
+  );
 
   assert.equal(r.code, 2, r.stderr);
   const s = full(r);

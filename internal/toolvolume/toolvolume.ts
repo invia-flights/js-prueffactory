@@ -156,6 +156,9 @@ export async function ensure(
           await d.removeVolumeIfUnused(background(), name);
         } catch {
           // the next Run's createLabelled and probe deal with it
+          d.warn(
+            `warning: could not remove the half-filled toolset volume ${name}`,
+          );
         }
         throw err;
       }

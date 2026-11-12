@@ -112,6 +112,12 @@ export interface CallAnswer extends Answer {
    * what exists. The other fields of the answer are not used.
    */
   readonly slow?: boolean;
+  /**
+   * times limits the answer to the first N calls that match: a call that
+   * fails once and then works. Later matching calls go on to the next answer
+   * or to the default.
+   */
+  readonly times?: number;
 }
 
 /** Daemon is what the daemon reports about itself. */
@@ -332,6 +338,12 @@ export class StandInDocker {
       writeAnswer(join(scen, "calls", pad(i)), c, c.match);
       if (c.slow === true) {
         writeFileSync(join(scen, "calls", pad(i), "slow"), "");
+      }
+      if (c.times !== undefined) {
+        writeFileSync(
+          join(scen, "calls", pad(i), "times"),
+          `${String(c.times)}\n`,
+        );
       }
     });
     const containers: ContainerAnswer[] = [

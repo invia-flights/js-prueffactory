@@ -33,7 +33,6 @@ import {
   fastLookupFailure,
   fields,
   hardening,
-  joinErrors,
   LabelDeadline,
   LabelHost,
   LabelPID,
@@ -63,7 +62,14 @@ import {
   startService,
 } from "./service.ts";
 import type { ProcessView } from "./procid.ts";
-import { type SweepResult, sweepLeftovers } from "./sweep.ts";
+import {
+  type Leftover,
+  type Leftovers,
+  leftoverLines,
+  noLeftovers,
+  type ResourceKind,
+} from "./leftovers.ts";
+import { goneAlready, type SweepResult, sweepLeftovers } from "./sweep.ts";
 import { type File, tarFiles } from "./tar.ts";
 import { TarFileStream } from "./tarread.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -262,6 +268,40 @@ export class ContainerOutputLost extends Error {
   }
 }
 
+// CliFailed is what a CLI call throws when it exits with a non-zero code. line
+// is the last line of the call's stderr, trimmed: the daemon's own words.
+export class CliFailed extends Error {
+  readonly line: string;
+  constructor(message: string, line: string) {
+    super(message);
+    this.name = "CliFailed";
+    this.line = line;
+  }
+}
+
+// PullFailed is what pull throws for an image that is not there and could not
+// be pulled. line is what the daemon said last. permanent is true for an answer
+// that will not change when the pull is tried again: the image does not exist
+// or access to it is denied.
+export class PullFailed extends Error {
+  readonly ref: string;
+  readonly line: string;
+  readonly permanent: boolean;
+  constructor(ref: string, line: string, cause: unknown) {
+    super(`cannot pull ${ref}: ${errorMessage(cause)}`, { cause });
+    this.name = "PullFailed";
+    this.ref = ref;
+    this.line = line;
+    this.permanent = permanentPullAnswer.test(line);
+  }
+}
+
+// permanentPullAnswer matches the daemon's and registries' words for an image
+// that does not exist or that the caller may not pull. Anything else, such as a
+// 5xx answer, a timeout or a lost connection, may pass.
+const permanentPullAnswer =
+  /\b(?:manifest unknown|name unknown|not found|no such image|does not exist|access denied|denied|unauthorized|forbidden)\b/i;
+
 // lostAttachPollMs is how often the driver asks whether a container whose
 // attach ended has ended.
 const lostAttachPollMs = 250;
@@ -309,6 +349,8 @@ export class Driver {
   readonly #exe: string;
   readonly #env: NodeJS.ProcessEnv | undefined;
   readonly #seq: Counter;
+  readonly #warn: (message: string) => void;
+  #leftovers: Leftovers = noLeftovers;
   readonly scope: Scope;
 
   // new Driver(exe, env) is Go's docker.New: the CLI at exe, running with the
@@ -318,6 +360,7 @@ export class Driver {
     environment: readonly string[] | undefined,
     scope: Scope = { runID: "", host: "", pid: 0, deadline: new Date(0) },
     seq: Counter = { n: 0 },
+    warn: (message: string) => void = () => undefined,
   ) {
     this.#exe = exe;
     this.#env =
@@ -330,16 +373,35 @@ export class Driver {
             }),
           );
     this.#seq = seq;
+    this.#warn = warn;
     this.scope = scope;
   }
 
-  // withScope returns a Driver whose resources belong to the Run of scope.
-  withScope(scope: Scope): Driver {
+  // warn says that a cleanup call failed. The Driver has no log of its own;
+  // the one that gave it a warn function (withScope) decides where it goes.
+  // The text carries only names this Driver built.
+  warn(message: string): void {
+    this.#warn(message);
+  }
+
+  // leftoverLines are the last lines of stderr for the resources that the
+  // Run's last cleanup could not remove: the list and the command that
+  // removes everything with the Run's label. Empty when nothing stayed.
+  leftoverLines(): string[] {
+    return leftoverLines(this.runFilter(), this.#leftovers);
+  }
+
+  // withScope returns a Driver whose resources belong to the Run of scope. A
+  // cleanup call of that Driver that fails is reported to warn.
+  withScope(
+    scope: Scope,
+    warn: (message: string) => void = () => undefined,
+  ): Driver {
     const env =
       this.#env === undefined
         ? undefined
         : Object.entries(this.#env).map(([k, v]) => `${k}=${v ?? ""}`);
-    return new Driver(this.#exe, env, scope, this.#seq);
+    return new Driver(this.#exe, env, scope, this.#seq, warn);
   }
 
   // name returns the name of a run-owned resource: jspf-<run-id>-<suffix>.
@@ -493,8 +555,10 @@ export class Driver {
       });
     }
     if (code !== 0) {
-      throw new Error(
-        `docker ${args.slice(0, 2).join(" ")} failed (exit ${String(code)}): ${lastLine(Buffer.concat(errb).toString())}`,
+      const line = lastLine(Buffer.concat(errb).toString());
+      throw new CliFailed(
+        `docker ${args.slice(0, 2).join(" ")} failed (exit ${String(code)}): ${line}`,
+        line,
       );
     }
     return Buffer.concat(out);
@@ -557,8 +621,9 @@ export class Driver {
     return info;
   }
 
-  // pull makes sure an image is present locally. Images are pulled by digest,
-  // so an image that exists is exactly the pinned one.
+  // pull makes sure an image is present locally, with one attempt to pull it.
+  // Images are pulled by digest, so an image that exists is exactly the pinned
+  // one. A failed pull throws PullFailed; the Preparation phase tries again.
   async pull(signal: AbortSignal, ref: string): Promise<void> {
     try {
       await this.output(signal, [
@@ -577,9 +642,11 @@ export class Driver {
     try {
       await this.output(signal, ["pull", "--quiet", ref]);
     } catch (err) {
-      throw new Error(`cannot pull ${ref}: ${errorMessage(err)}`, {
-        cause: err,
-      });
+      throw new PullFailed(
+        ref,
+        err instanceof CliFailed ? err.line : errorMessage(err),
+        err,
+      );
     }
   }
 
@@ -805,7 +872,9 @@ export class Driver {
   }
 
   // removeContainer removes a container with its anonymous volumes, with its
-  // own 30-second limit, whatever the caller's signal says.
+  // own 30-second limit, whatever the caller's signal says. A failure is
+  // reported to warn and not thrown: the cleanup at the end of the Run tries
+  // again.
   async removeContainer(name: string): Promise<void> {
     try {
       await this.output(AbortSignal.timeout(30_000), [
@@ -814,8 +883,10 @@ export class Driver {
         "--volumes",
         name,
       ]);
-    } catch {
-      // best effort, as in Go
+    } catch (err) {
+      if (!goneAlready(err)) {
+        this.warn(`warning: could not remove container ${name}`);
+      }
     }
   }
 
@@ -830,8 +901,10 @@ export class Driver {
         "2",
         name,
       ]);
-    } catch {
-      // best effort, as in Go
+    } catch (err) {
+      if (!goneAlready(err)) {
+        this.warn(`warning: could not stop container ${name}`);
+      }
     }
   }
 
@@ -935,46 +1008,86 @@ export class Driver {
   }
 
   // removeRunResources removes every container, network and volume that
-  // carries this Run's label. It ignores the caller's cancellation, so a
-  // cancelled Run still cleans up, and has a limit of two minutes.
+  // carries this Run's label, one by one. It ignores the caller's
+  // cancellation, so a cancelled Run still cleans up, and has a limit of two
+  // minutes. A call that fails is reported to warn with the resource's name
+  // and the resource is kept as a leftover (leftoverLines); the method does
+  // not throw for it.
   async removeRunResources(): Promise<void> {
     const signal = AbortSignal.timeout(120_000);
-    const errs: Error[] = [];
-    const kinds: [string[], string[]][] = [
+    const left: Leftover[] = [];
+    const unlisted: ResourceKind[] = [];
+    // --format names the resources: warnings and the leftover list carry
+    // names, not IDs. --quiet stays so that the listing is one name per line
+    // on any CLI.
+    const filter = this.runFilter();
+    const kinds: [ResourceKind, string[], string[]][] = [
       [
-        ["ps", "--all", "--quiet", "--filter", this.runFilter()],
+        "container",
+        [
+          "ps",
+          "--all",
+          "--quiet",
+          "--filter",
+          filter,
+          "--format",
+          "{{.Names}}",
+        ],
         ["rm", "--force", "--volumes"],
       ],
       [
-        ["network", "ls", "--quiet", "--filter", this.runFilter()],
+        "network",
+        [
+          "network",
+          "ls",
+          "--quiet",
+          "--filter",
+          filter,
+          "--format",
+          "{{.Name}}",
+        ],
         ["network", "rm"],
       ],
       [
-        ["volume", "ls", "--quiet", "--filter", this.runFilter()],
+        "volume",
+        [
+          "volume",
+          "ls",
+          "--quiet",
+          "--filter",
+          filter,
+          "--format",
+          "{{.Name}}",
+        ],
         ["volume", "rm", "--force"],
       ],
     ];
-    for (const [list, rm] of kinds) {
-      let ids: string[];
+    for (const [kind, list, rm] of kinds) {
+      let names: string[];
       try {
-        ids = fields((await this.output(signal, list)).toString());
-      } catch (err) {
-        errs.push(err as Error);
+        names = fields((await this.output(signal, list)).toString());
+      } catch {
+        this.warn(`warning: could not list the ${kind}s of this Run`);
+        unlisted.push(kind);
         continue;
       }
-      if (ids.length === 0) {
-        continue;
-      }
-      try {
-        await this.output(signal, [...rm, ...ids]);
-      } catch (err) {
-        errs.push(err as Error);
+      for (const name of names) {
+        if (!volumeName.test(name)) {
+          // Not a name this Driver built, so not something to pass on.
+          continue;
+        }
+        try {
+          await this.output(signal, [...rm, name]);
+        } catch (err) {
+          if (goneAlready(err)) {
+            continue;
+          }
+          this.warn(`warning: could not remove ${kind} ${name}`);
+          left.push({ kind, name });
+        }
       }
     }
-    const err = joinErrors(errs);
-    if (err !== undefined) {
-      throw err;
-    }
+    this.#leftovers = { left, unlisted };
   }
 
   // The methods below live in cache.ts, service.ts and sweep.ts, like the Go

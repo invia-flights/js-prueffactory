@@ -93,6 +93,12 @@ export interface InputFields {
   shared: Shared | null;
   /** limits is the table of time limits of the Run; defaultLimits when left out. */
   limits: Readonly<Limits>;
+  /**
+   * imagePullFailures are the images the Preparation phase could not pull,
+   * by reference, with the daemon's last line. A Service whose image is among
+   * them cannot start.
+   */
+  imagePullFailures: ReadonlyMap<string, string>;
 }
 
 /** Input is everything a Check execution may use. */
@@ -119,6 +125,7 @@ export class Input implements InputFields {
   selection: Selection | null = null;
   shared: Shared | null = null;
   limits: Readonly<Limits> = defaultLimits;
+  imagePullFailures: ReadonlyMap<string, string> = new Map();
   /**
    * suiteIndex says which suite of the package's tests the Input is bound to
    * (see forSuite). Zero for an Input that was not bound.

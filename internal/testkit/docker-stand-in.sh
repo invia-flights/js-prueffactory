@@ -183,7 +183,7 @@ list_kind() {
         tok=${rest%%'}}'*}
         rest=${rest#*'}}'}
         case "$tok" in
-        .ID | .Name) out="$out$n" ;;
+        .ID | .Name | .Names) out="$out$n" ;;
         .Label\ \"*)
           key=${tok#*\"}
           lab "$d/labels" "${key%\"*}"
@@ -207,6 +207,20 @@ for f in "$A"/calls/*; do
   read -r pat <"$f/match"
   case "$*" in
   $pat)
+    # An answer for the first N calls only: mkdir takes one of N tokens atomically.
+    if [ -f "$f/times" ]; then
+      read -r _times <"$f/times"
+      _n=1
+      _took=0
+      while [ "$_n" -le "$_times" ]; do
+        if mkdir "$S/times-${f##*/}-$_n" 2>/dev/null; then
+          _took=1
+          break
+        fi
+        _n=$((_n + 1))
+      done
+      [ "$_took" = 1 ] || continue
+    fi
     if [ -f "$f/slow" ]; then
       read -r delay <"$f/delay"
       sleep "$delay"

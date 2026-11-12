@@ -3,6 +3,7 @@ import { cpSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import type { Limits } from "../limits/limits.ts";
 import { type Scenario } from "../testkit/docker.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import {
@@ -31,9 +32,12 @@ function run(
   t: TestContext,
   scenario: Scenario,
   only: string,
+  limits: Partial<Limits> = {},
 ): Promise<StandInRun> {
   const original = copyProject(t, "typed-js-handlers");
-  return standInRun(t, ["test", original, "--only", only], scenario);
+  return standInRun(t, ["test", original, "--only", only], scenario, {
+    limits,
+  });
 }
 
 function checkOf(r: StandInRun, id: string): StandInRun["report"]["checks"][0] {
@@ -146,23 +150,23 @@ test("a Snapshot that cannot be copied into its container gives every container 
   assert.deepEqual(r.docker.created().networks, []);
 });
 
-test("one image that cannot be pulled gives every container Check an infrastructure error and writes the Report", async (t) => {
-  // Spec 16 changes this: three attempts, then only the Checks that need the
-  // image end without a result and the Run goes on. Its ticket changes this
-  // test.
+test("when no image can be pulled every container Check gets an infrastructure error and the Report is written", async (t) => {
+  // One image that cannot be pulled costs only its own Checks (image_pull.test.ts);
+  // the Preparation fails as a whole only when none could be pulled.
   const r = await run(
     t,
     {
       calls: [
-        { match: "image inspect *gitleaks*", exit: 1 },
+        { match: "image inspect *", exit: 1 },
         {
-          match: "pull --quiet *gitleaks*",
+          match: "pull --quiet *",
           exit: 1,
           stderr: "Error response from daemon: pull access denied\n",
         },
       ],
     },
     preparation,
+    { pullRetryFirstMs: 20, pullRetrySecondMs: 20 },
   );
 
   assertPreparationFailed(

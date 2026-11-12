@@ -216,7 +216,12 @@ test(
         reportDir,
       ],
       {},
-      { env: { TMPDIR: tmp } },
+      {
+        env: { TMPDIR: tmp },
+        // The smallest Budget is the reserve plus the work time; the table
+        // shortens both so that a Budget of a second is allowed.
+        limits: { reserveMs: 500, minimumWorkMs: 500 },
+      },
     );
 
     assert.equal(r.code, 3, r.stderr);

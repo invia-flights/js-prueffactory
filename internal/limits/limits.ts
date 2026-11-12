@@ -18,6 +18,8 @@ export interface Limits {
   registryMs: number;
   /** reserveMs is the end of the Budget kept for writing the Report. */
   reserveMs: number;
+  /** minimumWorkMs is the work time that the smallest Budget has beyond the reserve. */
+  minimumWorkMs: number;
   /** exitGraceMs is how long a test process gets to exit after its reporter finished. */
   exitGraceMs: number;
   /** hardStopGraceMs is how long a Run stopped by a second interrupt waits for its work before it cleans up a last time. */
@@ -44,6 +46,10 @@ export interface Limits {
   serviceReadyMs: number;
   /** servicePollMs is how often the probe of a test Service runs. */
   servicePollMs: number;
+  /** pullRetryFirstMs is the wait after the first failed attempt to pull an image. */
+  pullRetryFirstMs: number;
+  /** pullRetrySecondMs is the wait after the second failed attempt to pull an image. */
+  pullRetrySecondMs: number;
   /** snapshotMaxBytes is the most that a Run copies of the Original, node_modules and .git not counted. */
   snapshotMaxBytes: number;
 }
@@ -58,6 +64,7 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   repeatRunsMs: 24 * 60 * minute,
   registryMs: 5 * minute,
   reserveMs: minute,
+  minimumWorkMs: minute,
   exitGraceMs: 30_000,
   hardStopGraceMs: 10_000,
   lockHeartbeatMs: 10_000,
@@ -69,6 +76,8 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   toolsetStepMs: 20 * minute,
   serviceReadyMs: minute,
   servicePollMs: 250,
+  pullRetryFirstMs: 2_000,
+  pullRetrySecondMs: 10_000,
   snapshotMaxBytes: 4 * 1024 ** 3,
 });
 

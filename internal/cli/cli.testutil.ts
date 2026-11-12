@@ -5,6 +5,7 @@ import { Writable } from "node:stream";
 import type { TestContext } from "node:test";
 
 import type { Entry } from "../checks/catalog.ts";
+import type { Limits } from "../limits/limits.ts";
 import { main } from "./cli.ts";
 import { useCatalog } from "./selection.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
@@ -21,6 +22,8 @@ export interface RunMainOptions {
   signal?: AbortSignal;
   // The Node version main sees instead of the running one.
   nodeVersion?: string;
+  // A partial table of limits, as main's last parameter.
+  limits?: Partial<Limits>;
 }
 
 export async function runMain(
@@ -37,6 +40,7 @@ export async function runMain(
     stderr,
     options.signal ?? new AbortController().signal,
     options.nodeVersion,
+    options.limits,
   );
   return { exitCode, stdout: stdout.bytes(), stderr: stderr.bytes() };
 }
