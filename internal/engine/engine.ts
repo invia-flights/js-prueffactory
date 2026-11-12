@@ -152,6 +152,12 @@ export class RunState {
   volume = "";
   network = "";
   dockerReady = false;
+  /**
+   * pullFailures are the images the Preparation phase could not pull, by
+   * reference, with the daemon's last line. An execution that needs one of
+   * them ends image_pull_failed.
+   */
+  readonly pullFailures = new Map<string, string>();
   /** workVolume holds the Working copy, when a Check uses it. */
   workVolume = "";
   /** isolation is the answer of the network isolation probe, or "" while it has not run. */
@@ -255,6 +261,7 @@ export class RunState {
         try {
           rmSync(this.tmpDir, { recursive: true, force: true });
         } catch (err) {
+          // The copy of the project, its .env included, is still on disk.
           if (!this.#warnedTmpDir) {
             this.#warnedTmpDir = true;
             this.log.print(

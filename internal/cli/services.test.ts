@@ -308,25 +308,24 @@ const imageGoneAtCreate: Scenario = {
   ],
 };
 
-test("a Service image that is missing and cannot be pulled fails the Preparation: the Suite is blocked and no container starts", async (t) => {
+test("a Service image that cannot be pulled ends its Suite like a Service that could not start, and the cause names the pull", async (t) => {
   const r = await run(t, imageMissing);
 
   assert.equal(r.code, 2, r.stderr);
   const suite = suiteOf(r);
-  assert.equal(suite.status, "blocked");
-  assert.equal(suite.reason_code, "docker_setup_failed");
+  assert.equal(suite.status, "infrastructure_error");
+  assert.equal(suite.reason_code, "docker_error");
   assert.match(
     suite.reason ?? "",
-    /cannot pull valkey\/valkey@sha256:081c2f5c\w+: docker pull --quiet failed \(exit 1\): Error response from daemon: manifest unknown$/,
+    /^the image valkey\/valkey@sha256:081c2f5c\w+ could not be pulled$/,
   );
-  assert.match(r.stderr, /preparation failed: cannot pull valkey\/valkey@/);
-  // No Service container and no Service network were made.
+  assert.match(
+    r.stderr,
+    /image valkey\/valkey@\S+ could not be pulled: .*manifest unknown/,
+  );
+  // No Service container was made; the network of the Services was and is removed.
   assert.deepEqual(serviceContainers(r), []);
-  assert.deepEqual(
-    r.docker.created().networks.filter((n) => n.includes("-svc-")),
-    [],
-  );
-  r.docker.assertNothingLeft();
+  assertServiceGone(r, false);
 });
 
 test("a Service container that the daemon cannot create ends its Suite as an infrastructure error and its network is removed", async (t) => {

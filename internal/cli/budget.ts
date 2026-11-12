@@ -10,6 +10,7 @@ import {
   second,
   wrapInt64,
 } from "../gocompat/time.ts";
+import type { Limits } from "../limits/limits.ts";
 import { usageError } from "./usage.ts";
 
 // Budget sources as the Report records them.
@@ -24,6 +25,19 @@ export const fastBudget: Duration = 30n * minute;
 // What a Run leaves to the CI job around itself when the job timeout is what
 // limits the Budget.
 const ciJobTimeoutMargin: Duration = 5n * minute;
+
+// shortDuration writes a whole number of minutes as `2m` (or, with
+// secondsFirst, as `60s`), else whole seconds as `90s`, else milliseconds.
+function shortDuration(d: Duration, secondsFirst = false): string {
+  const ms = d / 1_000_000n;
+  if (!secondsFirst && ms % 60_000n === 0n) {
+    return `${String(ms / 60_000n)}m`;
+  }
+  if (ms % 1_000n === 0n) {
+    return `${String(ms / 1_000n)}s`;
+  }
+  return `${String(ms)}ms`;
+}
 
 /**
  * BudgetValue is the --budget flag. It remembers whether the flag was given,
@@ -44,13 +58,16 @@ export interface Budget {
  * explicit --budget, else the --fast default, else the normal default. A
  * CI_JOB_TIMEOUT (seconds, as GitLab sets it) shorter than the Budget replaces
  * it with the timeout minus five minutes. An unreadable CI_JOB_TIMEOUT is
- * ignored and reported through warn. It throws a usage error.
+ * ignored and reported through warn. A --budget below the smallest Budget
+ * (the reserve for the Report plus the work time of the table of limits, two
+ * minutes in a real Run) is a usage error, like any other unusable --budget.
  */
 export function resolveBudget(
   flag: BudgetValue,
   fast: boolean,
   getenv: (name: string) => string,
   warn: (message: string) => void,
+  limits: Pick<Limits, "reserveMs" | "minimumWorkMs">,
 ): Budget {
   let budget = fast ? fastBudget : defaultBudget;
   let source = fast ? budgetFastDefault : budgetDefault;
@@ -64,6 +81,13 @@ export function resolveBudget(
     if (d === undefined || d <= 0n) {
       throw usageError(
         `--budget must be a positive duration such as 45m or 1h30m, got ${quote(flag.raw)}`,
+      );
+    }
+    const smallest =
+      BigInt(limits.reserveMs + limits.minimumWorkMs) * 1_000_000n;
+    if (d < smallest) {
+      throw usageError(
+        `the Budget must be at least ${shortDuration(smallest)}; ${shortDuration(BigInt(limits.reserveMs) * 1_000_000n, true)} of it are kept for writing the Report`,
       );
     }
     budget = d;

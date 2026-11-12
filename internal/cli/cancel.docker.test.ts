@@ -95,10 +95,13 @@ test("a second Ctrl-C skips the Report, cleans up and still exits 130", async (t
 
 test("a tiny Budget leaves every Check budget_exhausted and the Run incomplete", async (t) => {
   // Go: TestATinyBudgetLeavesEveryCheckBudgetExhaustedAndTheRunIncomplete.
-  // The last 60 seconds of any Budget are reserved for the Report, so a
-  // one-second Budget has no time for any Check.
+  // The reserve for the Report is the whole Budget but a millisecond (the
+  // smallest Budget of a real Run is two minutes, so the table of limits sets
+  // the reserve), which leaves no time for any Check.
   const original = copyProject(t, "clean-mocha");
-  const r = await realRun(t, ["test", original, "--budget", "1s"]);
+  const r = await realRun(t, ["test", original, "--budget", "1001ms"], {
+    limits: { reserveMs: 1_000, minimumWorkMs: 1 },
+  });
 
   assert.equal(r.code, 2, r.stderr);
   assert.equal(r.report.run.status, "incomplete");

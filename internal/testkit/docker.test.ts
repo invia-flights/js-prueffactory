@@ -354,6 +354,17 @@ test("a call answer fails or delays one call and a pull of one image can fail", 
   assert.equal(call(d, ["volume", "rm", "jspf-busy"]).status, 1);
 });
 
+test("an answer with times covers only the first calls that match it", (t) => {
+  const d = standInDocker(t, {
+    calls: [{ match: "pull * flaky@*", exit: 1, stderr: "503\n", times: 2 }],
+  });
+  const args = ["pull", "--quiet", "flaky@sha256:1"];
+  assert.equal(call(d, args).status, 1);
+  assert.equal(call(d, args).status, 1);
+  assert.equal(call(d, args).status, 0);
+  assert.equal(call(d, args).status, 0);
+});
+
 test("a slowed call waits and is then answered as it would be without the answer", (t) => {
   const d = standInDocker(t, {
     calls: [{ match: "network rm *", delayMs: 300, slow: true }],
