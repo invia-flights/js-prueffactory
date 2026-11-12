@@ -67,6 +67,130 @@ always-auth=true
   }
 });
 
+// Spec 21 (secrets-and-containment), finding S4: every credential of an
+// .npmrc is registered, in a URL under any key and before a trailing note.
+// The Go build read only the `_authToken`, `_password` and `_auth` keys and
+// registered a value together with its comment.
+describe("npmrcValues: URLs, comments and references", () => {
+  const read = (text: string): string[] =>
+    npmrcValues(text).map((v) =>
+      typeof v === "string" ? v : v.toString("hex"),
+    );
+
+  test("the password of a URL is registered under registry, a scoped registry, proxy, https-proxy and any other key", () => {
+    for (const key of [
+      "registry",
+      "@acme:registry",
+      "proxy",
+      "https-proxy",
+      "some-other-key",
+    ]) {
+      const got = read(`${key}=https://ci:sk_prod_4f9a@npm.example.test/\n`);
+      assert.ok(got.includes("sk_prod_4f9a"), `${key}: ${JSON.stringify(got)}`);
+    }
+  });
+
+  test("a URL with a user and no password registers the user, one with a password does not register the user alone", () => {
+    assert.deepEqual(
+      read("registry=https://sk_prod_5b21c3@npm.example.test/\n"),
+      ["sk_prod_5b21c3"],
+    );
+    const got = read(
+      "registry=https://ci-bot:sk_prod_4f9a@npm.example.test/\n",
+    );
+    assert.ok(got.includes("sk_prod_4f9a"));
+    assert.ok(!got.includes("ci-bot"), JSON.stringify(got));
+  });
+
+  test("a password with an @ or a percent escape is registered as written and decoded", () => {
+    const got = read("registry=https://ci:sk_prod%2F9@x@npm.example.test/p\n");
+    assert.ok(got.includes("sk_prod%2F9@x"), JSON.stringify(got));
+    assert.ok(got.includes("sk_prod/9@x"), JSON.stringify(got));
+  });
+
+  test("a URL without credentials, and one with a reference, register nothing", () => {
+    assert.deepEqual(
+      read(
+        "registry=https://npm.example.test/\nproxy=http://proxy.example.test:3128\n" +
+          "https-proxy=https://ci:${NPM_PASSWORD}@npm.example.test/\n" +
+          "@acme:registry=https://${NPM_USER}@npm.example.test/\n",
+      ),
+      [],
+    );
+  });
+
+  test("a token followed by a note is registered on its own as well as whole", () => {
+    const got = read(
+      "//npm.example.test/:_authToken=sk_prod_77aa ; ci token\n",
+    );
+    assert.ok(got.includes("sk_prod_77aa"), JSON.stringify(got));
+    assert.ok(got.includes("sk_prod_77aa ; ci token"), JSON.stringify(got));
+  });
+
+  test("a first word under 8 bytes is not registered on its own when no note marker cuts it", () => {
+    assert.deepEqual(read("_authToken=abc123 def\n"), ["abc123 def"]);
+  });
+
+  test("a note after ; or #, with or without white space before it, is cut off the token", () => {
+    for (const note of [" ; ci", ";ci", " # ci", "#ci", "\t;ci"]) {
+      const got = read(
+        `//npm.example.test/:_authToken=sk_prod_abc${note} token\n`,
+      );
+      assert.ok(
+        got.includes("sk_prod_abc"),
+        `${JSON.stringify(note)}: ${JSON.stringify(got)}`,
+      );
+    }
+  });
+
+  test("a short token before a note is registered, whatever its length", () => {
+    for (const text of ["_authToken=ab12;note", "_authToken=ab12 # note"]) {
+      assert.ok(read(`${text}\n`).includes("ab12"), text);
+    }
+  });
+
+  test("a reference in the note does not hide the token, and a reference as the token hides nothing else", () => {
+    assert.ok(
+      read("_authToken=sk_prod_abc;${NPM_NOTE}\n").includes("sk_prod_abc"),
+    );
+    assert.ok(
+      read("_authToken=sk_prod_abc #${NPM_NOTE}\n").includes("sk_prod_abc"),
+    );
+    const got = read("_authToken=${NPM_TOKEN};sk_prod_note\n");
+    assert.ok(!got.some((v) => v.includes("${")), JSON.stringify(got));
+    assert.deepEqual(read("_authToken=${NPM_TOKEN} # note\n"), []);
+  });
+
+  test("a quoted value ends at its closing quote and a ; or # inside it belongs to the value", () => {
+    const quoted = read(`_authToken="sk_prod_a;b#c" ; note\n`);
+    assert.ok(quoted.includes("sk_prod_a;b#c"), JSON.stringify(quoted));
+    assert.ok(!quoted.includes("sk_prod_a"), JSON.stringify(quoted));
+    const single = read(`_authToken='sk_prod_77aa' # note\n`);
+    assert.ok(single.includes("sk_prod_77aa"), JSON.stringify(single));
+  });
+
+  test("an escaped ; does not end the token", () => {
+    const got = read("_authToken=sk_prod_a\\;b ; note\n");
+    assert.ok(got.includes("sk_prod_a\\;b"), JSON.stringify(got));
+  });
+
+  test("a base64 _auth with a note registers the encoded form, the decoded text and the password", () => {
+    const enc = b64("ci-bot:sk_prod_9d3e");
+    const got = read(`//npm.example.test/:_auth=${enc} # ci login\n`);
+    for (const want of [enc, "ci-bot:sk_prod_9d3e", "sk_prod_9d3e"]) {
+      assert.ok(
+        got.includes(want),
+        `${want} is missing from ${JSON.stringify(got)}`,
+      );
+    }
+  });
+
+  test("a reference is no value", () => {
+    assert.deepEqual(read("//npm.example.test/:_authToken=${NPM_TOKEN}\n"), []);
+    assert.deepEqual(read("//npm.example.test/:_auth=${NPM_AUTH}\n"), []);
+  });
+});
+
 describe("decodeStdBase64", () => {
   test("accepts what Go's StdEncoding accepts, and nothing more", () => {
     assert.equal(decodeStdBase64("YWJjZA==")?.toString(), "abcd");
