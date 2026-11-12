@@ -21,7 +21,7 @@ The tool never calls an LLM and never repairs code.
 
 1. **Snapshot.** Copy every file except `node_modules/` and `.git/`, uncommitted changes included, and hash the copy.
 2. **Discovery.** Read files to find packages, Node versions, test commands and compose Services. No project code runs.
-3. **Preparation.** Pull pinned images, run `npm ci` per package, and fetch the vulnerability database, the Kubernetes schemas and the registry data. Containers have internet access.
+3. **Preparation.** Pull pinned images, run `npm ci --ignore-scripts` and then the lifecycle scripts per package, and fetch the vulnerability database, the Kubernetes schemas and the registry data. Containers have internet access.
 4. **Execution.** Run every selected Check in containers on a Docker network without internet access, with fresh Services such as Valkey.
 5. **Report.** Write the Report and artifacts with secrets redacted, then re-hash the Original to prove nothing changed.
 
@@ -269,7 +269,7 @@ Run `list-checks` for the Catalog and what applies to a project. The Gate column
 | Check | What it finds | Tool | Gate |
 |---|---|---|---|
 | `package.manifest` | `package.json` and lockfile that don't parse or disagree. A missing lockfile is a warning. | native | broken or inconsistent |
-| `package.install` | Failures of `npm ci`, or of `npm install` without a lockfile | npm | failure caused by the project |
+| `package.install` | Failures of `npm ci --ignore-scripts`, or of `npm install --ignore-scripts` without a lockfile, and of the lifecycle scripts that run afterwards | npm | failure caused by the project |
 | `package.install-scripts` | Dependencies with install scripts | native | no |
 | `deps.tree` | Missing, invalid or extraneous packages, peer conflicts | `npm ls` | no |
 | `deps.engines` | Node APIs and syntax the package's Node version lacks or deprecates | eslint-plugin-n | no |
@@ -492,7 +492,9 @@ The tool never compares a Run against an earlier version of the project or a ref
 
 **Your machine.** Apart from the Snapshot copy in the temporary folder and the report folder, a Run writes nothing on your machine: no cache folder, no lock file, nothing below the home folder. The caches and their locks live in the Docker daemon (see Docker, below).
 
-**The network.** `npm ci` runs in the Preparation phase with internet access, **including the project's lifecycle scripts**. Treat a Run like `npm ci` of that project in Docker. In the Execution phase every container runs on a Docker network created with `--internal`, so project code reaches only the Run's own Services. A probe checks this in every Run. If the probe gets out, the Report adds the Limitation `network_not_isolated` and stderr warns. Containers get no environment variables from your machine.
+**What project code can write.** The install of a package has two steps, both in the Preparation phase. The first runs `npm ci --ignore-scripts` (`npm install --ignore-scripts` without a lockfile) with the shared npm cache volume `jspf-cache-npm` mounted writable, and runs no project code: npm downloads and unpacks the packages and no lifecycle script runs. The second runs the lifecycle scripts, the dependencies' through `npm rebuild` and then the root package's own `preinstall`, `install`, `postinstall`, `prepublish`, `preprepare`, `prepare` and `postprepare`, in npm's order. It mounts the Working copy volume of the Run and no other volume, so a lifecycle script cannot change the npm cache another Run uses (a Run of another project reads the cache when it installs a lockfile entry without `integrity`). Everything that project code writes lives in the Working copy volume or the container, and both are removed with the Run. The toolset, advisory database and Kubernetes schema volumes are mounted read-only in every container that runs a Check; only the steps that fill them, which run no project code, mount them writable. The log of the first step is the artifact `npm-install.log`, the log of the second `npm-install-scripts.log`.
+
+**The network.** The install runs in the Preparation phase with internet access, in both steps, **including the project's lifecycle scripts**. Treat a Run like `npm ci` of that project in Docker. In the Execution phase every container runs on a Docker network created with `--internal`, so project code reaches only the Run's own Services. A probe checks this in every Run. If the probe gets out, the Report adds the Limitation `network_not_isolated` and stderr warns. Containers get no environment variables from your machine.
 
 **Secrets.** gitleaks scans every Run. Each value it flags, every credential in the project's `.npmrc`, and secret-looking values in `.env` files and compose `environment` sections become `[REDACTED]` in every file the tool writes. The Report counts the redactions and lists the env variables it left readable.
 

@@ -175,6 +175,44 @@ export function classifyInstall(
   return v;
 }
 
+/**
+ * classifyLifecycleScripts maps the result of the second step of an install,
+ * the lifecycle scripts, to a verdict. What fails there is code of the
+ * project or of its dependencies, so a failure npm gives no code that
+ * classifyInstall knows is the project's fault: a script failed. A code that
+ * classifyInstall knows, such as a refused registry login of a script that
+ * calls npm, keeps its meaning. The out-of-memory stop is the Run's.
+ */
+export function classifyLifecycleScripts(
+  exitCode: number,
+  oomKilled: boolean,
+  output: string,
+): InstallVerdict {
+  const v = classifyInstall(exitCode, oomKilled, output);
+  if (v.status !== StatusToolError) {
+    return v;
+  }
+  v.status = StatusCompleted;
+  v.reasonCode = "";
+  v.projectFault = true;
+  v.rule = "lifecycle-script-failed";
+  v.title = "A lifecycle script failed during the install";
+  if (v.evidence === "") {
+    v.evidence = outputTail(output);
+  }
+  v.reason = `a lifecycle script failed with exit code ${String(exitCode)}: ${firstDetail(v.evidence)}`;
+  return v;
+}
+
+/** outputTail is the last lines of a script's output, without empty ones. */
+function outputTail(output: string): string {
+  const lines = output
+    .split("\n")
+    .map((l) => trimSpace(l))
+    .filter((l) => l !== "");
+  return lines.slice(-10).join("\n").slice(-2000);
+}
+
 /** orUnknown names an npm error code, or says that there was none. */
 export function orUnknown(code: string): string {
   return code === "" ? "an unknown error" : code;

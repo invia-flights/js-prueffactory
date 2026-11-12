@@ -24,6 +24,7 @@ import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
   classifyInstall,
+  classifyLifecycleScripts,
   detailLines,
   type InstallVerdict,
   orUnknown,
@@ -47,6 +48,66 @@ const npmCacheKind = "npm";
  * longer log keeps its end, where the error is.
  */
 const maxInstallLog = 4 << 20;
+const scriptsLogName = "npm-install-scripts.log";
+
+/**
+ * rootInstallEvents are the scripts of the root package that `npm install` and
+ * `npm ci` run after the dependencies are in place, in npm's order.
+ */
+const rootInstallEvents = [
+  "preinstall",
+  "install",
+  "postinstall",
+  "prepublish",
+  "preprepare",
+  "prepare",
+  "postprepare",
+];
+
+/**
+ * stripRootScripts is a Node program that takes the scripts out of the root
+ * package.json, so that `npm rebuild`, which also builds the root package,
+ * rebuilds the dependencies only. The root's own scripts run afterwards, in
+ * npm's order, as `npm ci` runs them.
+ */
+const stripRootScripts =
+  'const fs=require("fs");' +
+  'const p=JSON.parse(fs.readFileSync("package.json","utf8").replace(/^\\uFEFF/,""));' +
+  "delete p.scripts;p.gypfile=false;" +
+  'fs.writeFileSync("package.json",JSON.stringify(p));';
+
+/**
+ * lifecycleScriptsCommand is what the second step of the install runs, in a
+ * container that mounts the Working copy and no cache: the dependencies'
+ * lifecycle scripts through `npm rebuild` (npm runs them in the same order as
+ * after a download), then the root package's. `npm run` with --ignore-scripts
+ * runs the one script it names and none of its pre and post scripts, which
+ * are events of their own in the list.
+ */
+export const lifecycleScriptsCommand = [
+  "sh",
+  "-c",
+  [
+    "cp package.json /tmp/jspf-package.json || exit 1",
+    "trap 'cp /tmp/jspf-package.json package.json' EXIT",
+    `node -e '${stripRootScripts}' || exit 1`,
+    "npm rebuild",
+    "rc=$?",
+    "cp /tmp/jspf-package.json package.json",
+    "trap - EXIT",
+    '[ "$rc" -eq 0 ] || exit "$rc"',
+    `for e in ${rootInstallEvents.join(" ")}; do`,
+    '  npm run "$e" --ignore-scripts --if-present || exit $?',
+    "done",
+  ].join("\n"),
+];
+
+// lifecycleScriptsShown is how the log names the second step.
+const lifecycleScriptsShown = [
+  "npm",
+  "rebuild",
+  "(then the root package's install scripts)",
+];
 
 /**
  * packageInstall installs a package's dependencies the way CI would, in a
@@ -54,10 +115,13 @@ const maxInstallLog = 4 << 20;
  * into the Working copy of the Run. It uses the project's own .npmrc, npm's
  * download cache volume and no host environment variables.
  *
- * The command is `npm ci --no-audit --no-fund`, or `npm install --no-audit
- * --no-fund` for a package without a lockfile, whose resulting lockfile
- * becomes an artifact. How npm's answer maps to a status and a fault is in
- * classifyInstall. Checks that need the installed dependencies list this one
+ * The install has two steps, so that no project code runs where the shared
+ * npm cache is writable (spec secrets-and-containment, X13). The first runs
+ * `npm ci --ignore-scripts --no-audit --no-fund`, or `npm install` for a
+ * package without a lockfile, whose resulting lockfile becomes an artifact,
+ * with the cache volume and outbound access. The second runs the lifecycle
+ * scripts, with the Working copy and no cache volume. How npm's answer maps
+ * to a status and a fault is in classifyInstall and classifyLifecycleScripts. Checks that need the installed dependencies list this one
  * as a prerequisite.
  */
 export const packageInstall: Check = {
@@ -205,7 +269,9 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   }
   res.npmVersion = npmVersion;
 
-  const cmd = ["npm", "ci", "--no-audit", "--no-fund"];
+  // No lifecycle script runs in this step: it is the only one with the cache
+  // volume, so the volume holds what npm wrote and nothing a script wrote.
+  const cmd = ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"];
   if (pkg.npmLockfile === "") {
     cmd[1] = "install";
   }
@@ -242,12 +308,74 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   res.reasonCode = verdict.reasonCode;
   res.reason = verdict.reason;
   if (verdict.projectFault) {
-    res.findings = [installFinding(input, verdict, cmd)];
+    res.findings = [installFinding(input, verdict, `\`${cmd.join(" ")}\``)];
     res.reasonCode = "";
     res.reason = "";
     return res;
   }
-  if (verdict.status !== StatusCompleted || pkg.npmLockfile !== "") {
+  if (verdict.status !== StatusCompleted) {
+    return res;
+  }
+
+  // The lifecycle scripts run where project code may write to the Working
+  // copy of the Run and to nothing else that outlives it.
+  let scripts: ContainerResult;
+  try {
+    scripts = await drv.runContainer(signal, {
+      name: "scripts-" + suffix,
+      image,
+      cmd: lifecycleScriptsCommand,
+      env: npmEnv(),
+      workDir: workPath(pkg),
+      // The scripts keep the outbound access they have in a CI install: many
+      // download a binary.
+      preparation: true,
+      mounts: [{ volume: input.workVolume, path: workMount }],
+    });
+  } catch (err) {
+    return failedToRun(res, err);
+  }
+  res.artifacts.push(
+    commandLogArtifact(
+      join("artifacts", packageInstallID, input.context.id, scriptsLogName),
+      lifecycleScriptsShown,
+      scripts,
+    ),
+  );
+  const scriptsVerdict = classifyLifecycleScripts(
+    scripts.exitCode,
+    scripts.oomKilled,
+    redacted(
+      input.redactor,
+      goString(scripts.stderr) + "\n" + goString(scripts.stdout),
+    ),
+  );
+  if (
+    scriptsVerdict.status !== StatusCompleted ||
+    scriptsVerdict.projectFault
+  ) {
+    res.tool = {
+      name: "npm",
+      version: npmVersion,
+      exit_code: scripts.exitCode,
+    };
+    res.status = scriptsVerdict.status;
+    res.reasonCode = scriptsVerdict.reasonCode;
+    res.reason = scriptsVerdict.reason;
+    if (scriptsVerdict.projectFault) {
+      res.findings = [
+        installFinding(
+          input,
+          scriptsVerdict,
+          "The lifecycle scripts of the install (`npm rebuild`, then the root package's install scripts)",
+        ),
+      ];
+      res.reasonCode = "";
+      res.reason = "";
+    }
+    return res;
+  }
+  if (pkg.npmLockfile !== "") {
     return res;
   }
 
@@ -364,7 +492,7 @@ export function commandLogArtifact(
 function installFinding(
   input: Input,
   v: InstallVerdict,
-  cmd: readonly string[],
+  subject: string,
 ): Finding {
   const pkg = input.context.package;
   const manifest = join(pkg?.path ?? ".", "package.json");
@@ -384,7 +512,7 @@ function installFinding(
     confidence: ConfidenceConfirmed,
     gate: true,
     title: v.title,
-    message: `\`${cmd.join(" ")}\` failed with the npm error ${orUnknown(v.npmCode)}: ${detail}`,
+    message: `${subject} failed with the npm error ${orUnknown(v.npmCode)}: ${detail}`,
     locations: [input.location("primary", manifest, 0, 0)],
     evidence: [untrusted("tool_output", v.evidence, "npm")],
     reproduction: input.reproduction(packageInstallID),
