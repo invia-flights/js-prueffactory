@@ -1,0 +1,12 @@
+{
+  "name": "mocha-test-without-file",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: a test that a root hook adds while the Suite runs belongs to no test file.",
+  "scripts": {
+    "test": "mocha"
+  },
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}
