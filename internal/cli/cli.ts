@@ -8,6 +8,7 @@ import type { Writable } from "node:stream";
 import type { Selection } from "../checks/selection.ts";
 import { base } from "../gocompat/path.ts";
 import type { Driver } from "../docker/driver.ts";
+import { ownProcessStart, processNamespace } from "../docker/procid.ts";
 import {
   ErrAborted,
   ErrInterruptedBeforeTheRun,
@@ -290,6 +291,8 @@ async function startRun(plan: RunPlan, io: RunIO): Promise<number> {
     runID: plan.runID,
     host,
     pid: process.pid,
+    pidStart: ownProcessStart(),
+    pidNamespace: processNamespace(),
     deadline: new Date(
       plan.start.getTime() + milliseconds(plan.budget + 10n * minute),
     ),

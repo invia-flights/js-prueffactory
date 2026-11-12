@@ -1,0 +1,5 @@
+{
+  "spec": ["test/**/*.test.js"],
+  "require": ["test/support/add-test.js"],
+  "exit": true
+}

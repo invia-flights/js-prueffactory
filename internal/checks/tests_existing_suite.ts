@@ -20,7 +20,7 @@ import { startServices } from "./services.ts";
 import type { SuiteEvents } from "./test_events.ts";
 import { sourceSpecLimitations } from "./test_files_probe.ts";
 import { eventGapLimitations, eventGapText } from "./test_visibility.ts";
-import { suiteResults } from "./test_report.ts";
+import { suiteResults, testFileUnknownLimitation } from "./test_report.ts";
 import { addCoverage } from "./tests_coverage.ts";
 import {
   eventsFile,
@@ -142,6 +142,10 @@ export async function launchSuite(
     appendAll(limitations, eventGapLimitations(input, ev));
     appendAll(limitations, sourceSpecLimitations(input, ev));
     const sr = suiteResults(input, ev, l.native);
+    appendAll(
+      limitations,
+      testFileUnknownLimitation(input, sr.testsWithoutFile),
+    );
     res.findings = sr.findings;
     res.inventory = {
       tests: [sr.inventory],
