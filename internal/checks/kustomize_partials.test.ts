@@ -9,9 +9,13 @@ import { test } from "node:test";
 import { Applicable, NotApplicable } from "../resultset/types.ts";
 import { brackets } from "../testkit/nesting.testutil.ts";
 import { impl, projectContext, tree } from "./checks.testutil.ts";
-import { kubernetesManifests } from "./kubernetes_manifests.ts";
-import { kustomizeReferences } from "./kustomize.ts";
+import {
+  kubernetesManifests,
+  kubernetesSelection,
+} from "./kubernetes_manifests.ts";
+import { kustomizeReferences, scanKustomize } from "./kustomize.ts";
 import { maxProjectFileBytes } from "./readcap.ts";
+import { Turns } from "./turns.ts";
 
 const partial =
   "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n";
@@ -69,6 +73,13 @@ test("a patch that a kustomization file names is no manifest, and a complete man
     "components/probes/probe-patch.yaml",
     "deploy/patches/image.yaml",
     "deploy/patches/json.yaml",
+    "deploy/patches/replicas.yaml",
+  ]);
+  // The Check names the patches it would have validated; a JSON patch is no
+  // resource.
+  assert.deepEqual(kubernetesSelection(proj).patches, [
+    "components/probes/probe-patch.yaml",
+    "deploy/patches/image.yaml",
     "deploy/patches/replicas.yaml",
   ]);
 });
@@ -253,4 +264,39 @@ test("a kustomization file over the size limit is named as too large and names n
 
   assert.deepEqual(manifests, ["deploy/patch.yaml"]);
   assert.deepEqual(tooLarge, ["deploy/kustomization.yaml"]);
+});
+
+test("a kustomization file that is not a mapping names nothing", (t) => {
+  const proj = tree(t, {
+    "a/kustomization.yaml": "- patches\n- p.yaml\n",
+    "b/kustomization.yaml": "# nothing yet\n",
+    "c/kustomization.yaml": "patches: p.yaml\n", // not a list
+    "c/p.yaml": partial,
+  });
+
+  assert.deepEqual(kustomizeReferences(proj).patches, []);
+});
+
+test("the scan reads the kustomization files in turns, and a later call gets its answer", async (t) => {
+  const proj = tree(t, {
+    "deploy/kustomization.yaml": "patches:\n  - path: p.yaml\n",
+    "deploy/p.yaml": partial,
+  });
+
+  await scanKustomize(proj, new Turns(new AbortController().signal));
+  const first = kustomizeReferences(proj);
+  await scanKustomize(proj, new Turns(new AbortController().signal));
+
+  assert.deepEqual(first.patches, ["deploy/p.yaml"]);
+  assert.equal(kustomizeReferences(proj), first, "the answer was read again");
+});
+
+test("the scan of the kustomization files ends with the signal", async (t) => {
+  const proj = tree(t, {
+    "deploy/kustomization.yaml": "patches:\n  - path: p.yaml\n",
+  });
+  const ended = new AbortController();
+  ended.abort();
+
+  await assert.rejects(scanKustomize(proj, new Turns(ended.signal)));
 });

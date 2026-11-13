@@ -119,6 +119,32 @@ const deepTree = (depth: number): Files => {
   return files;
 };
 
+const partialDeployment =
+  "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n";
+const completeDeployment =
+  "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 1\n  selector:\n    matchLabels: {app: web}\n  template:\n    metadata:\n      labels: {app: web}\n    spec:\n      containers:\n        - {name: web, image: web}\n";
+
+/** manyPatches are n invented patch file names. */
+function manyPatches(n: number): string[] {
+  return Array.from({ length: n }, (_, i) => `missing/p${String(i)}.yaml`);
+}
+
+/** kustomization is a kustomization file that names the paths under each key. */
+function kustomization(
+  paths: readonly string[],
+  keys: readonly string[],
+): string {
+  return keys
+    .map(
+      (key) =>
+        `${key}:\n` +
+        paths
+          .map((p) => (key === "patches" ? `  - path: ${p}\n` : `  - ${p}\n`))
+          .join(""),
+    )
+    .join("");
+}
+
 const corpus: readonly Hostile[] = [
   {
     name: "P1: a YAML file of 5,000 opening and 5,000 closing brackets",
@@ -414,6 +440,59 @@ const corpus: readonly Hostile[] = [
     folder: "p".repeat(240),
     check: (l) => {
       assert.ok(l.contexts.length >= 1);
+    },
+  },
+  {
+    name: "P13: a kustomization file that names 100,000 patches, one of which exists, leaves repository.kubernetes without a target",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/kustomization.yaml": kustomization(
+        ["patch.yaml", ...manyPatches(100_000)],
+        ["patches"],
+      ),
+      "deploy/patch.yaml": partialDeployment,
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.kubernetes", "project")[0],
+        "not_applicable",
+      );
+    },
+  },
+  {
+    name: "P13: a kustomization file whose patches leave the project or name a URL follows no path out of it",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/kustomization.yaml": kustomization(
+        [
+          "../../../../../../../../etc/hosts",
+          "/etc/hosts",
+          "https://example.test/patch.yaml",
+          "../../demo/deploy/patch.yaml/../../../../outside.yaml",
+        ],
+        ["patches", "components"],
+      ),
+      "deploy/pod.yaml": completeDeployment,
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.kubernetes", "project")[0],
+        "applicable",
+      );
+    },
+  },
+  {
+    name: "P13: a kustomization file nested 5,000 levels is the only target, so that the Run can name it",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/kustomization.yaml": `patches:\n  - path: patch.yaml\nx: ${brackets(5000)}\n`,
+      "deploy/patch.yaml": partialDeployment,
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.kubernetes", "project")[0],
+        "applicable",
+      );
     },
   },
 ];
@@ -727,6 +806,55 @@ const runs: readonly RunCase[] = [
     only: "repository.gitlab-ci",
     check: (report) => {
       assert.ok(executionOf(report, "repository.gitlab-ci").status.length > 0);
+    },
+  },
+  {
+    name: "P13: a Run on a kustomization file of 100,000 patches that names 25 files, and one nested 5,000 levels, lists 20 patches and names the deep file",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/kustomization.yaml": kustomization(
+        [
+          ...Array.from({ length: 25 }, (_, i) => `p/p${String(i)}.yaml`),
+          ...manyPatches(100_000),
+          "../../../../etc/hosts",
+        ],
+        ["patches"],
+      ),
+      ...Object.fromEntries(
+        Array.from({ length: 25 }, (_, i) => [
+          `deploy/p/p${String(i)}.yaml`,
+          partialDeployment,
+        ]),
+      ),
+      "deploy/pod.yaml": completeDeployment,
+      "deep/kustomization.yaml": `patches:\n  - path: patch.yaml\nx: ${brackets(5000)}\n`,
+    },
+    only: "repository.kubernetes",
+    containers: [
+      { match: { image: "kubeconform" }, stdout: '{"resources":[]}' },
+    ],
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "repository.kubernetes").status,
+        "completed",
+      );
+      const patches = report.limitations.filter(
+        (l) => l.reason_code === "kustomize_patches_not_validated",
+      );
+      assert.equal(patches.length, 1, JSON.stringify(report.limitations));
+      assert.match(patches[0]?.message ?? "", /^25 files that a kustomization/);
+      assert.ok(
+        patches[0]?.message.endsWith("and 5 more"),
+        patches[0]?.message,
+      );
+      const deep = report.limitations.filter(
+        (l) => l.reason_code === "document_too_deep",
+      );
+      assert.equal(deep.length, 1, JSON.stringify(report.limitations));
+      assert.ok(
+        deep[0]?.message.includes("deep/kustomization.yaml"),
+        deep[0]?.message,
+      );
     },
   },
   {
