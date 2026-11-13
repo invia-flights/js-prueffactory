@@ -870,6 +870,12 @@ export class Md {
       if (sv.declared_image !== "") {
         parts.push("declared " + code(sv.declared_image));
       }
+      if (sv.compose_file !== "") {
+        parts.push("compose file " + code(sv.compose_file));
+      }
+      if (sv.other_compose_files.length > 0) {
+        parts.push("also defined in " + joinCode(sv.other_compose_files));
+      }
       if (sv.context_ids.length > 0) {
         parts.push("Contexts " + joinCode(sv.context_ids));
       }

@@ -83,6 +83,9 @@ function listedServices(services: readonly ListedService[]): string {
     if (s.used_as_host.length > 0) {
       note = `${note === "-" ? "" : note + " "}${hostUseNote(s.used_as_host)}`;
     }
+    if (s.also_defined_in.length > 0) {
+      note = `${note === "-" ? "" : note + " "}Also defined in ${s.also_defined_in.map(cellCode).join(", ")}.`;
+    }
     b += `| ${cellCode(s.name)} | ${cellCode(s.file)} | ${family} | ${status} | ${note} |\n`;
   }
   return b;

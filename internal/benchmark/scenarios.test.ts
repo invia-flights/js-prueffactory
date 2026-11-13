@@ -264,6 +264,8 @@ const scenarios: Record<string, (p: Project) => void> = {
         image: null,
         image_digest: "sha256:" + "ef".repeat(32),
         declared_image: "valkey/valkey:8",
+        compose_file: "compose.yaml",
+        other_compose_files: [],
         context_ids: [],
         status: ServiceStarted,
         reason: null,
