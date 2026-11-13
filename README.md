@@ -377,7 +377,7 @@ A Gate means that the service itself is broken: it does not install, its Source 
 
 Secret and vulnerability Findings have severity `error` but are never Gates. Packages from a registry other than the public npm registry are reported as not covered by advisory data, never as clean.
 
-`types.javascript` and `types.strictness` generate their own TypeScript config and never read the project's `tsconfig.json`. If most errors are "cannot find module", the Report adds the Limitation `project_tsconfig_not_used`, because path aliases from the project's own config are the likely cause.
+`types.javascript` and `types.strictness` generate their own TypeScript config and never read the project's `tsconfig.json`. If at least 3 and at least half of all type errors are "cannot find module", or at least 20 are whatever their share, the Report adds the Limitation `project_tsconfig_not_used`, because path aliases from the project's own config are the likely cause. `lint.typed` gives the same hint by the same rule. The numbers are `tsconfigHintMin`, `tsconfigHintShare` and `tsconfigHintFlood` in [`internal/checks/types_javascript.ts`](internal/checks/types_javascript.ts).
 
 ## Reading the Report
 

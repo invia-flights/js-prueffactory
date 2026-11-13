@@ -368,6 +368,29 @@ test("code without identifiers is fully covered", (t) => {
   assert.equal(metricOf(res, "type_coverage_identifiers")?.value, 0);
 });
 
+test("four unresolved modules and nothing else get the project tsconfig Limitation too", (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/a.ts": "export {};\n",
+    "src/b.js": "1;\n",
+  });
+  const four = resolutionDiagnostics(4);
+
+  const res = interpretStrictness(
+    input,
+    runOf(diagnostics(four), 2),
+    runOf(diagnostics(four), 2),
+    fullCoverage,
+    null,
+  );
+
+  const hints = (res.limitations ?? []).filter(
+    (l) => l.reason_code === "project_tsconfig_not_used",
+  );
+  assert.equal(hints.length, 1, JSON.stringify(res.limitations));
+  assert.ok(hints[0]?.message.includes("4 of 4"));
+});
+
 test("a flood of resolution errors in the strict run gets the project tsconfig Limitation", (t) => {
   const input = typesInput(t, {
     "package.json": '{"name":"x"}',
