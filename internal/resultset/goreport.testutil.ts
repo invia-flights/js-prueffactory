@@ -1,7 +1,8 @@
 // The Go build wrote the report schema 0.4.0, in which a Finding has no
 // in_documentation, the Docker facts of the Run have no parallel_checks
 // (spec 16, ticket 20) and report_completeness has no trusted_text_repaired
-// (spec 21, ticket 10). Its recorded answers (oracle files that may not be
+// (spec 21, ticket 10) and report_completeness.redaction has no unread_values
+// (spec 21, ticket 03). Its recorded answers (oracle files that may not be
 // edited) hold Reports of that shape. The oracle tests read them through
 // these helpers, so that everything else a recording says is still compared
 // as recorded: the Go Report is upgraded to the current schema before this
@@ -63,6 +64,8 @@ export function asGoReport(json: string): string {
       .replace(/,\n *"parallel_checks": \d+\n/, "\n")
       // trusted_text_repaired is the last field of report_completeness.
       .replace(/,\n *"trusted_text_repaired": \d+\n/, "\n")
+      // unread_values is the last field of the redaction object.
+      .replace(/,\n *"unread_values": \d+\n/, "\n")
       .replace(
         `"schema_version": "${schemaVersion}"`,
         `"schema_version": "${goSchemaVersion}"`,
@@ -99,6 +102,14 @@ export function upgradeGoDocument(doc: unknown): unknown {
     !Array.isArray(completeness)
   ) {
     (completeness as Record<string, unknown>).trusted_text_repaired ??= 0;
+    const redaction = (completeness as Record<string, unknown>).redaction;
+    if (
+      typeof redaction === "object" &&
+      redaction !== null &&
+      !Array.isArray(redaction)
+    ) {
+      (redaction as Record<string, unknown>).unread_values ??= 0;
+    }
   }
   if (Array.isArray(report.findings)) {
     for (const f of report.findings as unknown[]) {
@@ -151,6 +162,11 @@ export function upgradeGoText(text: string): UpgradedText {
   // report_completeness: the new field follows it, after a comma.
   const redaction = redactionEnd(text);
   if (redaction !== null) {
+    // unread_values is the last field inside the redaction object.
+    inserts.push({
+      at: redaction.closeAt,
+      add: `,\n${redaction.indent}  "unread_values": 0`,
+    });
     inserts.push({
       at: redaction.at,
       add: `,\n${redaction.indent}"trusted_text_repaired": 0`,
@@ -205,6 +221,13 @@ export function shiftOfCurrentGolden(
   if (redaction !== null && field !== null) {
     added.push({ at: redaction.at, length: field[0].length });
   }
+  const unread =
+    redaction === null
+      ? null
+      : /,\n *"unread_values": \d+$/.exec(text.slice(0, redaction.closeAt));
+  if (redaction !== null && unread !== null) {
+    added.push({ at: unread.index, length: unread[0].length });
+  }
   added.sort((a, b) => a.at - b.at);
   // The places in the Go text: what an earlier addition inserted is not there.
   let before = 0;
@@ -223,10 +246,12 @@ export function shiftOfCurrentGolden(
 
 /**
  * redactionEnd finds where the "redaction" object of report_completeness ends
- * in the text of a report.json: the offset after its closing brace, and the
- * indentation of its key.
+ * in the text of a report.json: the offset after its closing brace, the
+ * offset of the line break before that brace and the indentation of its key.
  */
-function redactionEnd(text: string): { at: number; indent: string } | null {
+function redactionEnd(
+  text: string,
+): { at: number; closeAt: number; indent: string } | null {
   const m = /^( *)"redaction": \{$/m.exec(text);
   if (m === null) {
     return null;
@@ -236,5 +261,5 @@ function redactionEnd(text: string): { at: number; indent: string } | null {
   if (close < 0) {
     return null;
   }
-  return { at: close + 1 + indent.length + 1, indent };
+  return { at: close + 1 + indent.length + 1, closeAt: close, indent };
 }
