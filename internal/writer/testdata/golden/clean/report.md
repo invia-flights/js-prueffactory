@@ -19,6 +19,7 @@ No Benchmark score computed in test mode.
 ## Gaps
 
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary

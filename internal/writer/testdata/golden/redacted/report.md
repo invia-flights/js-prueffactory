@@ -18,6 +18,7 @@ No Benchmark score computed in test mode.
 
 ## Gaps
 
+- Report completeness: redactions made: 3.
 - Network isolation: `not_probed`
 
 ## Summary

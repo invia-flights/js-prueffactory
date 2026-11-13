@@ -104,6 +104,34 @@ export const IdentifierTag = "identifier";
  */
 export const VocabularyTag = "vocabulary";
 
+/**
+ * WholeWordBelow is the length in UTF-8 bytes below which a text-only value
+ * that looks like an ordinary word is replaced as a whole word only.
+ */
+export const WholeWordBelow = 8;
+
+const lettersOnly = /^\p{L}+$/u;
+
+/**
+ * isWholeWordValue says whether a text-only value is replaced as a whole word
+ * only: it is shorter than WholeWordBelow bytes and made of letters alone,
+ * such as the admin of ADMIN_PASSWORD=admin, which replaced inside
+ * "administrator" would garble the Report. A value with a digit or a symbol,
+ * a longer value and every value of add are replaced inside longer strings
+ * too: they are not words, so a secret directly after a letter, such as in
+ * `-ptoken1`, must go.
+ */
+export function isWholeWordValue(v: string): boolean {
+  return utf8Length(v) < WholeWordBelow && lettersOnly.test(v);
+}
+
+/** maxShortSources bounds the sources whose short values the Redactor counts; further ones count as one. */
+const maxShortSources = 100;
+/** maxShortValuesPerSource bounds the distinct short values kept per source; further ones count once each. */
+const maxShortValuesPerSource = 10_000;
+/** OtherShortSources is the source that the short values beyond maxShortSources count under. */
+export const OtherShortSources = "other sources";
+
 /** maxSourcesPerValue bounds the names kept for one value. */
 const maxSourcesPerValue = 3;
 
@@ -123,6 +151,8 @@ interface Form {
   bytes: Buffer;
   sources: string[];
   raw: boolean;
+  /** wholeWord: replaced only where no letter or digit is next to it. */
+  wholeWord: boolean;
 }
 
 /**
@@ -260,6 +290,9 @@ export class Redactor {
   #trail: string[] = [];
   readonly #hits = new Map<string, Set<string>>();
   readonly #sourceCount = new Map<string, number>(); // occurrences replaced per source
+  // #short holds, per source, the values that named a secret but were too
+  // short to register: the distinct ones, and how many beyond the cap.
+  readonly #short = new Map<string, { values: Set<string>; extra: number }>();
 
   /**
    * add registers secrets to redact everywhere. Values shorter than MinLength
@@ -297,6 +330,7 @@ export class Redactor {
         v = t;
       }
       if (utf8Length(v) < MinLength) {
+        this.noteShortSecret(source, v);
         continue;
       }
       this.#noteSource(v, source);
@@ -354,15 +388,59 @@ export class Redactor {
 
   // addRaw registers a value that is not UTF-8.
   #addRaw(source: string, value: Uint8Array): void {
+    const key = Buffer.from(value).toString("latin1");
     if (value.length < MinLength) {
+      this.noteShortSecret(source, key);
       return;
     }
-    const key = Buffer.from(value).toString("latin1");
     this.#noteSource(key, source, this.#rawSources);
     if (!this.#raw.has(key)) {
       this.#raw.set(key, Buffer.from(value));
       this.#built = false;
     }
+  }
+
+  /**
+   * noteShortSecret records that a value named as a secret by the source was
+   * too short to register (under MinLength bytes), so that the Report can say
+   * it left it readable. Only the count per source is ever shown. An empty or
+   * blank value is no secret and is not counted. add and addFrom call it for
+   * the values they ignore; a caller that found a short value inside a longer
+   * one, such as the password of a URL, calls it itself.
+   */
+  noteShortSecret(source: string, value: string): void {
+    if (value.trim() === "") {
+      return;
+    }
+    let key = source;
+    if (!this.#short.has(key) && this.#short.size >= maxShortSources) {
+      key = OtherShortSources;
+    }
+    let entry = this.#short.get(key);
+    if (entry === undefined) {
+      entry = { values: new Set(), extra: 0 };
+      this.#short.set(key, entry);
+    }
+    if (entry.values.has(value)) {
+      return;
+    }
+    if (entry.values.size >= maxShortValuesPerSource) {
+      entry.extra++;
+    } else {
+      entry.values.add(value);
+    }
+  }
+
+  /**
+   * shortSecrets says, for each source, how many distinct values it named as
+   * secrets that were too short to redact, sorted by source. It holds no value.
+   */
+  shortSecrets(): { source: string; count: number }[] {
+    return [...this.#short]
+      .map(([source, e]) => ({ source, count: e.values.size + e.extra }))
+      .sort((a, b) =>
+        Buffer.compare(Buffer.from(a.source), Buffer.from(b.source)),
+      );
   }
 
   /** len returns the number of values the Redactor knows. */
@@ -381,11 +459,14 @@ export class Redactor {
       text: string,
       sources: readonly string[],
       raw?: Buffer,
+      wholeWord = false,
     ): void => {
       const key = raw === undefined ? text : "\u0000raw\u0000" + text;
       const f = seen.get(key);
       if (f !== undefined) {
         mergeSources(f.sources, sources);
+        // One value that is replaced everywhere decides for the spelling.
+        f.wholeWord &&= wholeWord;
         return;
       }
       seen.set(key, {
@@ -393,6 +474,7 @@ export class Redactor {
         bytes: raw ?? utf8Bytes(text),
         sources: [...sources],
         raw: raw !== undefined,
+        wholeWord,
       });
     };
     // The values that are not UTF-8 are replaced everywhere, like those of
@@ -419,8 +501,9 @@ export class Redactor {
     for (const [values, everywhere] of sets) {
       for (const v of values) {
         const sources = this.#sources.get(v) ?? [];
+        const wholeWord = !everywhere && isWholeWordValue(v);
         for (const spelling of valueSpellings(v, everywhere)) {
-          add(spelling, sources);
+          add(spelling, sources, undefined, wholeWord);
         }
       }
     }

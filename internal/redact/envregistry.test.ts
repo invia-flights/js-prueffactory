@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { EnvRegistry } from "./envregistry.ts";
+import { EnvRegistry, MaxEnvNames, ShortSecretSource } from "./envregistry.ts";
 import { newRedactor } from "./redact.ts";
 
 // The cap on text-only values (spec 21, finding S8).
@@ -58,4 +58,55 @@ test("a name that is a secret in one file and a placeholder in another is not le
     new Map([["DB_PASSWORD", "sk_prod_1d2e3f4a"]]),
   );
   assert.deepEqual(registry.left, []);
+});
+
+// Names left readable (spec 21, finding S9 and the follow-up on unbounded names).
+
+test("the names of a hostile env file are kept up to a cap and the rest is counted", () => {
+  const registry = new EnvRegistry(newRedactor());
+  const env = new Map<string, string>();
+  for (let i = 0; i < MaxEnvNames + 5; i++) {
+    env.set(`PLAIN_${String(i)}`, "hello");
+  }
+  env.set("L".repeat(100_000), "hello");
+  registry.take(".env", env);
+  assert.equal(registry.left.length, MaxEnvNames);
+  assert.equal(registry.unlistedNames, 6);
+  assert.ok(registry.left.every((n) => n.length <= 256));
+});
+
+test("a short value made of letters is replaced as a whole word and its variable is listed as such", () => {
+  const redactor = newRedactor();
+  const registry = new EnvRegistry(redactor);
+  registry.take(
+    ".env",
+    new Map([
+      ["ADMIN_PASSWORD", "admin"],
+      ["DB_TOKEN", "tok3n!x"],
+      ["API_TOKEN", "sk_prod_1d2e3f4a"],
+    ]),
+  );
+  assert.deepEqual(registry.wholeWord, ["ADMIN_PASSWORD"]);
+  assert.deepEqual(registry.left, ["ADMIN_PASSWORD"]);
+  assert.deepEqual(redactor.string("administrator admin tok3n!xy"), [
+    "administrator [REDACTED] [REDACTED]y",
+    2,
+  ]);
+});
+
+test("the password of a URL that is too short to register is counted and never replaced", () => {
+  const redactor = newRedactor();
+  const registry = new EnvRegistry(redactor);
+  registry.take(
+    ".env",
+    new Map([["DATABASE_URL", "postgres://app:pw1@db.example.test/app"]]),
+  );
+  assert.deepEqual(redactor.shortSecrets(), [
+    { source: ShortSecretSource, count: 1 },
+  ]);
+  assert.equal(redactor.string("login pw1")[0], "login pw1");
+  assert.equal(
+    redactor.string("postgres://app:pw1@db.example.test/app")[0],
+    "[REDACTED]",
+  );
 });

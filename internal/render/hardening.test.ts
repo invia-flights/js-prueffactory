@@ -425,6 +425,21 @@ test("report.md shows the repaired trusted fields only when there are some", () 
   assert.ok(md(s).includes("trusted fields repaired: 3"));
 });
 
+test("report.md prints the number of redactions in its completeness lines", () => {
+  const s = minimal();
+  s.report_completeness.redaction = {
+    applied: true,
+    count: 17,
+    reason: null,
+    unread_values: 0,
+    env_names_left_readable: [],
+  };
+  finalize(s);
+  assert.ok(md(s).includes("Report completeness: redactions made: 17"));
+  s.report_completeness.redaction.count = 0;
+  assert.ok(md(s).includes("Report completeness: redactions made: 0"));
+});
+
 // Go: TestJSONAndMarkdownAgreeOnIDsCountsAndStatuses.
 test("report.json and report.md agree on IDs, counts and statuses", () => {
   const back = parseReport(json(handMade()));

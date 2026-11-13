@@ -5,11 +5,102 @@
 //
 // Matches that overlap or touch are one stretch. The Redactor replaces each
 // stretch with one placeholder and counts stretches.
+//
+// A pattern may be a whole word only (spec 21, finding S9): it matches only
+// where the byte before and the byte after it are not part of a letter or a
+// digit, so that a short value such as `admin` leaves "administrator" alone.
+
+import { decodeRune } from "../gocompat/utf8.ts";
 
 /** Pattern is one spelling to find: its bytes, and who registered it. */
 export interface Pattern {
   readonly bytes: Uint8Array;
   readonly sources: readonly string[];
+  /** wholeWord says that the pattern matches only as a whole word. */
+  readonly wholeWord?: boolean;
+}
+
+const wordCharacter = /^[\p{L}\p{N}]$/u;
+
+/** isWordRune says whether a code point is a letter or a digit. */
+function isWordRune(r: number): boolean {
+  return r !== 0xfffd && wordCharacter.test(String.fromCodePoint(r));
+}
+
+/** startsWithWordRune says whether the character that starts at i in b is a letter or a digit. */
+function startsWithWordRune(b: Uint8Array, i: number): boolean {
+  if (i >= b.length) {
+    return false;
+  }
+  const [r, size] = decodeRune(b, i);
+  return size > 0 && isWordRune(r);
+}
+
+/** endsWithWordRune says whether the character that ends at i in b is a letter or a digit. */
+function endsWithWordRune(b: Uint8Array, i: number): boolean {
+  if (i <= 0) {
+    return false;
+  }
+  const last = b[i - 1] ?? 0;
+  if (last < 0x80) {
+    return isWordRune(last);
+  }
+  // Back over at most three continuation bytes to the lead byte.
+  for (let from = i - 1; from >= 0 && from >= i - 4; from--) {
+    if (((b[from] ?? 0) & 0xc0) !== 0x80) {
+      const [r, size] = decodeRune(b, from);
+      return from + size === i && isWordRune(r);
+    }
+  }
+  return false;
+}
+
+function isHex(c: number | undefined): boolean {
+  return (
+    c !== undefined &&
+    ((c >= 0x30 && c <= 0x39) ||
+      (c >= 0x41 && c <= 0x46) ||
+      (c >= 0x61 && c <= 0x66))
+  );
+}
+
+/**
+ * endsWithEscape says whether what ends at i in b is an escape sequence of a
+ * JSON string (\n, \t, \uXXXX and the like) or a percent-encoded byte (%20):
+ * it ends with a letter or a digit, but in the text it stands for, the
+ * character is not one, so it is no part of a word.
+ */
+function endsWithEscape(b: Uint8Array, i: number): boolean {
+  const c = b[i - 1];
+  if (
+    b[i - 2] === 0x5c &&
+    c !== undefined &&
+    "nrtbf".includes(String.fromCharCode(c))
+  ) {
+    return true;
+  }
+  if (b[i - 3] === 0x25 && isHex(b[i - 2]) && isHex(c)) {
+    return true;
+  }
+  return (
+    b[i - 6] === 0x5c &&
+    b[i - 5] === 0x75 &&
+    isHex(b[i - 4]) &&
+    isHex(b[i - 3]) &&
+    isHex(b[i - 2]) &&
+    isHex(c)
+  );
+}
+
+/**
+ * onWordBoundary says whether b[start:end] has no letter or digit directly
+ * before and after it. An escape sequence before it counts as no letter.
+ */
+function onWordBoundary(b: Uint8Array, start: number, end: number): boolean {
+  return (
+    (!endsWithWordRune(b, start) || endsWithEscape(b, start)) &&
+    !startsWithWordRune(b, end)
+  );
 }
 
 /** Notes tells, for each stretch found, the sources of the patterns in it. */
@@ -40,6 +131,7 @@ export class Matcher {
   #edges = 0;
   readonly #rootEdge = new Int32Array(256);
   readonly #lengths: number[] = [];
+  readonly #whole: boolean[] = [];
   readonly #patterns: readonly Pattern[];
 
   constructor(patterns: readonly Pattern[]) {
@@ -116,6 +208,7 @@ export class Matcher {
 
   #insert(index: number, bytes: Uint8Array): void {
     this.#lengths.push(bytes.length);
+    this.#whole.push(this.#patterns[index]?.wholeWord === true);
     let node = 0;
     for (const b of bytes) {
       let next = this.#child(node, b);
@@ -208,13 +301,21 @@ export class Matcher {
           }
         }
       }
-      const hit =
+      // The longest pattern that ends here and may match here. A whole-word
+      // pattern that fails the check gives way to a shorter one, if any. The
+      // chain holds at most one pattern of each length, so the walk is short.
+      let hit =
         (this.#ends[state] ?? 0) !== 0 ? state : (this.#dict[state] ?? 0);
-      if (hit !== 0) {
+      while (hit !== 0) {
         const id = (this.#ends[hit] ?? 0) - 1;
-        starts.push(i + 1 - (this.#lengths[id] ?? 0));
-        ends.push(i + 1);
-        ids.push(id);
+        const start = i + 1 - (this.#lengths[id] ?? 0);
+        if (this.#whole[id] !== true || onWordBoundary(b, start, i + 1)) {
+          starts.push(start);
+          ends.push(i + 1);
+          ids.push(id);
+          break;
+        }
+        hit = this.#dict[hit] ?? 0;
       }
     }
     return this.#merge(starts, ends, ids, note);

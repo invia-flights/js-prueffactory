@@ -21,6 +21,7 @@ No Benchmark score computed in test mode.
 - `security.patterns` in C-0002 (package `.`): **partial**: `files_not_parsed`: 1 file could not be parsed, so what it holds was not checked; see the Limitation files_not_parsed
 - Limitation `files_not_parsed` in `security.patterns`: njsscan or semgrep could not parse these files and did not scan them: src/generated/parser.js
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary

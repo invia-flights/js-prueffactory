@@ -358,6 +358,124 @@ describe("Redactor.string", () => {
   });
 });
 
+// The word rule (spec 21, finding S9): a text-only value shorter than 8 bytes,
+// such as the admin of ADMIN_PASSWORD=admin, is replaced only as a whole word.
+describe("the word rule for short text-only values", () => {
+  test("administrator stays intact and the word admin is replaced, also next to punctuation", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "admin");
+    assert.deepEqual(r.string("administrator"), ["administrator", 0]);
+    assert.deepEqual(r.string("the administrator is admin"), [
+      "the administrator is [REDACTED]",
+      1,
+    ]);
+    assert.deepEqual(r.string("(admin), user=admin; admin."), [
+      "([REDACTED]), user=[REDACTED]; [REDACTED].",
+      3,
+    ]);
+    assert.deepEqual(r.string("admin"), ["[REDACTED]", 1]);
+    assert.deepEqual(r.string("xadmin admin1"), ["xadmin admin1", 0]);
+  });
+
+  test("a digit or a letter beside it, also a non-ASCII letter, keeps the word", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "admin");
+    assert.deepEqual(r.string("admin2 2admin adminä äadmin"), [
+      "admin2 2admin adminä äadmin",
+      0,
+    ]);
+    // A letter of 2 and 3 bytes before the value keeps the word, an emoji
+    // and an invalid byte do not.
+    assert.deepEqual(r.string("éadmin 中admin"), ["éadmin 中admin", 0]);
+    assert.deepEqual(r.string("\u{1F600}admin admin\u{1F600}"), [
+      "\u{1F600}[REDACTED] [REDACTED]\u{1F600}",
+      2,
+    ]);
+    assert.deepEqual(r.bytes(Buffer.from([0xff, ...Buffer.from("admin")])), [
+      Buffer.concat([Buffer.from([0xff]), Buffer.from("[REDACTED]")]),
+      1,
+    ]);
+    // A JSON escape is no letter: the backslash ends the word.
+    assert.deepEqual(r.string("admin\\u00e4"), ["[REDACTED]\\u00e4", 1]);
+  });
+
+  test("a bytes artifact follows the same rule", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "admin");
+    const [out, n] = r.bytes(Buffer.from("administrator admin\n"));
+    assert.equal(Buffer.from(out).toString(), "administrator [REDACTED]\n");
+    assert.equal(n, 1);
+  });
+
+  test("a value of 8 bytes or more is replaced inside a longer string", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "hunterab");
+    assert.deepEqual(r.string("xhunterabx"), ["x[REDACTED]x", 1]);
+  });
+
+  test("a word of 7 letters is still a whole-word value", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "hunters");
+    assert.deepEqual(r.string("xhunterss hunters"), [
+      "xhunterss [REDACTED]",
+      1,
+    ]);
+  });
+
+  test("a short value with a digit or a symbol is no word and is replaced inside longer strings", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "hunter2");
+    r.addTextOnlyFrom("env", "p@ss");
+    assert.deepEqual(r.string("mysql -phunter2 userhunter2x"), [
+      "mysql -p[REDACTED] user[REDACTED]x",
+      2,
+    ]);
+    assert.deepEqual(r.string("xp@ssx"), ["x[REDACTED]x", 1]);
+  });
+
+  test("a whole-word value stays a whole word behind a JSON escape and a percent-encoded byte", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "admin");
+    assert.deepEqual(r.string('{"log":"user\\nadmin\\tadmin\\u0020admin"}'), [
+      '{"log":"user\\n[REDACTED]\\t[REDACTED]\\u0020[REDACTED]"}',
+      3,
+    ]);
+    assert.deepEqual(r.string("?u=x%20admin&v=%2Fadmin"), [
+      "?u=x%20[REDACTED]&v=%2F[REDACTED]",
+      2,
+    ]);
+    assert.deepEqual(r.string("administrator\\nadministrator"), [
+      "administrator\\nadministrator",
+      0,
+    ]);
+  });
+
+  test("a value of any length from gitleaks or .npmrc is replaced inside a longer string", () => {
+    const r = newRedactor();
+    r.addFrom("gitleaks", "tok1");
+    r.addFrom(".npmrc", "abcde");
+    assert.deepEqual(r.string("https://h/tok1/x?k=abcdefg"), [
+      "https://h/[REDACTED]/x?k=[REDACTED]fg",
+      2,
+    ]);
+  });
+
+  test("a shorter value that ends where a refused longer one ends still matches", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "xadmin");
+    r.addFrom("scan", "dmin");
+    assert.deepEqual(r.string("a xadmin b"), ["a [REDACTED] b", 1]);
+    assert.deepEqual(r.string("xadmins"), ["xa[REDACTED]s", 1]);
+  });
+
+  test("a value that both a scan and an env file named is replaced everywhere", () => {
+    const r = newRedactor();
+    r.addTextOnlyFrom("env", "admin");
+    r.addFrom("gitleaks", "admin");
+    assert.deepEqual(r.string("administrator"), ["[REDACTED]istrator", 1]);
+  });
+});
+
 // The Go build replaced one spelling after the other, longest first, and a
 // placeholder it had just written could start a new match. Spec 21 (finding
 // S3, S9, S10) replaces every spelling in one pass and merges matches that

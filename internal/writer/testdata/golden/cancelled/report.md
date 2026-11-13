@@ -21,6 +21,7 @@ No Benchmark score computed in test mode.
 - `lint.correctness` in C-0002 (package `.`): **cancelled**: `cancelled`: the Run was cancelled before this Check started
 - `tests.existing` in C-0002 (package `.`): **cancelled**: `cancelled`: the Run was cancelled
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary

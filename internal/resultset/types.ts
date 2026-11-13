@@ -779,6 +779,12 @@ export interface Redaction {
    * still hold them.
    */
   unread_values: number;
+  /**
+   * env_names_left_readable are the names of the variables of env files and
+   * Service environments whose values the env rule left readable, sorted. The
+   * Limitation env_values_left_readable names ten of them; this is the list.
+   */
+  env_names_left_readable: string[];
 }
 
 // Shapes: the JSON fields of each type in Go's declaration order, with the
@@ -1227,6 +1233,7 @@ export const RedactionShape = object<Redaction>([
   ["count", number],
   ["reason", nullable(string)],
   ["unread_values", number],
+  ["env_names_left_readable", strings, "identifier"],
 ]);
 
 export const ReportCompletenessShape = object<ReportCompleteness>([

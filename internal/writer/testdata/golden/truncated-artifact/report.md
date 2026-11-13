@@ -20,6 +20,7 @@ No Benchmark score computed in test mode.
 
 - `repository.dockerfile` in C-0001 (project): **tool_error**: `tool_output_unreadable`: The output of hadolint could not be read: it is not valid JSON. The raw stdout and stderr of that call are in `artifacts/repository.dockerfile/C-0001/hadolint-1.stdout.txt`, `artifacts/repository.dockerfile/C-0001/hadolint-1.stderr.txt`. No Finding was made from them.
 - Redaction was not applied: secrets scan not available
+- Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
 
 ## Summary

@@ -288,6 +288,7 @@ export function populated(): Set {
         count: 0,
         reason: "secrets scan not run",
         unread_values: 0,
+        env_names_left_readable: [],
       },
       trusted_text_repaired: 0,
     },
