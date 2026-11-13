@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import {
   BuildOutput,
+  Classifier,
   classify,
   Documentation,
   type FileClass,
@@ -65,7 +66,6 @@ test("only a folder named exactly docs or doc counts", () => {
     "documents/a.json",
     "docs-old/a.json",
     "my-docs/a.json",
-    "Docs/a.json",
     "src/docs.json",
     "docs", // a file called docs
   ]) {
@@ -113,9 +113,9 @@ test("precedence pairs", () => {
     // Build output over Documentation, Test code.
     ["dist/guide.md", BuildOutput],
     ["build/docs/example.json", BuildOutput],
-    ["docs/build/example.json", BuildOutput],
+    ["docs/build/example.json", Documentation],
     ["coverage/README.txt", BuildOutput],
-    ["test/dist/a.js", BuildOutput],
+    ["test/dist/a.js", TestCode],
     // Documentation over Test code.
     ["test/notes.md", Documentation],
     ["tests/docs/example.json", Documentation],
@@ -135,4 +135,37 @@ test("precedence pairs", () => {
 
 test("the folders that make Documentation are listed, sorted", () => {
   assert.deepEqual(folderNames(Documentation), ["doc", "docs"]);
+});
+
+test("folder names are read without regard to case", () => {
+  assert.equal(classify("Docs/a.json"), Documentation);
+  assert.equal(classify("Test/a.js"), TestCode);
+  assert.equal(classify("SPEC/a.js"), TestCode);
+  assert.equal(classify("Fixtures/a.js"), TestData);
+  assert.equal(classify("__Mocks__/a.js"), TestData);
+  assert.equal(classify("Dist/a.js"), BuildOutput);
+});
+
+test("dist, build and coverage are Build output directly in a package's folder", () => {
+  const known = new Classifier(new Set(["packages/lib"]));
+  const want: Record<string, FileClass> = {
+    "dist/a.js": BuildOutput,
+    "build/deep/a.js": BuildOutput,
+    "src/build/a.js": Source,
+    "packages/dist/a.js": Source,
+    "packages/lib/dist/a.js": BuildOutput,
+    "packages/lib/Coverage/a.js": BuildOutput,
+    "packages/lib/src/dist/a.js": Source,
+    "dist/packages/lib/a.js": BuildOutput,
+  };
+  for (const [path, cls] of Object.entries(want)) {
+    assert.equal(known.classify(path), cls, path);
+  }
+});
+
+test("a minified file is Build output whatever its module kind", () => {
+  for (const name of ["a.min.js", "a.min.mjs", "a.min.cjs", "src/a.min.mjs"]) {
+    assert.equal(classify(name), BuildOutput, name);
+  }
+  assert.equal(classify("a.min.json"), Source);
 });

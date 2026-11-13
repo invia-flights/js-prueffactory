@@ -9,6 +9,7 @@
 import type { File, Project } from "../discovery/discovery.ts";
 import {
   BuildOutput,
+  classifierOf,
   Documentation,
   TestData,
 } from "../discovery/discovery.ts";
@@ -87,7 +88,7 @@ register(structuredID, artifactsStructured);
 function runStructured(input: Input): Result {
   const [checked, build, helm] = structuredTargets(input.project);
   const findings: Finding[] = [];
-  const limitations = structuredLimitations(build, helm);
+  const limitations = structuredLimitations(build, helm, input.project);
   const res: Result = { status: StatusCompleted, findings, limitations };
 
   const unreadable: string[] = [];
@@ -218,11 +219,13 @@ function trailingCommaNote(perr: ParseError): string {
 function structuredLimitations(
   build: readonly File[],
   helm: ReadonlyMap<string, number>,
+  project: Project,
 ): Limitation[] {
   const out: Limitation[] = [];
+  const classifier = classifierOf(project);
   const counts = new Map<string, number>();
   for (const f of build) {
-    const r = buildOutputRoot(f.path);
+    const r = buildOutputRoot(f.path, classifier);
     counts.set(r, (counts.get(r) ?? 0) + 1);
   }
   for (const r of sortStrings([...counts.keys()])) {

@@ -338,7 +338,7 @@ test("a package.json linked out of the project or over 16 MiB is never read for 
   for (const [name, setup] of Object.entries(cases)) {
     const root = tempDir();
     mkdirSync(join(root, "sub"));
-    writeFileSync(join(root, "sub", "package.json"), "{}");
+    writeFileSync(join(root, "sub", "package.json"), '{"name":"sub"}');
     mkdirSync(join(root, "scripts"));
     writeFileSync(join(root, "scripts", "gen.js"), "");
     setup(root);

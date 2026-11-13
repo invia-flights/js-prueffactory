@@ -4,8 +4,14 @@
 // notes, and Build output is skipped and listed.
 import { readFileSync } from "node:fs";
 
-import type { File, FileClass, Package } from "../discovery/discovery.ts";
-import { BuildOutput, TestData } from "../discovery/discovery.ts";
+import type {
+  Classifier,
+  File,
+  FileClass,
+  Package,
+  Project,
+} from "../discovery/discovery.ts";
+import { BuildOutput, classifierOf, TestData } from "../discovery/discovery.ts";
 import {
   ContainerInterrupted,
   type ContainerResult,
@@ -270,7 +276,7 @@ async function runSyntaxParse(
   }
   const res: Result = {
     status: StatusCompleted,
-    limitations: skippedBuildOutput(pkg),
+    limitations: skippedBuildOutput(pkg, input.project),
   };
 
   const u = pkg.nodeChoice.unsupported;
@@ -493,11 +499,12 @@ function evidenceText(redactor: Redactor, f: SyntaxFailure): string {
  * skippedBuildOutput lists the Build output the Check did not look at, one
  * Limitation per build folder or minified file.
  */
-function skippedBuildOutput(pkg: Package): Limitation[] {
+function skippedBuildOutput(pkg: Package, project: Project): Limitation[] {
   const [, skipped] = parseTargets(pkg);
+  const classifier = classifierOf(project);
   const counts = new Map<string, number>();
   for (const f of skipped) {
-    const r = buildOutputRoot(f.path);
+    const r = buildOutputRoot(f.path, classifier);
     counts.set(r, (counts.get(r) ?? 0) + 1);
   }
   return sortStrings([...counts.keys()]).map((r) => ({
@@ -510,17 +517,11 @@ function skippedBuildOutput(pkg: Package): Limitation[] {
 
 /**
  * buildOutputRoot returns the shortest path that makes a file Build output:
- * the build folder itself, or the file for a minified file.
+ * the build folder itself (dist, build or coverage directly in a package's
+ * folder, see the Classifier), or the file for a minified file.
  */
-export function buildOutputRoot(file: string): string {
-  const parts = file.split("/");
-  for (let i = 0; i < parts.length - 1; i++) {
-    switch (parts[i]) {
-      case "dist":
-      case "build":
-      case "coverage":
-        return parts.slice(0, i + 1).join("/");
-    }
-  }
-  return file;
+export function buildOutputRoot(file: string, classifier: Classifier): string {
+  const slash = file.lastIndexOf("/");
+  const root = classifier.buildFolderOf(slash < 0 ? "" : file.slice(0, slash));
+  return root === "" ? file : root;
 }

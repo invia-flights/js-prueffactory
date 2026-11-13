@@ -170,7 +170,7 @@ test("a command that runs a node file of a package is an Init service", () => {
   const p = project({
     "package.json": "{}",
     "scripts/migrate.js": "",
-    "api/package.json": "{}",
+    "api/package.json": '{"name":"api"}',
     "api/db/seed.cjs": "",
     "docker-compose.yml": `services:
 ${postgres}  relative:
@@ -394,9 +394,9 @@ test("only the packages that name the prepared Service are marked", () => {
   const p = project({
     "package.json": "{}",
     "docker-compose.yml": composeWithInit,
-    "api/package.json": "{}",
+    "api/package.json": '{"name":"api"}',
     "api/.env.test": "DB=postgres://postgres/db\n",
-    "web/package.json": "{}",
+    "web/package.json": '{"name":"web"}',
     "web/.env.test": "API=http://localhost:3000\n",
   });
   assert.deepEqual(packageAt(p, "api").initServiceRefs, [
@@ -415,8 +415,8 @@ test("when no package names the prepared Service, every package is marked withou
   const p = project({
     "package.json": "{}",
     "docker-compose.yml": composeWithInit,
-    "api/package.json": "{}",
-    "web/package.json": "{}",
+    "api/package.json": '{"name":"api"}',
+    "web/package.json": '{"name":"web"}',
   });
   const every = [
     { initService: "migrate", services: ["postgres"], file: "", line: 0 },
