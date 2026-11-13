@@ -31,7 +31,7 @@ function startedEntries(
     ".",
     Buffer.from(files["package.json"] ?? ""),
     files2,
-  );
+  ).started;
 }
 
 function entry(
@@ -218,13 +218,13 @@ void test("a Dockerfile command belongs to the package that contains it and othe
     "services/api",
     Buffer.from(`{"name": "api"}`),
     files,
-  );
+  ).started;
   const root = deploymentEntryPoints(
     commands,
     ".",
     Buffer.from(`{"name": "root"}`),
     files,
-  );
+  ).started;
   assert.deepEqual(api, [
     entry(
       "api-worker.js",
@@ -238,11 +238,13 @@ void test("a Dockerfile command belongs to the package that contains it and othe
   ]);
 });
 
-void test("a command through a shell is ignored", (t) => {
+// Ticket 12 of spec checks-find-what-they-say (Q7): a command through `sh -c`,
+// a chain and a redirection is read, where the first build ignored it.
+void test("a command through a shell is opened and its node step starts a file", (t) => {
   const got = startedEntries(
     t,
     {
-      "package.json": `{"name": "svc", "scripts": {"job": "node src/jobs/job.js", "piped": "node src/jobs/job.js | tee out"}}`,
+      "package.json": `{"name": "svc", "scripts": {"job": "node src/jobs/job.js", "piped": "node src/jobs/piped.js | tee out"}}`,
       "charts/svc/Chart.yaml": v2Chart,
       "charts/svc/values.yaml":
         'jobs:\n  - command: [ "sh", "-c", "npm run job" ]\n' +
@@ -250,9 +252,12 @@ void test("a command through a shell is ignored", (t) => {
         '  - command: [ "npm", "run", "piped" ]\n',
       Dockerfile: "FROM node:22\nCMD npm run job > /tmp/log\n",
     },
-    covered("src/jobs/job.js"),
+    covered("src/jobs/job.js", "src/jobs/piped.js"),
   );
-  assert.deepEqual(got, []);
+  assert.deepEqual(got, [
+    entry("src/jobs/job.js", "Dockerfile", "npm run job > /tmp/log"),
+    entry("src/jobs/piped.js", "charts/svc/values.yaml", "npm run piped"),
+  ]);
 });
 
 // `npm` and `node` may be given with their folder, in a deployment file as in
@@ -405,4 +410,36 @@ void test("YAML commands are listed inner mappings first and deep documents are 
     yamlCommands("deep.yaml", deep).map((c) => c.argv.join(" ")),
     ["node deep.js"],
   );
+});
+
+// Ticket 12 of spec checks-find-what-they-say: a command that starts nothing
+// the parser can resolve is returned with its file and the line of its key.
+void test("an unresolved command of a values file and of a Dockerfile has its line", (t) => {
+  const manifest = `{"name": "svc"}`;
+  const files = {
+    "package.json": manifest,
+    "charts/svc/Chart.yaml": v2Chart,
+    "charts/svc/values.yaml":
+      'image: x\n\njobs:\n  - name: a\n    command: ["node", "gone.js"]\n  - name: b\n    command: "sh -c \'node gone2.js && echo done\'"\n',
+    Dockerfile:
+      "FROM node:22\n# the service\nWORKDIR /app\nCMD node gone3.js && echo done\n",
+  };
+
+  const got = deploymentEntryPoints(
+    deploymentCommands(tree(t, files)),
+    ".",
+    Buffer.from(manifest),
+    covered("server.js"),
+  );
+
+  assert.deepEqual(got.started, []);
+  assert.deepEqual(got.unresolved, [
+    { source: "Dockerfile", line: 4, command: "node gone3.js && echo done" },
+    { source: "charts/svc/values.yaml", line: 5, command: "node gone.js" },
+    {
+      source: "charts/svc/values.yaml",
+      line: 7,
+      command: "sh -c 'node gone2.js && echo done'",
+    },
+  ]);
 });

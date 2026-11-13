@@ -244,6 +244,36 @@ void test("a dev script may use devDependencies but code the entry point reaches
   assertNothingLeft(r);
 });
 
+// Spec checks-find-what-they-say, ticket 12, finding Q7. Not run in the
+// ticket's session (no Docker daemon there); a fast test with the stand-in
+// docker, `start_command_entry_points.test.ts`, states the same on this project.
+void test("entry-point-wrappers: the entry point behind tini in the Dockerfile's CMD is found", async (t) => {
+  const original = copyProject(t, "entry-point-wrappers");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  assert.equal(
+    oneExecution(s, "modules.cycles").status,
+    "completed",
+    oneExecution(s, "modules.cycles").reason ?? "",
+  );
+  const got = devDependencyFiles(s);
+  assert.deepEqual([...got.keys()], ["server.js"]);
+  const f = got.get("server.js");
+  assert.ok(f);
+  assert.ok(
+    f.message.includes("a production entry point") &&
+      f.message.includes("`Dockerfile`") &&
+      f.message.includes("mocha"),
+    f.message,
+  );
+  assert.equal(f.gate, false);
+  assert.equal(entryPointsUnknown(s), undefined, "the entry point is known");
+  assertNothingLeft(r);
+});
+
 void test("a file that the entry point reaches only through a subpath import is still production code", async (t) => {
   const original = copyProject(t, "dev-dependency-scripts");
   // dependency-cruiser tags such an import "aliased" as well as "local"; the

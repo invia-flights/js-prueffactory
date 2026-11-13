@@ -11,6 +11,7 @@ import { join as osJoin } from "node:path";
 import type { Context } from "../discovery/discovery.ts";
 import { Source } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
+import { appendAll } from "../gocompat/append.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { ext, join } from "../gocompat/path.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
@@ -56,7 +57,10 @@ import {
   deploymentEntryPoints,
   projectDeploymentCommands,
   type StartedEntry,
+  startScriptEntryPoints,
 } from "./modules_entrypoints_deploy.ts";
+import type { UnresolvedStart } from "./start_command.ts";
+import { redactedQuotedTitle } from "./cut_redacted.ts";
 import {
   packageInstallID,
   unsupportedInstallReason,
@@ -424,6 +428,11 @@ export interface ProductionEntries {
   files: string[];
   /** started holds the entry points that only a deployment file names. */
   started: Map<string, StartedEntry>;
+  /**
+   * unresolved are the start commands (the start script, the deployment
+   * files) that did not resolve to a file of the project, in that order.
+   */
+  unresolved: UnresolvedStart[];
 }
 
 /**
@@ -448,7 +457,7 @@ export async function cyclesEntryPoints(
       maxProjectFileBytes,
     );
   } catch {
-    return { files: [], started: new Map() };
+    return { files: [], started: new Map(), unresolved: [] };
   }
   const cruised = new Set(targets);
   const exists = (p: string): boolean =>
@@ -456,18 +465,35 @@ export async function cyclesEntryPoints(
   const entries: ProductionEntries = {
     files: productionEntryPoints(manifest, cruised, exists),
     started: new Map(),
+    unresolved: [],
   };
-  for (const s of deploymentEntryPoints(
+  const known = new Set(entries.files);
+  const script = startScriptEntryPoints(
+    manifest,
+    input.manifestPath(),
+    cruised,
+  );
+  for (const f of script.files) {
+    if (!known.has(f)) {
+      known.add(f);
+      entries.files.push(f);
+    }
+  }
+  entries.unresolved = script.unresolved;
+  const deployed = deploymentEntryPoints(
     await projectDeploymentCommands(signal, input),
     pkg.path,
     manifest,
     cruised,
-  )) {
-    if (!entries.files.includes(s.file)) {
+  );
+  for (const s of deployed.started) {
+    if (!known.has(s.file)) {
+      known.add(s.file);
       entries.files.push(s.file);
       entries.started.set(s.file, s);
     }
   }
+  appendAll(entries.unresolved, deployed.unresolved);
   return entries;
 }
 
@@ -582,13 +608,11 @@ export function interpretCycles(
       ),
     );
   }
-  if (entries.files.length === 0) {
+  if (entries.files.length === 0 || entries.unresolved.length > 0) {
     limitations.push(
       limitation(
         "production_entry_points_unknown",
-        "No production entry point of this package was found among the cruised files, so every Source code file counts as production code for devDependency imports. Looked for: " +
-          entryPointsLookedFor +
-          ".",
+        entryPointsUnknownMessage(input, entries),
       ),
     );
   }
@@ -606,6 +630,48 @@ export function interpretCycles(
     res.limitations = limitations;
   }
   return res;
+}
+
+/** maxUnresolvedStarts is how many start commands that did not resolve the Limitation lists. */
+export const maxUnresolvedStarts = 10;
+
+/** maxStartCommandBytes is how many bytes of a start command the Limitation shows. */
+export const maxStartCommandBytes = 200;
+
+/**
+ * entryPointsUnknownMessage is the message of production_entry_points_unknown.
+ * Without an entry point it says that every Source code file counts as
+ * production code and what the Check looked for. With start commands that did
+ * not resolve it lists up to maxUnresolvedStarts of them, each with its file
+ * and line; a command is project text and goes through the quoted-title
+ * helper of the Redactor, one line, cut at maxStartCommandBytes.
+ */
+function entryPointsUnknownMessage(
+  input: Input,
+  entries: ProductionEntries,
+): string {
+  let message = "";
+  if (entries.files.length === 0) {
+    message =
+      "No production entry point of this package was found among the cruised files, so every Source code file counts as production code for devDependency imports. Looked for: " +
+      entryPointsLookedFor +
+      ".";
+  }
+  const listed = entries.unresolved.slice(0, maxUnresolvedStarts);
+  if (listed.length > 0) {
+    const commands = listed.map(
+      (u) =>
+        `${redactedQuotedTitle(input.redactor, u.command, maxStartCommandBytes)} (${shownPath(u.source)}:${String(u.line)})`,
+    );
+    const more = entries.unresolved.length - listed.length;
+    message +=
+      (message === "" ? "" : " ") +
+      "These start commands did not resolve to a file of the project, so what only they start is not a production entry point: " +
+      commands.join(", ") +
+      (more > 0 ? `, and ${String(more)} more` : "") +
+      ".";
+  }
+  return message;
 }
 
 /**

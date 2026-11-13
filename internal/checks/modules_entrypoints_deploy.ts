@@ -4,8 +4,8 @@
 // chart, a Kubernetes manifest or a Dockerfile runs with `npm run <script>`,
 // `npm start` or `node <file>`. Nothing is run and no chart is rendered.
 
-import { logicalLines } from "../discovery/nodeversion.ts";
-import { MaxScriptDepth, scriptSteps } from "../discovery/testchain.ts";
+import { numberedLogicalLines } from "../discovery/nodeversion.ts";
+import { scriptSteps } from "../discovery/testchain.ts";
 import type { Package, Project } from "../discovery/discovery.ts";
 import { TestCode, TestData } from "../discovery/discovery.ts";
 import { base, clean, ext, isAbs, join } from "../gocompat/path.ts";
@@ -24,12 +24,14 @@ import {
 } from "./kubernetes_manifests.ts";
 import type { Input } from "./input.ts";
 import { isYAMLString } from "./kubernetes_documents.ts";
+import { manifestString, resolveLikeRequire } from "./modules_entrypoints.ts";
 import {
-  nodeCommandFile,
-  manifestString,
-  resolveLikeRequire,
-  withoutEnvAssignments,
-} from "./modules_entrypoints.ts";
+  parseStartCommand,
+  parseStartScript,
+  type StartContext,
+  type StartResult,
+  type UnresolvedStart,
+} from "./start_command.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { candidates, dockerfileTargets } from "./repo_targets.ts";
 import { chartFile, helmCharts, templatesPrefix } from "./repository_helm.ts";
@@ -53,6 +55,10 @@ export interface DeploymentCommand {
   workDir: string;
   /** package is the path of the package the command belongs to. */
   package: string;
+  /** line is the line of the file the command is on, counted from 1. */
+  line: number;
+  /** text is the command as the file writes it: the words of the exec form, the text of the shell form. */
+  text: string;
 }
 
 /** deploymentCommandsKey is the key under which the Checks of a Run share the project's deployment commands. */
@@ -76,39 +82,141 @@ export async function projectDeploymentCommands(
   );
 }
 
+/** StartCommands is what the start commands of a package start, and the ones that start nothing the parser could resolve. */
+export interface StartCommands {
+  /** started are the files a deployment file starts, in the order of the files and their commands, each file once. */
+  started: StartedEntry[];
+  /** unresolved are the commands that did not resolve, in the same order. */
+  unresolved: UnresolvedStart[];
+}
+
 /**
  * deploymentEntryPoints returns the files of the package at pkgPath that the
  * project's deployment files start, in the order of the deployment files and
- * their commands, each file once. commands are the project's deployment
- * commands (see deploymentCommands), manifest is the package's package.json,
- * whose scripts `npm run` follows. Only files in covered count.
+ * their commands, each file once, and the commands that did not resolve.
+ * commands are the project's deployment commands (see deploymentCommands),
+ * manifest is the package's package.json, whose scripts `npm run` follows.
+ * Only files in covered count.
  */
 export function deploymentEntryPoints(
   commands: readonly DeploymentCommand[],
   pkgPath: string,
   manifest: Uint8Array,
   covered: ReadonlySet<string>,
-): StartedEntry[] {
+): StartCommands {
   const scripts = manifestScripts(manifest);
-  const out: StartedEntry[] = [];
+  const out: StartCommands = { started: [], unresolved: [] };
   const seen = new Set<string>();
+  // A command that many mappings repeat is read once.
+  const read = new Map<string, StartResult>();
   for (const c of commands) {
     if (c.package !== pkgPath) {
       continue;
     }
-    for (const raw of commandFiles(c, scripts)) {
-      const f = resolveLikeRequire(raw, covered);
-      if (f !== "" && !seen.has(f)) {
+    const key = c.workDir + "\0" + c.argv.join("\0");
+    let result = read.get(key);
+    if (result === undefined) {
+      result = parseStartCommand(c.argv, startContext(scripts, c, covered));
+      read.set(key, result);
+    }
+    const text = c.text;
+    for (const f of result.files) {
+      if (!seen.has(f)) {
         seen.add(f);
-        out.push({
+        out.started.push({
           file: f,
           deploymentFile: c.deploymentFile,
-          command: c.argv.join(" "),
+          command: text,
         });
       }
     }
+    if (result.unresolved) {
+      out.unresolved.push({
+        source: c.deploymentFile,
+        line: c.line,
+        command: text,
+      });
+    }
   }
   return out;
+}
+
+/**
+ * startContext is what the parser needs for a command: the scripts of the
+ * package and the resolution of a token to a covered file. An absolute file
+ * inside the command's working directory is read relative to it.
+ */
+function startContext(
+  scripts: ReadonlyMap<string, string>,
+  c: DeploymentCommand,
+  covered: ReadonlySet<string>,
+): StartContext {
+  return {
+    scripts,
+    resolve: (token) => {
+      let file = token;
+      if (isAbs(file) && c.workDir !== "") {
+        const prefix = clean("/" + c.workDir) + "/";
+        const cleaned = clean(file);
+        file = cleaned.startsWith(prefix)
+          ? cleaned.slice(prefix.length)
+          : cleaned;
+      }
+      return resolveLikeRequire(file, covered);
+    },
+  };
+}
+
+/**
+ * startScriptEntryPoints returns the covered files that the `start` script of
+ * a package.json starts and, when the script starts something the parser could
+ * not resolve, that command with the file and line of the script. manifestPath
+ * is the project-relative path of the package.json.
+ */
+export function startScriptEntryPoints(
+  manifest: Uint8Array,
+  manifestPath: string,
+  covered: ReadonlySet<string>,
+): { files: string[]; unresolved: UnresolvedStart[] } {
+  const scripts = manifestScripts(manifest);
+  const text = scripts.get("start");
+  if (text === undefined) {
+    return { files: [], unresolved: [] };
+  }
+  const result = parseStartScript(
+    text,
+    {
+      scripts,
+      resolve: (token) => resolveLikeRequire(token, covered),
+    },
+    "start",
+  );
+  return {
+    files: result.files,
+    unresolved: result.unresolved
+      ? [
+          {
+            source: manifestPath,
+            line: startScriptLine(manifest),
+            command: text,
+          },
+        ]
+      : [],
+  };
+}
+
+/** startScriptLine is the line of package.json on which the key `start` of `scripts` stands, or 1 when it is not found. */
+function startScriptLine(manifest: Uint8Array): number {
+  const text = Buffer.from(manifest).toString("utf8");
+  const scripts = text.indexOf('"scripts"');
+  if (scripts < 0) {
+    return 1;
+  }
+  const m = /"start"\s*:/.exec(text.slice(scripts));
+  if (m === null) {
+    return 1;
+  }
+  return text.slice(0, scripts + m.index).split("\n").length;
 }
 
 const scriptsSchema: Schema = {
@@ -163,111 +271,6 @@ export function packageContaining(
     }
   }
   return best;
-}
-
-/**
- * commandFiles returns the package-relative files that a command starts: the
- * file of `node [options] <file>`, or the node files of the script that
- * `npm run <script>`, `npm run-script <script>` or `npm start` runs.
- */
-function commandFiles(
-  c: DeploymentCommand,
-  scripts: ReadonlyMap<string, string>,
-): string[] {
-  if (c.argv.length === 0) {
-    return [];
-  }
-  const name = npmRunScript(c.argv);
-  if (name !== "") {
-    return scriptFiles(name, scripts, []);
-  }
-  let file = nodeCommandFile(c.argv);
-  if (isAbs(file) && c.workDir !== "") {
-    const prefix = clean("/" + c.workDir) + "/";
-    const cleaned = clean(file);
-    file = cleaned.startsWith(prefix) ? cleaned.slice(prefix.length) : cleaned;
-  }
-  return file === "" ? [] : [file];
-}
-
-/**
- * npmRunScript returns the script that the words of an npm command run:
- * `run <script>`, `run-script <script>` or `start`. npm may be given with its
- * folder, as `node` may (see nodeCommandFile). It returns "" for any other
- * command, also for an npm command with options before the script.
- */
-function npmRunScript(words: readonly string[]): string {
-  const first = words[0];
-  if (first === undefined || base(first) !== "npm") {
-    return "";
-  }
-  const args = words.slice(1);
-  const a0 = args[0];
-  const a1 = args[1];
-  if (a0 === "start") {
-    return "start";
-  }
-  if (
-    a1 !== undefined &&
-    (a0 === "run" || a0 === "run-script") &&
-    !a1.startsWith("-")
-  ) {
-    return a1;
-  }
-  return "";
-}
-
-/** changesDirectory are the commands that change the working directory of the steps after them. */
-const changesDirectory = new Set(["cd", "pushd", "popd"]);
-
-/**
- * scriptFiles returns the files of the `node [options] <file>` steps of a
- * script, a chain of commands joined with `&&`, following its `npm run`
- * steps. Other steps start no file of the package. A script that needs a
- * shell for anything else, or that changes its working directory, starts
- * none: which files it runs cannot be decided. stack holds the scripts being
- * followed. Without a `start` script, `npm start` runs `node server.js`, as
- * npm does.
- */
-function scriptFiles(
-  name: string,
-  scripts: ReadonlyMap<string, string>,
-  stack: readonly string[],
-): string[] {
-  const text = scripts.get(name);
-  if (text === undefined) {
-    return name === "start" ? ["server.js"] : [];
-  }
-  if (stack.length > MaxScriptDepth || stack.includes(name)) {
-    return [];
-  }
-  const parsed = scriptSteps(text);
-  if (parsed === null) {
-    return [];
-  }
-  const steps: string[][] = [];
-  for (const words of parsed) {
-    const rest = withoutEnvAssignments(words);
-    const first = rest[0];
-    if (first !== undefined && changesDirectory.has(base(first))) {
-      return [];
-    }
-    steps.push(rest);
-  }
-  const inStack = [...stack, name];
-  const out: string[] = [];
-  for (const words of steps) {
-    const inner = npmRunScript(words);
-    if (inner !== "") {
-      appendAll(out, scriptFiles(inner, scripts, inStack));
-      continue;
-    }
-    const f = nodeCommandFile(words);
-    if (f !== "") {
-      out.push(f);
-    }
-  }
-  return out;
 }
 
 /**
@@ -385,6 +388,10 @@ interface MappingFrame {
   workDir: string;
   found: boolean;
   valid: boolean;
+  /** line is the line of the first `command` or `args` key. */
+  line: number;
+  /** plain is a `command` that is one string, as the file writes it. */
+  plain: string | null;
 }
 
 type Frame = { list: yaml.Node[]; next: number } | MappingFrame;
@@ -426,6 +433,8 @@ export function yamlCommands(
           workDir: "",
           found: false,
           valid: true,
+          line: 0,
+          plain: null,
         });
         break;
     }
@@ -452,11 +461,17 @@ export function yamlCommands(
       if (key === undefined || val === undefined) {
         stack.pop();
         if (top.found && top.valid) {
+          const argv = [...(top.command ?? []), ...(top.args ?? [])];
           out.push({
             deploymentFile: by,
-            argv: [...(top.command ?? []), ...(top.args ?? [])],
+            argv,
             workDir: top.workDir,
             package: "",
+            line: top.line,
+            text:
+              top.plain !== null && top.args === null
+                ? top.plain
+                : argv.join(" "),
           });
         }
         continue;
@@ -465,11 +480,15 @@ export function yamlCommands(
       switch (key.value) {
         case "command":
           top.found = true;
+          top.line = top.line === 0 ? key.line : top.line;
           top.command = stringList(val) ?? plainCommand(val);
+          top.plain =
+            top.command !== null && isYAMLString(val) ? val.value : null;
           top.valid = top.valid && top.command !== null;
           break;
         case "args":
           top.found = true;
+          top.line = top.line === 0 ? key.line : top.line;
           top.args = stringList(val);
           top.valid = top.valid && top.args !== null;
           break;
@@ -530,14 +549,15 @@ function stringList(n: yaml.Node): string[] | null {
 }
 
 /**
- * plainCommand returns the words of a string that is one plain command, or
- * null for a string that needs a shell or for any other node.
+ * plainCommand returns the words of a string command: the words of one plain
+ * command, or `sh -c <text>` for a string that needs a shell, which the parser
+ * opens. It is null for any other node.
  */
 function plainCommand(n: yaml.Node): string[] | null {
   if (!isYAMLString(n)) {
     return null;
   }
-  return shellFormWords(n.value);
+  return shellForm(n.value);
 }
 
 /**
@@ -545,32 +565,26 @@ function plainCommand(n: yaml.Node): string[] | null {
  * Dockerfile, the image that runs, starts, with its last WORKDIR: the last
  * ENTRYPOINT followed by the last CMD when both are in exec form, as Docker
  * joins them, then each of them alone, since a base image's ENTRYPOINT may
- * run the CMD. A form that is not a JSON list of strings is the shell form
- * and counts when it is one plain command. A shell-form ENTRYPOINT makes
- * Docker ignore the CMD, so the CMD then counts for nothing.
+ * run the CMD. A form that is not a JSON list of strings is the shell form,
+ * which Docker runs as `sh -c`. A shell-form ENTRYPOINT makes Docker ignore
+ * the CMD, so the CMD then counts for nothing.
  */
 export function dockerfileCommands(
   by: string,
   data: Uint8Array,
 ): DeploymentCommand[] {
   let workDir = "";
-  let cmd: string[] | null = null;
-  let entrypoint: string[] | null = null;
-  let cmdExec = false;
-  let entrypointExec = false;
-  let entrypointSet = false;
-  for (const line of logicalLines(goString(data))) {
-    const sp = line.indexOf(" ");
-    const keyword = sp < 0 ? line : line.slice(0, sp);
-    const rest = trimSpace(sp < 0 ? "" : line.slice(sp + 1));
+  let cmd: Instruction | null = null;
+  let entrypoint: Instruction | null = null;
+  for (const { text, line: lineNo } of numberedLogicalLines(goString(data))) {
+    const sp = text.indexOf(" ");
+    const keyword = sp < 0 ? text : text.slice(0, sp);
+    const rest = trimSpace(sp < 0 ? "" : text.slice(sp + 1));
     switch (toUpper(keyword)) {
       case "FROM":
         workDir = "";
         cmd = null;
         entrypoint = null;
-        cmdExec = false;
-        entrypointExec = false;
-        entrypointSet = false;
         break;
       case "WORKDIR":
         workDir =
@@ -579,36 +593,47 @@ export function dockerfileCommands(
             : join(workDir, rest);
         break;
       case "CMD":
-        [cmd, cmdExec] = dockerfileArgv(rest);
+        cmd = dockerfileInstruction(rest, lineNo);
         break;
       case "ENTRYPOINT":
-        [entrypoint, entrypointExec] = dockerfileArgv(rest);
-        entrypointSet = true;
+        entrypoint = dockerfileInstruction(rest, lineNo);
         break;
     }
   }
-  if (entrypointSet && !entrypointExec) {
+  if (entrypoint !== null && !entrypoint.exec) {
     cmd = null;
   }
   const out: DeploymentCommand[] = [];
-  const add = (argv: string[] | null): void => {
-    if (argv !== null && argv.length > 0) {
-      out.push({ deploymentFile: by, argv, workDir, package: "" });
+  const add = (argv: string[], line: number, text: string): void => {
+    if (argv.length > 0) {
+      out.push({ deploymentFile: by, argv, workDir, package: "", line, text });
     }
   };
   if (
-    entrypointExec &&
-    cmdExec &&
-    entrypoint !== null &&
-    cmd !== null &&
-    entrypoint.length > 0 &&
-    cmd.length > 0
+    entrypoint?.exec === true &&
+    cmd?.exec === true &&
+    entrypoint.argv.length > 0 &&
+    cmd.argv.length > 0
   ) {
-    add([...entrypoint, ...cmd]);
+    const argv = [...entrypoint.argv, ...cmd.argv];
+    add(argv, entrypoint.line, argv.join(" "));
   }
-  add(entrypoint);
-  add(cmd);
+  for (const i of [entrypoint, cmd]) {
+    if (i !== null) {
+      add(i.argv, i.line, i.text);
+    }
+  }
   return out;
+}
+
+/** Instruction is a CMD or an ENTRYPOINT of a Dockerfile. */
+interface Instruction {
+  argv: string[];
+  /** exec says that it is in exec form. */
+  exec: boolean;
+  line: number;
+  /** text is the instruction as written: the words of the exec form, the text of the shell form. */
+  text: string;
 }
 
 const stringArray: Schema = {
@@ -618,29 +643,34 @@ const stringArray: Schema = {
 };
 
 /**
- * dockerfileArgv returns the words of a CMD or ENTRYPOINT and whether it is
- * in exec form. A shell form that is not one plain command has no words.
+ * dockerfileInstruction reads the arguments of a CMD or an ENTRYPOINT: the
+ * words of a JSON list of strings, or the shell form.
  */
-function dockerfileArgv(rest: string): [string[] | null, boolean] {
+function dockerfileInstruction(rest: string, line: number): Instruction {
   if (rest.startsWith("[")) {
     try {
       const list = unmarshal(Buffer.from(rest, "utf8"), stringArray) as {
         items(): string[];
       } | null;
-      return [list === null ? [] : list.items(), true];
+      const argv = list === null ? [] : list.items();
+      return { argv, exec: true, line, text: argv.join(" ") };
     } catch {
       // Not a JSON list of strings: the shell form.
     }
   }
-  return [shellFormWords(rest), false];
+  return { argv: shellForm(rest), exec: false, line, text: rest };
 }
 
-/** shellFormWords returns the words of a command line that is one plain command, or null. */
-function shellFormWords(s: string): string[] | null {
-  const steps = scriptSteps(s);
+/**
+ * shellForm returns the words that Docker runs for a shell-form command: the
+ * words of one plain command, or `sh -c <text>`, which the parser opens. A
+ * text without a word has none.
+ */
+function shellForm(text: string): string[] {
+  const steps = scriptSteps(text);
   const only = steps?.[0];
-  if (steps?.length !== 1 || only === undefined) {
-    return null;
+  if (steps?.length === 1 && only !== undefined) {
+    return only;
   }
-  return only;
+  return trimSpace(text) === "" ? [] : ["sh", "-c", text];
 }
