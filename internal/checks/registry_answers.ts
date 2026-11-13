@@ -42,10 +42,47 @@ export interface RegistryAnswer {
    * direct dependency the version that `latest` names too.
    */
   versions: Map<string, RegistryVersion>;
+  /**
+   * notLocked are the asked versions the registry does not list with the
+   * locked integrity hash: for them the answer says nothing. When all asked
+   * versions are in it the package is unknown with the error
+   * "not_the_locked_package".
+   */
+  notLocked: ReadonlySet<string>;
 }
 
 export function answered(a: RegistryAnswer): boolean {
   return a.status === "ok";
+}
+
+/**
+ * The causes a package is unknown for, as fixed words. The script writes the
+ * last two as the error of the package; every other failure is "no_answer".
+ */
+export const causeNoAnswer = "no_answer";
+export const causeNotTheLockedPackage = "not_the_locked_package";
+export const causeRegistryUrlInvalid = "registry_url_invalid";
+export type UnknownCause =
+  | typeof causeNoAnswer
+  | typeof causeNotTheLockedPackage
+  | typeof causeRegistryUrlInvalid;
+
+/** unknownCauses is every cause, in the order the Limitations list them. */
+export const unknownCauses: readonly UnknownCause[] = [
+  causeNoAnswer,
+  causeNotTheLockedPackage,
+  causeRegistryUrlInvalid,
+];
+
+/**
+ * identityFailure says whether the error of an unanswered package is a cause
+ * of the lockfile and the .npmrc and not a failed request: the registry did
+ * answer, or no request was made.
+ */
+function identityFailure(a: RegistryAnswer): boolean {
+  return (
+    a.error === causeNotTheLockedPackage || a.error === causeRegistryUrlInvalid
+  );
 }
 
 /** RegistryAnswers is the output of the fetch script. */
@@ -66,18 +103,53 @@ export class RegistryAnswers {
   }
 
   /**
-   * unknownNames returns, sorted, the asked packages the registry did not
-   * answer for. A package the script said nothing about is unknown too.
+   * causeOf says why nothing is known about an asked package, or "" when
+   * its answer counts. A package the script said nothing about is unknown
+   * too, and so is one that the registry answered but lists without the
+   * locked version and integrity hash.
    */
+  causeOf(p: RegistryRequestPackage): UnknownCause | "" {
+    const got = this.byName.get(p.name);
+    if (got === undefined) {
+      return causeNoAnswer;
+    }
+    if (!answered(got)) {
+      return identityFailure(got) ? (got.error as UnknownCause) : causeNoAnswer;
+    }
+    return p.versions.some((v) => got.notLocked.has(v))
+      ? causeNotTheLockedPackage
+      : "";
+  }
+
+  /** unknownNames returns, sorted, the asked packages nothing is known about. */
   unknownNames(asked: readonly RegistryRequestPackage[]): string[] {
     const out: string[] = [];
     for (const p of asked) {
-      const got = this.byName.get(p.name);
-      if (got === undefined || !answered(got)) {
+      if (this.causeOf(p) !== "") {
         out.push(p.name);
       }
     }
     return sortStrings(out);
+  }
+
+  /** unknownByCause groups the names unknownNames lists by their cause. */
+  unknownByCause(
+    asked: readonly RegistryRequestPackage[],
+  ): Map<UnknownCause, string[]> {
+    const out = new Map<UnknownCause, string[]>();
+    for (const p of asked) {
+      const cause = this.causeOf(p);
+      if (cause === "") {
+        continue;
+      }
+      const names = out.get(cause);
+      if (names === undefined) {
+        out.set(cause, [p.name]);
+      } else {
+        names.push(p.name);
+      }
+    }
+    return out;
   }
 
   /**
@@ -91,12 +163,18 @@ export class RegistryAnswers {
   allFailed(
     asked: readonly RegistryRequestPackage[],
   ): [ReasonCode | "", string] {
-    if (asked.length === 0 || this.unknownNames(asked).length < asked.length) {
+    // A package whose registry answered but is not the locked package, or
+    // whose registry setting is no URL, is no failed request.
+    const failed = asked.filter((p) => {
+      const got = this.byName.get(p.name);
+      return got === undefined || (!answered(got) && !identityFailure(got));
+    });
+    if (asked.length === 0 || failed.length < asked.length) {
       return ["", ""];
     }
     let refused = 0;
     const hosts = new Set<string>();
-    for (const p of asked) {
+    for (const p of failed) {
       const got = this.byName.get(p.name);
       if (got !== undefined) {
         if (got.httpStatus === 401n || got.httpStatus === 403n) {
@@ -146,6 +224,10 @@ const answersSchema: json.Schema = {
             { name: "latest", schema: str },
             { name: "latest_deprecated", schema: str },
             {
+              name: "not_locked",
+              schema: { kind: "slice", type: "[]string", elem: str },
+            },
+            {
               name: "versions",
               schema: {
                 kind: "map",
@@ -181,6 +263,7 @@ interface DecodedAnswer {
   latest: string;
   latest_deprecated: string;
   versions: Map<string, RegistryVersion> | null;
+  not_locked: json.GoSlice | null;
 }
 
 const zeroTime = -62135596800n * second;
@@ -242,6 +325,7 @@ export function readRegistryAnswers(out: Uint8Array): RegistryAnswers {
       latest: p.latest,
       latestDeprecated: p.latest_deprecated,
       versions: p.versions ?? new Map<string, RegistryVersion>(),
+      notLocked: new Set((p.not_locked?.items() ?? []) as string[]),
     }),
   );
   return new RegistryAnswers(at, packages);

@@ -55,10 +55,33 @@ test("the registry request lists every locked name with its versions and marks d
     name: "transitive-dev",
     versions: ["0.4.0", "0.5.0"],
     direct: false,
+    locked: [
+      {
+        version: "0.4.0",
+        integrity: "",
+        resolved_host: "registry.npmjs.org",
+      },
+      {
+        version: "0.5.0",
+        integrity: "",
+        resolved_host: "registry.npmjs.org",
+      },
+    ],
   });
   assert.deepEqual(
     byName.get("real-name"),
-    { name: "real-name", versions: ["4.0.0"], direct: true },
+    {
+      name: "real-name",
+      versions: ["4.0.0"],
+      direct: true,
+      locked: [
+        {
+          version: "4.0.0",
+          integrity: "",
+          resolved_host: "registry.npmjs.org",
+        },
+      ],
+    },
     "an alias is asked for under its real name and is direct",
   );
   assert.deepEqual(
@@ -69,10 +92,58 @@ test("the registry request lists every locked name with its versions and marks d
     ["name", gojson.string],
     ["versions", gojson.array(gojson.string)],
     ["direct", gojson.bool],
+    [
+      "locked",
+      gojson.array(
+        gojson.object([
+          ["version", gojson.string],
+          ["integrity", gojson.string],
+          ["resolved_host", gojson.string],
+        ]),
+      ),
+    ],
   ]);
   assert.equal(
     marshal(got[0], shape),
-    `{"name":"@scope/shared","versions":["3.1.0"],"direct":true}`,
+    `{"name":"@scope/shared","versions":["3.1.0"],"direct":true,"locked":[{"version":"3.1.0","integrity":"","resolved_host":"registry.npmjs.org"}]}`,
+  );
+});
+
+test("the registry request carries the integrity hash and the resolved host of every locked version", () => {
+  const entries = `
+	"node_modules/acme-internal-tools": {"version": "2.3.1", "resolved": "https://NPM.Acme-Private.example/acme-internal-tools/-/acme-internal-tools-2.3.1.tgz", "integrity": "sha512-privatebuild=="},
+	"node_modules/mirrored": {"version": "1.0.0", "resolved": "https://mirror.example.test:8443/mirrored/-/mirrored-1.0.0.tgz", "integrity": "sha512-mirroredbuild=="},
+	"node_modules/unresolved": {"version": "3.0.0"}`;
+
+  const got = registryRequestPackages(
+    lockedVersions(rootedLock(`{"name": "x"}`, entries), null),
+  );
+
+  assert.deepEqual(
+    got.map((p) => [p.name, p.locked]),
+    [
+      [
+        "acme-internal-tools",
+        [
+          {
+            version: "2.3.1",
+            integrity: "sha512-privatebuild==",
+            resolved_host: "npm.acme-private.example",
+          },
+        ],
+      ],
+      [
+        "mirrored",
+        [
+          {
+            version: "1.0.0",
+            integrity: "sha512-mirroredbuild==",
+            resolved_host: "mirror.example.test:8443",
+          },
+        ],
+      ],
+      ["unresolved", [{ version: "3.0.0", integrity: "", resolved_host: "" }]],
+    ],
   );
 });
 

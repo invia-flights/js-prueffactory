@@ -24,6 +24,18 @@ export interface LockedVersion {
   direct: boolean;
   /** scope is "prod" when any entry of the version is not development-only, otherwise "dev". */
   scope: string;
+  /**
+   * integrity is the integrity hash the lockfile records for the version,
+   * "" when the entry has none. The registry's answer is about this
+   * package only when it lists the version with the same hash.
+   */
+  integrity: string;
+  /**
+   * resolvedHost is the host (with its port) of the entry's `resolved`
+   * address in lower case, "" when the entry has none or the address has no
+   * host.
+   */
+  resolvedHost: string;
 }
 
 function sortedKeys(lock: Lock): string[] {
@@ -66,7 +78,15 @@ export function lockedVersions(
     const id = name + "\0" + e.version;
     let row = rows.get(id);
     if (row === undefined) {
-      row = { name, version: e.version, key, direct: false, scope: "dev" };
+      row = {
+        name,
+        version: e.version,
+        key,
+        direct: false,
+        scope: "dev",
+        integrity: e.integrity,
+        resolvedHost: resolvedHostOf(e),
+      };
       rows.set(id, row);
       order.push(row);
     }
@@ -211,6 +231,21 @@ export function fromRegistry(e: Entry): boolean {
 }
 
 /**
+ * resolvedHostOf is the host of an entry's `resolved` address, in lower case
+ * and with its port, or "" when there is none.
+ */
+function resolvedHostOf(e: Entry): string {
+  if (e.resolved === "") {
+    return "";
+  }
+  try {
+    return parseText(e.resolved).host.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/**
  * directFolders is the set of folder names under node_modules that the root
  * of the package depends on, from the lockfile's root entry and the
  * manifest.
@@ -244,6 +279,21 @@ export interface RegistryRequestPackage {
   name: string;
   versions: string[];
   direct: boolean;
+  /**
+   * locked is what the lockfile says about each of the versions: an answer
+   * of the registry counts for a version only when it lists the version
+   * with this integrity hash (see js/registry-data.js).
+   */
+  locked: LockedIdentity[];
+}
+
+/** LockedIdentity is how the script tells whether a registry lists the package a lockfile locks. */
+export interface LockedIdentity {
+  version: string;
+  /** integrity is the lockfile's hash, "" when the entry has none. */
+  integrity: string;
+  /** resolved_host is the host of the entry's `resolved` address, "" when it has none. */
+  resolved_host: string;
 }
 
 /** registryRequestPackages groups the locked versions by package name, in name order. */
@@ -253,12 +303,23 @@ export function registryRequestPackages(
   const out: RegistryRequestPackage[] = [];
   for (const v of versions) {
     const last = out[out.length - 1];
+    const identity: LockedIdentity = {
+      version: v.version,
+      integrity: v.integrity,
+      resolved_host: v.resolvedHost,
+    };
     if (last?.name === v.name) {
       last.versions.push(v.version);
+      last.locked.push(identity);
       last.direct = last.direct || v.direct;
       continue;
     }
-    out.push({ name: v.name, versions: [v.version], direct: v.direct });
+    out.push({
+      name: v.name,
+      versions: [v.version],
+      direct: v.direct,
+      locked: [identity],
+    });
   }
   return out;
 }
