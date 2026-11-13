@@ -53,6 +53,22 @@ test("broken GitLab CI files are errors without a Gate and an unresolved include
   assert.equal(typo[0]?.gate, false);
   assert.equal(typo[0].severity, "note");
   assert.ok(typo[0].message.includes("biuld"));
+  // Spec 19, finding P16: a hidden job in needs and a ring of extends are
+  // errors without a Gate whatever the remote include holds; a !reference to a
+  // job no file read defines may point into the remote include: no Finding.
+  const needs = ruleFindings(s, "gitlab-ci.invalid-needs");
+  assert.equal(needs.length, 1);
+  assert.deepEqual(
+    [needs[0]?.gate, needs[0]?.severity, needs[0]?.locations[0]?.start?.line],
+    [false, "error", 29],
+  );
+  const ring = ruleFindings(s, "gitlab-ci.circular-extends");
+  assert.equal(ring.length, 1);
+  assert.deepEqual(
+    [ring[0]?.gate, ring[0]?.severity, ring[0]?.locations[0]?.start?.line],
+    [false, "error", 34],
+  );
+  assert.deepEqual(ruleFindings(s, "gitlab-ci.unknown-reference"), []);
   const limitations = limitationsOf(s, id);
   assert.equal(limitations.length, 1);
   assert.equal(limitations[0]?.reason_code, "include_not_resolved");

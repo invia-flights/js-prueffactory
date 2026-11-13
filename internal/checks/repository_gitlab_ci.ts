@@ -24,6 +24,7 @@ import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { resolveCI } from "./gitlab_ci_includes.ts";
 import { holdsInput, inputsProblem, valueAt } from "./gitlab_ci_inputs.ts";
+import { linkFindings } from "./gitlab_ci_links.ts";
 import { referenceFindings } from "./gitlab_ci_refs.ts";
 import {
   ciSchemaErrorText,
@@ -82,7 +83,11 @@ async function runGitlabCI(signal: AbortSignal, input: Input): Promise<Result> {
     ],
   };
   const files = await resolveCI(input, signal);
-  const findings = [...files.findings, ...referenceFindings(input, files)];
+  const findings = [
+    ...files.findings,
+    ...referenceFindings(input, files),
+    ...(await linkFindings(signal, input, files)),
+  ];
   res.limitations = [
     ...files.limitations,
     ...tooLargeLimitation(gitlabCIID, files.tooLarge),
