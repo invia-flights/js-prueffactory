@@ -19,6 +19,11 @@ describe("the runner word of a script", () => {
     ["behind npx", "npx --no-install jest", "Jest"],
     ["behind npm exec", "npm exec -- ava", "AVA"],
     ["by its path", "./node_modules/.bin/mocha", "Mocha"],
+    [
+      "node and Mocha's start file",
+      "node node_modules/mocha/bin/mocha.js test/",
+      "Mocha",
+    ],
     ["node --test", "node --test", "node --test"],
     [
       "node with an option and --test",

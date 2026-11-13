@@ -381,6 +381,7 @@ test("lint steps left out of the chain are listed", async (t) => {
   input.context.package?.tests?.leftOut.push({
     step: "eslint .",
     script: "test",
+    kind: "lint",
   });
   stubRealResults(t, failedSub);
 
@@ -390,6 +391,26 @@ test("lint steps left out of the chain are listed", async (t) => {
   assert.equal(got.length, 1);
   assert.ok((got[0]?.message ?? "").includes("eslint ."));
   assert.ok((got[0]?.message ?? "").includes("lint.existing"));
+});
+
+test("a type check and a format check left out of the chain are listed with their own reason", async (t) => {
+  const input = chainInput(t);
+  input.context.package?.tests?.leftOut.push(
+    { step: "tsc --noEmit", script: "test", kind: "type-check" },
+    { step: "prettier --check .", script: "test", kind: "format-check" },
+  );
+  stubRealResults(t, failedSub);
+
+  const res = await runTestsExisting(input);
+
+  const got = limitationsOfCode(res, "test_step_left_out");
+  assert.equal(got.length, 2);
+  assert.ok((got[0]?.message ?? "").includes("`tsc --noEmit`"));
+  assert.ok((got[0]?.message ?? "").includes("type check"));
+  assert.ok(!(got[0]?.message ?? "").includes("linter"));
+  assert.ok((got[1]?.message ?? "").includes("`prettier --check .`"));
+  assert.ok((got[1]?.message ?? "").includes("format check"));
+  assert.ok(!(got[1]?.message ?? "").includes("lint.existing"));
 });
 
 test("the NODE_OPTIONS override is listed once by tests.existing when both Checks are selected", async (t) => {

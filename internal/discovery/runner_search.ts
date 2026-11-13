@@ -7,6 +7,7 @@ import { splitSteps } from "./testchain.ts";
 import {
   assignment,
   CodeTestRunnerUnsupported,
+  isMochaStart,
   isMochaWord,
   isNodeTest,
   isWrapper,
@@ -51,6 +52,9 @@ function runnerAt(words: readonly string[], i: number): FoundRunnerName | null {
   const w = words[i] ?? "";
   if (isMochaWord(w)) return { name: "Mocha", supported: true };
   if (w === "node") {
+    if (isMochaStart(words.slice(i + 1))) {
+      return { name: "Mocha", supported: true };
+    }
     return isNodeTest(words.slice(i + 1))
       ? { name: "node --test", supported: true }
       : null;
