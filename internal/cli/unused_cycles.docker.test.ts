@@ -154,6 +154,42 @@ void test("file names that look like options or globs are never acted on", async
   );
 });
 
+// Spec gates-only-for-real-defects, ticket 15, finding Q2. Not run in the
+// ticket's session (no Docker daemon there).
+void test("module-requires-itself: a module that imports itself is one Finding and the ring of two is kept", async (t) => {
+  const original = copyProject(t, "module-requires-itself");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  const e = oneExecution(s, "modules.cycles");
+  assert.equal(
+    e.status,
+    "completed",
+    `${e.reason_code ?? ""}: ${e.reason ?? ""}`,
+  );
+  const found = ruleFindings(s, "modules.cycles", "circular-import");
+  assert.deepEqual(
+    found.map((f) => [f.locations.map((l) => l.path), f.message]),
+    [
+      [["src/esm.mjs"], "The module imports itself."],
+      [["src/lib/index.js"], "The module imports itself."],
+      [
+        ["src/ring/a.js", "src/ring/b.js"],
+        "Circular import: src/ring/a.js -> src/ring/b.js -> src/ring/a.js.",
+      ],
+      [["src/service.js"], "The module imports itself."],
+    ],
+  );
+  for (const f of found) {
+    assert.equal(f.severity, "warning");
+    assert.equal(f.gate, false);
+  }
+  assert.equal(s.summary.gates, 0);
+  assertNothingLeft(r);
+});
+
 void test("a production import of a devDependency is a warning", async (t) => {
   const original = copyProject(t, "clean-mocha");
   writeFiles(original, {
