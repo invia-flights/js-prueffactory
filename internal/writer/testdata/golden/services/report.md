@@ -121,6 +121,6 @@ Contexts:
 
 Services:
 
-- `mongo` (mongodb): blocked, the compose entry uses MONGO_URL, which neither the project's .env file nor a default answers; the host environment is never used; image `mongo:8.0@sha256:4a4ab5d4834207389e0d7270fac988e21ffedccecba77991a552f755df229907`; declared `mongo:8`; Contexts `C-0003`
-- `db` (postgres): not_started, no test suite ran in this Run, so the Service was not needed; declared `postgres:17`
-- `cache` (valkey): started; image `valkey/valkey:8.1-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507`; declared `valkey/valkey:8`; Contexts `C-0002`
+- `mongo` (mongodb): blocked, the compose entry uses MONGO_URL, which neither the project's .env file nor a default answers; the host environment is never used; image `mongo:8.0@sha256:4a4ab5d4834207389e0d7270fac988e21ffedccecba77991a552f755df229907`; declared `mongo:8`; compose file `compose.override.yaml`; also defined in `compose.yaml`; Contexts `C-0003`
+- `db` (postgres): not_started, no test suite ran in this Run, so the Service was not needed; declared `postgres:17`; compose file `compose.yaml`; also defined in `docker-compose.yml`
+- `cache` (valkey): started; image `valkey/valkey:8.1-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507`; declared `valkey/valkey:8`; compose file `compose.yaml`; Contexts `C-0002`

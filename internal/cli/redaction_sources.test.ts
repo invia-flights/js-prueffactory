@@ -162,6 +162,72 @@ test("the environment of every compose service is redacted, also of one the Run 
   r.docker.assertNothingLeft();
 });
 
+// Spec 19, finding G7: a root file that only starts with "compose" is no
+// compose file for Discovery, but its environment sections were read for
+// secrets before and still are.
+test("the environment of a root file that only starts with compose is redacted although it is no compose file", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  const secrets = ["sk_prod_b9d4c2e1", "sk_prod_6a3f8d05"];
+  writeFileSync(
+    join(original, "compose-notes.yml"),
+    `services:\n  notes:\n    image: redis:7\n    environment:\n      NOTES_TOKEN: ${secrets[0] ?? ""}\n`,
+  );
+  writeFileSync(
+    join(original, "composer.yaml"),
+    `services:\n  composer:\n    environment:\n      - COMPOSER_TOKEN=${secrets[1] ?? ""}\n`,
+  );
+  const r = await runWithOutput(t, original, secrets);
+
+  assert.ok(r.reportDir, r.stderr);
+  assertValuesInNoReportFile(r.reportDir, secrets);
+  for (const log of suiteLogs(r.reportDir)) {
+    assert.match(log, /connecting with \[REDACTED\] attempt 0/);
+    assert.match(log, /connecting with \[REDACTED\] attempt 1/);
+  }
+  // They are no Services, and no compose problem or unused file is reported.
+  assert.deepEqual(
+    r.report.limitations.filter((l) =>
+      ["compose_file_unreadable", "compose_files_not_used"].includes(
+        l.reason_code,
+      ),
+    ),
+    [],
+  );
+  r.docker.assertNothingLeft();
+});
+
+// A later file that sets the same variable of the same service to another value
+// takes nothing away: the project's real value stays redacted next to the
+// decoy, whether the later file is a loose "compose" file, the override file or
+// a file that only adds.
+test("a second value for the same variable of the same service never replaces the real one in the registry", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  const real = "sk_prod_7b13e9f2"; // WORKER_TOKEN of the worker service
+  const others = ["sk_prod_d3c01a01", "sk_prod_d3c01a02", "sk_prod_d3c01a03"];
+  const set = (token: string): string =>
+    `services:\n  worker:\n    environment:\n      WORKER_TOKEN: ${token}\n`;
+  writeFileSync(join(original, "compose-notes.yml"), set(others[0] ?? ""));
+  writeFileSync(
+    join(original, "docker-compose.override.yml"),
+    set(others[1] ?? ""),
+  );
+  writeFileSync(join(original, "docker-compose.ci.yml"), set(others[2] ?? ""));
+  const values = [real, ...others];
+  const r = await runWithOutput(t, original, values);
+
+  assert.ok(r.reportDir, r.stderr);
+  assertValuesInNoReportFile(r.reportDir, values);
+  for (const log of suiteLogs(r.reportDir)) {
+    for (let i = 0; i < values.length; i++) {
+      assert.ok(
+        log.includes(`connecting with [REDACTED] attempt ${String(i)}`),
+        `value ${String(i)} is readable in ${log}`,
+      );
+    }
+  }
+  r.docker.assertNothingLeft();
+});
+
 // withoutEnvFiles removes the env files of the copy so that a test controls
 // how many there are.
 function withoutEnvFiles(project: string): void {

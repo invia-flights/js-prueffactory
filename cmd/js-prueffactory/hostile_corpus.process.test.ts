@@ -119,6 +119,32 @@ const deepTree = (depth: number): Files => {
   return files;
 };
 
+const partialDeployment =
+  "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 3\n";
+const completeDeployment =
+  "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 1\n  selector:\n    matchLabels: {app: web}\n  template:\n    metadata:\n      labels: {app: web}\n    spec:\n      containers:\n        - {name: web, image: web}\n";
+
+/** manyPatches are n invented patch file names. */
+function manyPatches(n: number): string[] {
+  return Array.from({ length: n }, (_, i) => `missing/p${String(i)}.yaml`);
+}
+
+/** kustomization is a kustomization file that names the paths under each key. */
+function kustomization(
+  paths: readonly string[],
+  keys: readonly string[],
+): string {
+  return keys
+    .map(
+      (key) =>
+        `${key}:\n` +
+        paths
+          .map((p) => (key === "patches" ? `  - path: ${p}\n` : `  - ${p}\n`))
+          .join(""),
+    )
+    .join("");
+}
+
 const corpus: readonly Hostile[] = [
   {
     name: "P1: a YAML file of 5,000 opening and 5,000 closing brackets",
@@ -516,6 +542,59 @@ const corpus: readonly Hostile[] = [
       );
     },
   },
+  {
+    name: "P13: a kustomization file that names 100,000 patches, one of which exists, leaves repository.kubernetes without a target",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/kustomization.yaml": kustomization(
+        ["patch.yaml", ...manyPatches(100_000)],
+        ["patches"],
+      ),
+      "deploy/patch.yaml": partialDeployment,
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.kubernetes", "project")[0],
+        "not_applicable",
+      );
+    },
+  },
+  {
+    name: "P13: a kustomization file whose patches leave the project or name a URL follows no path out of it",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/kustomization.yaml": kustomization(
+        [
+          "../../../../../../../../etc/hosts",
+          "/etc/hosts",
+          "https://example.test/patch.yaml",
+          "../../demo/deploy/patch.yaml/../../../../outside.yaml",
+        ],
+        ["patches", "components"],
+      ),
+      "deploy/pod.yaml": completeDeployment,
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.kubernetes", "project")[0],
+        "applicable",
+      );
+    },
+  },
+  {
+    name: "P13: a kustomization file nested 5,000 levels is the only target, so that the Run can name it",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/kustomization.yaml": `patches:\n  - path: patch.yaml\nx: ${brackets(5000)}\n`,
+      "deploy/patch.yaml": partialDeployment,
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.kubernetes", "project")[0],
+        "applicable",
+      );
+    },
+  },
 ];
 
 /** writeProject writes the files into a new folder and returns its path. */
@@ -626,6 +705,64 @@ function callingEachOther(n: number, calls: number): Record<string, string> {
 /** jsonFileOf is a JSON file of about the given size made of `piece` over and over. */
 const repeated = (piece: string, bytes: number): string =>
   piece.repeat(Math.ceil(bytes / piece.length));
+
+/**
+ * nestedShells is `node ./gone.js` inside `sh -c "..."`, depth times over. The
+ * quotes of every level are escaped, so the text doubles per level: this is as
+ * deep as a shell string can be written. (`sh -c sh -c ...` a thousand times
+ * is no nesting: each `-c` takes one word.)
+ */
+function nestedShells(depth: number): string {
+  let text = "node ./gone.js";
+  for (let i = 0; i < depth; i++) {
+    text = `sh -c "${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+  }
+  return text;
+}
+
+/** noCruiseFindings is what the cruise container prints for a package without a violation. */
+const noCruiseFindings: readonly ContainerAnswer[] = [
+  {
+    match: { cmd: "/jspf/depcruise.js" },
+    stdout:
+      '{"version":"18.7.0","total_cruised":1,"violations":[],"unresolved":[],"edges":{}}',
+  },
+];
+
+/**
+ * startCommandCase is a Run of modules.cycles on a package whose start
+ * command is hostile (Q7, ticket 12 of spec checks-find-what-they-say): the
+ * parser ends, the Check completes, and the Limitation names the command that
+ * did not resolve.
+ */
+function startCommandCase(
+  name: string,
+  files: Files,
+  limitationFor: string,
+): RunCase {
+  return {
+    name: `Q7: a Run on ${name} ends and names the start command that did not resolve`,
+    files: {
+      "package-lock.json": JSON.stringify({
+        name: "demo",
+        lockfileVersion: 3,
+        packages: { "": { name: "demo" } },
+      }),
+      "src/a.js": "'use strict';\n",
+      ...files,
+    },
+    only: "package.install,modules.cycles",
+    containers: noCruiseFindings,
+    check: (report) => {
+      assert.equal(executionOf(report, "modules.cycles").status, "completed");
+      const lim = report.limitations.find(
+        (l) => l.reason_code === "production_entry_points_unknown",
+      );
+      assert.ok(lim, JSON.stringify(report.limitations));
+      assert.ok(lim.message.includes(limitationFor), lim.message);
+    },
+  };
+}
 
 const runs: readonly RunCase[] = [
   {
@@ -827,6 +964,103 @@ const runs: readonly RunCase[] = [
     only: "repository.gitlab-ci",
     check: (report) => {
       assert.ok(executionOf(report, "repository.gitlab-ci").status.length > 0);
+    },
+  },
+  startCommandCase(
+    "a start script of 10,000 tokens",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "node " + "--flag ".repeat(10_000) + "./gone.js" },
+      }),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "a Dockerfile CMD of `sh -c` strings nested 14 deep",
+    {
+      "package.json": JSON.stringify({ name: "demo" }),
+      Dockerfile: `FROM node:22\nCMD ${nestedShells(14)}\n`,
+    },
+    "(Dockerfile:2)",
+  ),
+  startCommandCase(
+    "a start script of 100,000 wrappers in front of node",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "exec ".repeat(100_000) + "node ./a.js" },
+      }),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "a start script with an unterminated quote",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: 'node "./a.js' },
+      }),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "3,000 scripts that call each other in rings",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { ...callingEachOther(3000, 12), start: "npm run s0" },
+      }),
+    },
+    "(package.json:",
+  ),
+  {
+    name: "P13: a Run on a kustomization file of 100,000 patches that names 25 files, and one nested 5,000 levels, lists 20 patches and names the deep file",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/kustomization.yaml": kustomization(
+        [
+          ...Array.from({ length: 25 }, (_, i) => `p/p${String(i)}.yaml`),
+          ...manyPatches(100_000),
+          "../../../../etc/hosts",
+        ],
+        ["patches"],
+      ),
+      ...Object.fromEntries(
+        Array.from({ length: 25 }, (_, i) => [
+          `deploy/p/p${String(i)}.yaml`,
+          partialDeployment,
+        ]),
+      ),
+      "deploy/pod.yaml": completeDeployment,
+      "deep/kustomization.yaml": `patches:\n  - path: patch.yaml\nx: ${brackets(5000)}\n`,
+    },
+    only: "repository.kubernetes",
+    containers: [
+      { match: { image: "kubeconform" }, stdout: '{"resources":[]}' },
+    ],
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "repository.kubernetes").status,
+        "completed",
+      );
+      const patches = report.limitations.filter(
+        (l) => l.reason_code === "kustomize_patches_not_validated",
+      );
+      assert.equal(patches.length, 1, JSON.stringify(report.limitations));
+      assert.match(patches[0]?.message ?? "", /^25 files that a kustomization/);
+      assert.ok(
+        patches[0]?.message.endsWith("and 5 more"),
+        patches[0]?.message,
+      );
+      const deep = report.limitations.filter(
+        (l) => l.reason_code === "document_too_deep",
+      );
+      assert.equal(deep.length, 1, JSON.stringify(report.limitations));
+      assert.ok(
+        deep[0]?.message.includes("deep/kustomization.yaml"),
+        deep[0]?.message,
+      );
     },
   },
   {
