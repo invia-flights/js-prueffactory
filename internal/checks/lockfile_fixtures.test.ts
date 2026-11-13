@@ -6,9 +6,9 @@
 // project folder as the Snapshot and start no container.
 //
 // A result that the audit lists as a bug is a todo test that states the
-// answer the README promises, and names the ticket that fixes it: X2 is
-// checks-find-what-they-say 06. The ticket that fixes it removes the `todo`
-// option. X1 (gates-only-for-real-defects 01) is fixed.
+// answer the README promises, and names the ticket that fixes it. X1
+// (gates-only-for-real-defects 01) and X2 (checks-find-what-they-say 06) are
+// fixed.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -27,8 +27,6 @@ const projects = new URL("../../testdata/projects/", import.meta.url).pathname;
 const fileDependency = projects + "lockfile-file-dependency";
 const compatibleSpecifier = projects + "lockfile-compatible-specifier";
 const longNames = projects + "lockfile-long-names";
-
-const fixingXTwo = "checks-find-what-they-say 06 (X2)";
 
 function input(dir: string): Input {
   const proj = discover(dir);
@@ -166,23 +164,24 @@ test("security.integrity finds nothing in registry packages with long names and 
   }
 });
 
-test(
-  "security.integrity reports a local file: dependency as dependency-file at its line in package.json and has no missing-hash warning for the folder",
-  { todo: fixingXTwo },
-  async () => {
-    const res = await run("security.integrity", fileDependency);
+test("security.integrity reports a local file: dependency as dependency-file at its line in package.json and has no missing-hash warning for the folder", async () => {
+  const res = await run("security.integrity", fileDependency);
 
-    assert.equal(res.status, "completed", res.reason);
-    assert.deepEqual(summary(res.findings), [
-      {
-        rule: "dependency-file",
-        severity: "warning",
-        gate: false,
-        at: ["package.json"],
-      },
-    ]);
-  },
-);
+  assert.equal(res.status, "completed", res.reason);
+  assert.deepEqual(summary(res.findings), [
+    {
+      rule: "dependency-file",
+      severity: "warning",
+      gate: false,
+      at: ["package.json"],
+    },
+  ]);
+  const line = (res.findings ?? [])[0]?.locations[0]?.start?.line ?? 0;
+  const text = readFileSync(fileDependency + "/package.json", "utf8").split(
+    "\n",
+  )[line - 1];
+  assert.ok(text?.includes('"shared-lib": "file:libs/shared-lib"'), text);
+});
 
 // --- security.licenses ---
 
@@ -194,19 +193,16 @@ test("security.licenses counts the registry packages of the compatible and the l
   assert.deepEqual(metricsOf(long), { "license:MIT": 3 });
 });
 
-test(
-  "security.licenses does not count the folder of a local package among the downloaded packages",
-  { todo: fixingXTwo },
-  async () => {
-    const res = await run("security.licenses", fileDependency);
+test("security.licenses does not count the folder of a local package among the downloaded packages and lists it under local packages", async () => {
+  const res = await run("security.licenses", fileDependency);
 
-    assert.equal(res.status, "completed", res.reason);
-    const downloaded = Object.entries(metricsOf(res)).filter(([name]) =>
-      name.startsWith("license:"),
-    );
-    assert.deepEqual(downloaded, []);
-  },
-);
+  assert.equal(res.status, "completed", res.reason);
+  const downloaded = Object.entries(metricsOf(res)).filter(([name]) =>
+    name.startsWith("license:"),
+  );
+  assert.deepEqual(downloaded, []);
+  assert.deepEqual(metricsOf(res), { local_packages: 1 });
+});
 
 // --- package.install-scripts ---
 

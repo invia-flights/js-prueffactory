@@ -91,6 +91,9 @@ export const metricMajorsBehind = "majors_behind";
 /** metricLicensePrefix starts the name of each Metric of security.licenses: the number of packages with one license expression. */
 export const metricLicensePrefix = "license:";
 
+/** metricLocalPackages is the Metric of security.licenses that counts the local packages of the lockfile (the project's own folders, which npm did not download and which have no license under a license: Metric). */
+export const metricLocalPackages = "local_packages";
+
 /** licenseNoneInLockfile is the license of an entry whose lockfile holds none. */
 export const licenseNoneInLockfile = "none_in_lockfile";
 

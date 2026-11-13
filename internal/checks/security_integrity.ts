@@ -1,6 +1,8 @@
 import { fields, toLower } from "../gocompat/strings.ts";
 import { parse, toByteString, URL as GoURL } from "../gocompat/neturl.ts";
+import { classifyEntries, linkTarget } from "../lockfile/classify.ts";
 import type { Entry } from "../lockfile/lockfile.ts";
+import type { Manifest } from "../lockfile/manifest.ts";
 import {
   type Finding,
   KindDefect,
@@ -9,6 +11,13 @@ import {
 } from "../resultset/types.ts";
 import { type Check, register } from "./check.ts";
 import { Turns } from "./turns.ts";
+import {
+  dependencySections,
+  manifestLineKey,
+  scanManifestLines,
+} from "./manifest_lines.ts";
+import { maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { join } from "../gocompat/path.ts";
 import { shownIntegrity, shownURL, shownWord } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -40,8 +49,12 @@ const publicRegistryHost = "registry.npmjs.org";
  * securityIntegrity looks at every lockfile entry of lockfile versions 2 and
  * 3 and warns about what weakens npm's guarantee that a locked version is the
  * same code on every install. It is native: it reads the host-side Snapshot
- * copy and starts no container. Entries with `link` (local folders) and
- * `inBundle` (shipped inside another package) are skipped.
+ * copy and starts no container. Entries with `inBundle` (shipped inside
+ * another package) and local packages (the folders that a link points at,
+ * and every entry that is not below a `node_modules` folder: the project's own
+ * code, nothing was downloaded) and the links themselves are skipped. A link
+ * to a local package that package.json declares with `file:` gives the
+ * `dependency-file` Finding at the dependency's line of package.json.
  *
  * One rule ID per kind of problem, all warnings. An entry can have several
  * problems, for example a weak hash and a foreign host.
@@ -60,12 +73,22 @@ export const securityIntegrity: Check = {
     turns.stop();
     const trusted = trustedRegistryHosts(input, lock.dir);
     await lock.prepareLocations(signal);
+    const classes = classifyEntries(lock.lock);
+    const fileDeps = await localFileDependencies(signal, lock, trusted);
     const findings: Finding[] = [];
     const res: Result = { status: StatusCompleted, findings };
     for (const key of lock.keys()) {
       await turns.next();
       const e = lock.packages.get(key);
-      if (e === undefined || e.link || e.inBundle) {
+      if (e === undefined || e.inBundle) {
+        continue;
+      }
+      const dep = fileDeps.get(key);
+      if (dep !== undefined) {
+        findings.push(dep);
+      }
+      const cls = classes.get(key);
+      if (cls === "link" || cls === "local") {
         continue;
       }
       appendAll(findings, integrityFindings(lock, trusted, key, e));
@@ -122,6 +145,126 @@ export function classifyResolved(
   return [resolvedURL, u];
 }
 
+const fileDependencyTitle = "A dependency is installed from a file";
+const fileDependencyExpected = "a registry tarball with an integrity hash";
+
+function fileDependencyMessage(shown: string): string {
+  return `is installed from a local file (${shown}), so the install only works where that file exists.`;
+}
+
+/** localFileSpecifier is the `file:` specifier that package.json declares for a dependency, with its section. */
+function localFileSpecifier(
+  m: Manifest,
+  name: string,
+): [string, string] | null {
+  const sections = [m.dependencies, m.devDependencies, m.optionalDependencies];
+  for (const [i, deps] of sections.entries()) {
+    const spec = deps.get(name);
+    if (spec?.startsWith("file:") === true) {
+      return [dependencySections[i] ?? "", spec];
+    }
+  }
+  return null;
+}
+
+/** linkedName is the dependency name of a link entry directly below the package's node_modules, or "". */
+function linkedName(key: string): string {
+  const prefix = "node_modules/";
+  const name = key.slice(prefix.length);
+  return key.startsWith(prefix) && !name.includes(prefix) ? name : "";
+}
+
+/**
+ * localFileDependencies makes the `dependency-file` Finding of every local
+ * package that package.json declares with a `file:` specifier: the link
+ * `node_modules/<name>` points at an entry that is a local package, and
+ * `<name>` has the specifier in one of the three dependency sections. The
+ * Finding is at the dependency's line of package.json, and is named by the
+ * link's key. A link whose target is no entry, a workspace member and a link
+ * that package.json does not declare with `file:` give none.
+ */
+async function localFileDependencies(
+  signal: AbortSignal,
+  l: PackageLockfile,
+  trusted: ReadonlySet<string>,
+): Promise<Map<string, Finding>> {
+  const out = new Map<string, Finding>();
+  const manifest = l.loaded.manifest;
+  const classes = classifyEntries(l.lock);
+  const found: { key: string; name: string; section: string; spec: string }[] =
+    [];
+  if (manifest !== null) {
+    for (const key of l.keys()) {
+      const e = l.packages.get(key);
+      const name = linkedName(key);
+      const target = e === undefined ? null : linkTarget(e);
+      if (name === "" || target === null || classes.get(target) !== "local") {
+        continue;
+      }
+      const dep = localFileSpecifier(manifest, name);
+      if (dep !== null) {
+        found.push({ key, name, section: dep[0], spec: dep[1] });
+      }
+    }
+  }
+  if (found.length === 0) {
+    return out;
+  }
+  const pkg = l.input.context.package;
+  const file = join(pkg?.path ?? ".", "package.json");
+  const lines = await manifestLines(
+    signal,
+    l,
+    file,
+    new Set(found.map((f) => f.name)),
+  );
+  for (const f of found) {
+    const [kind, u] = classifyResolved(f.spec, trusted);
+    const shown =
+      kind === resolvedFile && u !== null ? displayURL(u) : "<opaque>";
+    const finding = l.finding(
+      securityIntegrityID,
+      ruleDependencyFile,
+      f.key,
+      KindDefect,
+      SeverityWarning,
+      fileDependencyTitle,
+      fileDependencyMessage(shown),
+    );
+    finding.expected = fileDependencyExpected;
+    finding.actual = shown;
+    const at = lines.get(manifestLineKey(f.section, f.name));
+    finding.locations = [
+      l.input.location("primary", file, at?.[0] ?? 0, at?.[1] ?? 0),
+    ];
+    out.set(f.key, finding);
+  }
+  return out;
+}
+
+/** manifestLines finds the places of the dependencies in package.json, none when it cannot be read. */
+async function manifestLines(
+  signal: AbortSignal,
+  l: PackageLockfile,
+  file: string,
+  names: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, readonly [number, number]>> {
+  let raw: Uint8Array;
+  try {
+    raw = readCapped(l.input.snapshotDir, file, maxProjectFileBytes);
+  } catch {
+    return new Map();
+  }
+  const turns = new Turns(signal);
+  const scan = scanManifestLines(raw, names);
+  for (let step = scan.next(); ; step = scan.next()) {
+    if (step.done === true) {
+      return step.value;
+    }
+    await turns.next();
+  }
+}
+
 function integrityFindings(
   l: PackageLockfile,
   trusted: ReadonlySet<string>,
@@ -163,9 +306,9 @@ function integrityFindings(
   } else if (kind === resolvedFile) {
     add(
       ruleDependencyFile,
-      "A dependency is installed from a file",
-      `is installed from a local file (${shown}), so the install only works where that file exists.`,
-      "a registry tarball with an integrity hash",
+      fileDependencyTitle,
+      fileDependencyMessage(shown),
+      fileDependencyExpected,
       shown,
     );
   } else if (kind === resolvedURL && u !== null) {
