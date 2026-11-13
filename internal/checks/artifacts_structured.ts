@@ -4,8 +4,10 @@
 // without a Gate in Documentation (its errors there stay errors), or a note in
 // Test data. A JSON file of a tool the table of json_comments.ts does not know
 // that parses once its comments are removed is the warning json-with-comments.
-// Build output and the templates/ folders of Helm charts are skipped and
-// listed.
+// A YAML file whose error line holds a template marker is the warning
+// templated-yaml, without a Gate, and the Limitation templated_files_not_examined
+// names it (spec 19, P16). Build output and the templates/ folders of the Helm
+// charts that repository.helm examines are skipped and listed.
 import type { File, Project } from "../discovery/discovery.ts";
 import {
   BuildOutput,
@@ -19,6 +21,7 @@ import {
   Applicable,
   ConfidenceConfirmed,
   ConfidenceLikely,
+  ConfidenceSuspected,
   type Finding,
   KindDefect,
   type Limitation,
@@ -32,6 +35,7 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
+import { cutList } from "./cut_text.ts";
 import { tooLargeLimitation } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
 import {
@@ -39,8 +43,10 @@ import {
   ruleInvalidJSON,
   ruleInvalidYAML,
   ruleJSONWithComments,
+  ruleTemplatedYAML,
   structuredKindOf,
 } from "./structured_parse.ts";
+import { candidates } from "./repo_targets.ts";
 import { targetIndex } from "./target_index.ts";
 import { buildOutputRoot } from "./syntax_parse.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -51,6 +57,7 @@ export {
   ruleInvalidJSON,
   ruleInvalidYAML,
   ruleJSONWithComments,
+  ruleTemplatedYAML,
   type StructuredKind,
   structuredKindOf,
   yamlParseError,
@@ -58,6 +65,12 @@ export {
 
 export const structuredID = "artifacts.structured";
 const reasonHelmTemplate = "helm_templates_skipped";
+
+/** reasonTemplatedFiles is the Limitation code for the YAML files that are templates. */
+export const reasonTemplatedFiles = "templated_files_not_examined";
+
+/** maxNamedTemplates is how many templated files the Limitation names. */
+const maxNamedTemplates = 20;
 
 export const artifactsStructured: Check = {
   applicability(p, c) {
@@ -92,6 +105,7 @@ function runStructured(input: Input): Result {
 
   const unreadable: string[] = [];
   const tooLarge: string[] = [];
+  const templated: string[] = [];
   const index = targetIndex(input.project);
   for (const f of checked) {
     const facts = index.file(f.path);
@@ -107,6 +121,9 @@ function runStructured(input: Input): Result {
       case "read":
         if (facts.parseError !== null) {
           findings.push(structuredFinding(input, f, facts.parseError));
+          if (facts.parseError.rule === ruleTemplatedYAML) {
+            templated.push(f.path);
+          }
         }
     }
   }
@@ -115,6 +132,7 @@ function runStructured(input: Input): Result {
     compareBytes(a.locations[0]?.path ?? "", b.locations[0]?.path ?? ""),
   );
 
+  appendAll(limitations, templatedLimitation(templated));
   appendAll(limitations, tooLargeLimitation(structuredID, tooLarge));
   if (unreadable.length > 0) {
     res.status = StatusPartial;
@@ -132,6 +150,9 @@ const kindWord: Readonly<Record<string, string>> = {
 function structuredFinding(input: Input, f: File, perr: ParseError): Finding {
   if (perr.rule === ruleJSONWithComments) {
     return commentsFinding(input, f, perr);
+  }
+  if (perr.rule === ruleTemplatedYAML) {
+    return templatedFinding(input, f, perr);
   }
   const inTestData = f.class === TestData;
   const inDocumentation = f.class === Documentation;
@@ -206,6 +227,60 @@ function commentsFinding(input: Input, f: File, perr: ParseError): Finding {
 }
 
 /**
+ * templatedFinding is the warning for a YAML file that fails to parse at a
+ * template marker. A Jinja or Ansible template is valid only after the engine
+ * has filled it in, so the tool cannot tell a broken config file from a
+ * template: the Finding is suspected and has no Gate. In Test data it is a
+ * note, as every Finding of the Check is.
+ */
+function templatedFinding(input: Input, f: File, perr: ParseError): Finding {
+  const inTestData = f.class === TestData;
+  return newFinding({
+    check_id: structuredID,
+    context_id: input.context.id,
+    rule_id: ruleTemplatedYAML,
+    fingerprint: newFingerprint(
+      structuredID,
+      ruleTemplatedYAML,
+      f.path,
+      perr.message,
+    ),
+    kind: KindDefect,
+    severity: inTestData ? SeverityNote : SeverityWarning,
+    confidence: ConfidenceSuspected,
+    gate: false,
+    in_test_data: inTestData,
+    title: "YAML file looks like a template",
+    message:
+      "The file does not parse as YAML, and the line of the error holds a template marker ({% or {{). It looks like a Jinja or Ansible template that is valid only after the template engine has filled it in, so the tool does not call it a broken file and sets no Gate.",
+    locations: [input.location("primary", f.path, perr.line, perr.column)],
+    evidence: [
+      untrusted("tool_output", perr.message, "artifacts.structured parser"),
+    ],
+    reproduction: input.reproduction(structuredID),
+    limitations: [],
+  });
+}
+
+/**
+ * templatedLimitation names the YAML files that are templates, at most
+ * maxNamedTemplates of them, or returns nothing when there are none.
+ */
+function templatedLimitation(paths: readonly string[]): Limitation[] {
+  if (paths.length === 0) {
+    return [];
+  }
+  return [
+    {
+      reason_code: reasonTemplatedFiles,
+      message: `${String(paths.length)} YAML file(s) look like templates that fail to parse at a template marker and were not examined further: ${cutList(paths.map(shownPath), maxNamedTemplates).join(", ")}`,
+      check_id: structuredID,
+      path: null,
+    },
+  ];
+}
+
+/**
  * trailingCommaNote says what a file whose reader strips comments but not
  * trailing commas fails on, when a trailing comma is the cause.
  */
@@ -255,7 +330,7 @@ export function structuredTargets(
   const checked: File[] = [];
   const build: File[] = [];
   const helm = new Map<string, number>();
-  const templates = helmTemplateFolders(p.files);
+  const templates = helmTemplateFolders(p);
   for (const f of p.files) {
     if (structuredKindOf(f.path) === "none") {
       continue;
@@ -276,11 +351,14 @@ export function structuredTargets(
 
 /**
  * helmTemplateFolders returns the templates/ folder of every folder that
- * holds a Chart.yaml, as project-relative paths.
+ * holds a Chart.yaml that repository.helm examines (not Test data, not Build
+ * output, not below node_modules), as project-relative paths. A templates
+ * folder of any other kind, and one below a chart that repository.helm leaves
+ * out, is not skipped: nothing else would look at it (spec 19, P16).
  */
-function helmTemplateFolders(files: readonly File[]): string[] {
+function helmTemplateFolders(p: Project): string[] {
   const out: string[] = [];
-  for (const f of files) {
+  for (const f of candidates(p)) {
     if (base(f.path) !== "Chart.yaml") {
       continue;
     }
