@@ -1,0 +1,15 @@
+spec:
+  inputs:
+    registry:
+      type: string
+      default: registry.example.com
+---
+.base:
+  image: node:24
+  before_script:
+    - npm ci
+---
+# A third document: the Check reads the header and one configuration only.
+stray:
+  script:
+    - make stray

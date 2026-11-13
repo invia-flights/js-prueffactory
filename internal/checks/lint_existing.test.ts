@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { discover } from "../discovery/discovery.ts";
+import { lintersOf } from "./lint_existing.ts";
 import {
   type Applicability,
   Applicable,
@@ -209,15 +210,6 @@ describe("ESLint finds its flat config in the nearest ancestor inside the projec
       },
       NotApplicable,
     ],
-    [
-      "a legacy file of an ancestor is not read for the package",
-      {
-        "package.json": "{}",
-        ".eslintrc.json": "{}\n",
-        "packages/a/package.json": eslint,
-      },
-      NotApplicable,
-    ],
   ];
   for (const [name, files, want] of cases) {
     test(name, (t) => {
@@ -258,4 +250,172 @@ test("an ESLint config that is a link out of the project does not count, one ins
     packageContext(alone, "."),
   );
   assert.equal(got2, NotApplicable, reason2);
+});
+
+describe("ESLint finds its legacy config in the package folder or an ancestor inside the project (spec 18, L6)", () => {
+  // The package is packages/a unless a case names another folder.
+  const cases: [string, Record<string, string>, string, string][] = [
+    [
+      "the project root serves a nested package",
+      {
+        "package.json": "{}",
+        ".eslintrc.json": "{}\n",
+        "packages/a/package.json": eslint,
+      },
+      "packages/a",
+      "../../.eslintrc.json",
+    ],
+    [
+      "a folder two levels up serves a package",
+      {
+        "package.json": "{}",
+        "libs/.eslintrc.yml": "root: true\n",
+        "libs/x/a/package.json": eslint,
+      },
+      "libs/x/a",
+      "../../.eslintrc.yml",
+    ],
+    [
+      "the package's own config wins over one of an ancestor",
+      {
+        "package.json": "{}",
+        ".eslintrc.json": "{}\n",
+        "packages/a/.eslintrc.cjs": "module.exports = {};\n",
+        "packages/a/package.json": eslint,
+      },
+      "packages/a",
+      ".eslintrc.cjs",
+    ],
+    [
+      "the nearest ancestor wins",
+      {
+        "package.json": "{}",
+        ".eslintrc.json": "{}\n",
+        "packages/.eslintrc.js": "module.exports = {};\n",
+        "packages/a/package.json": eslint,
+      },
+      "packages/a",
+      "../.eslintrc.js",
+    ],
+    [
+      "the eslintConfig key of the package wins over a file of an ancestor",
+      {
+        "package.json": "{}",
+        ".eslintrc.json": "{}\n",
+        "packages/a/package.json":
+          '{"devDependencies":{"eslint":"^9"},"eslintConfig":{"root":true}}',
+      },
+      "packages/a",
+      "package.json",
+    ],
+  ];
+  for (const [name, files, path, want] of cases) {
+    test(name, (t) => {
+      const proj = tree(t, files);
+      const c = packageContext(proj, path);
+      const [got, reason] = impl("lint.existing").applicability(proj, c);
+      assert.equal(got, Applicable, reason);
+      assert.ok(c.package);
+      assert.equal(lintersOf(proj.root, c.package).legacyESLint, want);
+    });
+  }
+
+  for (const name of [
+    ".eslintrc",
+    ".eslintrc.js",
+    ".eslintrc.cjs",
+    ".eslintrc.yaml",
+    ".eslintrc.yml",
+    ".eslintrc.json",
+  ]) {
+    test(`the exact name ${name} counts, in the package folder and in a parent`, (t) => {
+      const proj = tree(t, {
+        "package.json": "{}",
+        [name]: "{}\n",
+        "packages/a/package.json": eslint,
+        "packages/b/package.json": eslint,
+        "packages/b/x/y.js": "1;\n",
+      });
+      for (const [path, rel] of [
+        [".", name],
+        ["packages/a", `../../${name}`],
+      ] as const) {
+        const c = proj.contexts.find((x) => x.package?.path === path);
+        assert.ok(c?.package);
+        if (path === ".") {
+          // The root package has no ESLint of its own.
+          assert.equal(lintersOf(proj.root, c.package).legacyESLint, rel);
+          continue;
+        }
+        assert.equal(
+          impl("lint.existing").applicability(proj, c)[0],
+          Applicable,
+          name,
+        );
+        assert.equal(lintersOf(proj.root, c.package).legacyESLint, rel);
+      }
+      const own = tree(t, { "package.json": eslint, [name]: "{}\n" });
+      assert.equal(
+        impl("lint.existing").applicability(own, packageContext(own, "."))[0],
+        Applicable,
+        name,
+      );
+    });
+  }
+
+  test("a config above the project root is not looked for", (t) => {
+    const outer = writeTree(t, {
+      ".eslintrc.json": "{}\n",
+      "project/package.json": eslint,
+    });
+    const proj = discover(join(outer, "project"));
+    const [got, reason] = impl("lint.existing").applicability(
+      proj,
+      packageContext(proj, "."),
+    );
+    assert.equal(got, NotApplicable, reason);
+    assert.ok(reason.includes("no ESLint configuration"), reason);
+  });
+
+  for (const [name, files] of [
+    [".eslintrc.bak", { ".eslintrc.bak": "{}\n" }],
+    [".eslintrc.old", { ".eslintrc.old": "{}\n" }],
+    [".eslintrc.json.orig", { ".eslintrc.json.orig": "{}\n" }],
+    [".eslintrc.d (a folder)", { ".eslintrc.d/base.json": "{}\n" }],
+    [".eslintrc.bak in a parent folder", { "../.eslintrc.bak": "{}\n" }],
+  ] as const) {
+    test(`${name} is no configuration: the package reads as without any config`, (t) => {
+      const proj = tree(t, {
+        "package.json": "{}",
+        "packages/a/package.json": eslint,
+        ...Object.fromEntries(
+          Object.entries(files).map(([k, v]) => [
+            k.startsWith("../") ? k.slice(3) : `packages/a/${k}`,
+            v,
+          ]),
+        ),
+      });
+      const c = packageContext(proj, "packages/a");
+      assert.ok(c.package);
+      const [got, reason] = impl("lint.existing").applicability(proj, c);
+      assert.equal(got, NotApplicable, reason);
+      assert.ok(reason.includes("no ESLint configuration"), reason);
+      assert.equal(lintersOf(proj.root, c.package).legacyESLint, "");
+    });
+  }
+
+  test("a flat config of the package wins over a legacy config of a parent folder", (t) => {
+    const proj = tree(t, {
+      "package.json": "{}",
+      ".eslintrc.json": "{}\n",
+      "packages/a/package.json": eslint,
+      "packages/a/eslint.config.js": "export default [];\n",
+    });
+    const c = packageContext(proj, "packages/a");
+    assert.ok(c.package);
+    assert.equal(impl("lint.existing").applicability(proj, c)[0], Applicable);
+    const l = lintersOf(proj.root, c.package);
+    assert.equal(l.eslintConfigured, true);
+    assert.equal(l.legacyESLint, "");
+  });
 });

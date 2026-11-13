@@ -363,3 +363,48 @@ test("lint.existing does not apply to ESLint without any configuration and fires
   assert.deepEqual(findingsOf(s, "lint.existing"), []);
   assertNothingLeft(r);
 });
+
+// Biome prints 20 diagnostics by default. Its JSON report holds all of them
+// whatever --max-diagnostics says and counts none as not printed (spec 18,
+// finding L1: Biome 2.0.0, 2.1.2 and 2.6.4 over 30 errors printed 30 and a
+// count of 0), so the command has no diagnostics option and every error is a
+// Gate. A Biome that did cut its list is the Seam A test with the stand-in.
+const thirtyDebuggers = (): string =>
+  Array.from(
+    { length: 30 },
+    (_, i) => `function step${String(i + 1)}() {\n  debugger;\n}\n`,
+  ).join("\n");
+
+for (const [project, version, rewrite] of [
+  ["project-biome-many", "2.6.4", false],
+  ["project-biome", "2.1.2", true],
+] as const) {
+  test(`all 30 errors of Biome ${version} are Gate Findings and the Check is complete`, async (t) => {
+    const original = copyProject(t, project);
+    if (rewrite) {
+      writeFileSync(join(original, "src", "index.js"), thirtyDebuggers());
+    }
+
+    const r = await realRun(t, ["test", original, "--only", "lint.existing"]);
+
+    assert.equal(r.code, 1, `exit 1 for the Gates\n${r.stderr}`);
+    const s = lintReport(r);
+    const exec = oneExecution(s, "lint.existing");
+    assert.deepEqual([exec.status, exec.outcome], ["completed", "failed"]);
+    assert.equal(exec.tool?.version, version);
+    const hits = findingsOf(s, "lint.existing").filter(
+      (f) => f.rule_id === "lint/suspicious/noDebugger",
+    );
+    assert.equal(hits.length, 30, "not the first 20 only");
+    assert.ok(
+      hits.every((f) => f.gate && f.severity === "error"),
+      "every error in Source code is a Gate",
+    );
+    assert.deepEqual(
+      s.limitations.filter((l) => l.reason_code === "findings_cut"),
+      [],
+      "Biome's report says that it left nothing out",
+    );
+    assertNothingLeft(r);
+  });
+}

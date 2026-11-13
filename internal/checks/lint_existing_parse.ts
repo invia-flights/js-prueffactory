@@ -219,11 +219,27 @@ function biomeShapeError(what: string): UnreadableOutput {
 }
 
 /**
+ * BiomeDiagnosticList is what is read of the stdout of `biome lint
+ * --reporter=json`: the diagnostics it printed and the count of those it did
+ * not print.
+ */
+interface BiomeDiagnosticList {
+  diagnostics: BiomeDiagnostic[];
+  /**
+   * notPrinted is summary.diagnosticsNotPrinted, the diagnostics that Biome
+   * found and left out of the list (its --max-diagnostics, 20 by default). A
+   * summary or a count that is missing reads as 0.
+   */
+  notPrinted: number;
+}
+
+/**
  * readBiomeDiagnostics decodes the stdout of `biome lint --reporter=json`. It
  * throws UnreadableOutput when it is not a JSON document with a list of
- * diagnostics in one of the two shapes above.
+ * diagnostics in one of the two shapes above, or when its count of diagnostics
+ * not printed is not a whole number of 0 or more.
  */
-function readBiomeDiagnostics(stdout: Uint8Array): BiomeDiagnostic[] {
+function readBiomeDiagnostics(stdout: Uint8Array): BiomeDiagnosticList {
   const text = Buffer.from(stdout).toString("utf8");
   if (trimSpace(text) === "") {
     throw new UnreadableOutput(
@@ -241,11 +257,26 @@ function readBiomeDiagnostics(stdout: Uint8Array): BiomeDiagnostic[] {
       { cause: err },
     );
   }
-  const list = isRecord(doc) ? doc.diagnostics : undefined;
-  if (!Array.isArray(list)) {
+  if (!isRecord(doc) || !Array.isArray(doc.diagnostics)) {
     throw biomeShapeError("there is no list of diagnostics");
   }
-  return (list as unknown[]).map(readBiomeDiagnostic);
+  return {
+    diagnostics: (doc.diagnostics as unknown[]).map(readBiomeDiagnostic),
+    notPrinted: readBiomeNotPrinted(doc.summary),
+  };
+}
+
+function readBiomeNotPrinted(summary: unknown): number {
+  if (!isRecord(summary) || summary.diagnosticsNotPrinted == null) {
+    return 0;
+  }
+  const n = summary.diagnosticsNotPrinted;
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) {
+    throw biomeShapeError(
+      "summary.diagnosticsNotPrinted is not a whole number of 0 or more",
+    );
+  }
+  return n;
 }
 
 function readBiomeDiagnostic(d: unknown, i: number): BiomeDiagnostic {
@@ -382,18 +413,59 @@ function isBiomeConfigCategory(category: string): boolean {
 }
 
 /**
- * biomeFindings reads the stdout of `biome lint --reporter=json`, in either
- * shape. A diagnostic of error level in one of Biome's own configuration
- * categories is the project's configuration error; every other diagnostic is
- * a Finding of its rule. Output that is no such report throws
- * UnreadableOutput: it says nothing about the code, and the caller records it
- * as unreadable instead of making a Finding of it.
+ * isBiomeCrash says whether a diagnostic is Biome's own report that it
+ * failed: an error of the internal error category (`internalError/io`,
+ * `internalError/panic`, ...), whether or not it names a file. It says
+ * nothing about the project's code or configuration, so it is never a
+ * Finding. A warning of that category, such as the note about a dereferenced
+ * symbolic link, is not a failure of Biome.
+ */
+function isBiomeCrash(d: BiomeDiagnostic): boolean {
+  return (
+    d.category.startsWith("internalError/") &&
+    biomeLevel(d.severity) === "error"
+  );
+}
+
+/** BiomeReport is what biomeReport made of Biome's JSON report. */
+export interface BiomeReport {
+  findings: Finding[];
+  /** crashes is how many diagnostics were Biome's own report that it failed. */
+  crashes: number;
+  /**
+   * notPrinted is summary.diagnosticsNotPrinted: a list that Biome cut is no
+   * complete answer, and the caller says so when the count is above 0.
+   */
+  notPrinted: number;
+}
+
+/**
+ * biomeFindings is the Findings of biomeReport, for a caller that does not
+ * care whether Biome crashed.
  */
 export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
-  const diagnostics = readBiomeDiagnostics(stdout);
+  return biomeReport(input, stdout).findings;
+}
+
+/**
+ * biomeReport reads the stdout of `biome lint --reporter=json`, in either
+ * shape. A diagnostic of error level in one of Biome's own configuration
+ * categories is the project's configuration error; an error of the internal
+ * error category is a crash of Biome, counted in crashes and no Finding; every
+ * other diagnostic is a Finding of its rule. Output that is no such report
+ * throws UnreadableOutput: it says nothing about the code, and the caller
+ * records it as unreadable instead of making a Finding of it.
+ */
+export function biomeReport(input: Input, stdout: Uint8Array): BiomeReport {
+  const { diagnostics, notPrinted } = readBiomeDiagnostics(stdout);
   const isSource = sourceFiles(input);
   const out: Finding[] = [];
+  let crashes = 0;
   for (const d of diagnostics) {
+    if (isBiomeCrash(d)) {
+      crashes++;
+      continue;
+    }
     const file =
       d.file === "" ? "" : `"file":${quoteJSONString(d.file, true)},`;
     // Go's json.Marshal of a map: the keys come out sorted.
@@ -431,7 +503,7 @@ export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
       }),
     );
   }
-  return out;
+  return { findings: out, crashes, notPrinted };
 }
 
 /**

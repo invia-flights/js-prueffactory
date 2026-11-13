@@ -1,0 +1,10 @@
+{
+  "name": "project-biome-many",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: Biome 2.6.4 and 30 error-level diagnostics in one file of Source code, more than the 20 that Biome prints by default. Biome's JSON report holds all 30 and counts none as not printed.",
+  "main": "src/index.js",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.4"
+  }
+}

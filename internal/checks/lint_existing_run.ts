@@ -23,6 +23,7 @@ import {
   StatusUnsupported,
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
+import { quote } from "../resultset/quote.ts";
 import { eslintMaxFindings } from "./lint_correctness.ts";
 import {
   redactedOneLineTail,
@@ -34,15 +35,22 @@ import type { Input, Result } from "./input.ts";
 import {
   biomeConfigDiagnostic,
   biomeConfigFile,
-  biomeFindings,
+  type BiomeReport,
+  biomeReport,
   lintExistingID,
   lintProjectError,
   projectESLintFindings,
+  projectFile,
 } from "./lint_existing_parse.ts";
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
-import { ToolOutputs, UnreadableOutput, type RawFile } from "./tool_output.ts";
+import {
+  rawOutputArtifacts,
+  ToolOutputs,
+  UnreadableOutput,
+  type RawFile,
+} from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 interface LintTool {
@@ -254,20 +262,33 @@ interface LintOutcome {
   findings: Finding[];
   limitations: Limitation[];
   /**
+   * notPrinted is the count of diagnostics that the linter found and left out
+   * of its report (Biome's summary.diagnosticsNotPrinted).
+   */
+  notPrinted: number;
+  /**
    * failed is set when the linter could not run for a reason that is not the
    * project's: the Run's fault, or ours.
    */
   failed: Result | null;
   /** artifacts are the logs of runs whose stdout holds more than the result. */
   artifacts: Artifact[];
+  /**
+   * crashed is set when the linter reported an internal error of its own: it
+   * says nothing about the project, so it is no Finding. The Result is what
+   * the Check ends with when nothing else could be read.
+   */
+  crashed: Result | null;
 }
 
 const outcome = (o: Partial<LintOutcome>): LintOutcome => ({
   record: null,
   findings: [],
   limitations: [],
+  notPrinted: 0,
   failed: null,
   artifacts: [],
+  crashed: null,
   ...o,
 });
 
@@ -305,13 +326,23 @@ export async function runLintExisting(
     limitations,
   };
   let failed: Result | null = null;
+  let crashed: Result | null = null;
   let answered = 0;
+  let notPrinted = 0;
   const records: LintRecord[] = [];
   const commands: string[][] = [];
   for (const o of outcomes) {
     res.findings = [...(res.findings ?? []), ...o.findings];
     appendAll(limitations, o.limitations);
-    if (o.failed === null) {
+    notPrinted += o.notPrinted;
+    if (o.crashed !== null) {
+      crashed ??= o.crashed;
+      // A linter that crashed has answered only when it printed diagnostics
+      // besides the internal error.
+      if (o.findings.length > 0) {
+        answered++;
+      }
+    } else if (o.failed === null) {
       answered++;
     } else {
       failed ??= o.failed;
@@ -377,15 +408,45 @@ export async function runLintExisting(
       "some diagnostics are missing from this Check; see the Limitations";
   }
 
-  if (failed !== null) {
+  if (notPrinted > 0) {
+    // A list that Biome cut is never complete: the diagnostics it left out may
+    // hold an error. Biome's count is what the Report says.
+    limitations.push(
+      newLimitation({
+        reason_code: "findings_cut",
+        check_id: lintExistingID,
+        message: `Biome did not print ${String(notPrinted)} of the diagnostics it found, so the Report does not hold them.`,
+      }),
+    );
+    res.status = StatusPartial;
+    res.reasonCode = "findings_cut";
+    res.reason = `Biome left ${String(notPrinted)} diagnostics out of its report; see the Limitations`;
+  }
+
+  const problem = failed ?? crashed;
+  if (problem !== null) {
     // Nothing could be said about any linter: the failure is the result.
     if (answered === 0) {
-      failed.command = res.command;
-      return failed;
+      problem.command = res.command;
+      if (crashed !== null) {
+        // Biome's raw output is the evidence of the crash.
+        problem.artifacts = [
+          ...(res.artifacts ?? []),
+          ...(crashed.artifacts ?? []),
+        ];
+        if (failed === null && res.tool !== undefined) {
+          problem.tool = res.tool;
+        }
+      }
+      return problem;
     }
     res.status = StatusPartial;
-    res.reasonCode = "linter_could_not_run";
-    res.reason = failed.reason ?? "";
+    res.reasonCode =
+      failed === null ? "linter_crashed" : "linter_could_not_run";
+    res.reason = [failed, crashed]
+      .flatMap((r) => (r?.reason === undefined ? [] : [r.reason]))
+      .join(" ");
+    res.artifacts = [...(res.artifacts ?? []), ...(crashed?.artifacts ?? [])];
   }
   outputs.apply(res);
   return res;
@@ -575,7 +636,7 @@ async function runESLint(
           t.name,
           "eslint-legacy-config",
           "The ESLint configuration is in a format the installed ESLint no longer reads",
-          `The package has the legacy ESLint configuration ${shownPath(l.legacyESLint)} and ESLint ${shownWord(version, "version")} installed. ESLint reads only an eslint.config.* file since version 9 (the legacy format needs ESLINT_USE_FLAT_CONFIG=false up to version 9 and is gone in version 10), so the project's own lint fails: no eslint.config.* file was found.`,
+          `The package has the legacy ESLint configuration ${shownPath(projectFile(input, l.legacyESLint))} and ESLint ${shownWord(version, "version")} installed. ESLint reads only an eslint.config.* file since version 9 (the legacy format needs ESLINT_USE_FLAT_CONFIG=false up to version 9 and is gone in version 10), so the project's own lint fails: no eslint.config.* file was found.`,
           stderr,
           l.legacyESLint,
         ),
@@ -664,9 +725,9 @@ function firstLine(input: Input, s: string): string {
 function readBiomeReport(
   input: Input,
   c: ContainerResult,
-): Finding[] | UnreadableOutput {
+): BiomeReport | UnreadableOutput {
   try {
-    return biomeFindings(input, c.stdout);
+    return biomeReport(input, c.stdout);
   } catch (err) {
     return err instanceof UnreadableOutput
       ? err
@@ -803,7 +864,11 @@ async function runBiome(
   if (found === undefined) {
     return out;
   }
-  out.findings = found;
+  out.findings = found.findings;
+  out.notPrinted = found.notPrinted;
+  if (found.crashes > 0) {
+    out.crashed = biomeCrashed(input, version, call, c, found.crashes);
+  }
   if (retried) {
     record.override =
       "VCS integration was switched off with " +
@@ -821,6 +886,37 @@ async function runBiome(
     );
   }
   return out;
+}
+
+/**
+ * biomeCrashed is the Result of a Biome that reported internal errors: a tool
+ * problem, not a defect of the project. Biome's raw output is kept, because
+ * the diagnostics that blame the Run or Biome itself are no Finding.
+ */
+function biomeCrashed(
+  input: Input,
+  version: string,
+  call: string,
+  c: ContainerResult,
+  crashes: number,
+): Result {
+  const artifacts = rawOutputArtifacts(
+    lintExistingID,
+    input.context.id,
+    call,
+    c,
+  );
+  const what =
+    crashes === 1 ? "an internal error" : `${String(crashes)} internal errors`;
+  return {
+    status: StatusToolError,
+    reasonCode: "linter_crashed",
+    reason:
+      `Biome ${shownWord(version, "version")} reported ${what} while it linted: ` +
+      "that is a failure of the linter, not a defect of the project, so no Finding was made from it. " +
+      `The raw stdout and stderr of Biome are in ${artifacts.map((a) => quote(a.path)).join(", ")}.`,
+    artifacts,
+  };
 }
 
 /** firstBiomeError is the first line of Biome's stderr that names the error. */

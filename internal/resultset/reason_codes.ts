@@ -65,6 +65,7 @@ export const reasonCodes = [
   "knip_failed",
   "kubernetes_schemas_unavailable",
   "linter_could_not_run",
+  "linter_crashed",
   "linter_failed",
   "lockfile_invalid",
   "lockfile_too_large",
