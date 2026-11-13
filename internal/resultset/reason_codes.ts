@@ -71,6 +71,7 @@ export const reasonCodes = [
   "linter_crashed",
   "linter_failed",
   "lockfile_invalid",
+  "lockfile_range_not_judged",
   "lockfile_too_large",
   "lockfile_unreadable",
   "lockfile_version_unsupported",

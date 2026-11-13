@@ -3,20 +3,26 @@
 // so it has no images. The parsing lives in internal/lockfile, which the other
 // lockfile Checks share.
 //
-// Gates: a package.json or lockfile that does not parse, a manifest
-// dependency the lockfile installs nothing for, a semver range that the
-// locked version does not satisfy, and an alias whose locked package is
-// another one: the Check judges the lockfile as `npm ci` does (spec 18, X1).
-// Warnings: no lockfile, lockfiles of several package managers, and a git, URL
-// or file specifier (or a range over 256 bytes) that differs from the one the
-// lockfile's root entry records, which the Check cannot judge. A lockfile that this release cannot read (version 1, another
-// package manager, workspaces) is no defect: the Check is partial and says
-// why.
+// Gates (the Check judges the lockfile as `npm ci` does, spec 18, X1): a
+// package.json or lockfile that does not parse, a dependency the lockfile
+// installs nothing for, a semver range that the locked version does not
+// satisfy, and an alias whose locked package is another one.
+//
+// Warnings: no lockfile, lockfiles of several package managers, and a git,
+// URL or file specifier, or a range over 256 bytes, that differs from the one
+// the lockfile's root entry records (the Check cannot judge those). A range
+// over 256 bytes that the root entry records unchanged leaves the Limitation
+// lockfile_range_not_judged.
+//
+// A lockfile this release cannot read (version 1, another package manager,
+// workspaces) is no defect: the Check is partial and says why.
 import { readFailure } from "../gocompat/os.ts";
 import { base, join } from "../gocompat/path.ts";
 import {
   check as checkConsistency,
+  maxRangeBytes,
   type Mismatch,
+  RangeNotJudged,
   SpecifierChanged,
   SpecifierMismatch,
   MissingDependency,
@@ -133,10 +139,25 @@ function runManifest(input: Input): Result {
   }
 
   if (loaded.manifest !== null && loaded.lock !== null) {
+    let notJudged = 0;
     for (const m of checkConsistency(loaded.manifest, loaded.lock)) {
+      if (m.kind === RangeNotJudged) {
+        notJudged++;
+        continue;
+      }
       res.findings.push(
         mismatchFinding(input, m, rel("package.json"), loaded.lockfileName),
       );
+    }
+    if (notJudged > 0) {
+      res.limitations = [
+        {
+          reason_code: "lockfile_range_not_judged",
+          message: rangesNotJudgedMessage(notJudged),
+          check_id: packageManifestID,
+          path: rel(loaded.lockfileName),
+        },
+      ];
     }
   }
   if (loaded.lockfiles.length === 0) {
@@ -161,9 +182,19 @@ function runManifest(input: Input): Result {
       check_id: packageManifestID,
       path: loaded.lockfileName === "" ? null : rel(loaded.lockfileName),
     };
-    res.limitations = [lim];
+    res.limitations = [...(res.limitations ?? []), lim];
   }
   return res;
+}
+
+// rangesNotJudgedMessage is the fixed text of the Limitation for dependencies
+// whose range is longer than the matcher takes (maxRangeBytes) and that the
+// lockfile records unchanged: no Finding says anything about them.
+function rangesNotJudgedMessage(count: number): string {
+  const many =
+    count === 1 ? "dependency whose range is" : "dependencies whose range is";
+  const them = count === 1 ? "it" : "them";
+  return `package.json declares ${String(count)} ${many} longer than ${String(maxRangeBytes)} bytes; the tool did not judge ${them}, so whether the lockfile satisfies ${them} is not decided.`;
 }
 
 // readFailed turns a file that exists but cannot be read into a tool error.
