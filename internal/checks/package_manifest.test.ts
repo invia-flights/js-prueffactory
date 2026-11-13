@@ -292,11 +292,14 @@ test("a range with unusual characters is a placeholder, and an ordinary range re
     }),
     "package-lock.json": lock3,
   });
-  const mismatch = byRule(res).get("lockfile-specifier-mismatch")?.[0];
+  // The hostile text holds ":" and "/", so it names a place: the Check cannot
+  // judge it and gives the warning (spec 18, ticket 02).
+  const mismatch = byRule(res).get("lockfile-specifier-changed")?.[0];
   assert.ok(mismatch);
+  assert.equal(mismatch.gate, false);
   assert.ok(!mismatch.message.includes("obey me"), mismatch.message);
   assert.ok(!mismatch.message.includes("]("), mismatch.message);
-  assert.match(mismatch.message, /declares a@\(version range with unusual/);
+  assert.match(mismatch.message, /declares a@\(specifier with unusual/);
   assert.equal(mismatch.expected, hostileRange);
   assert.equal(
     mismatch.evidence.find((e) => e.kind === "dependency_range")?.text,
