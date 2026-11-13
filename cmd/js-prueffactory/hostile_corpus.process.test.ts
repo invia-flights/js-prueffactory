@@ -450,6 +450,46 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "G13: 100 nested folders that each hold a marker package.json, and 500 files below the deepest",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      ...Object.fromEntries(
+        Array.from({ length: 100 }, (_, i) => [
+          `${"m/".repeat(i + 1)}package.json`,
+          '{"type":"module"}',
+        ]),
+      ),
+      ...Object.fromEntries(
+        Array.from({ length: 500 }, (_, i) => [
+          `${"m/".repeat(100)}f${String(i)}.js`,
+          "",
+        ]),
+      ),
+    },
+    check: (l) => {
+      // The markers are no packages: one package, one install.
+      assert.deepEqual(
+        l.contexts.filter((c) => c.kind === "package").map((c) => c.path),
+        ["."],
+      );
+    },
+  },
+  {
+    name: "G13: a marker package.json of 15 MiB nested 9,000 levels deep and one that is no JSON",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "a/package.json": `{"type":"module","deep":${brackets(9_000)},"pad":"${"x".repeat(15 << 20)}"}`,
+      "b/package.json": "{",
+    },
+    check: (l) => {
+      // The first is a marker, the second cannot be read and stays a package.
+      assert.deepEqual(
+        l.contexts.filter((c) => c.kind === "package").map((c) => c.path),
+        [".", "b"],
+      );
+    },
+  },
+  {
     name: "G3: a pnpm-workspace.yaml whose packages list is nested 5,000 levels",
     files: {
       "package.json": JSON.stringify({ name: "demo" }),
@@ -490,7 +530,7 @@ const corpus: readonly Hostile[] = [
       ...Object.fromEntries(
         Array.from({ length: 300 }, (_, i) => [
           `p/${"d/".repeat(i % 40)}n${String(i)}/package.json`,
-          "{}",
+          JSON.stringify({ name: `n${String(i)}` }),
         ]),
       ),
     },

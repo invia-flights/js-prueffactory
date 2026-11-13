@@ -120,6 +120,36 @@ test("targets of a nested package are relative to its folder and leave out the o
   ]);
 });
 
+test("a marker manifest decides the source type of the .js files below it (spec 19, ticket 02)", (t) => {
+  const input = inputAt(t, {
+    "package.json": '{"name":"x"}',
+    "src/a.js": "1;\n",
+    "src/esm/package.json": '{"type":"module"}',
+    "src/esm/b.js": "1;\n",
+    "src/esm/deep/c.js": "1;\n",
+    "src/esm/deep/d.cjs": "1;\n",
+    "src/esm/deep/cjs/package.json": '{"type":"commonjs"}',
+    "src/esm/deep/cjs/e.js": "1;\n",
+    "src/esm/plain/package.json": "{}",
+    "src/esm/plain/f.js": "1;\n",
+    "lib/g.js": "1;\n",
+  });
+
+  const got = Object.fromEntries(
+    eslintTargets(input).map((f) => [f.path, f.source_type]),
+  );
+
+  assert.deepEqual(got, {
+    "src/a.js": "commonjs",
+    "src/esm/b.js": "module",
+    "src/esm/deep/c.js": "module",
+    "src/esm/deep/d.cjs": "commonjs",
+    "src/esm/deep/cjs/e.js": "commonjs",
+    "src/esm/plain/f.js": "commonjs",
+    "lib/g.js": "commonjs",
+  });
+});
+
 test("symbolic links are never given to ESLint", (t) => {
   const dir = writeTree(t, {
     "package.json": '{"name":"x"}',
