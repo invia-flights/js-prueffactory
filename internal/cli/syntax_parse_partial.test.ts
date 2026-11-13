@@ -130,7 +130,10 @@ test(
       findings.map((f) => [f.locations[0]?.path, f.gate]),
       [[early, true]],
     );
-    assert.match(r.stderr, /finished syntax\.parse in .*: partial, 1 finding/);
+    assert.match(
+      r.stderr,
+      /finished syntax\.parse in .*: partial, files_not_checked, 1 finding/,
+    );
     // A Gate fires: exit 1, as for every Check that has one.
     assert.equal(r.code, 1);
     assert.equal(r.report.run.exit_code, 1);
