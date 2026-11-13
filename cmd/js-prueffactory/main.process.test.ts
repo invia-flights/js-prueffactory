@@ -229,6 +229,7 @@ describe("the program as a process", { concurrency: 4 }, () => {
     const report = JSON.parse(
       readFileSync(join(closed.out, "report.json"), "utf8"),
     ) as { run: { exit_code: number } };
+    assertNoTrustedTextRepair(report, closed.r.stderr);
     assert.equal(report.run.exit_code, control.r.code);
     assert.doesNotMatch(closed.r.stderr, /EPIPE|Error:/);
     assert.deepEqual(readdirSync(closed.tmp), []);

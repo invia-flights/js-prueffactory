@@ -12,6 +12,7 @@ import { tempDir } from "../../internal/cli/cli.testutil.ts";
 import { copyProject } from "../../internal/cli/realrun.testutil.ts";
 import { standInEnv } from "../../internal/cli/standin_run.testutil.ts";
 import { standInDocker } from "../../internal/testkit/docker.testutil.ts";
+import { assertNoTrustedTextRepair } from "../../internal/testkit/trusted_text.testutil.ts";
 import {
   startProgram,
   type ProgramResult,
@@ -59,6 +60,7 @@ test("a secret that a tool prints in its error output is on neither stream of th
   assert.ok(!r.stdout.includes(secret), r.stdout);
   // The Report holds the details, with the value replaced.
   const report = readFileSync(join(reportDir, "report.json"), "utf8");
+  assertNoTrustedTextRepair(JSON.parse(report), r.stderr);
   assert.ok(!report.includes(secret));
   const lint = (
     JSON.parse(report) as {
