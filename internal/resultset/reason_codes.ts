@@ -82,6 +82,7 @@ export const reasonCodes = [
   "service_not_started",
   "service_unavailable",
   "service_variable_unresolved",
+  "suite_not_repeated",
   "test_command_unsupported",
   "test_events_incomplete",
   "test_results_incomplete",
