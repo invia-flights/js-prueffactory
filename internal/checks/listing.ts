@@ -1,6 +1,7 @@
 // The Listing: what `list-checks` shows. Its property names are the JSON
 // names of `list-checks --format json`, as the result set's are report.json's.
 import {
+  type GeneratorScript,
   type InitCriterion,
   type InitEvidence,
   type Project,
@@ -18,11 +19,18 @@ import {
   type ObjectShape,
   string,
 } from "../gocompat/json.ts";
+import { sortStrings } from "../gocompat/strings.ts";
 import { newRedactor } from "../redact/redact.ts";
 import { composeLimitations } from "./compose_limitations.ts";
 import type { Applicability } from "../resultset/types.ts";
 import { ContextProject } from "../resultset/types.ts";
-import { shownImage } from "./shown_text.ts";
+import {
+  shownArgument,
+  shownEnvName,
+  shownImage,
+  shownPath,
+  shownWord,
+} from "./shown_text.ts";
 import {
   CatalogVersion,
   type Entry,
@@ -155,6 +163,12 @@ export interface ListedContext {
    */
   tests: ListedTests | null;
   /**
+   * generator_scripts are the scripts of a package Context that schema.drift
+   * runs (README, "Generator scripts"), in name order. Empty for a package
+   * without one and for the project Context.
+   */
+  generator_scripts: ListedGeneratorScript[];
+  /**
    * limitations are the gaps Discovery found in what it read for a package
    * Context, such as test file patterns it did not expand. The project
    * Context has the compose_files_not_used Limitations of the compose files
@@ -162,6 +176,21 @@ export interface ListedContext {
    * lists the same Limitations.
    */
   limitations: ListedLimitation[];
+}
+
+/**
+ * ListedGeneratorScript is a generator script as list-checks shows it. Every
+ * text comes from the project, so it is shown only when it looks harmless.
+ */
+export interface ListedGeneratorScript {
+  /** name is the script's name, or a placeholder. */
+  name: string;
+  /** file is the file the script runs, relative to the package. */
+  file: string;
+  /** args are the arguments after the file. */
+  args: string[];
+  /** env holds the names of the variables the command sets, sorted. */
+  env: string[];
 }
 
 /** ListedLimitation is a gap of Discovery with its reason code and text. */
@@ -310,6 +339,17 @@ export const ListingShape: ObjectShape = object<Listing>([
         ],
         ["node_unsupported", string],
         [
+          "generator_scripts",
+          array(
+            object<ListedGeneratorScript>([
+              ["name", string],
+              ["file", string],
+              ["args", strings],
+              ["env", strings],
+            ]),
+          ),
+        ],
+        [
           "tests",
           nullable(
             object<ListedTests>([
@@ -431,6 +471,9 @@ export function list(
       node: null,
       node_unsupported: "",
       tests: null,
+      generator_scripts: (c.package?.generatorScripts ?? []).map(
+        listedGeneratorScript,
+      ),
       limitations: (c.package?.limitations ?? []).map((x) => ({
         reason_code: x.reason_code,
         message: x.message,
@@ -493,6 +536,15 @@ export function list(
     l.checks.push(row);
   }
   return l;
+}
+
+function listedGeneratorScript(g: GeneratorScript): ListedGeneratorScript {
+  return {
+    name: shownWord(g.name, "script name"),
+    file: shownPath(g.file),
+    args: g.args.map(shownArgument),
+    env: sortStrings([...g.env.keys()]).map(shownEnvName),
+  };
 }
 
 function listedServices(proj: Project): ListedService[] {

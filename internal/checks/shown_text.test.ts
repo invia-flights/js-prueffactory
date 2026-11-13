@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  shownArgument,
   shownCommand,
   shownGlob,
   shownGlobbedPath,
@@ -268,6 +269,29 @@ describe("shownRange", () => {
       "a".repeat(101),
     ]) {
       assert.equal(shownRange(s), "(version range with unusual characters)", s);
+    }
+  });
+});
+
+describe("shownArgument", () => {
+  it("shows the plain arguments of a script", () => {
+    for (const s of ["--out", "--out=schemas", "src/api.json", "-x", "a,b"]) {
+      assert.equal(shownArgument(s), s);
+    }
+  });
+
+  it("replaces an argument with a quote, a space, markup or a second line", () => {
+    for (const s of [
+      "",
+      "a b",
+      "'x'",
+      "`x`",
+      "[a](b)",
+      "a\nb",
+      "$(x)",
+      "a".repeat(201),
+    ]) {
+      assert.equal(shownArgument(s), "(argument with unusual characters)", s);
     }
   });
 });

@@ -59,7 +59,7 @@ export const schemaDrift: Check = {
     if (c.package.generatorScripts.length === 0) {
       return [
         NotApplicable,
-        "no_generator_script: the package has no script with a generator-like name that is a plain `node <file>` call",
+        "no_generator_script: the package has no generator script (see Generator scripts in the README)",
       ];
     }
     return [Applicable, unsupportedInstallReason(c)];
