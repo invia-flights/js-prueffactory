@@ -17,7 +17,7 @@
 // that its details were lost. The format is internal; the Go
 // side (test_events.go) is its only reader. Events:
 //
-//   config     what the project's own configuration says about bail, which
+//   config     what the project's own configuration says about bail and dry-run, which
 //              the run overrides
 //   found      every test of the loaded files, before Mocha runs or filters any
 //   partial    the tests were not all announced, and why
@@ -258,23 +258,31 @@ function isFocused(test) {
   return false;
 }
 
-// The project's own bail setting, from its config files, package.json and
-// MOCHA_OPTIONS, as Mocha itself reads them. The run switches bail off with
-// --no-bail, which wins over all of them, so the reporter reads the options
-// again without the last argument, which is that --no-bail. Mocha's option
-// loader sits in lib/cli/options.js, or options.cjs from Mocha 12 on.
-function projectBail() {
+// The project's own bail and dry-run settings, from its config files,
+// package.json and MOCHA_OPTIONS, as Mocha itself reads them. The run switches
+// both off with --no-bail and, for a Mocha that knows the option,
+// --no-dry-run at the end of the command line. Those win over all of them, so
+// the reporter reads the options again without them. Mocha's option loader
+// sits in lib/cli/options.js, or options.cjs from Mocha 12 on.
+function projectSettings() {
   try {
     const mochaDir = path.resolve(path.dirname(process.argv[1]), "..");
     const argv = process.argv.slice(2);
-    if (argv[argv.length - 1] === "--no-bail") argv.pop();
+    while (
+      argv.length > 0 &&
+      (argv[argv.length - 1] === "--no-bail" ||
+        argv[argv.length - 1] === "--no-dry-run")
+    ) {
+      argv.pop();
+    }
     for (const name of ["options.js", "options.cjs"]) {
       const file = path.join(mochaDir, "lib", "cli", name);
       if (!fs.existsSync(file)) continue;
-      return require(file).loadOptions(argv).bail === true;
+      const opts = require(file).loadOptions(argv);
+      return { bail: opts.bail === true, dryRun: opts["dry-run"] === true };
     }
   } catch {
-    // Without an answer the Report says nothing about bail.
+    // Without an answer the Report says nothing about them.
   }
   return undefined;
 }
@@ -416,8 +424,14 @@ function JspfReporter(runner) {
     return minimal;
   }
 
-  const bail = projectBail();
-  if (bail !== undefined) emit(() => ({ ev: "config", bail }));
+  const settings = projectSettings();
+  if (settings !== undefined) {
+    emit(() => ({
+      ev: "config",
+      bail: settings.bail,
+      dryRun: settings.dryRun,
+    }));
+  }
   if (isParallel(runner)) emit(() => ({ ev: "partial", reason: "parallel" }));
 
   // Mocha builds this reporter after it loaded the test files and before it

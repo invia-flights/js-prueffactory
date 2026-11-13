@@ -41,6 +41,25 @@ export function resultLine(i: number): string {
   });
 }
 
+/** failedResultLine is the failing result of test number i. */
+export function failedResultLine(i: number): string {
+  return line({
+    ev: "result",
+    id: i,
+    outcome: "failed",
+    duration: 1,
+    err: {
+      name: "AssertionError",
+      message: "expected 1 to equal 2",
+      stack: `AssertionError: expected 1 to equal 2\n    at Context.<anonymous> (${eventTestFile}:4:10)`,
+    },
+    file: eventTestFile,
+    title: `test ${String(i)}`,
+    fullTitle: `generated suite test ${String(i)} passes`,
+    suitePath: ["generated suite"],
+  });
+}
+
 /** endLine is the end event of a run that finished. */
 export const endLine = line({ ev: "end" });
 

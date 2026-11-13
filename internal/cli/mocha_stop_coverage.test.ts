@@ -152,7 +152,7 @@ const shortGrace: Partial<Limits> = { exitGraceMs: 1_500 };
 const stoppedSuite = {
   match: { cmd: "mocha.js --reporter" },
   hang: true,
-  announcesEnd: true,
+  printsEndMarker: true,
   stdout: "  1 passing\n",
 };
 

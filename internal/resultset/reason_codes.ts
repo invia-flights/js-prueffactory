@@ -75,6 +75,7 @@ export const reasonCodes = [
   "service_variable_unresolved",
   "test_command_unsupported",
   "test_events_incomplete",
+  "test_results_incomplete",
   "test_runner_not_implemented",
   "test_runner_unsupported",
   "test_runner_version_unsupported",

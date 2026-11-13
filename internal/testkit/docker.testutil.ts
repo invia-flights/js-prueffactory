@@ -47,13 +47,6 @@ export interface Answer {
    */
   readonly hang?: boolean;
   /**
-   * announcesEnd, for a hanging container, makes it write the end marker that
-   * the Run put into its environment (JSPF_END_MARKER) to stderr after its
-   * output, as the test reporters do when the tests are done, so that the Run
-   * stops it when its grace period ends.
-   */
-  readonly announcesEnd?: boolean;
-  /**
    * lostAttach makes the attach of `docker start --attach` end early, as on a
    * lost connection to a remote daemon: the CLI prints the stdout and stderr
    * of the answer (the part of the output that got through), then fails with
@@ -63,6 +56,14 @@ export interface Answer {
    * "forever" is a container that never ends until it is stopped or removed.
    */
   readonly lostAttach?: { readonly stillRunning: number | "forever" };
+  /**
+   * printsEndMarker makes a container that hangs print, after its stdout and
+   * stderr, the end marker the Run put into its environment
+   * (JSPF_END_MARKER) on stderr: a test process whose reporter ended the run
+   * and which then keeps running, so that the Run stops it after its grace
+   * period. It is used together with hang.
+   */
+  readonly printsEndMarker?: boolean;
   /** oomKilled sets OOMKilled in the container's state. */
   readonly oomKilled?: boolean;
   /**
@@ -274,11 +275,11 @@ function writeAnswer(dir: string, a: Answer, pattern: string): void {
   if (a.hang === true) {
     writeFileSync(join(dir, "hang"), "");
   }
-  if (a.announcesEnd === true) {
-    writeFileSync(join(dir, "announces-end"), "");
-  }
   if (a.lostAttach !== undefined) {
     writeFileSync(join(dir, "lost"), String(a.lostAttach.stillRunning) + "\n");
+  }
+  if (a.printsEndMarker === true) {
+    writeFileSync(join(dir, "prints-end-marker"), "");
   }
   if (a.oomKilled === true) {
     writeFileSync(join(dir, "oom"), "");
