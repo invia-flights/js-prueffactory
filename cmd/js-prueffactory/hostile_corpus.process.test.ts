@@ -286,6 +286,44 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "G10: a Dockerfile whose ARG values double 40 times and a FROM line of 100,000 variables",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      Dockerfile: [
+        "ARG V0=" + "x".repeat(200),
+        ...Array.from(
+          { length: 40 },
+          (_, i) => `ARG V${String(i + 1)}=\${V${String(i)}}\${V${String(i)}}`,
+        ),
+        "ARG W=" + "y".repeat(500),
+        `FROM node:${"$W".repeat(100_000)}`,
+      ].join("\n"),
+    },
+    check: (l) => {
+      const c = l.contexts.find((x) => x.kind === "package");
+      assert.equal(c?.node?.source, "default");
+      assert.deepEqual(
+        c.limitations.map((x) => x.reason_code),
+        ["node_version_not_understood"],
+      );
+    },
+  },
+  {
+    name: "G10: a Dockerfile of 40,000 ARG lines before a FROM node line",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      Dockerfile:
+        Array.from(
+          { length: 40_000 },
+          (_, i) => `ARG A${String(i)}=${String(i)}`,
+        ).join("\n") + "\nARG V=22\nFROM node:${V}\n",
+    },
+    check: (l) => {
+      const c = l.contexts.find((x) => x.kind === "package");
+      assert.equal(c?.node?.version, "22");
+    },
+  },
+  {
     name: "N3: a .gitlab-ci.yml with `stages: [.inf, build]`",
     files: {
       "package.json": "{}",
