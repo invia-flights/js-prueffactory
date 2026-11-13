@@ -158,9 +158,14 @@ export function envFilesNotReadLimitation(count: number): Limitation | null {
 /**
  * valuesNotRedactedLimitation tells the reader how many values the secret
  * scan flagged that the tool could not read, so that it did not redact them,
- * or returns null when there are none.
+ * or returns null when there are none. When security.secrets was not selected
+ * the scan ran only as a prerequisite and the Report holds none of its
+ * Findings, so the message does not send the reader to them.
  */
-export function valuesNotRedactedLimitation(unread: number): Limitation | null {
+export function valuesNotRedactedLimitation(
+  unread: number,
+  deselected = false,
+): Limitation | null {
   if (unread === 0) {
     return null;
   }
@@ -168,9 +173,12 @@ export function valuesNotRedactedLimitation(unread: number): Limitation | null {
     unread === 1
       ? "1 value that the secret scan flagged"
       : `${String(unread)} values that the secret scan flagged`;
+  const where = deselected
+    ? "security.secrets was not selected, so the Report holds none of its Findings"
+    : "The Findings of security.secrets say which matches these are";
   return {
     reason_code: "secret_values_not_redacted",
-    message: `${values} could not be read, so ${unread === 1 ? "it is" : "they are"} not redacted. Check the Report for ${unread === 1 ? "it" : "them"} before you share it. The Findings of security.secrets say which matches these are, and report_completeness.redaction.unread_values holds the count.`,
+    message: `${values} could not be read, so ${unread === 1 ? "it is" : "they are"} not redacted. Check the Report for ${unread === 1 ? "it" : "them"} before you share it. ${where}${deselected ? ";" : ", and"} report_completeness.redaction.unread_values holds the count.`,
     check_id: null,
     path: null,
   };
@@ -324,7 +332,10 @@ export async function redactSet(
       wholeWord: r.env.wholeWord,
       unlisted: r.env.unlistedNames,
     }),
-    valuesNotRedactedLimitation(r.scan.unread),
+    valuesNotRedactedLimitation(
+      r.scan.unread,
+      r.prerequisites.includes(SecretsCheckID),
+    ),
     shortSecretsLimitation(r.redactor.shortSecrets()),
   ]) {
     if (l !== null) {
