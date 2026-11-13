@@ -416,6 +416,39 @@ const corpus: readonly Hostile[] = [
       assert.ok(l.contexts.length >= 1);
     },
   },
+  {
+    name: "P12: a Dockerfile of 100 MiB of comments, a binary Dockerfile and a Dockerfile.dockerfile with a single 8 MiB line",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      Dockerfile: "# a comment of the kind that goes on\n".repeat(
+        (100 << 20) / 37,
+      ),
+      Containerfile: "\u0000\u0001FROM scratch\n" + "ÿ".repeat(1 << 20),
+      "app.dockerfile": "ARG " + "a".repeat(8 << 20) + "\nFROM scratch\n",
+    },
+    check: (l) => {
+      // Each file is read in part: the comments never end, the NUL byte
+      // marks a binary file and the line of the third never ends before the
+      // cap. None of the three has a FROM first.
+      assert.equal(
+        applicabilityAt(l, "repository.dockerfile", "project")[0],
+        "not_applicable",
+      );
+    },
+  },
+  {
+    name: "P12: a Dockerfile that is 100 MiB long behind a FROM line stays a target",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      Dockerfile: "FROM scratch\n" + "RUN true\n".repeat((100 << 20) / 9),
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.dockerfile", "project")[0],
+        "applicable",
+      );
+    },
+  },
 ];
 
 /** writeProject writes the files into a new folder and returns its path. */
