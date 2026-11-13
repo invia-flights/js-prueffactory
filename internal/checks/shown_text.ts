@@ -254,6 +254,16 @@ export function shownRange(range: string): string {
     : "(version range with unusual characters)";
 }
 
+/**
+ * shownDependencySpecifier is what package.json (or a lockfile's root entry)
+ * holds as the specifier of a dependency, when it is a range, an alias or a
+ * dist-tag of the grammar of npm or looks like an address (a git reference, a
+ * URL or a file path), otherwise a placeholder.
+ */
+export function shownDependencySpecifier(s: string): string {
+  return isDependencyRange(s) ? s : shownURL(s, "specifier");
+}
+
 /** shownPair is a name@version pair, each part shown on its own. */
 export function shownPair(pair: string): string {
   const at = pair.lastIndexOf("@");

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { check, MissingDependency, SpecifierMismatch } from "./consistency.ts";
+import {
+  check,
+  MissingDependency,
+  SpecifierChanged,
+  SpecifierMismatch,
+} from "./consistency.ts";
 import { parseLock } from "./lockfile.ts";
 import { text, v3Lock } from "./lockfile.testutil.ts";
 import { parseManifest } from "./manifest.ts";
@@ -29,6 +34,7 @@ test("a dependency that the lockfile lacks is reported", () => {
       section: "dependencies",
       specifier: "^9.0.0",
       lockVersion: "",
+      lockName: "",
       lockSpecifier: "",
     },
   ]);
@@ -45,6 +51,7 @@ test("a locked version that does not satisfy the range is reported (spec 18, X1)
       section: "devDependencies",
       specifier: "^3.0.0",
       lockVersion: "2.1.4",
+      lockName: "",
       lockSpecifier: "",
     },
   ]);
@@ -81,7 +88,7 @@ test("mismatches come in a stable order", () => {
   );
 });
 
-test("a specifier that names a place is still compared as text (ticket 02 rules on it)", () => {
+test("a specifier that names a place is compared as text and a difference is only a change (spec 18, ticket 02)", () => {
   const l = lock(
     '{"lockfileVersion": 3, "packages": {"": {"dependencies": {"g": "github:o/g#aaa", "h": "github:o/h#bbb"}}, "node_modules/g": {"version": "1.0.0"}, "node_modules/h": {"version": "1.0.0"}}}',
   );
@@ -90,14 +97,54 @@ test("a specifier that names a place is still compared as text (ticket 02 rules 
   );
   assert.deepEqual(check(m, l), [
     {
-      kind: SpecifierMismatch,
+      kind: SpecifierChanged,
       name: "g",
       section: "dependencies",
       specifier: "github:o/g#ccc",
       lockVersion: "",
+      lockName: "",
       lockSpecifier: "github:o/g#aaa",
     },
   ]);
+});
+
+test("an alias is judged by the locked package's name and version", () => {
+  const l = lock(
+    '{"lockfileVersion": 3, "packages": {"": {}, "node_modules/a": {"name": "real", "version": "2.1.0"}, "node_modules/b": {"name": "other", "version": "2.1.0"}, "node_modules/c": {"name": "real", "version": "1.0.0"}, "node_modules/d": {"version": "1.0.0"}, "node_modules/e": {"name": "@s/real", "version": "5.0.0"}}}',
+  );
+  const m = manifest(
+    '{"dependencies": {"a": "npm:real@^2.0.0", "b": "npm:real@^2.0.0", "c": "npm:real@^2.0.0", "d": "npm:real@latest", "e": "npm:@s/real@^5"}}',
+  );
+  assert.deepEqual(
+    check(m, l).map((mm) => [mm.name, mm.kind, mm.lockName, mm.lockVersion]),
+    [
+      ["b", SpecifierMismatch, "other", ""],
+      ["c", SpecifierMismatch, "", "1.0.0"],
+      ["d", SpecifierMismatch, "d", ""],
+    ],
+  );
+});
+
+test("a range longer than 256 bytes is a change when the record differs, and nothing when it is the same", () => {
+  const long = Array.from(
+    { length: 60 },
+    (_, i) => `^${String(i + 5)}.0.0`,
+  ).join(" || ");
+  const l = lock(
+    JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        "": { dependencies: { a: long, b: "^1.0.0" } },
+        "node_modules/a": { version: "1.0.0" },
+        "node_modules/b": { version: "1.0.0" },
+      },
+    }),
+  );
+  const m = manifest(JSON.stringify({ dependencies: { a: long, b: long } }));
+  assert.deepEqual(
+    check(m, l).map((mm) => [mm.name, mm.kind, mm.lockSpecifier]),
+    [["b", SpecifierChanged, "^1.0.0"]],
+  );
 });
 
 test("a range is judged by the locked version, not by the root entry's record", () => {

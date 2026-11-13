@@ -4,10 +4,12 @@
 // lockfile Checks share.
 //
 // Gates: a package.json or lockfile that does not parse, a manifest
-// dependency the lockfile installs nothing for, and a semver range that the
-// locked version does not satisfy: the Check judges the lockfile as `npm ci`
-// does (spec 18, X1). Warnings: no lockfile, and lockfiles of several package
-// managers. A lockfile that this release cannot read (version 1, another
+// dependency the lockfile installs nothing for, a semver range that the
+// locked version does not satisfy, and an alias whose locked package is
+// another one: the Check judges the lockfile as `npm ci` does (spec 18, X1).
+// Warnings: no lockfile, lockfiles of several package managers, and a git, URL
+// or file specifier (or a range over 256 bytes) that differs from the one the
+// lockfile's root entry records, which the Check cannot judge. A lockfile that this release cannot read (version 1, another
 // package manager, workspaces) is no defect: the Check is partial and says
 // why.
 import { readFailure } from "../gocompat/os.ts";
@@ -15,6 +17,7 @@ import { base, join } from "../gocompat/path.ts";
 import {
   check as checkConsistency,
   type Mismatch,
+  SpecifierChanged,
   SpecifierMismatch,
   MissingDependency,
 } from "../lockfile/consistency.ts";
@@ -24,6 +27,7 @@ import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
   ConfidenceConfirmed,
+  ConfidenceSuspected,
   type Finding,
   KindDefect,
   type Limitation,
@@ -44,6 +48,7 @@ import { loadPackage } from "./lockfile_support.ts";
 import { ruleLockfileMissing } from "./names.ts";
 import { errTooLarge } from "./readcap.ts";
 import {
+  shownDependencySpecifier,
   shownPackage,
   shownPath,
   shownRange,
@@ -57,6 +62,7 @@ const ruleManifestInvalid = "manifest-invalid";
 const ruleLockfileInvalid = "lockfile-invalid";
 const ruleMissingDependency = "lockfile-missing-dependency";
 const ruleSpecifierMismatch = "lockfile-specifier-mismatch";
+const ruleSpecifierChanged = "lockfile-specifier-changed";
 const ruleMultipleLockfiles = "lockfile-multiple-managers";
 const packageManagerMetricID = "package_manager";
 
@@ -216,6 +222,9 @@ function mismatchFinding(
   manifestFile: string,
   lockName: string,
 ): Finding {
+  if (m.kind === SpecifierChanged) {
+    return changedFinding(input, m, manifestFile, lockName);
+  }
   const rule =
     m.kind === SpecifierMismatch
       ? ruleSpecifierMismatch
@@ -241,17 +250,56 @@ function mismatchFinding(
     f.title = "The lockfile does not contain a dependency of package.json";
     f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} does not install it, so \`npm ci\` fails.`;
     f.actual = "not in " + lockName;
-  } else if (m.lockVersion !== "") {
+  } else if (m.lockName !== "") {
+    f.title = "The locked package is not the target of an alias";
+    f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} installs the package ${shownPackage(m.lockName)} there, so \`npm ci\` refuses the lockfile.`;
+    f.actual = m.lockName;
+    f.evidence.push(untrusted("locked_package", m.lockName, lockName));
+  } else {
     f.title = "The locked version does not satisfy a dependency range";
     f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} locks version ${shownVersion(m.lockVersion)}, which does not satisfy ${shownRange(m.specifier)}, so \`npm ci\` refuses the lockfile.`;
     f.actual = m.lockVersion;
     f.evidence.push(untrusted("locked_version", m.lockVersion, lockName));
-  } else {
-    f.title = "A dependency specifier differs from the lockfile";
-    f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} records ${shownRange(m.lockSpecifier)}, so \`npm ci\` fails.`;
+  }
+  return f;
+}
+
+// changedFinding is the warning for a specifier the Check cannot judge (a git
+// reference, a URL, a file path, or a range over 256 bytes) that differs from
+// the specifier the lockfile's root entry records. It claims no failure: npm
+// may re-resolve the dependency and refuse the lockfile, or accept it.
+function changedFinding(
+  input: Input,
+  m: Mismatch,
+  manifestFile: string,
+  lockName: string,
+): Finding {
+  const f = manifestFinding(
+    input,
+    ruleSpecifierChanged,
+    m.section + " " + m.name,
+    manifestFile,
+  );
+  f.severity = SeverityWarning;
+  f.gate = false;
+  f.confidence = ConfidenceSuspected;
+  f.title = "A dependency specifier changed since the lockfile was written";
+  f.expected = m.specifier;
+  f.locations = [input.location("primary", manifestFile, 0, 0)];
+  f.evidence = [
+    untrusted("dependency_name", m.name, "package.json"),
+    untrusted("dependency_range", m.specifier, "package.json"),
+  ];
+  const dep = `${shownPackage(m.name)}@${shownDependencySpecifier(m.specifier)}`;
+  const recorded =
+    m.lockSpecifier === ""
+      ? `${lockName} records no specifier for it`
+      : `${lockName} records ${shownDependencySpecifier(m.lockSpecifier)}`;
+  if (m.lockSpecifier !== "") {
     f.actual = m.lockSpecifier;
     f.evidence.push(untrusted("lockfile_range", m.lockSpecifier, lockName));
   }
+  f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${recorded}. The tool cannot tell whether the lockfile still fits this specifier, so \`npm ci\` may or may not accept the lockfile. Run \`npm install\` to write the lockfile again.`;
   return f;
 }
 
