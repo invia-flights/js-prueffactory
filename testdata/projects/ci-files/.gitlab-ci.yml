@@ -23,3 +23,22 @@ test:
   retry: lots
   script:
     - make test
+
+lint:
+  stage: test
+  needs: [.setup]
+  script:
+    - make lint
+
+.ring-a:
+  extends: .ring-b
+  script:
+    - make ring
+
+.ring-b:
+  extends: .ring-a
+
+package:
+  stage: deploy
+  script:
+    - !reference [.missing-template, script]

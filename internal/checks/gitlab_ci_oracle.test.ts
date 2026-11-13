@@ -15,7 +15,10 @@
 // spec-inputs is dropped (spec 18, ticket 17): the Go build judged the header
 // of a file against the editor schema and read no configuration; the Check
 // judges no header and reads the jobs. cli/gitlab_ci_inputs.test.ts states
-// the answer for the same header.
+// the answer for the same header. The entry reference-tags is dropped (spec 19,
+// ticket 26, finding P16): its !reference tags name a key and two jobs that do
+// not exist, and the Check now reports them as gitlab-ci.unknown-reference;
+// repository_gitlab_ci.test.ts states the answer for the same file.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
