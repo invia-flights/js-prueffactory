@@ -200,6 +200,63 @@ const noFocusedNodeTest = {
   },
 };
 
+// The rule that makes `global` comments count. ESLint is run without inline
+// configuration, so it does not read `/* global jQuery */`, and the declared
+// name would get a no-undef hit. The rule reads the block comments `global` and
+// `globals` of a file, in the way ESLint does (names separated by blanks or
+// commas, each with an optional `:value`, a justification after `--`), and
+// reports the declared names as one JSON list. The helper turns that report
+// into the removal of the no-undef hits of those names and drops it. Disable
+// comments are not read. A name set `off` is no declaration. Like the rule
+// above it has no closure.
+const DECLARED_GLOBALS_RULE = LOCAL_PLUGIN + "/declared-globals";
+const declaredGlobals = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: { declared: "{{names}}" },
+  },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (comment.type !== "Block") continue;
+          const tokens = comment.value.trim().split(/[\s,]+/);
+          if (tokens[0] !== "global" && tokens[0] !== "globals") continue;
+          const items = [];
+          let colonOpen = false;
+          for (let i = 1; i < tokens.length; i++) {
+            const token = tokens[i];
+            // The justification: a token of dashes between blanks.
+            if (token.length > 1 && token.replaceAll("-", "") === "") break;
+            if (token === "") continue;
+            if (items.length > 0 && (colonOpen || token[0] === ":")) {
+              items[items.length - 1] += token;
+            } else {
+              items.push(token);
+            }
+            colonOpen = token.endsWith(":");
+          }
+          const names = [];
+          for (const item of items) {
+            const colon = item.indexOf(":");
+            const name = colon < 0 ? item : item.slice(0, colon);
+            const value = colon < 0 ? "readonly" : item.slice(colon + 1);
+            if (name !== "" && value !== "off") names.push(name);
+          }
+          if (names.length > 0) {
+            context.report({
+              loc: comment.loc,
+              messageId: "declared",
+              data: { names: JSON.stringify(names) },
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
 // The rules of each group. Core problem rules go into the base config object,
 // and the explicit rules of a group get a config object of their own, so that
 // a group's plugins, settings and files scope stay with it.
@@ -270,7 +327,8 @@ function flatConfigFor(cls) {
         reportUnusedDisableDirectives: "off",
       },
       languageOptions: { ecmaVersion: "latest", globals: nodeGlobals },
-      rules,
+      plugins: [LOCAL_PLUGIN],
+      rules: { ...rules, [DECLARED_GLOBALS_RULE]: "warn" },
     },
     { files: ["**/*.mjs"], languageOptions: { sourceType: "module" } },
     { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
@@ -330,7 +388,10 @@ for (const group of input.groups) {
 // The config is an ES module, because the plugins are loaded from their files.
 // Plugin names in the generated objects are replaced by the plugin objects.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "eslint-"));
-const pluginImports = Object.keys(pluginVersions).map((name) => {
+// The helper's own plugin is in every config, for its declared-globals rule.
+const pluginNames = new Set(Object.keys(pluginVersions));
+pluginNames.add(LOCAL_PLUGIN);
+const pluginImports = [...pluginNames].map((name) => {
   if (name === LOCAL_PLUGIN) {
     return (
       "  " +
@@ -339,6 +400,10 @@ const pluginImports = Object.keys(pluginVersions).map((name) => {
       JSON.stringify(noFocusedNodeTest.meta) +
       ", " +
       noFocusedNodeTest.create.toString() +
+      " }, 'declared-globals': { meta: " +
+      JSON.stringify(declaredGlobals.meta) +
+      ", " +
+      declaredGlobals.create.toString() +
       " } } }"
     );
   }
@@ -414,24 +479,71 @@ for (const { cls } of batches) {
 }
 
 // How each measuring rule says its value. The rules are pinned, and a message
-// that does not match is counted, not guessed at.
+// that does not match is counted, not guessed at. The value is read from the
+// end of the message, anchored at the fixed tail that the rule prints for a
+// limit of 0. What stands before the tail is the function's name, which the
+// project chooses: it is never searched, and a name that looks like the tail
+// sets nothing. Only the last TAIL_WINDOW characters are looked at, so a name
+// of any length costs nothing.
+const TAIL_WINDOW = 80;
+const NAME_LIMIT = 80;
+// The members that ESLint names itself and that are no functions, such as the
+// initializer of a field. A function's name is always quoted in the message,
+// so no name of the project can be one of these.
+const MEMBERS = new Set(["Class field initializer", "Class static block"]);
+
+// readTail matches the tail of a message and returns the number and the text
+// before the tail, or null.
+function readTail(text, tail) {
+  const end = text.slice(-TAIL_WINDOW);
+  const m = tail.exec(end);
+  if (!m) return null;
+  return {
+    value: Number(m[1]),
+    before: text.slice(0, text.length - end.length + m.index),
+  };
+}
+
+function readFunction(text, tail) {
+  const read = readTail(text, tail);
+  if (!read) return null;
+  // A member that does not branch is no function: it joins the values only
+  // when its complexity is above 1.
+  if (MEMBERS.has(read.before) && read.value <= 1) return { skip: true };
+  return { value: read.value, name: read.before.slice(0, NAME_LIMIT) };
+}
+
 const MEASURE_READERS = {
   // "Function 'f' has a complexity of 7. Maximum allowed is 0."
-  cyclomatic: (text) => {
-    const m = /^(.*?) has a complexity of (\d+)\./.exec(text);
-    return m && { value: Number(m[2]), name: m[1].slice(0, 80) };
-  },
+  cyclomatic: (text) =>
+    readFunction(
+      text,
+      / has a complexity of (\d{1,9})\. Maximum allowed is 0\.$/,
+    ),
   // "Function 'f' has too many lines (4). Maximum allowed is 0."
-  length: (text) => {
-    const m = /^(.*?) has too many lines \((\d+)\)\./.exec(text);
-    return m && { value: Number(m[2]), name: m[1].slice(0, 80) };
-  },
+  length: (text) =>
+    readFunction(
+      text,
+      / has too many lines \((\d{1,9})\)\. Maximum allowed is 0\.$/,
+    ),
   // "Refactor this function to reduce its Cognitive Complexity from 11 to the 0 allowed."
   cognitive: (text) => {
-    const m = /Cognitive Complexity from (\d+) to /.exec(text);
-    return m && { value: Number(m[1]), name: "" };
+    const read = readTail(
+      text,
+      /Cognitive Complexity from (\d{1,9}) to the 0 allowed\.$/,
+    );
+    return read && { value: read.value, name: "" };
   },
 };
+
+// undefinedName is the name in "'x' is not defined.", the message of no-undef,
+// and "" for any other text.
+function undefinedName(text) {
+  const tail = "' is not defined.";
+  const message = String(text);
+  if (!message.startsWith("'") || !message.endsWith(tail)) return "";
+  return message.slice(1, message.length - tail.length);
+}
 
 const results = [];
 const measures = [];
@@ -480,7 +592,23 @@ batches.forEach(({ cls, args }, i) => {
       .relative(input.root, r.filePath)
       .split(path.sep)
       .join("/");
+    // The names that a `global` comment of this file declares.
+    const declared = new Set();
     for (const m of r.messages) {
+      if (m.ruleId !== DECLARED_GLOBALS_RULE) continue;
+      try {
+        for (const name of JSON.parse(m.message)) declared.add(String(name));
+      } catch {
+        // The report is the rule's own; a message that is not its list names
+        // nothing.
+      }
+    }
+    for (const m of r.messages) {
+      // The declaration report is no hit.
+      if (m.ruleId === DECLARED_GLOBALS_RULE) continue;
+      // A name that a `global` comment declares is defined.
+      if (m.ruleId === "no-undef" && declared.has(undefinedName(m.message)))
+        continue;
       // Messages without a rule that are not parse errors are notes about the
       // run itself, such as "this directive has no effect", and are no hits.
       if (!m.fatal && !m.ruleId) continue;
@@ -490,6 +618,8 @@ batches.forEach(({ cls, args }, i) => {
         const read = MEASURE_READERS[kind](String(m.message));
         if (!read) {
           measuresUnreadable++;
+        } else if (read.skip) {
+          // Not a function: it gives no value.
         } else if (measures.length >= MAX_MEASURES) {
           measuresDropped++;
         } else {

@@ -1,6 +1,10 @@
-// repository.compose validates every compose set of the project root with
-// `docker compose config -q`, the way compose merges the files of a set (Go:
-// repository_compose.go). The project's .env file is read, because the
+// repository.compose validates the compose files of the project root with
+// `docker compose config -q`, in sets the way compose merges them (Go:
+// repository_compose.go): the base file with its override file is one set,
+// and every other root compose file is a set with the base file below it, or
+// alone when the project has no base file (compose_sets.ts). A Finding of a
+// later set that repeats one of an earlier set, such as an error in the base
+// file, is kept once. The project's .env file is read, because the
 // Snapshot is the working directory, and no environment variable of the host
 // is passed. A set that compose rejects is an error, never a Gate, unless the
 // only trouble is a variable without a value: that is a warning, since a CI
@@ -14,6 +18,7 @@ import type { ContainerResult } from "../docker/driver.ts";
 import { goString } from "../gocompat/utf8.ts";
 import {
   Applicable,
+  type Finding,
   type Limitation,
   NotApplicable,
   StatusCompleted,
@@ -100,6 +105,10 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
   const outputs = new ToolOutputs(composeID, input.context.id);
   let notRun = 0;
   let worst = 0;
+  // reported holds what the sets so far reported, so that a problem of the
+  // base file, which every set with the base file below it reports again, is
+  // one Finding.
+  const reported = new Set<string>();
   for (const [n, set] of sets.entries()) {
     const remote = composeRemoteIncludes(input, set);
     if (remote.length > 0) {
@@ -147,7 +156,10 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
       "stderr",
     );
     if (found !== undefined) {
-      appendAll(findings, found);
+      appendAll(
+        findings,
+        found.filter((f) => firstReport(reported, f)),
+      );
     }
   }
 
@@ -160,6 +172,21 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
   }
   outputs.apply(res);
   return res;
+}
+
+/**
+ * firstReport says whether a Finding is new among the sets so far: an error
+ * is the same when compose's message is, a missing variable when its title is.
+ */
+function firstReport(reported: Set<string>, f: Finding): boolean {
+  const same =
+    f.rule_id === "compose.invalid" ? (f.evidence[0]?.text ?? "") : f.title;
+  const key = `${f.rule_id ?? ""}\n${same}`;
+  if (reported.has(key)) {
+    return false;
+  }
+  reported.add(key);
+  return true;
 }
 
 export function composeIncludeLimitation(

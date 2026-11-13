@@ -136,13 +136,12 @@ export interface ComposeKeysNotFollowed {
 const maxComposeBytes = 1 << 20;
 
 // composeFile matches every file name that starts like a compose file. It is
-// the loose reading that repository.compose still uses (ticket 24 of spec 19
-// moves that Check to composeFileSet); discovery reads the files that
-// composeFileSet names.
+// the loose reading that only the redaction of secrets uses; Discovery reads
+// the files that composeFileSet names, and so does repository.compose.
 const composeFile = /^(docker-compose|compose)[^/]*\.ya?ml$/;
 
 // isComposeFile says whether a project root file name starts like a compose
-// file. Discovery itself reads only the files of composeFileSet.
+// file, for the redaction of secrets only.
 export function isComposeFile(name: string): boolean {
   return composeFile.test(name);
 }

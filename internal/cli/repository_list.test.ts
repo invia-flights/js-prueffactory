@@ -76,10 +76,6 @@ describe("repository.compose", () => {
       "an override file without a base file",
       (t) => projectWithFiles(t, "compose.override.yaml"),
     ],
-    [
-      "a file that only starts like a compose file",
-      (t) => projectWithFiles(t, "compose-notes.yml"),
-    ],
   ];
   for (const [name, dir] of applicable) {
     test(`applies: ${name}`, async (t) => {
@@ -98,6 +94,14 @@ describe("repository.compose", () => {
     [
       "a file that is no compose file",
       (t) => projectWithFiles(t, "my-compose.yaml", "compose.txt"),
+    ],
+    [
+      "docker/docker-compose.yml, a compose file in a subfolder with a base file name",
+      (t) => projectWithFiles(t, "docker/docker-compose.yml"),
+    ],
+    [
+      "composer.yaml and compose-notes.yml, files that only start with compose",
+      (t) => projectWithFiles(t, "composer.yaml", "compose-notes.yml"),
     ],
   ];
   for (const [name, dir] of notApplicable) {
