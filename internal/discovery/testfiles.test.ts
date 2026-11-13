@@ -187,6 +187,22 @@ test("Mocha config files name the test files too", () => {
   });
 });
 
+test("the mocha key of package.json names the test files like a Mocha config file", () => {
+  const proj = project({
+    "package.json":
+      '{"mocha":{"spec":["suites/**/*.spec.js"],"require":"helpers/setup.js"}}',
+    "suites/a/b.spec.js": "",
+    "suites/a/not-a-spec.js": "",
+    "helpers/setup.js": "",
+  });
+  assertClasses(proj, {
+    "suites/a/b.spec.js": TestCode,
+    "suites/a/not-a-spec.js": Source,
+    "helpers/setup.js": TestCode,
+  });
+  assert.ok(proj.packages[0]?.usesMocha());
+});
+
 // Go reads the Mocha config with a plain os.ReadFile (testfiles.go:268),
 // which follows every link. The port follows a link that stays inside the
 // project, refuses one that leaves it and a file over 16 MiB; see traps.md.

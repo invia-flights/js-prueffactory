@@ -77,6 +77,7 @@ export const reasonCodes = [
   "test_runner_not_implemented",
   "test_runner_unsupported",
   "test_runner_version_unsupported",
+  "test_script_missing",
   "timeout",
   "tool_failed",
   "tool_output_too_large",
