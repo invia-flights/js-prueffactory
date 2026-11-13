@@ -3,6 +3,14 @@
 // is a type error and the vocabulary is one list to read. The Report's
 // strings are these strings; the schema only says "a non-empty string".
 
+/**
+ * serviceEnvironmentInvalid is the code of a Service the Run does not start
+ * because a name or a value of its `environment` holds a NUL byte. It is also
+ * the reason code of a Suite that needs that Service, and the code of the
+ * Limitation of the Service.
+ */
+export const serviceEnvironmentInvalid = "service_environment_invalid";
+
 /** reasonCodes lists every reason code of an execution, in alphabetical order. */
 export const reasonCodes = [
   "advisory_database_unavailable",
@@ -59,7 +67,7 @@ export const reasonCodes = [
   "scanner_package_mismatch",
   "scanner_saw_no_packages",
   "schema_files_not_examined",
-  "service_environment_invalid",
+  serviceEnvironmentInvalid,
   "service_not_ready",
   "service_not_started",
   "service_unavailable",

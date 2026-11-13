@@ -31,6 +31,7 @@ import {
 import type { Dirent, Stats } from "node:fs";
 import type { Writable } from "node:stream";
 
+import { reasonOutsideRoot } from "../checks/readcap.ts";
 import { shownPath } from "../checks/shown_text.ts";
 import {
   byteString,
@@ -325,7 +326,7 @@ async function scan(
       const link = linkTarget(root, path);
       if ("why" in link) {
         limit(
-          "symlink_outside_root",
+          reasonOutsideRoot,
           `symlink ${shownRel(r)} ${link.why} and was left out`,
           r,
         );
