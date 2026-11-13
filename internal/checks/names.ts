@@ -35,6 +35,9 @@ export const ruleFlakyTest = "flaky-test";
 /** ruleDriftChanged is the rule of a generated file that differs from the one in the project (schema.drift). */
 export const ruleDriftChanged = "schema-drift.changed";
 
+/** ruleJSONWithComments is the rule of the warning for the config file of an unknown tool that is valid JSON only without its comments (artifacts.structured). The Structured files part does not count it: it is a doubt, no proof of a defect. */
+export const ruleJSONWithComments = "json-with-comments";
+
 /** ruleCircularImport is the rule of a cycle (modules.cycles); the Import cycles indicator counts it. */
 export const ruleCircularImport = "circular-import";
 

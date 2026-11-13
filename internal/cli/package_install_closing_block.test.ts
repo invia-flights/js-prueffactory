@@ -264,7 +264,7 @@ test("an install output without a closing block of npm keeps its result", async 
   assert.match(reasonOf(r, install), /no error code/);
 });
 
-test("a failed script of a dependency keeps its result in this ticket, in either step", async (t) => {
+test("a failed script of a dependency that says nothing about a tool or a connection is the Gate, in either step, and names the dependency", async (t) => {
   const original = copyProject(t, "clean-mocha");
   for (const [match, name] of [
     [download, "npm-ci-dependency-script-fails"],
@@ -274,6 +274,11 @@ test("a failed script of a dependency keeps its result in this ticket, in either
       containers: [{ match, exit: 2, ...sample(name) }, probe],
     });
     const f = oneGate(r, "lifecycle-script-failed");
-    assert.ok(f.message.includes("The script `node boom.js` failed."), name);
+    assert.ok(
+      f.message.includes(
+        "The script `node boom.js` of the dependency baddep failed.",
+      ),
+      name,
+    );
   }
 });

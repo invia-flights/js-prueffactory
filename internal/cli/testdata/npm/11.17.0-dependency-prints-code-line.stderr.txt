@@ -1,0 +1,7 @@
+npm error code 1
+npm error path /work/node_modules/noisydep
+npm error command failed
+npm error command sh -c node noisy.js
+npm error code E503
+npm error the vendored build step gave up
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_49_22_799Z-debug-0.log

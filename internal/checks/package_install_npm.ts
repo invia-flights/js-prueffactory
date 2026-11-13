@@ -12,11 +12,12 @@ import {
   StatusCompleted,
   StatusInfrastructureError,
   StatusToolError,
+  StatusUnsupported,
 } from "../resultset/types.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { redacted, redactedLastBytes } from "./cut_redacted.ts";
 import type { Redactor } from "../redact/redact.ts";
-import { shownWord } from "./shown_text.ts";
+import { shownPackage, shownWord } from "./shown_text.ts";
 
 /**
  * InstallVerdict is what npm's result of an install means for the Report. It
@@ -43,6 +44,12 @@ export interface InstallVerdict {
    * printed it ("" when npm named none). It is project text.
    */
   script: string;
+  /**
+   * dependency is the name of the dependency whose script npm says failed, as
+   * the folder name in npm's closing block gives it ("" when the failed script
+   * is not a dependency's). It is project text.
+   */
+  dependency: string;
   /**
    * scriptOutput is the last lines the failed script wrote, without the lines
    * npm wrote. It is project text, and only a failed script has any.
@@ -136,6 +143,7 @@ export function classifyInstall(
     evidence: "",
     npmCode: "",
     script: "",
+    dependency: "",
     scriptOutput: "",
   };
   if (exitCode === 0 && !oomKilled) {
@@ -151,7 +159,7 @@ export function classifyInstall(
       "the install container ran out of memory (limit 4 GB) and was stopped";
     return v;
   }
-  const block = closingBlock(stderr);
+  const block = closingBlock(stderr, out.packageDir ?? "");
   const blockText = block.join("\n");
   const code = codeOf(block);
   const evidence = npmErrorSummary(block);
@@ -170,6 +178,16 @@ export function classifyInstall(
     projectFault(
       "lifecycle-script-failed",
       "A lifecycle script failed during the install",
+    );
+  } else if (dependencyOf(block, out.packageDir ?? "") !== "") {
+    // npm says that a command failed in the folder of a dependency. What the
+    // script printed says why: a tool the Run's image lacks, a download that
+    // failed for the network, or a failure of the script itself.
+    dependencyVerdict(
+      v,
+      dependencyOf(block, out.packageDir ?? ""),
+      scriptOutputInBlock(block),
+      projectFault,
     );
   } else if (
     code === "E401" ||
@@ -336,6 +354,7 @@ function rootScriptVerdict(): InstallVerdict {
     evidence: "",
     npmCode: "",
     script: "",
+    dependency: "",
     scriptOutput: "",
   };
 }
@@ -346,8 +365,16 @@ function rootScriptVerdict(): InstallVerdict {
  * its last code line on. npm writes the block itself after every script ended,
  * and a script that wrote such lines wrote them before it. The lines are
  * without their prefix.
+ *
+ * A failed script of a dependency is the exception: `npm rebuild` writes the
+ * script's output into the block, after npm's own lines for the failure (the
+ * code, the folder, "command failed" and the command), so a code line the
+ * script printed would be the last one. When packageDir is given and the run
+ * holds npm's lines for a command that failed in a folder below
+ * packageDir/node_modules, the block starts at the code line of the first such
+ * group.
  */
-export function closingBlock(stderr: string): string[] {
+export function closingBlock(stderr: string, packageDir = ""): string[] {
   let run: string[] = [];
   let last: string[] = [];
   for (const line of stderr.split("\n")) {
@@ -364,6 +391,10 @@ export function closingBlock(stderr: string): string[] {
   if (run.length > 0) {
     last = run;
   }
+  const dependencyStart = dependencyGroupStart(last, packageDir);
+  if (dependencyStart >= 0) {
+    return last.slice(dependencyStart);
+  }
   let start = 0;
   last.forEach((l, i) => {
     if (npmCodeText.test(l)) {
@@ -371,6 +402,31 @@ export function closingBlock(stderr: string): string[] {
     }
   });
   return last.slice(start);
+}
+
+/**
+ * dependencyGroupStart is the index of the first code line of the run that
+ * npm's lines for a failed command of a dependency follow: a path below
+ * packageDir/node_modules and "command failed" within the next four lines. It
+ * is -1 when there is none.
+ */
+function dependencyGroupStart(run: readonly string[], dir: string): number {
+  if (dir === "") {
+    return -1;
+  }
+  for (let i = 0; i < run.length; i++) {
+    if (!npmCodeText.test(run[i] ?? "")) {
+      continue;
+    }
+    const group = run.slice(i + 1, i + 5);
+    if (
+      group.some((l) => trimSpace(l) === "command failed") &&
+      group.some((l) => dependencyOfPath(l, dir) !== "")
+    ) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 /** codeOf is the error code in the code line of the closing block, or "". */
@@ -385,6 +441,19 @@ function codeOf(block: readonly string[]): string {
 }
 
 /**
+ * firstPath is the folder of the first "path" line of the closing block, or
+ * "". The first one is npm's own: what a script printed comes after it.
+ */
+function firstPath(block: readonly string[]): string {
+  for (const l of block) {
+    if (l.startsWith("path ")) {
+      return trimSpace(l.slice(5));
+    }
+  }
+  return "";
+}
+
+/**
  * namesScriptOfFolder says whether the closing block names a command that
  * failed in the folder dir: the lines "path <dir>" and "command failed" are
  * npm's, and npm writes them for a failed lifecycle script.
@@ -393,7 +462,148 @@ function namesScriptOfFolder(block: readonly string[], dir: string): boolean {
   return (
     dir !== "" &&
     block.some((l) => trimSpace(l) === "command failed") &&
-    block.some((l) => l.startsWith("path ") && trimSpace(l.slice(5)) === dir)
+    firstPath(block) === dir
+  );
+}
+
+/**
+ * dependencyOfPath is the name of the dependency whose folder a "path" line
+ * of npm's names below dir/node_modules, or "": the name after the last
+ * node_modules folder, with its scope.
+ */
+function dependencyOfPath(line: string, dir: string): string {
+  if (!line.startsWith("path ")) {
+    return "";
+  }
+  const prefix = dir + "/node_modules/";
+  const path = trimSpace(line.slice(5));
+  if (!path.startsWith(prefix)) {
+    return "";
+  }
+  const segments = path.slice(prefix.length).split("/node_modules/");
+  return segments[segments.length - 1] ?? "";
+}
+
+/**
+ * dependencyOf is the name of the dependency whose script npm says failed:
+ * the block holds "command failed" and its first path line is a folder below
+ * dir/node_modules. It is "" when the block says something else.
+ */
+function dependencyOf(block: readonly string[], dir: string): string {
+  if (dir === "" || !block.some((l) => trimSpace(l) === "command failed")) {
+    return "";
+  }
+  const first = block.find((l) => l.startsWith("path "));
+  return first === undefined ? "" : dependencyOfPath(first, dir);
+}
+
+/**
+ * scriptOutputInBlock is the lines npm's closing block holds after its
+ * "command" line: what the failed script wrote. It is project text.
+ */
+function scriptOutputInBlock(block: readonly string[]): string[] {
+  const i = block.findIndex(
+    (l) => l.startsWith("command ") && l !== "command failed",
+  );
+  return i < 0 ? [] : block.slice(i + 1);
+}
+
+/**
+ * missingBuildTools are the messages of a native build that cannot start, from
+ * a closed list, in the order node-gyp needs the tools: Python for the
+ * configure step, make for the build, then a compiler. tool is what the
+ * reason says the Run's image has none of.
+ */
+const missingBuildTools: readonly { tool: string; messages: RegExp[] }[] = [
+  {
+    tool: "Python",
+    messages: [
+      /Could not find any Python installation to use/,
+      /Can't find Python executable/,
+    ],
+  },
+  {
+    tool: "make",
+    messages: [
+      /\bnot found: make$/,
+      /\bmake: (?:command )?not found/i,
+      /\bspawn make ENOENT/,
+    ],
+  },
+  {
+    tool: "C or C++ compiler",
+    messages: [
+      /\b(?:g\+\+|gcc|cc|c\+\+|clang\+\+|clang): (?:command )?not found/i,
+      /\bmake: (?:g\+\+|gcc|cc|c\+\+|clang\+\+|clang): No such file or directory/,
+      /\bnot found: (?:g\+\+|gcc|cc|c\+\+)$/,
+      /gyp: No Xcode or CLT version detected/,
+    ],
+  },
+];
+
+/** connectionCodes are the error codes of a failed connection or download. */
+const connectionCodes = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ESOCKETTIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ECONNABORTED",
+  "ERR_SOCKET_TIMEOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+
+const wordInText = /[A-Za-z0-9_]+/g;
+
+/** connectionCodeIn is the first connection error code a line holds, or "". */
+function connectionCodeIn(lines: readonly string[]): string {
+  for (const l of lines) {
+    for (const w of l.match(wordInText) ?? []) {
+      if (connectionCodes.has(w)) {
+        return w;
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * dependencyVerdict fills v for a failed script of the dependency name, which
+ * printed output. A missing build tool is a limit of the Run's image
+ * (unsupported), a failed connection is the Run's network (infrastructure
+ * error), and any other failure of the script is the project's: its
+ * dependency is broken, or is not meant for the image.
+ */
+function dependencyVerdict(
+  v: InstallVerdict,
+  name: string,
+  output: readonly string[],
+  projectFault: (rule: string, title: string) => void,
+): void {
+  v.dependency = name;
+  const shown = shownPackage(name);
+  for (const { tool, messages } of missingBuildTools) {
+    if (output.some((l) => messages.some((m) => m.test(trimSpace(l))))) {
+      v.status = StatusUnsupported;
+      v.reasonCode = "native_build_tools_missing";
+      v.reason = `the dependency ${shown} builds native code during the install, and the Run's image has no ${tool}`;
+      return;
+    }
+  }
+  const connection = connectionCodeIn(output);
+  if (connection !== "") {
+    v.status = StatusInfrastructureError;
+    v.reasonCode = "dependency_download_failed";
+    v.reason = `the dependency ${shown} could not download what its install script needs (${connection}). Its lines are in the npm log of the install.`;
+    return;
+  }
+  projectFault(
+    "lifecycle-script-failed",
+    "A lifecycle script failed during the install",
   );
 }
 

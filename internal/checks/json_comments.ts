@@ -5,7 +5,15 @@
 //
 // Each entry carries `source`, the documentation or source code of the reader
 // that says what it accepts, and `says`, what that source says; a fast test
-// fails for an entry without them. A file that no entry names is strict JSON.
+// fails for an entry without them. A file that no entry names is strict JSON,
+// except that a commented config file of a tool the table does not know is a
+// warning (isToolConfigFile).
+//
+// Only a file that ends in .json or .jsonc is a target of artifacts.structured
+// (structuredKindOf). An entry for a name without that extension (.eslintrc,
+// .swcrc, .babelrc) says what the reader accepts and takes effect only if such
+// a name ever becomes a target: an extensionless file may be YAML or JSON5,
+// which this reader does not tell apart.
 import { base, dir, match } from "../gocompat/path.ts";
 import {
   type Schema,
@@ -169,6 +177,28 @@ export const jsonFileTable: readonly JSONFileEntry[] = [
     covers: below(".vscode", ".devcontainer"),
   },
 ];
+
+/**
+ * isToolConfigFile says whether the name and the place of a file mark it as
+ * the configuration file of some tool: the name starts with a dot or ends in
+ * rc.json or .config.json, or a folder of the path has a name that starts
+ * with a dot. artifacts.structured uses it for a file that the table leaves
+ * strict: such a file may be read by a tool that accepts comments, so a
+ * comment in it is a doubt and no proof of a defect.
+ */
+export function isToolConfigFile(rel: string): boolean {
+  const name = base(rel);
+  if (
+    name.startsWith(".") ||
+    name.endsWith("rc.json") ||
+    name.endsWith(".config.json")
+  ) {
+    return true;
+  }
+  return dir(rel)
+    .split("/")
+    .some((part) => part.startsWith(".") && part !== ".");
+}
 
 /**
  * compilerOptionsSource is the reason for the one rule that reads a file's

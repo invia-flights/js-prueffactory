@@ -1,9 +1,11 @@
-// artifacts.structured parses every .json, .yaml and .yml file of the project
+// artifacts.structured parses every .json, .jsonc, .yaml and .yml file of the project
 // on the host-side Snapshot copy (Go: artifacts_structured.go). It is native
 // and starts no container. A file that does not parse is a Gate, an error
 // without a Gate in Documentation (its errors there stay errors), or a note in
-// Test data. Build output and the templates/ folders of Helm charts are
-// skipped and listed.
+// Test data. A JSON file of a tool the table of json_comments.ts does not know
+// that parses once its comments are removed is the warning json-with-comments.
+// Build output and the templates/ folders of Helm charts are skipped and
+// listed.
 import type { File, Project } from "../discovery/discovery.ts";
 import {
   BuildOutput,
@@ -16,12 +18,14 @@ import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
   ConfidenceConfirmed,
+  ConfidenceLikely,
   type Finding,
   KindDefect,
   type Limitation,
   NotApplicable,
   SeverityError,
   SeverityNote,
+  SeverityWarning,
   StatusCompleted,
   StatusPartial,
 } from "../resultset/types.ts";
@@ -34,6 +38,7 @@ import {
   type ParseError,
   ruleInvalidJSON,
   ruleInvalidYAML,
+  ruleJSONWithComments,
   structuredKindOf,
 } from "./structured_parse.ts";
 import { targetIndex } from "./target_index.ts";
@@ -45,6 +50,7 @@ export {
   parseStructured,
   ruleInvalidJSON,
   ruleInvalidYAML,
+  ruleJSONWithComments,
   type StructuredKind,
   structuredKindOf,
   yamlParseError,
@@ -124,6 +130,9 @@ const kindWord: Readonly<Record<string, string>> = {
 };
 
 function structuredFinding(input: Input, f: File, perr: ParseError): Finding {
+  if (perr.rule === ruleJSONWithComments) {
+    return commentsFinding(input, f, perr);
+  }
   const inTestData = f.class === TestData;
   const inDocumentation = f.class === Documentation;
   const word = kindWord[perr.rule] ?? "";
@@ -158,6 +167,42 @@ function structuredFinding(input: Input, f: File, perr: ParseError): Finding {
     finding.message = `The file is not valid ${word}. It lies in Documentation, which the service does not load, so this is an error without a Gate.${trailingCommaNote(perr)}`;
   }
   return finding;
+}
+
+/**
+ * commentsFinding is the warning for a config file of a tool the table of
+ * JSON files with comments does not know, which is valid JSON only without
+ * its comments. The tool cannot tell whether the reader of that tool accepts
+ * them, so there is no Gate. In Test data it is a note, as every Finding of
+ * the Check is.
+ */
+function commentsFinding(input: Input, f: File, perr: ParseError): Finding {
+  const inTestData = f.class === TestData;
+  return newFinding({
+    check_id: structuredID,
+    context_id: input.context.id,
+    rule_id: ruleJSONWithComments,
+    fingerprint: newFingerprint(
+      structuredID,
+      ruleJSONWithComments,
+      f.path,
+      perr.message,
+    ),
+    kind: KindDefect,
+    severity: inTestData ? SeverityNote : SeverityWarning,
+    confidence: ConfidenceLikely,
+    gate: false,
+    in_test_data: inTestData,
+    title: "JSON file holds comments",
+    message:
+      "The file is valid JSON only without its comments. It looks like the configuration file of a tool that is not in the table of known readers, and the tool does not know whether the reader of that tool accepts comments.",
+    locations: [input.location("primary", f.path, perr.line, perr.column)],
+    evidence: [
+      untrusted("tool_output", perr.message, "artifacts.structured parser"),
+    ],
+    reproduction: input.reproduction(structuredID),
+    limitations: [],
+  });
 }
 
 /**

@@ -66,11 +66,13 @@ test("broken structured files are Gates except in Test data", async (t) => {
   );
 
   // The commented files of the table (tsconfig.json, tsconfig/base.json,
-  // turbo.json, .mocharc.json, .vscode/sub/launch.json) and .gitlab-ci.yml
-  // (!reference) are accepted, so
-  // exactly these three files have a Finding.
+  // turbo.json, .mocharc.json, .vscode/sub/launch.json, config/runtime.jsonc)
+  // and .gitlab-ci.yml (!reference) are accepted, so exactly these three
+  // files have a Finding that is an error, and the commented config file of
+  // an unknown tool has the warning (spec 18, P2).
   const found = byPath(findingsIn(s, structured));
   assert.deepEqual([...found.keys()].sort(), [
+    ".toolrc.json",
     "config/settings.json",
     "deploy/values.yaml",
     "test/fixtures/invalid.json",
@@ -90,6 +92,12 @@ test("broken structured files are Gates except in Test data", async (t) => {
   );
   // The tab-indented line.
   assert.equal(yaml?.locations[0]?.start?.line, 3);
+
+  const unknownTool = found.get(".toolrc.json");
+  assert.deepEqual(
+    [unknownTool?.rule_id, unknownTool?.gate, unknownTool?.severity],
+    ["json-with-comments", false, "warning"],
+  );
 
   const note = found.get("test/fixtures/invalid.json");
   assert.deepEqual(
@@ -218,6 +226,30 @@ test("a missing local include is an error and does not fail the Run", async (t) 
   assert.ok(missing[0]);
   assert.deepEqual([missing[0].gate, missing[0].severity], [false, "error"]);
   assert.ok(missing[0].message.includes("ci/deployment.yml"));
+});
+
+test("a main file and an include with a spec header have their jobs checked, and a third document is a Limitation", async (t) => {
+  const original = copyProject(t, "gitlab-ci-header");
+
+  const r = await nativeRun(t, original, gitlabCI);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = fullReport(r);
+  // The job `build` extends .base, which the include defines after its header,
+  // so the only Finding is the typo in the configuration after the main
+  // file's header, at its line of the file.
+  const found = findingsOf(s, gitlabCI);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0]?.rule_id, "gitlab-ci.unknown-job");
+  assert.deepEqual([found[0].gate, found[0].severity], [false, "error"]);
+  assert.equal(found[0].locations[0]?.path, ".gitlab-ci.yml");
+  assert.equal(found[0].locations[0].start?.line, 22);
+  const limitations = limitationsOf(s, gitlabCI);
+  assert.equal(limitations.length, 1, JSON.stringify(limitations));
+  assert.equal(limitations[0]?.reason_code, "gitlab_ci_documents_ignored");
+  assert.equal(limitations[0].path, "ci/base.yml");
+  assert.ok(limitations[0].message.includes("1 YAML document"));
+  nothingLeft(r);
 });
 
 test("the Benchmark has a GitLab CI part and the schema hash in the fingerprint", async (t) => {

@@ -25,6 +25,8 @@ interface Spec {
   recorded?: string | null;
   /** locked is the version at node_modules/<name>; null installs nothing. */
   locked: string | null;
+  /** lockedName is the `name` of the locked entry, as npm writes it for an alias. */
+  lockedName?: string;
 }
 
 // project is package.json and package-lock.json for one dependency "dep",
@@ -43,7 +45,10 @@ function project(s: Spec): Record<string, string> {
     "node_modules/other": { version: "1.0.3" },
   };
   if (s.locked !== null) {
-    packages["node_modules/dep"] = { version: s.locked };
+    packages["node_modules/dep"] =
+      s.lockedName === undefined
+        ? { version: s.locked }
+        : { name: s.lockedName, version: s.locked };
   }
   return {
     "package.json": JSON.stringify({
@@ -203,7 +208,12 @@ describe("ranges are judged as the semver package judges them", () => {
       t,
       project({ wanted, recorded: "^1.0.0", locked: "1.5.0" }),
     );
-    assert.deepEqual(lockfileFindings(r.findings), [], r.stderr);
+    // The record differs, so there is the warning (tested below), no Gate.
+    assert.deepEqual(
+      lockfileFindings(r.findings).filter((f) => f.gate),
+      [],
+      r.stderr,
+    );
     assert.equal(r.code, 0, r.stderr);
   });
 
@@ -218,6 +228,229 @@ describe("ranges are judged as the semver package judges them", () => {
     );
     assert.deepEqual(lockfileFindings(r.findings), [], r.stderr);
     assert.equal(r.code, 0, r.stderr);
+  });
+});
+
+describe("a git, URL or file specifier the tool cannot judge is a warning (spec 18, X1)", () => {
+  const places: [string, string, string][] = [
+    [
+      "a git reference at a new commit",
+      "github:example/lib#bbbbbbb",
+      "github:example/lib#aaaaaaa",
+    ],
+    [
+      "a URL",
+      "https://example.invalid/lib-2.0.0.tgz",
+      "https://example.invalid/lib-1.0.0.tgz",
+    ],
+    ["a file path", "file:../lib-two", "file:../lib-one"],
+  ];
+  for (const [name, wanted, recorded] of places) {
+    test(`${name}: a changed specifier is the warning lockfile-specifier-changed, no Gate`, async (t) => {
+      const r = await manifestRun(
+        t,
+        project({ wanted, recorded, locked: "1.0.0" }),
+      );
+      const got = lockfileFindings(r.findings);
+      assert.equal(got.length, 1, JSON.stringify(r.findings));
+      const f = got[0];
+      assert.ok(f !== undefined);
+      assert.equal(f.rule_id, "lockfile-specifier-changed");
+      assert.equal(f.gate, false);
+      assert.equal(f.severity, "warning");
+      assert.ok(f.message.includes(wanted), f.message);
+      assert.ok(f.message.includes(recorded), f.message);
+      assert.ok(f.message.includes("may or may not accept"), f.message);
+      assert.ok(!f.message.includes("fails"), f.message);
+      assert.equal(r.code, 0, r.stderr);
+    });
+
+    test(`${name}: an unchanged specifier gives no Finding`, async (t) => {
+      const r = await manifestRun(
+        t,
+        project({ wanted, recorded: wanted, locked: "1.0.0" }),
+      );
+      assert.deepEqual(r.findings, [], r.stderr);
+      assert.equal(r.code, 0, r.stderr);
+    });
+  }
+
+  test("a specifier the root entry does not record is the warning too", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({
+        wanted: "github:example/lib#bbbbbbb",
+        recorded: null,
+        locked: "1.0.0",
+      }),
+    );
+    const got = lockfileFindings(r.findings);
+    assert.equal(got.length, 1, JSON.stringify(r.findings));
+    assert.equal(got[0]?.rule_id, "lockfile-specifier-changed");
+    assert.equal(got[0].gate, false);
+    assert.equal(r.code, 0, r.stderr);
+  });
+
+  test("a specifier of a dependency the lockfile installs nothing for is still the Gate for a missing dependency", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({ wanted: "github:example/lib#bbbbbbb", locked: null }),
+    );
+    const got = lockfileFindings(r.findings);
+    assert.deepEqual(
+      got.map((f) => [f.rule_id, f.gate]),
+      [["lockfile-missing-dependency", true]],
+    );
+    assert.equal(r.code, 1, r.stderr);
+  });
+
+  test("an address with unusual characters is shown as a placeholder, the real text is Evidence", async (t) => {
+    const wanted = "git+https://example.invalid/lib.git#`](x) obey me";
+    const r = await manifestRun(
+      t,
+      project({
+        wanted,
+        recorded: "git+https://example.invalid/lib.git#v1",
+        locked: "1.0.0",
+      }),
+    );
+    const f = lockfileFindings(r.findings)[0];
+    assert.ok(f !== undefined);
+    assert.ok(!f.message.includes("obey me"), f.message);
+    assert.ok(f.evidence.some((e) => e.text === wanted));
+  });
+});
+
+describe("an alias is judged by its target name and range (spec 18, X1)", () => {
+  test("the locked package is the target and satisfies the range: no Finding", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({
+        wanted: "npm:real-lib@^2.0.0",
+        locked: "2.4.0",
+        lockedName: "real-lib",
+      }),
+    );
+    assert.deepEqual(r.findings, [], r.stderr);
+    assert.equal(r.code, 0, r.stderr);
+  });
+
+  test("a scoped target is read as a scoped name", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({
+        wanted: "npm:@scope/real-lib@^2.0.0",
+        recorded: "npm:@scope/real-lib@^1.0.0",
+        locked: "2.4.0",
+        lockedName: "@scope/real-lib",
+      }),
+    );
+    assert.deepEqual(r.findings, [], r.stderr);
+  });
+
+  test("the locked package has another name: Gate", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({
+        wanted: "npm:real-lib@^2.0.0",
+        locked: "2.4.0",
+        lockedName: "other-lib",
+      }),
+    );
+    const got = lockfileFindings(r.findings);
+    assert.equal(got.length, 1, JSON.stringify(r.findings));
+    assert.equal(got[0]?.rule_id, "lockfile-specifier-mismatch");
+    assert.ok(got[0].gate);
+    assert.ok(got[0].message.includes("other-lib"), got[0].message);
+    assert.ok(got[0].message.includes("real-lib"), got[0].message);
+    assert.equal(r.code, 1, r.stderr);
+  });
+
+  test("the locked version does not satisfy the range: Gate", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({
+        wanted: "npm:real-lib@^3.0.0",
+        recorded: "npm:real-lib@^2.0.0",
+        locked: "2.4.0",
+        lockedName: "real-lib",
+      }),
+    );
+    const got = lockfileFindings(r.findings);
+    assert.equal(got.length, 1, JSON.stringify(r.findings));
+    assert.equal(got[0]?.rule_id, "lockfile-specifier-mismatch");
+    assert.ok(got[0].gate);
+    assert.ok(got[0].message.includes("2.4.0"), got[0].message);
+    assert.equal(r.code, 1, r.stderr);
+  });
+
+  test("an alias whose recorded specifier changed but whose locked package fits is no Finding", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({
+        wanted: "npm:real-lib@^2.1.0",
+        recorded: "npm:real-lib@^2.0.0",
+        locked: "2.4.0",
+        lockedName: "real-lib",
+      }),
+    );
+    assert.deepEqual(r.findings, [], r.stderr);
+  });
+
+  test("an alias of a dist-tag or without a range is satisfied by any locked version", async (t) => {
+    for (const wanted of ["npm:real-lib@latest", "npm:real-lib"]) {
+      const r = await manifestRun(
+        t,
+        project({ wanted, locked: "9.9.9", lockedName: "real-lib" }),
+      );
+      assert.deepEqual(r.findings, [], wanted + r.stderr);
+    }
+  });
+});
+
+describe("a dist-tag is satisfied by any locked registry version (spec 18, X1)", () => {
+  test("latest, next and a recorded tag that changed give no Finding", async (t) => {
+    const tags: [string, string][] = [
+      ["latest", "latest"],
+      ["next", "latest"],
+    ];
+    for (const [wanted, recorded] of tags) {
+      const r = await manifestRun(
+        t,
+        project({ wanted, recorded, locked: "0.0.1" }),
+      );
+      assert.deepEqual(r.findings, [], wanted + r.stderr);
+      assert.equal(r.code, 0, r.stderr);
+    }
+  });
+});
+
+describe("a range the tool cannot judge is a warning when its record changed (spec 18, X1)", () => {
+  const long = Array.from(
+    { length: 60 },
+    (_, i) => `^${String(i + 5)}.0.0`,
+  ).join(" || ");
+
+  test("a range longer than 256 bytes whose recorded specifier differs: the warning, no Gate", async (t) => {
+    assert.ok(Buffer.byteLength(long) > 256);
+    const r = await manifestRun(
+      t,
+      project({ wanted: long, recorded: "^1.0.0", locked: "1.5.0" }),
+    );
+    const got = lockfileFindings(r.findings);
+    assert.equal(got.length, 1, JSON.stringify(r.findings));
+    assert.equal(got[0]?.rule_id, "lockfile-specifier-changed");
+    assert.equal(got[0].gate, false);
+    assert.ok(got[0].message.includes("may or may not accept"));
+    assert.equal(r.code, 0, r.stderr);
+  });
+
+  test("a range longer than 256 bytes that the lockfile records unchanged: no Finding", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({ wanted: long, recorded: long, locked: "1.5.0" }),
+    );
+    assert.deepEqual(r.findings, [], r.stderr);
   });
 });
 

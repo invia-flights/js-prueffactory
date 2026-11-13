@@ -1,55 +1,19 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 
 import { writeFiles } from "../testkit/fs.testutil.ts";
 import { tempDir } from "./cli.testutil.ts";
-import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
+import { standInRun } from "./standin_run.testutil.ts";
+import {
+  findingFor,
+  pathsWithFindings,
+  structuredFindings,
+  structuredRun,
+} from "./structured_run.testutil.ts";
 
 // Seam A with the stand-in docker: which JSON files may hold comments and
 // trailing commas (spec 18, P2). One table maps file names to what the reader
 // of the file accepts; artifacts.structured judges a file by that table.
-
-const pkg = '{"name":"x","version":"1.0.0","private":true}\n';
-
-interface RawFinding {
-  rule_id: string | null;
-  gate: boolean;
-  severity: string;
-  message: string;
-  locations: { path: string; start: { line: number; column: number } | null }[];
-}
-
-/** structuredRun runs only artifacts.structured on a project of these files. */
-async function structuredRun(
-  t: TestContext,
-  files: Record<string, string>,
-): Promise<StandInRun> {
-  const dir = tempDir(t);
-  writeFiles(dir, { "package.json": pkg, ...files });
-  return standInRun(t, ["test", dir, "--only", "artifacts.structured"]);
-}
-
-function structuredFindings(r: StandInRun): RawFinding[] {
-  const raw = JSON.parse(
-    readFileSync(join(r.reportDir, "report.json"), "utf8"),
-  ) as { findings: (RawFinding & { check_id: string })[] };
-  return raw.findings.filter((f) => f.check_id === "artifacts.structured");
-}
-
-function findingFor(r: StandInRun, path: string): RawFinding {
-  const f = structuredFindings(r).find((x) => x.locations[0]?.path === path);
-  assert.ok(
-    f,
-    `no Finding for ${path}: ${JSON.stringify(structuredFindings(r))}`,
-  );
-  return f;
-}
-
-function pathsWithFindings(r: StandInRun): string[] {
-  return structuredFindings(r).map((f) => f.locations[0]?.path ?? "");
-}
 
 test("a // comment in .mocharc.json is no Finding and the Run exits 0", async (t) => {
   const r = await structuredRun(t, {
@@ -76,9 +40,9 @@ test("comments and trailing commas are no Finding in the files of the tools that
     "turbo.json",
     "typedoc.json",
     "api-extractor.json",
-    ".swcrc",
+    // .swcrc and .babelrc have no .json extension and are no targets (the
+    // header of internal/checks/json_comments.ts says why).
     "babel.config.json",
-    ".babelrc",
     ".babelrc.json",
     "renovate.json",
     ".renovaterc.json",

@@ -116,3 +116,20 @@ test("the index holds JSON and YAML files only", (t) => {
 
   assert.throws(() => targetIndex(proj).file("a.txt"), /JSON and YAML/);
 });
+
+// Spec 18, P2: a .jsonc file is a target of artifacts.structured only. The
+// readers of the other Checks read .json files.
+test("a .jsonc file is read by the index, and is neither a schema nor an OpenAPI file", (t) => {
+  const proj = tree(t, {
+    "package.json": '{"name":"x"}',
+    "api.jsonc": '{"openapi": "3.0.3", "paths": {}}',
+    "schema.jsonc": '{"$schema":"http://json-schema.org/draft-07/schema#"}',
+    "broken.jsonc": '{"a": ',
+  });
+
+  assert.deepEqual(schemaTargets(proj), [[], [], [], []]);
+  assert.deepEqual(openAPITargets(proj), []);
+  const facts = targetIndex(proj).file("broken.jsonc");
+  assert.equal(facts.kind, "read");
+  assert.equal(facts.parseError?.rule, "invalid-json");
+});

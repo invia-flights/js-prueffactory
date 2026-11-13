@@ -37,6 +37,7 @@ import {
   rootScriptFailedMarker,
   shownCode,
 } from "./package_install_npm.ts";
+import { shownPackage } from "./shown_text.ts";
 import {
   addTestFileProbe,
   hasTestFileProbe,
@@ -515,10 +516,18 @@ function installFinding(
     v.npmCode === ""
       ? `${subject} failed.`
       : `${subject} failed with the npm error ${shownCode(v.npmCode)}.`;
+  // A script of a dependency is named with the dependency; the project's own
+  // is named alone.
+  const owner =
+    v.dependency === ""
+      ? ""
+      : ` of the dependency ${shownPackage(v.dependency)}`;
   if (v.script !== "") {
     const cut = utf8Length(v.script) > maxScriptBytes;
-    message += ` The script ${quote(redactedCutBytes(input.redactor, v.script, maxScriptBytes))}${cut ? " (cut)" : ""} failed.`;
+    message += ` The script ${quote(redactedCutBytes(input.redactor, v.script, maxScriptBytes))}${cut ? " (cut)" : ""}${owner} failed.`;
     evidence.push(untrusted("script", v.script, "npm"));
+  } else if (owner !== "") {
+    message += ` A script${owner} failed.`;
   }
   if (v.scriptOutput !== "") {
     evidence.push(untrusted("script_output", v.scriptOutput, "npm"));

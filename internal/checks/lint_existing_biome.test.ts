@@ -16,7 +16,7 @@ import {
   StatusPartial,
   StatusToolError,
 } from "../resultset/types.ts";
-import { biomeFindings } from "./lint_existing_parse.ts";
+import { biomeFindings, biomeReport } from "./lint_existing_parse.ts";
 import {
   cr,
   isVersionQuery,
@@ -495,34 +495,54 @@ test("ESLint output that cannot be read is a tool problem with the raw output ke
 // them, they are the other ways a document can fail to be the report that
 // Biome documents, one for each check of the reader.
 
-test("a diagnostic about a whole file has no place in Biome 2.1's report: it is a Finding of its rule at the file, without a line (an error in Source code is a Gate)", (t) => {
+test("a warning about a whole file has no place in Biome 2.1's report: it is a Finding of its rule at the file, without a line, and an error of the internal error category is a crash of Biome, no Finding", (t) => {
   const input = lintTree(t, biomeFiles);
 
-  const findings = biomeFindings(
+  const report = biomeReport(
     input,
     recorded("2.1.2-report-unreadable-file.json"),
   );
 
-  assert.deepEqual(findings.map(where), [
+  assert.deepEqual(report.findings.map(where), [
     ["internalError/fs", "src/dangling.js", null, null, "warning", false],
     ["lint/suspicious/noDebugger", "src/index.js", 2, 3, "error", true],
-    ["internalError/io", "src/unreadable.js", null, null, "error", true],
   ]);
+  // The file that Biome cannot read is a failure of Biome or of the Run, also
+  // when the file is Source code: it was a Gate before spec 18 (finding L5).
+  assert.equal(report.crashes, 1);
 });
 
-test("the same diagnostics in Biome 2.6's report, with the position 0:0, are Findings at their files", (t) => {
+test("the same diagnostics in Biome 2.6's report, with the position 0:0, are read the same way", (t) => {
   const input = lintTree(t, biomeFiles);
 
-  const findings = biomeFindings(
+  const report = biomeReport(
     input,
     recorded("2.6.4-report-unreadable-file.json"),
   );
 
-  assert.deepEqual(findings.map(where), [
+  assert.deepEqual(report.findings.map(where), [
     ["internalError/fs", "src/dangling.js", null, null, "warning", false],
     ["lint/suspicious/noDebugger", "src/index.js", 2, 3, "error", true],
-    ["internalError/io", "src/unreadable.js", null, null, "error", true],
   ]);
+  assert.equal(report.crashes, 1);
+});
+
+test("an error of the internal error category without a location is a crash and no Finding, whatever its severity word", (t) => {
+  const input = lintTree(t, biomeFiles);
+  const report = JSON.stringify({
+    diagnostics: [
+      { severity: "error", category: "internalError/io", message: "a" },
+      { severity: "fatal", category: "internalError/panic", message: "b" },
+      { severity: "warning", category: "internalError/fs", message: "c" },
+    ],
+  });
+
+  const got = biomeReport(input, Buffer.from(report));
+
+  assert.deepEqual(got.findings.map(where), [
+    ["internalError/fs", "package.json", null, null, "warning", false],
+  ]);
+  assert.equal(got.crashes, 2);
 });
 
 test("a diagnostic of Biome 2.4 and later with a path and no start is a Finding at its file, without a line", (t) => {
@@ -625,3 +645,178 @@ for (const [what, [document, message]] of Object.entries(malformed)) {
     );
   });
 }
+
+// --- diagnostics that Biome did not print (spec 18, finding L1) ---
+//
+// Biome's JSON report counts the diagnostics it left out in
+// summary.diagnosticsNotPrinted, in both shapes. A run of Biome 2.0.0, 2.1.2
+// and 2.6.4 over a project with 30 errors printed all 30 whatever
+// --max-diagnostics said, with the count at 0; a report that holds fewer than
+// Biome found must still never read as complete.
+
+/** diagnosticsOf is `count` errors in Source code, in the shape of `shape`. */
+function diagnosticsOf(shape: "2.1" | "2.6", count: number): unknown[] {
+  return Array.from({ length: count }, (_, i) =>
+    shape === "2.6"
+      ? {
+          severity: "error",
+          message: "This is an unexpected use of the debugger statement.",
+          category: "lint/suspicious/noDebugger",
+          location: {
+            path: "src/index.js",
+            start: { line: i + 1, column: 3 },
+            end: { line: i + 1, column: 12 },
+          },
+          advices: [],
+        }
+      : {
+          category: "lint/suspicious/noDebugger",
+          severity: "error",
+          description: "This is an unexpected use of the debugger statement.",
+          message: [],
+          advices: { advices: [] },
+          location: {
+            path: { file: "src/index.js" },
+            span: [i, i + 1],
+            sourceCode: "debugger;\n".repeat(count),
+          },
+        },
+  );
+}
+
+/** reportOf is a Biome report with those diagnostics and `summary`. */
+function reportOf(
+  shape: "2.1" | "2.6",
+  count: number,
+  summary: Record<string, unknown>,
+): Buffer {
+  return Buffer.from(
+    JSON.stringify({
+      summary,
+      diagnostics: diagnosticsOf(shape, count),
+      command: "lint",
+    }),
+  );
+}
+
+for (const shape of ["2.1", "2.6"] as const) {
+  test(`a report of Biome ${shape} that left diagnostics out is partial with findings_cut and the count, and keeps what it printed`, async (t) => {
+    const { input } = biomeRun(
+      t,
+      cr({
+        exitCode: 1,
+        stdout: reportOf(shape, 20, { errors: 30, diagnosticsNotPrinted: 10 }),
+      }),
+    );
+
+    const res = await lint(input);
+
+    assert.deepEqual(
+      [res.status, res.reasonCode],
+      [StatusPartial, "findings_cut"],
+    );
+    assert.ok((res.reason ?? "").includes("10"), res.reason ?? "");
+    assert.equal(res.findings?.length, 20, "the printed diagnostics are kept");
+    assert.equal(res.findings.filter((f) => f.gate).length, 20);
+    assert.equal(res.limitations?.length, 1);
+    const l = res.limitations[0];
+    assert.equal(l?.reason_code, "findings_cut");
+    assert.equal(l.check_id, "lint.existing");
+    assert.ok(l.message.includes("10"), l.message);
+    assert.ok(l.message.includes("Biome"), l.message);
+  });
+}
+
+for (const [what, summary] of Object.entries({
+  "a count of 0": { errors: 20, diagnosticsNotPrinted: 0 },
+  "no count in the summary": { errors: 20 },
+  "a count that is null": { errors: 20, diagnosticsNotPrinted: null },
+  "no summary": undefined,
+})) {
+  test(`a report of Biome with ${what} is complete`, async (t) => {
+    const { input } = biomeRun(
+      t,
+      cr({
+        exitCode: 1,
+        stdout: Buffer.from(
+          JSON.stringify({
+            ...(summary === undefined ? {} : { summary }),
+            diagnostics: diagnosticsOf("2.6", 20),
+          }),
+        ),
+      }),
+    );
+
+    const res = await lint(input);
+
+    assert.equal(res.status, StatusCompleted, res.reason ?? "");
+    assert.equal(res.reasonCode, undefined);
+    assert.equal(res.findings?.length, 20);
+    assert.deepEqual(res.limitations ?? [], []);
+  });
+}
+
+for (const file of ["2.1.2-report.json", "2.6.4-report.json"]) {
+  test(`the recorded report ${file} says that nothing was left out and the Check is complete`, async (t) => {
+    const { input } = biomeRun(t, cr({ exitCode: 1, stdout: recorded(file) }));
+
+    const res = await lint(input);
+
+    assert.equal(res.status, StatusCompleted);
+    assert.deepEqual(res.limitations ?? [], []);
+  });
+}
+
+for (const [what, count] of Object.entries({
+  "a text": "10",
+  "a negative number": -1,
+  "a fraction": 1.5,
+})) {
+  test(`a count of diagnostics not printed that is ${what} is no report Biome documents`, async (t) => {
+    const { input } = biomeRun(
+      t,
+      cr({
+        exitCode: 1,
+        stdout: reportOf("2.6", 2, { diagnosticsNotPrinted: count }),
+      }),
+    );
+
+    const res = await lint(input);
+
+    assert.deepEqual(
+      [res.status, res.reasonCode, res.findings ?? []],
+      [StatusToolError, "tool_output_unreadable", []],
+    );
+  });
+}
+
+test("diagnostics that Biome left out in the run without VCS are counted too", async (t) => {
+  const input = lintTree(t, biomeFiles);
+  withFakeLinters(t, (cmd) => {
+    if (isVersionQuery(cmd)) {
+      return ok("2.6.4\n");
+    }
+    if (cmd.includes("--vcs-enabled=false")) {
+      return cr({
+        exitCode: 1,
+        stdout: reportOf("2.6", 20, { diagnosticsNotPrinted: 7 }),
+      });
+    }
+    return cr({
+      exitCode: 1,
+      stderr: recorded("2.6.4-stderr-missing-ignore-file.txt"),
+    });
+  });
+
+  const res = await lint(input);
+
+  assert.deepEqual(
+    [res.status, res.reasonCode],
+    [StatusPartial, "findings_cut"],
+  );
+  assert.ok((res.reason ?? "").includes("7"), res.reason ?? "");
+  assert.deepEqual(res.limitations?.map((l) => l.reason_code).toSorted(), [
+    "biome_vcs_disabled",
+    "findings_cut",
+  ]);
+});

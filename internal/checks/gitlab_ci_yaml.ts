@@ -58,6 +58,17 @@ export class CIDoc {
    * the pointers of the nodes tagged !reference.
    */
   readonly root = new Ptr();
+  /**
+   * header is the spec header: the first document of a file whose only
+   * top-level key is `spec` and that has a second document. Then value is
+   * that second document, the pipeline configuration.
+   */
+  header: CIDoc | null = null;
+  /**
+   * ignoredDocuments counts the documents the Check does not read: the ones
+   * after the configuration.
+   */
+  ignoredDocuments = 0;
 
   // walk visits the nodes of a pointer string's tokens, root first, and
   // stops when one does not exist.
@@ -97,15 +108,22 @@ export class CIDoc {
 export class CIReadError extends Error {}
 
 /**
- * readCIDoc parses the first YAML document of a file. A file without a
- * document reads as null. The YAML tag !reference, as in
+ * readCIDoc parses every YAML document of a file. When the first document's
+ * only top-level key is `spec` and a second document exists, the first is the
+ * header and the second is the pipeline configuration, which is the value of
+ * the result. Otherwise the first document is the configuration. Every
+ * further document is counted in ignoredDocuments and not read. A file
+ * without a document reads as null. The YAML tag !reference, as in
  * `!reference [job, script]`, reads as the sequence of strings it holds, and
  * every other custom tag is ignored. It throws CIReadError.
  */
 export function readCIDoc(data: Uint8Array): CIDoc {
-  let node: yaml.Node | null;
+  const nodes: yaml.Node[] = [];
   try {
-    node = new yaml.Decoder(data).decode();
+    const dec = new yaml.Decoder(data);
+    for (let n = dec.decode(); n !== null; n = dec.decode()) {
+      nodes.push(n);
+    }
   } catch (err) {
     if (err instanceof yaml.YAMLError) {
       throw new CIReadError(err.message.replace(/^yaml: /, ""));
@@ -113,25 +131,49 @@ export function readCIDoc(data: Uint8Array): CIDoc {
     throw new CIReadError(`the YAML parser failed: ${errorMessage(err)}`);
   }
   const doc = new CIDoc();
-  if (node === null) {
+  const [first, second] = nodes;
+  if (first === undefined) {
     return doc;
   }
-  let root = node;
-  if (
-    root.kind === yaml.DocumentNode &&
-    root.content.length === 1 &&
-    root.content[0]
-  ) {
-    root = root.content[0];
+  // One converter for the file, so that the limit of nodes holds per file.
+  const c = new Converter();
+  let config = first;
+  if (second !== undefined && isSpecHeader(first)) {
+    doc.header = new CIDoc();
+    doc.header.value = c.convert(contentOf(first), doc.header.root);
+    config = second;
   }
-  const c = new Converter(doc);
-  doc.value = c.convert(root, doc.root);
+  doc.ignoredDocuments = nodes.length - (doc.header === null ? 1 : 2);
+  doc.value = c.convert(contentOf(config), doc.root);
   if (c.tooBig) {
     throw new CIReadError(
       `the file expands to more than ${String(maxCINodes)} YAML nodes through aliases`,
     );
   }
   return doc;
+}
+
+// contentOf is the root of a document: the node below its document node.
+function contentOf(node: yaml.Node): yaml.Node {
+  const [only] = node.content;
+  return node.kind === yaml.DocumentNode &&
+    node.content.length === 1 &&
+    only !== undefined
+    ? only
+    : node;
+}
+
+// isSpecHeader says whether a document is a mapping whose only key is `spec`.
+function isSpecHeader(node: yaml.Node): boolean {
+  const root = contentOf(node);
+  const key = root.content[0];
+  return (
+    root.kind === yaml.MappingNode &&
+    root.content.length === 2 &&
+    key?.kind === yaml.ScalarNode &&
+    key.tag !== "!!merge" &&
+    key.value === "spec"
+  );
 }
 
 /** jsonPointerToken escapes one token of a JSON pointer. */
@@ -148,13 +190,8 @@ export function pointerOf(tokens: readonly string[]): string {
 }
 
 class Converter {
-  readonly doc: CIDoc;
   nodes = 0;
   tooBig = false;
-
-  constructor(doc: CIDoc) {
-    this.doc = doc;
-  }
 
   // count charges one node against the limit and says whether to go on.
   // Every expansion of an alias or a merge key must be charged, so that
