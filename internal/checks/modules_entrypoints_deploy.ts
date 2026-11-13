@@ -5,7 +5,7 @@
 // `npm start` or `node <file>`. Nothing is run and no chart is rendered.
 
 import { numberedLogicalLines } from "../discovery/nodeversion.ts";
-import { scriptSteps } from "../discovery/testchain.ts";
+import type { ComposeCommand } from "../discovery/compose.ts";
 import type { Package, Project } from "../discovery/discovery.ts";
 import { TestCode, TestData } from "../discovery/discovery.ts";
 import { base, clean, ext, isAbs, join } from "../gocompat/path.ts";
@@ -24,7 +24,11 @@ import {
 } from "./kubernetes_manifests.ts";
 import type { Input } from "./input.ts";
 import { isYAMLString } from "./kubernetes_documents.ts";
-import { manifestString, resolveLikeRequire } from "./modules_entrypoints.ts";
+import {
+  manifestString,
+  packagePath,
+  resolveLikeRequire,
+} from "./modules_entrypoints.ts";
 import {
   parseStartCommand,
   parseStartScript,
@@ -32,6 +36,12 @@ import {
   type StartResult,
   type UnresolvedStart,
 } from "./start_command.ts";
+import {
+  maxProcessFileBytes,
+  pm2Processes,
+  procfileLines,
+  shellForm,
+} from "./start_sources.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { candidates, dockerfileTargets } from "./repo_targets.ts";
 import { chartFile, helmCharts, templatesPrefix } from "./repository_helm.ts";
@@ -103,20 +113,21 @@ export function deploymentEntryPoints(
   pkgPath: string,
   manifest: Uint8Array,
   covered: ReadonlySet<string>,
+  processFile?: ProcessFileReader,
 ): StartCommands {
   const scripts = manifestScripts(manifest);
   const out: StartCommands = { started: [], unresolved: [] };
   const seen = new Set<string>();
   // A command that many mappings repeat is read once.
   const read = new Map<string, StartResult>();
-  for (const c of commands) {
-    if (c.package !== pkgPath) {
-      continue;
-    }
+  for (const c of commandsOfPackage(commands, pkgPath)) {
     const key = c.workDir + "\0" + c.argv.join("\0");
     let result = read.get(key);
     if (result === undefined) {
-      result = parseStartCommand(c.argv, startContext(scripts, c, covered));
+      result = parseStartCommand(
+        c.argv,
+        startContext(scripts, c, covered, processFile),
+      );
       read.set(key, result);
     }
     const text = c.text;
@@ -141,28 +152,96 @@ export function deploymentEntryPoints(
   return out;
 }
 
+/** ProcessFileReader returns what the apps of the pm2 file at a path relative to the package run, as the words of one command each, or null when the file cannot be used. */
+export type ProcessFileReader = (rel: string) => string[][] | null;
+
+/**
+ * processFileReader reads the pm2 files of the package at pkgPath below root,
+ * through the guarded reader with a size cap.
+ */
+export function processFileReader(
+  root: string,
+  pkgPath: string,
+): ProcessFileReader {
+  // A file is read and decoded once for every command that names it.
+  const memo = new Map<string, string[][] | null>();
+  return (rel) => {
+    const key = clean(rel);
+    if (memo.has(key)) {
+      return memo.get(key) ?? null;
+    }
+    let apps: string[][] | null;
+    try {
+      apps = pm2Processes(
+        readCapped(root, join(pkgPath, rel), maxProcessFileBytes),
+      );
+    } catch {
+      apps = null;
+    }
+    memo.set(key, apps);
+    return apps;
+  };
+}
+
+/**
+ * relativeToWorkDir reads an absolute file inside the command's working
+ * directory relative to it.
+ */
+function relativeToWorkDir(token: string, workDir: string): string {
+  if (!isAbs(token) || workDir === "") {
+    return token;
+  }
+  const prefix = clean("/" + workDir) + "/";
+  const cleaned = clean(token);
+  return cleaned.startsWith(prefix) ? cleaned.slice(prefix.length) : cleaned;
+}
+
+/** commandsByPackage keeps the index of a list of commands by package, so that each package reads its own without a walk over all. */
+const commandsByPackage = new WeakMap<
+  readonly DeploymentCommand[],
+  Map<string, DeploymentCommand[]>
+>();
+
+/** commandsOfPackage returns the commands that belong to the package at pkgPath, in order. */
+function commandsOfPackage(
+  commands: readonly DeploymentCommand[],
+  pkgPath: string,
+): readonly DeploymentCommand[] {
+  let index = commandsByPackage.get(commands);
+  if (index === undefined) {
+    index = new Map();
+    for (const c of commands) {
+      const list = index.get(c.package);
+      if (list === undefined) {
+        index.set(c.package, [c]);
+      } else {
+        list.push(c);
+      }
+    }
+    commandsByPackage.set(commands, index);
+  }
+  return index.get(pkgPath) ?? [];
+}
+
 /**
  * startContext is what the parser needs for a command: the scripts of the
- * package and the resolution of a token to a covered file. An absolute file
- * inside the command's working directory is read relative to it.
+ * package, the resolution of a token to a covered file and the reader of pm2
+ * files. An absolute file inside the command's working directory is read
+ * relative to it.
  */
 function startContext(
   scripts: ReadonlyMap<string, string>,
   c: DeploymentCommand,
-  covered: ReadonlySet<string>,
+  covered: Pick<ReadonlySet<string>, "has">,
+  processFile?: ProcessFileReader,
 ): StartContext {
   return {
     scripts,
-    resolve: (token) => {
-      let file = token;
-      if (isAbs(file) && c.workDir !== "") {
-        const prefix = clean("/" + c.workDir) + "/";
-        const cleaned = clean(file);
-        file = cleaned.startsWith(prefix)
-          ? cleaned.slice(prefix.length)
-          : cleaned;
-      }
-      return resolveLikeRequire(file, covered);
+    resolve: (token) =>
+      resolveLikeRequire(relativeToWorkDir(token, c.workDir), covered),
+    processFile: (token) => {
+      const rel = packagePath(relativeToWorkDir(token, c.workDir));
+      return rel === "" || processFile === undefined ? null : processFile(rel);
     },
   };
 }
@@ -177,6 +256,7 @@ export function startScriptEntryPoints(
   manifest: Uint8Array,
   manifestPath: string,
   covered: ReadonlySet<string>,
+  processFile?: ProcessFileReader,
 ): { files: string[]; unresolved: UnresolvedStart[] } {
   const scripts = manifestScripts(manifest);
   const text = scripts.get("start");
@@ -188,6 +268,12 @@ export function startScriptEntryPoints(
     {
       scripts,
       resolve: (token) => resolveLikeRequire(token, covered),
+      processFile: (token) => {
+        const rel = packagePath(token);
+        return rel === "" || processFile === undefined
+          ? null
+          : processFile(rel);
+      },
     },
     "start",
   );
@@ -344,6 +430,7 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
       addRootPackageCommands(f, yamlCommands(f, docs));
     }
   });
+  const places = new PackagePlaces(p);
   for (const f of dockerfileTargets(p)) {
     if (namedForDevelopment(base(f))) {
       continue;
@@ -352,9 +439,32 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
     if (data !== undefined) {
       const cmds = dockerfileCommands(f, data);
       for (const c of cmds) {
-        c.package = packageContaining(f, p.packages);
+        c.package = places.dockerfilePackage(f, c);
       }
       byFile.set(f, cmds);
+    }
+  }
+  for (const [f, cmds] of composeCommands(p, read)) {
+    byFile.set(f, cmds);
+  }
+  for (const f of candidates(p)) {
+    if (base(f.path) !== "Procfile") {
+      continue;
+    }
+    const data = read(f.path);
+    if (data !== undefined) {
+      const pkg = packageContaining(f.path, p.packages);
+      byFile.set(
+        f.path,
+        procfileLines(data).map((l) => ({
+          deploymentFile: f.path,
+          argv: l.argv,
+          workDir: "",
+          package: pkg,
+          line: l.line,
+          text: l.text,
+        })),
+      );
     }
   }
 
@@ -662,15 +772,181 @@ function dockerfileInstruction(rest: string, line: number): Instruction {
 }
 
 /**
- * shellForm returns the words that Docker runs for a shell-form command: the
- * words of one plain command, or `sh -c <text>`, which the parser opens. A
- * text without a word has none.
+ * PackagePlaces decides which package a Dockerfile command belongs to. A
+ * relative path in the command is tried first in the package whose folder is
+ * the longest suffix of the Dockerfile's last WORKDIR (`/app/services/api`
+ * names the package `services/api`), then in the folder of the Dockerfile
+ * itself, which is the package that contains it.
  */
-function shellForm(text: string): string[] {
-  const steps = scriptSteps(text);
-  const only = steps?.[0];
-  if (steps?.length === 1 && only !== undefined) {
-    return only;
+class PackagePlaces {
+  private readonly packages = new Set<string>();
+  /** depth is the number of folders of the deepest package path. */
+  private depth = 0;
+  private files: Set<string> | undefined;
+  private readonly scripts = new Map<string, ReadonlyMap<string, string>>();
+  private readonly workDirs = new Map<string, string | undefined>();
+
+  private readonly project: Project;
+
+  constructor(project: Project) {
+    this.project = project;
+    for (const pkg of project.packages) {
+      if (pkg.path !== ".") {
+        this.packages.add(pkg.path);
+        this.depth = Math.max(this.depth, pkg.path.split("/").length);
+      }
+    }
   }
-  return trimSpace(text) === "" ? [] : ["sh", "-c", text];
+
+  /** dockerfilePackage is the path of the package that the command of the Dockerfile f belongs to. */
+  dockerfilePackage(f: string, c: DeploymentCommand): string {
+    const own = packageContaining(f, this.project.packages);
+    const named = this.workDirPackage(c.workDir);
+    if (named === undefined || named === own) {
+      return own;
+    }
+    const files = this.projectFiles();
+    const present = { has: (x: string): boolean => files.has(join(named, x)) };
+    const result = parseStartCommand(
+      c.argv,
+      startContext(
+        this.packageScripts(named),
+        c,
+        present,
+        processFileReader(this.project.root, named),
+      ),
+    );
+    return result.files.length > 0 ? named : own;
+  }
+
+  /** workDirPackage is the package whose folder is the longest suffix of the working directory, if there is one. */
+  private workDirPackage(workDir: string): string | undefined {
+    if (workDir === "" || this.packages.size === 0) {
+      return undefined;
+    }
+    if (this.workDirs.has(workDir)) {
+      return this.workDirs.get(workDir);
+    }
+    const parts = workDir.split("/").filter((x) => x !== "");
+    let found: string | undefined;
+    for (let k = Math.min(parts.length, this.depth); k >= 1 && !found; k--) {
+      const candidate = parts.slice(parts.length - k).join("/");
+      if (this.packages.has(candidate)) {
+        found = candidate;
+      }
+    }
+    this.workDirs.set(workDir, found);
+    return found;
+  }
+
+  private projectFiles(): Set<string> {
+    this.files ??= new Set(candidates(this.project).map((f) => f.path));
+    return this.files;
+  }
+
+  private packageScripts(pkgPath: string): ReadonlyMap<string, string> {
+    let scripts = this.scripts.get(pkgPath);
+    if (scripts === undefined) {
+      try {
+        scripts = manifestScripts(
+          readCapped(
+            this.project.root,
+            join(pkgPath, "package.json"),
+            maxProjectFileBytes,
+          ),
+        );
+      } catch {
+        scripts = new Map();
+      }
+      this.scripts.set(pkgPath, scripts);
+    }
+    return scripts;
+  }
+}
+
+/**
+ * composeCommands returns, per compose file, the commands of the services that
+ * build the folder of a package: the `entrypoint` and `command` that the
+ * compose files of the project root give them, as `docker compose` merges them.
+ * Both together are one command, as the container runs them; either one alone
+ * is a command too. A service that builds another folder or names only an
+ * image starts nothing of a package. The line is the one of the key in the file
+ * that gave it.
+ */
+function composeCommands(
+  p: Project,
+  read: (f: string) => Uint8Array | undefined,
+): Map<string, DeploymentCommand[]> {
+  const out = new Map<string, DeploymentCommand[]>();
+  const packages = new Set(p.packages.map((pkg) => pkg.path));
+  const parsed = new Map<string, yaml.Node[]>();
+  const keyLine = (file: string, service: string, key: string): number => {
+    let docs = parsed.get(file);
+    if (docs === undefined) {
+      const data = read(file);
+      docs = data === undefined ? [] : yamlDocuments(data);
+      parsed.set(file, docs);
+    }
+    const services = mappingValue(docs[0]?.content[0] ?? null, "services");
+    const def = mappingValue(services, service);
+    return mappingKeyNode(def, key)?.line ?? 1;
+  };
+  for (const s of p.services) {
+    if (s.buildContext === null || !packages.has(s.buildContext)) {
+      continue;
+    }
+    const { command, entrypoint } = s;
+    let file = "";
+    let key = "";
+    let argv: string[] = [];
+    let text = "";
+    if (command !== null && entrypoint !== null) {
+      file = s.entrypointFile;
+      key = "entrypoint";
+      argv = [...composeArgv(entrypoint), ...composeArgv(command)];
+      text = argv.join(" ");
+    } else if (entrypoint !== null) {
+      file = s.entrypointFile;
+      key = "entrypoint";
+      argv = composeArgv(entrypoint);
+      text = entrypoint.text;
+    } else if (command !== null) {
+      file = s.commandFile;
+      key = "command";
+      argv = composeArgv(command);
+      text = command.text;
+    }
+    if (file === "" || argv.length === 0 || read(file) === undefined) {
+      continue;
+    }
+    const list = out.get(file) ?? [];
+    list.push({
+      deploymentFile: file,
+      argv,
+      workDir: "",
+      package: s.buildContext,
+      line: keyLine(file, s.name, key),
+      text,
+    });
+    out.set(file, list);
+  }
+  return out;
+}
+
+/** composeArgv returns the words a compose service starts: the words of its list or its plain command, or `sh -c <text>` for a text that needs a shell. */
+function composeArgv(c: ComposeCommand): string[] {
+  return c.words ?? shellForm(c.text);
+}
+
+/** mappingKeyNode returns the key node of a key of a mapping, or null. */
+function mappingKeyNode(n: yaml.Node | null, key: string): yaml.Node | null {
+  if (n?.kind !== yaml.MappingNode) {
+    return null;
+  }
+  for (let i = 0; i + 1 < n.content.length; i += 2) {
+    if (n.content[i]?.value === key) {
+      return n.content[i] ?? null;
+    }
+  }
+  return null;
 }
