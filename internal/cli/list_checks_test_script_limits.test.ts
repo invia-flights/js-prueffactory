@@ -111,7 +111,7 @@ test("a Run puts the Limitation of the test file patterns into the Report", asyn
 
   const r = await standInRun(
     t,
-    ["test", dir, "--only", "repository.gitlab-ci"],
+    ["test", dir, "--only", "quality.size"],
     {},
   );
 
