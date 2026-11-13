@@ -54,6 +54,41 @@ test("no override is listed when the project's config does not set bail or says 
   }
 });
 
+test("a dry-run setting of the project's config is listed once, with the fixed text", (t) => {
+  const input = suiteInput(t, { "test/add.test.js": "x" });
+  const ev = parseTestEvents(
+    lines(
+      `{"ev":"config","bail":false,"dryRun":true}`,
+      foundAdd,
+      passedAdd,
+      endOfSuite,
+    ),
+  );
+
+  const got = limitationsOfCode(
+    { limitations: eventLimitations(input, ev) },
+    "test_command_override",
+  );
+
+  assert.deepEqual(
+    got.map((l) => l.message),
+    [
+      "The project sets Mocha's dry-run, which reports every test as passed without running it. It is switched off, so that the results are real.",
+    ],
+  );
+  assert.equal(got[0]?.check_id, "tests.existing");
+  assert.equal(got[0].path, "package.json");
+});
+
+test("a dry-run that the command line set and the config set too is listed once", (t) => {
+  const input = suiteInput(t, { "test/add.test.js": "x" });
+  const ev = parseTestEvents(
+    lines(`{"ev":"config","dryRun":true}`, foundAdd, passedAdd, endOfSuite),
+  );
+
+  assert.deepEqual(eventLimitations(input, ev, true), []);
+});
+
 test("a count that Mocha could not see is marked as a lower bound with a Limitation", (t) => {
   const input = suiteInput(t, { "test/add.test.js": "x" });
   const ev = parseTestEvents(

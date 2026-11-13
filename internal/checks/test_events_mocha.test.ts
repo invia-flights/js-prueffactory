@@ -247,6 +247,35 @@ test("the reporter reads the bail setting of the project's config, which the run
   assert.equal(testOf(events, "deep").outcome, "passed");
 });
 
+test("a project that sets dry-run in its config has its tests run, and the config event says so", (t) => {
+  const { events, ran } = runReporter(t, {
+    "package.json": `{ "name": "p", "private": true }\n`,
+    ".mocharc.json": `{ "dry-run": true }\n`,
+    "test/dry.test.js": `
+const assert = require("node:assert/strict");
+it("fails when it runs", () => {
+  assert.equal(1, 2);
+});
+it("passes when it runs", () => {});
+`,
+  });
+
+  assert.notEqual(ran.status, 0, "the failing test ran, so Mocha exits 1");
+  assert.equal(events.projectDryRun, true);
+  assert.equal(testOf(events, "fails when it runs").outcome, "failed");
+  assert.equal(testOf(events, "passes when it runs").outcome, "passed");
+});
+
+test("a project that does not set dry-run gets no dry-run setting in the config event", (t) => {
+  const { events } = runReporter(t, {
+    ...files,
+    ".mocharc.json": `{ "bail": true }\n`,
+  });
+
+  assert.equal(events.projectDryRun, false);
+  assert.equal(events.projectBail, true);
+});
+
 test("a test that a helper defines belongs to the test file that requires it, and one that a require file adds has no file", (t) => {
   const mochaDir = dirname(dirname(mochaBin));
   const { events, root } = runReporter(

@@ -76,6 +76,33 @@ test("bail in the project's config is switched off and every failure and retry a
   assertNothingLeft(r);
 });
 
+test("dry-run in the project's config is switched off: the tests run, the failing one is a Gate, and the Report lists the change", async (t) => {
+  const original = copyProject(t, "mocha-dry-run");
+
+  const r = await realRun(t, ["test", original, "--only", existing]);
+
+  assert.equal(r.code, 1, r.stderr);
+  const s = full(r);
+  const e = oneExecution(s, existing);
+  assert.equal(e.status, "completed");
+  assert.equal(e.outcome, "failed");
+  assert.equal(e.gate, 1);
+  const fs = findingsOf(s, existing);
+  assert.equal(fs.length, 1, JSON.stringify(fs));
+  assert.equal(fs[0]?.gate, true);
+  assert.ok(fs[0].title.includes("add fails when it runs"), fs[0].title);
+  assert.deepEqual(
+    inventoryOf(s, e.context_id),
+    counts(e.context_id, { found: 2, run: 2, passed: 1, failed: 1 }),
+  );
+  assert.ok(
+    overrideMessages(s).includes(
+      "The project sets Mocha's dry-run, which reports every test as passed without running it. It is switched off, so that the results are real.",
+    ),
+  );
+  assertNothingLeft(r);
+});
+
 test("bail in a JavaScript config is switched off and listed", async (t) => {
   const original = copyProject(t, "bail-and-retries");
   removeFile(original, ".mocharc.json");
