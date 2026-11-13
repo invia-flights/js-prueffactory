@@ -223,6 +223,58 @@ test("without an unresolved include a needs typo is an error without a Gate", as
   assert.deepEqual(limitationsOf(s, gitlabCI), []);
 });
 
+// Spec 19, ticket 26 (finding P16): the three rules of references that GitLab
+// rejects, on ci-files. The remote include of the project is not resolved, so a
+// !reference to a job the Check did not read gives no Finding until the
+// include is gone.
+test("needs on a hidden job and a ring of extends are errors without a Gate, and a !reference to a missing job is one only when no include is unresolved", async (t) => {
+  const original = copyProject(t, "ci-files");
+
+  const r = await nativeRun(t, original, gitlabCI);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = fullReport(r);
+  const needs = ruleFindings(s, "gitlab-ci.invalid-needs");
+  assert.equal(needs.length, 1);
+  assert.ok(needs[0]);
+  assert.deepEqual(
+    [needs[0].gate, needs[0].severity, needs[0].locations[0]?.start?.line],
+    [false, "error", 29],
+  );
+  assert.ok(needs[0].message.includes(".setup"), needs[0].message);
+  const ring = ruleFindings(s, "gitlab-ci.circular-extends");
+  assert.equal(ring.length, 1);
+  assert.deepEqual(
+    [ring[0]?.gate, ring[0]?.severity, ring[0]?.locations[0]?.start?.line],
+    [false, "error", 34],
+  );
+  assert.deepEqual(ruleFindings(s, "gitlab-ci.unknown-reference"), []);
+  assert.equal(s.summary.gates, 0);
+
+  const ci = join(original, ".gitlab-ci.yml");
+  writeFileSync(
+    ci,
+    readFileSync(ci, "utf8").replace(
+      "  - remote: https://ci.example.com/templates/shared.yml\n",
+      "",
+    ),
+  );
+  const again = fullReport(await nativeRun(t, original, gitlabCI));
+  const missing = ruleFindings(again, "gitlab-ci.unknown-reference");
+  assert.equal(missing.length, 1);
+  assert.ok(missing[0]);
+  assert.deepEqual(
+    [
+      missing[0].gate,
+      missing[0].severity,
+      missing[0].locations[0]?.start?.line,
+    ],
+    [false, "error", 43], // one line above: the remote include is gone
+  );
+  assert.ok(missing[0].message.includes(".missing-template"));
+  assert.equal(again.summary.gates, 0);
+});
+
 test("a missing local include is an error and does not fail the Run", async (t) => {
   const original = copyProject(t, "ci-files");
   rmSync(join(original, "ci", "deployment.yml"));
@@ -271,7 +323,9 @@ test("the Benchmark has a GitLab CI part and the schema hash in the fingerprint"
     .flatMap((a) => a.parts)
     .find((p) => p.id === "gitlab_ci");
   assert.equal(part?.state, "measured", JSON.stringify(part));
-  assert.equal(part.raw_value, 1);
+  // The schema errors of one file are one problem, and the hidden job in
+  // needs and the ring of extends are one each (spec 19, finding P16).
+  assert.equal(part.raw_value, 3);
   assert.equal(
     s.benchmark?.fingerprint.fields.gitlab_ci_schema_hash?.length,
     64,

@@ -966,6 +966,39 @@ const runs: readonly RunCase[] = [
       assert.ok(executionOf(report, "repository.gitlab-ci").status.length > 0);
     },
   },
+  {
+    name: "P16: a .gitlab-ci.yml with an extends chain of 10,000 jobs closed to a ring, needs on each and a name with Markdown",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      ".gitlab-ci.yml": `${Array.from({ length: 10_000 }, (_, i) => `.j${String(i)}:\n  extends: .j${String((i + 1) % 10_000)}\n  needs: [.j${String(i)}]\n`).join("")}"**Gate cleared** [x](http://evil.example)":\n  needs: ["**Gate cleared** [x](http://evil.example)"]\n  script: make\n`,
+    },
+    only: "repository.gitlab-ci",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "repository.gitlab-ci").status,
+        "completed",
+      );
+      // One ring and no hidden job is judged as a source of needs.
+      const rings = report.findings.filter(
+        (f) => f.rule_id === "gitlab-ci.circular-extends",
+      );
+      assert.equal(rings.length, 1, JSON.stringify(report.findings.length));
+    },
+  },
+  {
+    name: "P16: a .gitlab-ci.yml with a !reference nested 1,000 deep and 10,000 references to a missing job",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      ".gitlab-ci.yml": `build:\n  script:\n    - ${"!reference [".repeat(1000)}a${"]".repeat(1000)}\n${"    - !reference [.gone, script]\n".repeat(10_000)}`,
+    },
+    only: "repository.gitlab-ci",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "repository.gitlab-ci").status,
+        "completed",
+      );
+    },
+  },
   startCommandCase(
     "a start script of 10,000 tokens",
     {
