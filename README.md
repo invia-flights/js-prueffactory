@@ -397,7 +397,7 @@ A Report is whole or absent. The tool writes the artifacts and `report.schema.js
 
 `report.md` puts the most important parts first:
 
-1. The result line: exit code, Gate count, Scope completeness, and whether the Original stayed unchanged.
+1. The result line: exit code, Gate count, Scope completeness, Standard completeness with the number of planned Catalog entries beside it, and whether the Original stayed unchanged.
 2. The Benchmark section.
 3. Gaps: Checks that did not complete, Limitations, and the network isolation status.
 4. A summary per Check family and package.
@@ -493,7 +493,7 @@ A Check execution has independent fields, so a crashed tool never reads as a fai
 |---|---|
 | Applicability | `applicable`, `not_applicable`, `unknown`. `list-checks` also shows `tool_error` for a Check that failed while the tool decided whether it applies; the Report then has `unknown` and the execution status `tool_error` with reason code `internal_error`. |
 | Execution status | `not_started`, `completed`, `partial`, `blocked`, `unsupported`, `timed_out`, `budget_exhausted`, `cancelled`, `tool_error`, `infrastructure_error` |
-| Outcome | `passed` (completed, no Findings), `failed` (a Gate fired), `observations_only` (Findings but no Gate), `unknown` |
+| Outcome | `passed` (completed, no Findings), `failed` (a Gate fired), `observations_only` (completed, with Findings but no Gate), `unknown` (the execution did not complete, or it was not selected, so the Report holds none of its Findings). Metrics play no role: a completed execution with Metrics and no Finding is `passed`. |
 | Test case outcome | `passed`, `failed`, `skipped`, `todo`, `never_run` |
 | Finding severity | `error`, `warning`, `note`. Whether a Finding is a Gate is the separate boolean `gate`. |
 | Confidence | `confirmed` for test failures and parse errors, `likely` for lint results, `suspected` for secrets and heuristics |
@@ -528,8 +528,8 @@ An execution that does not end `completed` carries a `reason_code` and a `reason
 
 ### Completeness
 
-- **Scope completeness.** How many selected applicable Checks completed.
-- **Standard completeness.** How much of the whole Catalog completed. A Run with `--only` scores low here.
+- **Scope completeness.** How many selected applicable Check executions completed. It counts executions, one per Check and Context: in a project with two packages, a Check that runs per package counts twice, so "12 of 14" is 14 executions and not 14 Checks.
+- **Standard completeness.** How many of the executions of the implemented Checks completed, selected or not. A Run with `--only` scores low here. A planned Catalog entry has no execution, so it is not in the count: `summary.planned_catalog_entries` in `report.json` holds the number of Catalog entries that are planned and not implemented, and `report.md` prints it beside the figure ("… over the implemented Checks, 5 more planned"). "42 of 42" never means the whole Catalog.
 - **Report completeness.** Whether the Report holds every result and every piece of evidence, and whether redaction worked.
 - **`source.original_unchanged`.** Whether the Original was byte-for-byte the same at the end. A change does not alter the exit code, because the Checks ran on the Snapshot, but the Report lists the changed paths and stderr warns.
 

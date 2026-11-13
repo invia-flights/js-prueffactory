@@ -138,3 +138,14 @@ describe("validate rejects the old outcome values", () => {
     );
   });
 });
+
+test("validate rejects a planned count that is no count", () => {
+  for (const bad of [-1, 1.5, Number.NaN]) {
+    const s = handMade();
+    finalize(s);
+    s.summary.planned_catalog_entries = bad;
+    assert.deepEqual(validate(s), [
+      `summary.planned_catalog_entries is ${String(bad)}, not a count of Catalog entries`,
+    ]);
+  }
+});

@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 
 import { apply as applyBenchmark, measure } from "../benchmark/benchmark.ts";
 
-import { CatalogVersion, ExecutionProfile } from "../checks/catalog.ts";
+import {
+  catalog,
+  CatalogVersion,
+  ExecutionProfile,
+  Planned,
+} from "../checks/catalog.ts";
 import { outsideReadLimitations } from "../checks/readcap.ts";
 import type { Selection } from "../checks/selection.ts";
 import type { Project } from "../discovery/discovery.ts";
@@ -140,6 +145,9 @@ export async function assemble(
     fast: sel.fast,
   };
   s.summary.network_isolation = IsolationNotProbed;
+  s.summary.planned_catalog_entries = catalog().filter(
+    (e) => e.status === Planned,
+  ).length;
   s.benchmark.status = BenchmarkNotRequested;
   s.report_completeness.all_findings_included = true;
   if (cfg.dockerInfo !== null) {

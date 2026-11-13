@@ -164,6 +164,7 @@
       "completed": 22,
       "ratio": 0.9166666666666666
     },
+    "planned_catalog_entries": 0,
     "network_isolation": "not_probed"
   },
   "benchmark": {

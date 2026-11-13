@@ -65,6 +65,26 @@ test("the result line agrees with report.json", () => {
   }
 });
 
+// Spec 20, finding M8: Standard completeness covers the implemented Checks,
+// so the result line says how many Catalog entries are planned beside it and
+// nobody reads "42 of 42" as the whole Catalog.
+test("the result line names Standard completeness and the planned Catalog entries", () => {
+  const s = handMade();
+  s.summary.planned_catalog_entries = 5;
+  const line = md(s)
+    .split("\n")
+    .find((l) => l.startsWith("**Result:**"));
+  assert.ok(line !== undefined);
+  assert.match(
+    line,
+    /Standard completeness: 1 of 3 \(33%\) over the implemented Checks, 5 more planned\./,
+  );
+  s.summary.planned_catalog_entries = 1;
+  assert.match(md(s), /over the implemented Checks, 1 more planned\./);
+  s.summary.planned_catalog_entries = 0;
+  assert.match(md(s), /over the implemented Checks, none planned\./);
+});
+
 // Go: TestMarkdownSectionsAppearInTheSpecifiedOrder.
 test("the sections appear in the specified order", () => {
   const text = md(handMade());
