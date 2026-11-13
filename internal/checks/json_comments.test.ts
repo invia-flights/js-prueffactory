@@ -28,16 +28,16 @@ test("every entry of the table cites the documentation or source of its reader",
 
 test("a source on a branch says when it was read, and says nothing its page does not state", () => {
   for (const e of jsonFileTable) {
-    if (/\/blob\/main\//.test(e.source)) {
+    if (e.source.includes("/blob/main/")) {
       assert.match(e.says, /main branch, read 2026-11/, e.names);
     }
   }
   // Nothing the entries state as a reason is a guess about another tool:
   // these words stood in the table before the sources were re-read.
   for (const e of jsonFileTable) {
-    assert.ok(!/accepts trailing commas too/.test(e.says), e.names);
-    assert.ok(!/reference tooling/.test(e.says), e.names);
-    assert.ok(!/JSON5-tolerant/.test(e.says), e.names);
+    assert.ok(!e.says.includes("accepts trailing commas too"), e.names);
+    assert.ok(!e.says.includes("reference tooling"), e.names);
+    assert.ok(!e.says.includes("JSON5-tolerant"), e.names);
   }
 });
 
