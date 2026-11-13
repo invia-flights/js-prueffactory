@@ -65,10 +65,10 @@ function resultOf(
 }
 
 /** assembled runs the engine's assemble step over the results of a Run. */
-function assembled(
+async function assembled(
   t: TestContext,
   results: ExecResult[],
-): { set: ResultSet; stderr: string } {
+): Promise<{ set: ResultSet; stderr: string }> {
   const lines = new Lines();
   const r = runState(t, { log: new Logger(lines) });
   r.results = results;
@@ -82,7 +82,7 @@ function assembled(
   if (r.proj === null) {
     throw new Error("runState gives a project");
   }
-  const set = assemble(r, background(), snap, r.proj, selection({}));
+  const set = await assemble(r, background(), snap, r.proj, selection({}));
   return { set, stderr: lines.text };
 }
 
@@ -90,14 +90,14 @@ function repairLines(stderr: string): string[] {
   return stderr.split("\n").filter((l) => l.includes("repaired"));
 }
 
-test("a Finding message with a line break, a bidi control and 120 KB is one short line and counts once", (t) => {
+test("a Finding message with a line break, a bidi control and 120 KB is one short line and counts once", async (t) => {
   const finding = newFinding({
     id: "f1",
     check_id: "tests.existing",
     title: "a title",
     message: hostile(120_000),
   });
-  const { set, stderr } = assembled(t, [
+  const { set, stderr } = await assembled(t, [
     resultOf("tests.existing", { findings: [finding] }),
   ]);
   const got = set.findings[0]?.message ?? "";
@@ -196,9 +196,9 @@ const cases: FieldCase[] = [
 ];
 
 for (const c of cases) {
-  test(`${c.field} is repaired to one line within ${String(c.cap)} bytes and counted`, (t) => {
+  test(`${c.field} is repaired to one line within ${String(c.cap)} bytes and counted`, async (t) => {
     const { fields, reason } = c.build(hostile(c.cap * 3));
-    const { set, stderr } = assembled(t, [
+    const { set, stderr } = await assembled(t, [
       resultOf("syntax.parse", fields, reason ?? null),
     ]);
     const got = c.read(set);
@@ -214,9 +214,9 @@ for (const c of cases) {
   });
 }
 
-test("a field with a multi-byte character at the cap is cut at a character", (t) => {
+test("a field with a multi-byte character at the cap is cut at a character", async (t) => {
   const title = "é".repeat(400); // 800 bytes
-  const { set } = assembled(t, [
+  const { set } = await assembled(t, [
     resultOf("syntax.parse", {
       findings: [newFinding({ id: "f1", check_id: "syntax.parse", title })],
     }),
@@ -225,14 +225,14 @@ test("a field with a multi-byte character at the cap is cut at a character", (t)
   assert.equal(set.report_completeness.trusted_text_repaired, 1);
 });
 
-test("fields that need no change are kept as they are and nothing is counted", (t) => {
+test("fields that need no change are kept as they are and nothing is counted", async (t) => {
   const finding = newFinding({
     id: "f1",
     check_id: "syntax.parse",
     title: "Unexpected token",
     message: "The file does not parse: unexpected token at line 3.",
   });
-  const { set, stderr } = assembled(t, [
+  const { set, stderr } = await assembled(t, [
     resultOf(
       "syntax.parse",
       {
@@ -259,8 +259,8 @@ test("fields that need no change are kept as they are and nothing is counted", (
   assert.equal(set.limitations[0]?.message, "Fine text.");
 });
 
-test("a text of exactly the cap is not a repair", (t) => {
-  const { set } = assembled(t, [
+test("a text of exactly the cap is not a repair", async (t) => {
+  const { set } = await assembled(t, [
     resultOf("syntax.parse", {
       findings: [
         newFinding({
@@ -275,8 +275,8 @@ test("a text of exactly the cap is not a repair", (t) => {
   assert.equal(set.report_completeness.trusted_text_repaired, 0);
 });
 
-test("two repaired fields of one Finding count twice and print two lines", (t) => {
-  const { set, stderr } = assembled(t, [
+test("two repaired fields of one Finding count twice and print two lines", async (t) => {
+  const { set, stderr } = await assembled(t, [
     resultOf("syntax.parse", {
       findings: [
         newFinding({
@@ -292,7 +292,7 @@ test("two repaired fields of one Finding count twice and print two lines", (t) =
   assert.equal(repairLines(stderr).length, 2);
 });
 
-test("expected, actual, snippets, full titles and attempt errors are project text: cut to 4 KiB, line breaks and tabs kept, no repair counted", (t) => {
+test("expected, actual, snippets, full titles and attempt errors are project text: cut to 4 KiB, line breaks and tabs kept, no repair counted", async (t) => {
   const text = `line one\n\tindented ${bidi}\u0007\r\nline two ${"y".repeat(10_000)}`;
   const finding = newFinding({
     id: "f1",
@@ -308,7 +308,7 @@ test("expected, actual, snippets, full titles and attempt errors are project tex
     outcome: TestFailed,
     attempts: [{ outcome: TestFailed, duration_ms: 1, error: text }],
   });
-  const { set, stderr } = assembled(t, [
+  const { set, stderr } = await assembled(t, [
     resultOf("tests.existing", {
       findings: [finding],
       testCases: [testCase],

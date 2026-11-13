@@ -137,15 +137,21 @@ export function fillArtifactDigests(s: Set): void {
 export function capArtifacts(s: Set): void {
   for (const a of s.artifacts) {
     const max = a.maxBytes;
-    if (max === undefined || a.content === null || a.content.length <= max) {
+    // An artifact that redaction already cut (uncutBytes) is marked and
+    // noted even when redaction made what is left shorter than the cap.
+    if (
+      max === undefined ||
+      a.content === null ||
+      (a.uncutBytes === undefined && a.content.length <= max)
+    ) {
       continue;
     }
-    const original = a.content.length;
+    const original = a.uncutBytes ?? a.content.length;
     const note = (kept: number): Buffer =>
       Buffer.from(
         `\n[js-prueffactory cut this text: the tool wrote ${String(original)} bytes, the first ${String(kept)} are kept]\n`,
       );
-    let keep = Math.max(0, max - note(max).length);
+    let keep = Math.min(a.content.length, Math.max(0, max - note(max).length));
     // Do not end inside a multi-byte character: skip back over continuation bytes.
     while (keep > 0 && ((a.content[keep] ?? 0) & 0xc0) === 0x80) {
       keep--;

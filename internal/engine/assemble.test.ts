@@ -600,7 +600,7 @@ test("producer names the package version and no revision when run from the sourc
   });
 });
 
-test("a read of the Snapshot that the guarded reader refused is a symlink_outside_root Limitation of the Report", (t) => {
+test("a read of the Snapshot that the guarded reader refused is a symlink_outside_root Limitation of the Report", async (t) => {
   // Spec 21 (finding E1): the second line of defence says so when it works.
   const r = runState(t);
   const snap = r.snap;
@@ -614,7 +614,7 @@ test("a read of the Snapshot that the guarded reader refused is a symlink_outsid
     readProjectFile({ snapshotDir: snap.dir }, "d1/d2/dir-link/secret.txt"),
   );
 
-  const set = assemble(
+  const set = await assemble(
     r,
     new AbortController().signal,
     snap,

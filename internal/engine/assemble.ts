@@ -80,13 +80,13 @@ function contextOf(c: Context): Context {
  * assemble builds the result set from what the Run collected. Executions,
  * Findings and metrics still carry temporary keys; finalize replaces them.
  */
-export function assemble(
+export async function assemble(
   r: RunState,
   signal: AbortSignal,
   snap: Snapshot,
   proj: Project,
   sel: Selection,
-): ResultSet {
+): Promise<ResultSet> {
   const cfg = r.cfg;
   // The duration is measured on the monotonic clock and finished_at is
   // started_at plus it, so a wall clock that was set during the Run cannot
@@ -198,7 +198,7 @@ export function assemble(
   }
   recordContextTools(s.contexts, r.results);
   // Redaction comes first: a secret is replaced whole before any text is cut.
-  redactSet(r, s);
+  await redactSet(r, s, signal);
   s.report_completeness.trusted_text_repaired = repairTrustedText(s, r.log);
   return s;
 }

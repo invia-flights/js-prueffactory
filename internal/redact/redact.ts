@@ -13,7 +13,11 @@ import type { Field, Shape } from "../gocompat/json.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { utf8Bytes, utf8Length } from "../gocompat/strings.ts";
 import { decodeRune, goString, text } from "../gocompat/utf8.ts";
-import { ReportShape, type Set as ResultSet } from "../resultset/types.ts";
+import {
+  type Artifact,
+  ReportShape,
+  type Set as ResultSet,
+} from "../resultset/types.ts";
 import { closedPaths } from "../schema/closed.ts";
 import { MinLength } from "./envvalues.ts";
 import { explain } from "./explain.ts";
@@ -491,28 +495,102 @@ export class Redactor {
    * something the schema or a consumer rejects.
    */
   apply(s: ResultSet): number {
+    let n = this.applyFields(s);
+    for (const a of s.artifacts) {
+      n += this.applyArtifact(a);
+    }
+    return n;
+  }
+
+  /**
+   * applyFields redacts every string of the result set, whatever the field,
+   * as apply does, and leaves the content of the artifacts to applyArtifact.
+   * It returns the number of stretches replaced.
+   */
+  applyFields(s: ResultSet): number {
     if (this.len() === 0) {
       return 0;
     }
     this.#trail = [];
-    let n = this.#walkObject(
+    return this.#walkObject(
       s as unknown as Record<string, unknown>,
       ReportShape.fields,
       false,
       "",
     );
-    for (const a of s.artifacts) {
-      if (a.content === null) {
-        continue;
-      }
-      const [out, c] = this.#bytes(a.content, this.#countSources);
-      if (c > 0) {
-        a.content = out;
-        a.redacted = true;
-        n += c;
-      }
+  }
+
+  /**
+   * applyArtifact redacts the content of one artifact; a changed one gets
+   * redacted set. It returns the number of stretches replaced.
+   *
+   * An artifact with a cap (maxBytes) that is longer than the cap plus the
+   * longest spelling to replace is first cut to that length, so that the
+   * work and the memory of redaction do not depend on what the tool printed;
+   * uncutBytes keeps the length it had, for the note of finalize. What is
+   * kept afterwards is the text up to the cap, extended to the end of a match
+   * that straddles it: every match that starts before the cap lies whole
+   * inside the bounded text and is replaced whole, and nothing that starts
+   * at or after the cap is kept, so no fragment of a spelling that the bound
+   * cut off is left at the end of the text.
+   */
+  applyArtifact(a: Artifact): number {
+    if (a.content === null || this.len() === 0) {
+      return 0;
     }
-    return n;
+    const max = a.maxBytes;
+    if (max === undefined) {
+      return this.#applyWhole(a);
+    }
+    const window = max + this.#longestSpelling();
+    if (a.content.length <= window) {
+      return this.#applyWhole(a);
+    }
+    const buf = Buffer.from(a.content.buffer, a.content.byteOffset, window);
+    const noted: (readonly string[])[] = [];
+    const stretches = this.#matcher(false).stretches(buf, (sources) => {
+      noted.push(sources);
+    });
+    // The cut is at a character, as that of finalize.
+    let end = max;
+    while (end > 0 && ((buf[end] ?? 0) & 0xc0) === 0x80) {
+      end--;
+    }
+    let kept = 0;
+    while (kept * 2 < stretches.length && (stretches[kept * 2] ?? 0) < end) {
+      end = Math.max(end, stretches[kept * 2 + 1] ?? 0);
+      kept++;
+    }
+    a.uncutBytes = a.content.length;
+    a.content = replaceStretches(
+      buf.subarray(0, end),
+      stretches.slice(0, kept * 2),
+    );
+    for (const sources of noted.slice(0, kept)) {
+      this.#countSources(sources);
+    }
+    if (kept > 0) {
+      a.redacted = true;
+    }
+    return kept;
+  }
+
+  #applyWhole(a: Artifact): number {
+    if (a.content === null) {
+      return 0;
+    }
+    const [out, c] = this.#bytes(a.content, this.#countSources);
+    if (c > 0) {
+      a.content = out;
+      a.redacted = true;
+    }
+    return c;
+  }
+
+  /** #longestSpelling is the length in bytes of the longest spelling to replace in a text. */
+  #longestSpelling(): number {
+    this.#matcher(false);
+    return this.#text[0]?.bytes.length ?? 0;
   }
 
   /**
