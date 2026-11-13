@@ -44,16 +44,6 @@ const scenarios: Record<string, Scenario | null> = {
       minApiVersion: "1.12",
     },
   },
-  "version unreadable": {
-    calls: [
-      {
-        match: "version *",
-        exit: 1,
-        stderr:
-          "Error response from daemon: client version 1.52 is too new. Maximum supported API version is 1.40\n",
-      },
-    ],
-  },
 };
 
 function collect(): { stderr: PassThrough; text: () => string } {
@@ -88,6 +78,36 @@ for (const c of fixture.cases) {
     assert.equal(out.text(), c.lastStderrLine + "\n");
   });
 }
+
+// Spec 21, ticket 24 (finding D9): an error of a docker call never repeats the
+// call's arguments, so the Go build's "docker version --format failed" is now
+// "docker version failed". The recorded case "version unreadable" is dropped
+// from go-preflight.json and its result is stated here.
+test("a daemon whose version cannot be read names the subcommand and the exit code, not the arguments", async (t) => {
+  const docker = standInDocker(t, {
+    calls: [
+      {
+        match: "version *",
+        exit: 1,
+        stderr:
+          "Error response from daemon: client version 1.52 is too new. Maximum supported API version is 1.40\n",
+      },
+    ],
+  });
+  const out = collect();
+
+  const got = await preflightDocker(
+    (k) => (k === "PATH" ? docker.dir : ""),
+    new AbortController().signal,
+    out.stderr,
+  );
+
+  assert.equal(got, 3);
+  assert.equal(
+    out.text(),
+    "js-prueffactory: the Docker daemon is not reachable: docker version failed (exit 1): Error response from daemon: client version 1.52 is too new. Maximum supported API version is 1.40\n",
+  );
+});
 
 test("an interrupt during the Docker check exits 130", async (t) => {
   // The daemon never answers.
