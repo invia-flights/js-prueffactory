@@ -72,6 +72,11 @@ export async function startService(
         `refusing to pass the environment variable ${quote(k)} to a Service`,
       );
     }
+    if ((envs[k] ?? "").includes("\0")) {
+      throw new Error(
+        `refusing to pass the environment variable ${quote(k)} to a Service: its value holds a NUL byte`,
+      );
+    }
   }
   for (const k of keys.sort(byteOrder)) {
     args.push("--env", k + "=" + (envs[k] ?? ""));

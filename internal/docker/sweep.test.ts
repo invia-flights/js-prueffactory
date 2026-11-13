@@ -116,7 +116,7 @@ test("a sweep that cannot remove one leftover still removes the rest and says wh
   assert.deepEqual(removed, ["c3"]);
   assert.equal(
     error?.message,
-    "removing leftover container c2: docker rm --force failed (exit 1): Error response from daemon: cannot remove c2: device busy",
+    "removing leftover container c2: docker rm failed (exit 1): Error response from daemon: cannot remove c2: device busy",
   );
 });
 

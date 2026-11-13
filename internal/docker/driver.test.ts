@@ -147,6 +147,77 @@ test("a failing call names the subcommand, the exit code and the last stderr lin
   });
 });
 
+// The arguments of a docker call can hold a secret: the value of an --env, the
+// name of an image. An error of the call names the subcommand and the exit
+// code and never repeats the arguments (spec 21, ticket 24; finding D9).
+test("the error of a failed docker call holds the subcommand and the exit code and none of the arguments", async (t) => {
+  const secret = "sk_prod_driver_a41c7e90";
+  const { d } = standInDriver(t, {
+    calls: [{ match: "create *", exit: 125, stderr: "Error: boom\n" }],
+  });
+  await assert.rejects(
+    d.startService(never, {
+      name: "svc",
+      alias: "db",
+      image: "postgres@sha256:" + "a".repeat(64),
+      env: { POSTGRES_PASSWORD: secret },
+      network: "jspf-net",
+    }),
+    (err: Error) => {
+      assert.equal(err.message, "docker create failed (exit 125): Error: boom");
+      return true;
+    },
+  );
+});
+
+test("a failed call of a network or a volume names the group and the subcommand", async (t) => {
+  const { d } = standInDriver(t, {
+    calls: [{ match: "network *", exit: 1, stderr: "gone\n" }],
+  });
+  await assert.rejects(d.removeNetwork("jspf-net-secretish"), {
+    message: "docker network rm failed (exit 1): gone",
+  });
+});
+
+test("an argument with a NUL byte fails the call without a word of the argument", async (t) => {
+  const secret = "sk_prod_driver_nul_93b2d0f1";
+  const { d, rec } = standInDriver(t);
+  await assert.rejects(
+    d.output(never, ["create", "--env", `K=${secret}\0tail`]),
+    (err: Error) => {
+      assert.equal(err.message, "docker create: an argument holds a NUL byte");
+      assert.ok(!JSON.stringify(err.cause ?? "").includes(secret));
+      assert.ok(
+        !(err.cause instanceof Error && err.cause.message.includes(secret)),
+      );
+      return true;
+    },
+  );
+  assert.deepEqual(rec.calls(), []);
+});
+
+test("a Service is refused when a value of its environment holds a NUL byte, and the error names only the variable", async (t) => {
+  const secret = "sk_prod_service_nul_5e07c2a8";
+  const { d, rec } = standInDriver(t);
+  await assert.rejects(
+    d.startService(never, {
+      name: "svc",
+      alias: "db",
+      image: "postgres@sha256:" + "a".repeat(64),
+      env: { POSTGRES_PASSWORD: `${secret}\0tail` },
+      network: "jspf-net",
+    }),
+    (err: Error) => {
+      assert.equal(
+        err.message,
+        'refusing to pass the environment variable "POSTGRES_PASSWORD" to a Service: its value holds a NUL byte',
+      );
+      return true;
+    },
+  );
+  assert.deepEqual(rec.calls(), []);
+});
+
 test("a call on an ended signal fails as a cancelled Go context", async (t) => {
   const { d, rec } = standInDriver(t);
   await assert.rejects(d.createVolume(AbortSignal.abort(), "data"), {

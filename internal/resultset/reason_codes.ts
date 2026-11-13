@@ -59,6 +59,7 @@ export const reasonCodes = [
   "scanner_package_mismatch",
   "scanner_saw_no_packages",
   "schema_files_not_examined",
+  "service_environment_invalid",
   "service_not_ready",
   "service_not_started",
   "service_unavailable",

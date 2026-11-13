@@ -347,6 +347,20 @@ const errnoText: Readonly<Record<string, string>> = {
   EPERM: "operation not permitted",
 };
 
+// subcommandGroups are the docker commands that have a subcommand of their
+// own: `network create`, `volume rm`.
+const subcommandGroups = new Set(["network", "volume", "image", "container"]);
+
+// subcommand names a call by its command and, for a group, its subcommand:
+// what an error of the call may say of it. Every other argument can hold a
+// secret (the value of an --env, an image name) and is never repeated.
+function subcommand(args: readonly string[]): string {
+  const [first = "", second = ""] = args;
+  return subcommandGroups.has(first) && !second.startsWith("-")
+    ? `${first} ${second}`
+    : first;
+}
+
 function startError(exe: string, err: NodeJS.ErrnoException): Error {
   const text = err.code === undefined ? undefined : errnoText[err.code];
   return new Error(
@@ -470,6 +484,11 @@ export class Driver {
     if (signal.aborted) {
       return Promise.reject(contextError(signal));
     }
+    // Node refuses such an argument and its error repeats the argument. The
+    // call is not made, and the error says nothing of the argument.
+    if (args.some((a) => a.includes("\0"))) {
+      return Promise.reject(new Error("an argument holds a NUL byte"));
+    }
     return new Promise<number>((resolve, reject) => {
       const child = spawn(this.#exe, args, {
         env: this.#env,
@@ -574,7 +593,7 @@ export class Driver {
     if (code !== 0) {
       const line = lastLine(Buffer.concat(errb).toString());
       throw new CliFailed(
-        `docker ${args.slice(0, 2).join(" ")} failed (exit ${String(code)}): ${line}`,
+        `docker ${subcommand(args)} failed (exit ${String(code)}): ${line}`,
         line,
       );
     }

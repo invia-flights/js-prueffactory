@@ -4,6 +4,7 @@
 import {
   type ComposeService,
   type Project,
+  serviceEnvironmentInvalid,
   startable,
 } from "../discovery/discovery.ts";
 import { nestedTooDeep } from "../discovery/compose_env.ts";
@@ -132,6 +133,49 @@ export function unresolvedServices(input: Input): Result | null {
   res.reason =
     parts.join("; ") +
     ", and neither the project's .env file nor a default in the compose file answers";
+  return res;
+}
+
+/**
+ * invalidServices is the Result of a suite that needs a Service whose
+ * `environment` the Run cannot hand to a container (a NUL byte in a name or a
+ * value), or null when the package refers to no such Service. The suite ends
+ * as one with a variable that nothing answers does. The Service itself is not
+ * started and no suite starts it, and a suite that does not refer to it runs
+ * with the other Services. It needs no Docker. The reasons name
+ * variables, never values.
+ */
+export function invalidServices(input: Input): Result | null {
+  const invalid = new Map<string, string>();
+  for (const s of input.project.services) {
+    if (s.notStarted?.code === serviceEnvironmentInvalid) {
+      invalid.set(s.name, s.notStarted.reason);
+    }
+  }
+  const needed = [
+    ...new Set(
+      (input.context.package?.serviceRefs ?? [])
+        .map((r) => r.service)
+        .filter((name) => invalid.has(name)),
+    ),
+  ].sort();
+  if (needed.length === 0) {
+    return null;
+  }
+  const res: Result = {
+    status: StatusBlocked,
+    reasonCode: serviceEnvironmentInvalid,
+    services: [],
+  };
+  const parts: string[] = [];
+  for (const name of needed) {
+    const s = input.project.services.find((x) => x.name === name);
+    if (s === undefined) continue;
+    const why = invalid.get(name) ?? "";
+    res.services?.push(serviceReport(input.context.id, s, ServiceBlocked, why));
+    parts.push(`Service ${shownService(name)}: ${why}`);
+  }
+  res.reason = parts.join("; ");
   return res;
 }
 
