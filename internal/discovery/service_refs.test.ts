@@ -93,7 +93,7 @@ test("env files at any depth belong to their nearest package", () => {
   const p = project({
     "package.json": "{}",
     "docker-compose.yml": composeWithMinio,
-    "packages/api/package.json": "{}",
+    "packages/api/package.json": '{"name":"packages/api"}',
     "packages/api/.env.test": "S3=http://minio:9000\n",
   });
   assert.deepEqual(refsOf(p), []);
@@ -175,7 +175,7 @@ test("references of the project the Go oracle recorded: only host evidence count
     ".env": "A=minio\nB=http://s3.local:9000\n",
     "test/a.test.js":
       "fetch('https://app/x')\nconst r = 'redis://redis:6379'\n",
-    "sub/package.json": "{}",
+    "sub/package.json": '{"name":"sub"}',
     "sub/config/dev.env": 'export X="app" # app\n',
     "sub/test/x.spec.js": 'url: "http://minio"\r\n',
     "sub/node_modules/x.js": "http://minio:1",

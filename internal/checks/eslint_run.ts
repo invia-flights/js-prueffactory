@@ -10,7 +10,7 @@ import { join as osJoin } from "node:path";
 import type { Context } from "../discovery/discovery.ts";
 import { Source, TestCode } from "../discovery/discovery.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
-import { ext, join } from "../gocompat/path.ts";
+import { base, dir, ext, join } from "../gocompat/path.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import {
   type Applicability,
@@ -225,7 +225,7 @@ export function packageRel(input: Input, file: string): string {
  */
 export function eslintTargets(input: Input): ESLintFile[] {
   const pkg = input.pkg();
-  const jsType = readPackageFacts(input).moduleType ? "module" : "commonjs";
+  const types = new ModuleTypes(input);
   const out: ESLintFile[] = [];
   for (const f of pkg.files) {
     if (
@@ -237,7 +237,7 @@ export function eslintTargets(input: Input): ESLintFile[] {
     if (regularSize(input.snapshotDir, f.path) === undefined) {
       continue;
     }
-    let st = jsType;
+    let st = types.of(f.packageRel);
     switch (ext(f.packageRel)) {
       case ".mjs":
         st = "module";
@@ -249,6 +249,53 @@ export function eslintTargets(input: Input): ESLintFile[] {
     out.push({ path: f.packageRel, source_type: st });
   }
   return out;
+}
+
+/**
+ * ModuleTypes says how Node reads a .js file of the package: by the `type` of
+ * the nearest package.json at or above its folder. The package's own manifest
+ * is one; a marker manifest below it (a package.json that is no package, see
+ * PackageFolders) is another, so `src/esm/package.json` with
+ * `{"type": "module"}` makes the files below it ES modules.
+ */
+export class ModuleTypes {
+  private readonly packageType: "module" | "commonjs";
+  // markers holds the module type of the folder of every marker manifest.
+  private readonly markers = new Map<string, "module" | "commonjs">();
+  private readonly known = new Map<string, "module" | "commonjs">();
+
+  constructor(input: Input) {
+    this.packageType = readPackageFacts(input).moduleType
+      ? "module"
+      : "commonjs";
+    for (const f of input.pkg().files) {
+      if (base(f.packageRel) !== "package.json") continue;
+      if (dir(f.packageRel) === ".") continue;
+      this.markers.set(
+        dir(f.packageRel),
+        manifestType(input, f.packageRel).moduleType ? "module" : "commonjs",
+      );
+    }
+  }
+
+  /** of is the module type of a file, by its path relative to the package. */
+  of(packageRel: string): "module" | "commonjs" {
+    if (this.markers.size === 0) return this.packageType;
+    const chain: string[] = [];
+    let folder = dir(packageRel);
+    let result: "module" | "commonjs" = this.packageType;
+    while (folder !== ".") {
+      const known = this.known.get(folder) ?? this.markers.get(folder);
+      if (known !== undefined) {
+        result = known;
+        break;
+      }
+      chain.push(folder);
+      folder = dir(folder);
+    }
+    for (const c of chain) this.known.set(c, result);
+    return result;
+  }
 }
 
 /** PackageFacts is what the run reads from a package's package.json. */
@@ -269,7 +316,15 @@ const typeOnly: Schema = {
  * the manifest, and the run needs only this hint.
  */
 export function readPackageFacts(input: Input): PackageFacts {
-  const rel = packageRel(input, "package.json");
+  return manifestType(input, "package.json");
+}
+
+/**
+ * manifestType reads the type of the package.json at a path relative to the
+ * package's folder, with the rules of readPackageFacts.
+ */
+function manifestType(input: Input, manifest: string): PackageFacts {
+  const rel = packageRel(input, manifest);
   const size = regularSize(input.snapshotDir, rel);
   if (size === undefined || size > eslintMaxManifestBytes) {
     return { moduleType: false };

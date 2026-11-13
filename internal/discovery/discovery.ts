@@ -15,7 +15,7 @@ import { ContextPackage, ContextProject } from "../resultset/types.ts";
 import type * as resultset from "../resultset/types.ts";
 import { ContainerCPUs, ContainerMemoryMB } from "../toolset/toolset.ts";
 import { buildStepReason } from "./buildstep.ts";
-import { BuildOutput, classify, type FileClass, TestData } from "./classify.ts";
+import { Classifier, type FileClass } from "./classify.ts";
 import {
   type ComposeKeysNotFollowed,
   type ComposeNotUsed,
@@ -27,6 +27,7 @@ import {
 import { readDotEnv } from "./compose_env.ts";
 import type { GeneratorScript } from "./generators.ts";
 import { readInstallInfo } from "./install.ts";
+import { PackageFolders } from "./package_folders.ts";
 import type { ManifestCause } from "./manifest.ts";
 import {
   findInitServices,
@@ -222,6 +223,12 @@ export class Project {
   }
 }
 
+// classifierOf returns the Classifier that knows the packages of the project,
+// for a Check that needs to say which build folder holds a Build output file.
+export function classifierOf(proj: Project): Classifier {
+  return new Classifier(new Set(proj.packages.map((p) => p.path)));
+}
+
 // discover reads root. It never follows symlinks and never reads outside it.
 // It throws an Error "discovery: <Go's error text>" when a folder cannot be
 // read. It works without a turn of the event loop: a Run and `list-checks`
@@ -244,17 +251,10 @@ export function discoverAsync(
 // discovering is the work of discover and discoverAsync, which yield between
 // the items it loops over.
 function* discovering(root: string): Steps<Project> {
-  const files: File[] = [];
+  const paths: string[] = [];
   try {
     for (const rel of walk(root)) {
-      if (rel !== undefined) {
-        files.push({
-          path: rel,
-          packageRel: "",
-          class: classify(rel),
-          contextID: "",
-        });
-      }
+      if (rel !== undefined) paths.push(rel);
       yield;
     }
   } catch (e) {
@@ -265,21 +265,34 @@ function* discovering(root: string): Steps<Project> {
       ? new ExpectedFailure(message, { cause: e })
       : new Error(message, { cause: e });
   }
-  files.sort((a, b) => compareBytes(a.path, b.path));
+  paths.sort(compareBytes);
   yield;
 
+  // The packages come first, in path order, because the File classes depend
+  // on them: dist, build and coverage are Build output only directly in a
+  // package's folder, and a package.json that only marks the type is no
+  // package (see PackageFolders).
   const proj = new Project(root);
-  for (const f of files) {
-    if (
-      base(f.path) !== "package.json" ||
-      f.class === TestData ||
-      f.class === BuildOutput
-    ) {
-      continue;
-    }
-    proj.packages.push(new Package(dir(f.path)));
+  const folders = new PackageFolders(root, new Set(paths));
+  const manifestFolders = paths
+    .filter((p) => base(p) === "package.json")
+    .map((p) => dir(p))
+    .sort(packageOrder);
+  for (const folder of manifestFolders) {
+    const manifest = folder === "." ? "package.json" : folder + "/package.json";
+    if (folders.consider(manifest)) proj.packages.push(new Package(folder));
+    yield;
   }
-  proj.packages.sort((a, b) => packageOrder(a.path, b.path));
+  const files: File[] = [];
+  for (const rel of paths) {
+    files.push({
+      path: rel,
+      packageRel: "",
+      class: folders.classifier.classify(rel),
+      contextID: "",
+    });
+    yield;
+  }
 
   proj.contexts.push({
     id: "C-0001",

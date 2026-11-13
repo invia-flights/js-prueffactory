@@ -497,9 +497,9 @@ test("a Dockerfile in a nested package belongs to that package", () => {
   const files = {
     "package.json": "{}",
     Dockerfile: "FROM node:22\n",
-    "packages/a/package.json": "{}",
+    "packages/a/package.json": '{"name":"packages/a"}',
     "packages/a/Dockerfile": "FROM node:24-alpine\n",
-    "packages/b/package.json": "{}",
+    "packages/b/package.json": '{"name":"packages/b"}',
   };
   const root = nodeOf(files, ".")[0].node;
   const a = nodeOf(files, "packages/a")[0].node;

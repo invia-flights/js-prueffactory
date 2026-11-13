@@ -300,6 +300,7 @@ test("a broken file in Test data below docs is still only a note", async (t) => 
 test("Build output and Helm templates are skipped and listed", async (t) => {
   const r = await runStructured(t, {
     "dist/bundle.json": "{",
+    "packages/ui/package.json": '{"name":"ui"}',
     "packages/ui/build/a.yaml": "a:\n\t- b\n",
     "packages/ui/build/b.json": "{",
     "deploy/chart/Chart.yaml": "name: chart\nversion: 1.0.0\n",

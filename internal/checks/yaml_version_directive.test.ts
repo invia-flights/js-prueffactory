@@ -115,7 +115,7 @@ test("a pnpm-workspace.yaml may start with %YAML 1.1 or 1.2", (t) => {
     const root = writeTree(t, {
       "package.json": "{}",
       "pnpm-workspace.yaml": `%YAML ${v}\n---\npackages:\n  - "pkg/*"\n`,
-      "pkg/a/package.json": "{}",
+      "pkg/a/package.json": '{"name":"pkg/a"}',
     });
     const got = new PnpmWorkspaces(root).membership("pkg/a");
     assert.equal(got.folder, ".", v);

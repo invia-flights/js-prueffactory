@@ -86,7 +86,7 @@ test("the Mocha probe answer becomes project paths of the loaded files", (t) => 
 test("a package below the root gets project paths with its folder", (t) => {
   const proj = suiteInput(t, {
     "package.json": `{}`,
-    "svc/package.json": `{}`,
+    "svc/package.json": `{"name":"svc"}`,
     "svc/src/a.spec.js": "x",
   }).project;
   const pkg = proj.packages.find((p) => p.path === "svc");

@@ -25,7 +25,7 @@ function loadedProject(): Project {
     "test/fixtures/data.js": "",
     "test/b.js": "",
     "dist/c.js": "",
-    "sub/package.json": "{}",
+    "sub/package.json": '{"name":"sub"}',
     "sub/src/d.spec.js": "",
     "sub/src/e.js": "",
     "node_modules/dep/index.js": "",

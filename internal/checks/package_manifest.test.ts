@@ -236,7 +236,7 @@ test("Findings of a nested package use project-relative paths", async (t) => {
     {
       "package.json": "{}",
       "package-lock.json": `{"lockfileVersion": 3, "packages": {"": {}}}`,
-      "svc/package.json": "{}",
+      "svc/package.json": '{"name":"svc"}',
     },
     "svc",
   );
