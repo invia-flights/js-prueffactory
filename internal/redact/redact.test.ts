@@ -384,6 +384,17 @@ describe("the word rule for short text-only values", () => {
       "admin2 2admin adminä äadmin",
       0,
     ]);
+    // A letter of 2 and 3 bytes before the value keeps the word, an emoji
+    // and an invalid byte do not.
+    assert.deepEqual(r.string("éadmin 中admin"), ["éadmin 中admin", 0]);
+    assert.deepEqual(r.string("\u{1F600}admin admin\u{1F600}"), [
+      "\u{1F600}[REDACTED] [REDACTED]\u{1F600}",
+      2,
+    ]);
+    assert.deepEqual(r.bytes(Buffer.from([0xff, ...Buffer.from("admin")])), [
+      Buffer.concat([Buffer.from([0xff]), Buffer.from("[REDACTED]")]),
+      1,
+    ]);
     // A JSON escape is no letter: the backslash ends the word.
     assert.deepEqual(r.string("admin\\u00e4"), ["[REDACTED]\\u00e4", 1]);
   });
