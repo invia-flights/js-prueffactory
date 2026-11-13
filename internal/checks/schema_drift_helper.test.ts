@@ -491,3 +491,25 @@ test("the Check reports a changed file that is too large to compare as a Limitat
     ["files_too_large_to_compare"],
   );
 });
+
+// Spec 19, ticket 17 (P14): the helper reads a manifest that begins with a byte
+// order mark.
+test("the compare step reads a manifest that begins with a byte order mark", (t) => {
+  const copy = tempDir(t);
+  const snapshot = tempDir(t);
+  writeFiles(copy, { "a.json": "1" });
+  writeFiles(snapshot, { "a.json": "1" });
+  const m = helper(t, ["manifest", copy]);
+  assert.equal(m.status, 0, m.stderr);
+  const manifestFile = join(tempDir(t), "before.json");
+  writeFileSync(manifestFile, "﻿" + m.stdout);
+  write(copy, "a.json", "2");
+
+  const c = helper(t, ["compare", copy, snapshot, manifestFile]);
+
+  assert.equal(c.status, 0, c.stderr);
+  assert.deepEqual(
+    (JSON.parse(c.stdout) as Compared).changed.map((f) => f.path),
+    ["a.json"],
+  );
+});

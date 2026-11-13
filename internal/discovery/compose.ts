@@ -113,10 +113,35 @@ export function startable(s: ComposeService): boolean {
 // ComposeProblem is a compose file that could not be read. reason names no
 // path of the host: a read error is a short cause such as "permission denied",
 // and a YAML error is the parser's first line (project text, which a Report
-// quotes).
+// quotes). messages are the first maxProblemMessages errors of a file that
+// does not fit the compose format, each with its line, as written for a
+// reader (the Go type of a mismatch is named as what it stands for); more
+// counts the errors after them. Both are empty for a file that is no YAML or
+// that could not be read: reason says why.
 export interface ComposeProblem {
   path: string;
   reason: string;
+  messages: string[];
+  more: number;
+}
+
+// maxProblemMessages is how many messages of a file that does not fit the
+// compose format a problem keeps.
+export const maxProblemMessages = 3;
+
+// ComposeKey is a compose key the Run reads no further than the file that
+// names it: `include` of a file, and `extends`, `env_file` and `profiles` of
+// a service.
+export type ComposeKey = "include" | "extends" | "env_file" | "profiles";
+
+// ComposeKeysNotFollowed names the keys of one service, or of one file for a
+// top-level `include` (service is null), that the Run does not follow. The
+// keys are in the order include, extends, env_file, profiles. path is the
+// first file that uses one of them.
+export interface ComposeKeysNotFollowed {
+  path: string;
+  service: string | null;
+  keys: ComposeKey[];
 }
 
 const maxComposeBytes = 1 << 20;
@@ -225,13 +250,14 @@ const serviceName = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 const envName = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const serviceType =
-  'struct { Image string "yaml:\\"image\\""; Build interface {} "yaml:\\"build\\""; Environment interface {} "yaml:\\"environment\\""; Command interface {} "yaml:\\"command\\""; Entrypoint interface {} "yaml:\\"entrypoint\\""; DependsOn interface {} "yaml:\\"depends_on\\"" }';
+  'struct { Image string "yaml:\\"image\\""; Build interface {} "yaml:\\"build\\""; Environment interface {} "yaml:\\"environment\\""; Command interface {} "yaml:\\"command\\""; Entrypoint interface {} "yaml:\\"entrypoint\\""; DependsOn interface {} "yaml:\\"depends_on\\""; Extends interface {} "yaml:\\"extends\\""; EnvFile interface {} "yaml:\\"env_file\\""; Profiles interface {} "yaml:\\"profiles\\"" }';
 
 // composeSchema is the Go type the compose files are decoded into.
 const composeSchema: yaml.Schema = {
   kind: "struct",
-  type: `struct { Services map[string]*${serviceType} "yaml:\\"services\\"" }`,
+  type: `struct { Services map[string]*${serviceType} "yaml:\\"services\\""; Include interface {} "yaml:\\"include\\"" }`,
   fields: [
+    { name: "include", schema: { kind: "any" } },
     {
       name: "services",
       schema: {
@@ -251,6 +277,9 @@ const composeSchema: yaml.Schema = {
               { name: "command", schema: { kind: "any" } },
               { name: "entrypoint", schema: { kind: "any" } },
               { name: "depends_on", schema: { kind: "any" } },
+              { name: "extends", schema: { kind: "any" } },
+              { name: "env_file", schema: { kind: "any" } },
+              { name: "profiles", schema: { kind: "any" } },
             ],
           },
         },
@@ -261,6 +290,7 @@ const composeSchema: yaml.Schema = {
 
 interface ComposeDoc {
   services: Map<string, RawDef | null> | null;
+  include: unknown;
 }
 
 interface RawDef {
@@ -270,6 +300,9 @@ interface RawDef {
   command: unknown;
   entrypoint: unknown;
   depends_on: unknown;
+  extends: unknown;
+  env_file: unknown;
+  profiles: unknown;
 }
 
 // readCompose reads the compose files in the project root the way
@@ -289,12 +322,13 @@ export function readCompose(
   ComposeProblem[],
   ServiceEnvironment[],
   ComposeNotUsed[],
+  ComposeKeysNotFollowed[],
 ] {
   let entries;
   try {
     entries = readdirSync(root, { withFileTypes: true });
   } catch {
-    return [[], [], [], []];
+    return [[], [], [], [], []];
   }
   const rootFiles = entries.filter((e) => e.isFile()).map((e) => e.name);
   const set = composeFileSet(rootFiles);
@@ -326,13 +360,21 @@ export function readCompose(
   const namedIn = new Map<string, string[]>();
   const readable = new Set<string>();
   const contributed = new Set<string>();
+  // includes lists the files with a top-level `include`; the ones that
+  // contributed nothing are dropped at the end.
+  const includes: string[] = [];
   for (const [name, role] of ordered) {
     let data: Uint8Array;
     try {
       data = readComposeFile(root, name);
     } catch (e) {
       if (role !== "redaction") {
-        problems.push({ path: name, reason: readFailure(e) });
+        problems.push({
+          path: name,
+          reason: readFailure(e),
+          messages: [],
+          more: 0,
+        });
       }
       continue;
     }
@@ -341,19 +383,13 @@ export function readCompose(
       doc = yaml.unmarshal(data, composeSchema) as ComposeDoc;
     } catch (e) {
       if (e instanceof yaml.YAMLError || e instanceof yaml.YAMLTypeError) {
-        if (role !== "redaction") {
-          problems.push({
-            path: name,
-            reason:
-              "it is not valid YAML of the compose format: " +
-              firstLine(e.message),
-          });
-        }
+        if (role !== "redaction") problems.push(composeProblem(name, e));
         continue;
       }
       throw e;
     }
     readable.add(name);
+    if (role !== "redaction" && keyUsed(doc.include)) includes.push(name);
     if (role === "base") contributed.add(name);
     for (const [svc, def] of doc.services ?? []) {
       if (def !== null) {
@@ -379,6 +415,7 @@ export function readCompose(
           image: "",
           file: "",
           definedIn: name,
+          keys: new Map(),
           build: false,
           buildContext: null,
           command: null,
@@ -392,6 +429,13 @@ export function readCompose(
         merged.set(svc, m);
       }
       if (def === null) continue;
+      for (const [key, section] of [
+        ["extends", def.extends],
+        ["env_file", def.env_file],
+        ["profiles", def.profiles],
+      ] as const) {
+        if (keyUsed(section) && !m.keys.has(key)) m.keys.set(key, name);
+      }
       if (def.image !== "") {
         m.image = def.image;
         m.file = name;
@@ -441,7 +485,26 @@ export function readCompose(
     notUsed.push({ path: name, message: notUsedMessage(name, role, set.base) });
   }
   notUsed.sort((a, b) => compareBytes(a.path, b.path));
-  return [out, problems, environments, notUsed];
+  const notFollowed: ComposeKeysNotFollowed[] = [];
+  for (const file of includes) {
+    if (contributed.has(file)) {
+      notFollowed.push({ path: file, service: null, keys: ["include"] });
+    }
+  }
+  for (const [service, m] of merged) {
+    if (m.keys.size === 0) continue;
+    const keys = (["extends", "env_file", "profiles"] as const).filter((k) =>
+      m.keys.has(k),
+    );
+    const path = sortStrings(keys.map((k) => m.keys.get(k) ?? m.definedIn))[0];
+    notFollowed.push({ path: path ?? m.definedIn, service, keys });
+  }
+  notFollowed.sort(
+    (a, b) =>
+      compareBytes(a.service ?? "", b.service ?? "") ||
+      compareBytes(a.path, b.path),
+  );
+  return [out, problems, environments, notUsed, notFollowed];
 }
 
 // ServiceEnvironment is the interpolated `environment` of one compose
@@ -454,6 +517,51 @@ export interface ServiceEnvironment {
 
 function firstLine(s: string): string {
   return cut(s, "\n")[0];
+}
+
+// keyUsed says whether a compose key has a value that asks for something: a
+// key with no value, an empty list, an empty mapping and an empty string ask
+// for nothing.
+function keyUsed(section: unknown): boolean {
+  if (section === null || section === undefined) return false;
+  if (typeof section === "string") return trimSpace(section) !== "";
+  if (Array.isArray(section)) return section.length > 0;
+  if (section instanceof Map) return section.size > 0;
+  return true;
+}
+
+// composeProblem is the problem of a compose file that is no valid YAML of the
+// compose format. A mismatch with the format (a list where services is a
+// mapping, a duplicate key) lists its first errors, each with its line.
+function composeProblem(
+  path: string,
+  e: yaml.YAMLError | yaml.YAMLTypeError,
+): ComposeProblem {
+  const lead = "it is not valid YAML of the compose format: ";
+  if (e instanceof yaml.YAMLTypeError && e.errors.length > 0) {
+    const messages = e.errors.slice(0, maxProblemMessages).map(plainTypeName);
+    return {
+      path,
+      reason: lead + messages.join("; "),
+      messages,
+      more: e.errors.length - messages.length,
+    };
+  }
+  return { path, reason: lead + firstLine(e.message), messages: [], more: 0 };
+}
+
+// plainTypeName names what the Go type at the end of a mismatch message
+// stands for: "line 2: cannot unmarshal !!seq into map[string]*struct {...}"
+// reads "... into the mapping of services". The part before it is the
+// parser's own.
+function plainTypeName(message: string): string {
+  return message
+    .replace(
+      / into map\[string\]\*struct \{.*$/s,
+      " into the mapping of services",
+    )
+    .replace(/ into struct \{ Services .*$/s, " into a compose file")
+    .replace(/ into struct \{.*$/s, " into a service");
 }
 
 // readComposeFile reads a regular file of at most maxComposeBytes below root
@@ -490,6 +598,9 @@ interface RawService {
   image: string;
   file: string;
   definedIn: string;
+  // keys maps each key of `extends`, `env_file` and `profiles` that a
+  // definition used to the first file that used it.
+  keys: Map<"extends" | "env_file" | "profiles", string>;
   build: boolean;
   buildContext: string | null;
   command: ComposeCommand | null;

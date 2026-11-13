@@ -28,6 +28,14 @@ export const possibleInitService = "possible_init_service";
 export const composeFilesNotUsed = "compose_files_not_used";
 
 /**
+ * composeKeysNotFollowed is the code of the Limitation that names a compose
+ * service with the keys `extends`, `env_file` or `profiles`, or a compose file
+ * with a top-level `include`: the Run reads the file as written and does not
+ * follow these keys.
+ */
+export const composeKeysNotFollowed = "compose_keys_not_followed";
+
+/**
  * repeatRunIncomplete is the code of a Check that left a run out of its
  * comparison (tests.flaky, runtime.unhandled-rejections), and
  * suiteNotRepeated of one that did not run a Suite again.
@@ -59,6 +67,7 @@ export const reasonCodes = [
   "chart_dependencies_not_vendored",
   "check_could_not_run_on_some_files",
   composeFilesNotUsed,
+  composeKeysNotFollowed,
   "container_output_lost",
   "coverage_location_unavailable",
   "coverage_not_written",

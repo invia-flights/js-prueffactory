@@ -451,7 +451,12 @@ test("Services of several suites are merged with the worst status", () => {
     compose({ name: "idle", family: "redis", declared: "redis:8" }),
   ];
   proj.composeProblems = [
-    { path: "broken.yml", reason: "it is not valid YAML" },
+    {
+      path: "broken.yml",
+      reason: "it is not valid YAML",
+      messages: [],
+      more: 0,
+    },
   ];
   const p = planned({ check: fakeCheck({ status: StatusCompleted }) });
   const e = execResult(p, newExec(p));

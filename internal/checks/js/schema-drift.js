@@ -79,7 +79,13 @@ if (mode === "manifest") {
   for (const rel of walk(root)) files[rel] = sha256(path.join(root, rel));
   process.stdout.write(JSON.stringify({ files }));
 } else if (mode === "compare") {
-  const before = JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
+  // A UTF-8 byte order mark at the start of the manifest is no part of it.
+  const manifestText = fs.readFileSync(manifestPath, "utf8");
+  const before = JSON.parse(
+    manifestText.charCodeAt(0) === 0xfeff
+      ? manifestText.slice(1)
+      : manifestText,
+  ).files;
   const out = { changed: [], created: [] };
   let total = 0;
   for (const rel of walk(root)) {

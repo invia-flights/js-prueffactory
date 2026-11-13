@@ -31,6 +31,7 @@ import {
   tooLargeLimitation,
 } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
+import { countCommentSuppressions } from "./quality_suppressions_scan.ts";
 import { Turns } from "./turns.ts";
 
 export const qualitySuppressionsID = "quality.suppressions";
@@ -65,9 +66,11 @@ register(qualitySuppressionsID, qualitySuppressions);
 
 /**
  * suppressionKinds lists the kinds in report order. Group i + 1 of
- * suppressionRE is kind i. Closing and re-enabling forms such as
- * `eslint-enable`, `c8 ignore stop` and `jscpd:ignore-end` are not
- * Suppressions.
+ * suppressionRE is kind i for the first seventeen; the last two kinds are found
+ * only in the comments of JavaScript and TypeScript files (see
+ * quality_suppressions_scan.ts). Closing and re-enabling forms such as
+ * `eslint-enable`, `c8 ignore stop`, `biome-ignore-end` and
+ * `jscpd:ignore-end` are not Suppressions.
  */
 export const suppressionKinds: readonly string[] = [
   "eslint-disable",
@@ -87,6 +90,8 @@ export const suppressionKinds: readonly string[] = [
   "nosemgrep",
   "type-coverage:ignore-line",
   "type-coverage:ignore-next-line",
+  "eslint rule off",
+  "v8 ignore",
 ];
 
 /**
@@ -113,7 +118,66 @@ export const suppressionKinds: readonly string[] = [
 const suppressionRE =
   /(?:(?<!\/)\/\/+|\/\*+|<!--|#|^[\t\n\f\r ]*\*+)[\t\n\f\r ]*(?:(eslint-disable(?:-next-line|-line)?\b)|(biome-ignore(?:-all|-start)?\b)|(@ts-ignore\b)|(@ts-expect-error\b)|(@ts-nocheck\b)|(c8[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|start|file)\b)|(istanbul[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|if|else|file)\b)|(node:coverage[\t\n\f\r ]+(?:ignore[\t\n\f\r ]+next|disable)\b)|(gitleaks:allow\b)|(hadolint[\t\n\f\r ]+ignore[\t\n\f\r ]*=)|(shellcheck[\t\n\f\r ]+disable[\t\n\f\r ]*=)|(jscpd:ignore-start\b)|([sS\u017f][tT][rR][yY][kK\u212a][eE][rR][\t\n\f\r ]+[dD][iI][sS\u017f][aA][bB][lL][eE]\b)|(njsscan-ignore\b)|(nosemgrep\b)|(type-coverage:ignore-line\b)|(type-coverage:ignore-next-line\b))/g;
 
-/** countSuppressions returns the number of Suppressions of each kind in a file. */
+/**
+ * isScript reports whether a file is JavaScript or TypeScript, the files whose
+ * comments are told from their literals.
+ */
+function isScript(rel: string): boolean {
+  switch (toLower(pathExt(rel))) {
+    case ".js":
+    case ".mjs":
+    case ".cjs":
+    case ".jsx":
+    case ".ts":
+    case ".mts":
+    case ".cts":
+    case ".tsx":
+      return true;
+  }
+  return false;
+}
+
+/**
+ * countFileSuppressions returns the number of Suppressions of each kind in a
+ * file. A JavaScript or TypeScript file is read as comments: a directive
+ * counts only in a comment, and a block comment may span lines. Any other file,
+ * and a script that cannot be read to the end (a block comment or a template
+ * literal that is never closed), is read line by line.
+ *
+ * A mistake of the scanner must never hide a Suppression. The scanner drops a
+ * directive in a string or a regular expression only when it is sure of the
+ * file: when it had to guess (a string or regular expression without its
+ * closing character at the end of the line, a slash after a closing brace) the
+ * file counts, for each kind, the larger of the scanner's count and the line
+ * match's count.
+ */
+export async function countFileSuppressions(
+  rel: string,
+  data: Uint8Array,
+  turns: Turns,
+): Promise<Map<string, number>> {
+  if (isScript(rel)) {
+    const scanned = await countCommentSuppressions(goString(data), turns);
+    if (scanned !== null) {
+      if (!scanned.unsure) {
+        return scanned.counts;
+      }
+      const counts = scanned.counts;
+      for (const [kind, n] of countSuppressions(data)) {
+        if (n > (counts.get(kind) ?? 0)) {
+          counts.set(kind, n);
+        }
+      }
+      return counts;
+    }
+  }
+  return countSuppressions(data);
+}
+
+/**
+ * countSuppressions returns the number of Suppressions of each kind in a file,
+ * line by line.
+ */
 export function countSuppressions(data: Uint8Array): Map<string, number> {
   const counts = new Map<string, number>();
   for (const line of goString(data).split("\n")) {
@@ -243,7 +307,7 @@ async function runSuppressions(
     if (isBinary(data) || isProse(f.path)) {
       continue;
     }
-    for (const [kind, n] of countSuppressions(data)) {
+    for (const [kind, n] of await countFileSuppressions(f.path, data, turns)) {
       const key = kind + "\x00" + f.class;
       counts.set(key, (counts.get(key) ?? 0) + n);
     }

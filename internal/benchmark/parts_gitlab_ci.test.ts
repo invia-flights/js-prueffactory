@@ -32,6 +32,16 @@ describe("the GitLab CI part counts invalid files and broken references", () => 
       want: 12.5,
     },
     {
+      name: "needs on a hidden job, a ring of extends and a !reference to a missing job (spec 19, P16)",
+      build: (p) => {
+        p.add(c, "gitlab-ci.invalid-needs", true, atPath(".gitlab-ci.yml"));
+        p.add(c, "gitlab-ci.circular-extends", true, atPath(".gitlab-ci.yml"));
+        p.add(c, "gitlab-ci.unknown-reference", true, atPath(".gitlab-ci.yml"));
+      },
+      raw: 3,
+      want: 12.5,
+    },
+    {
       name: "a missing local include and an undeclared stage",
       build: (p) => {
         p.add(c, "gitlab-ci.include-missing", true, atPath(".gitlab-ci.yml"));
