@@ -7,6 +7,15 @@
 // Gates for this Check; under execution-v2 there are none, so the recorded
 // Gate flags are read as false (see withoutGates). It knew no in_documentation
 // either: the engine sets it, so the Check's own Findings carry false.
+// Spec 18 (finding P5) changed the sentence of gitlab-ci.schema: the Go build
+// said "so GitLab rejects the pipeline", the Check now says what it checked.
+// For those Findings the test states the new sentence itself and no longer
+// compares the fingerprint, which is made from the sentence (see restated);
+// everything else of the Finding is still compared as recorded. The entry
+// spec-inputs is dropped (spec 18, ticket 17): the Go build judged the header
+// of a file against the editor schema and read no configuration; the Check
+// judges no header and reads the jobs. cli/gitlab_ci_inputs.test.ts states
+// the answer for the same header.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -129,6 +138,44 @@ function withoutGates(findings: unknown): unknown {
   }));
 }
 
+const restatedMessages = new Map([
+  [
+    "The file does not match GitLab's CI schema, so GitLab rejects the pipeline.",
+    "The file does not match the GitLab CI schema that editors use (version 18.5.0).",
+  ],
+  [
+    "The file does not match GitLab's CI schema. Test data may be invalid on purpose, so this is only a note.",
+    "The file does not match the GitLab CI schema that editors use (version 18.5.0). Test data may be invalid on purpose, so this is only a note.",
+  ],
+]);
+
+interface RecordedFinding {
+  rule_id: string;
+  message: string;
+  fingerprint: { algorithm: string; value: string };
+}
+
+// restated returns the recorded Findings, where those of gitlab-ci.schema
+// that recorded the old sentence expect the new sentence, and no longer
+// compare their fingerprint: it must still be a hash and no longer the
+// recorded one, because the sentence is part of what it hashes.
+function restated(recorded: unknown, actual: unknown): unknown {
+  if (!Array.isArray(recorded) || !Array.isArray(actual)) {
+    return recorded;
+  }
+  const got = actual as RecordedFinding[];
+  return (recorded as RecordedFinding[]).map((f, i) => {
+    const now = restatedMessages.get(f.message);
+    const g = got[i];
+    if (f.rule_id !== "gitlab-ci.schema" || now === undefined || !g) {
+      return f;
+    }
+    assert.match(g.fingerprint.value, /^[0-9a-f]{64}$/);
+    assert.notEqual(g.fingerprint.value, f.fingerprint.value);
+    return { ...f, message: now, fingerprint: g.fingerprint };
+  });
+}
+
 // generated holds the cases whose files the oracle leaves out, built as the
 // generator builds them (zzBombs in gitlab-ci-oracle.go.txt).
 function generated(name: string): string | undefined {
@@ -213,9 +260,10 @@ describe("repository.gitlab-ci reports what the Go build reports", () => {
         v: unknown,
         shape: Parameters<typeof marshal>[1],
       ): unknown => JSON.parse(marshal(v, array(shape)));
+      const findings = json(res.findings ?? [], FindingShape);
       assert.deepEqual(
-        json(res.findings ?? [], FindingShape),
-        withoutGates(normalise(nullToEmpty(c.findings))),
+        findings,
+        restated(withoutGates(normalise(nullToEmpty(c.findings))), findings),
       );
       assert.deepEqual(
         json(res.limitations ?? [], LimitationShape),
