@@ -3,6 +3,7 @@
 // fetched and read is in registry_fetch.ts and registry_answers.ts.
 import { compareBytes, utf8Length } from "../gocompat/strings.ts";
 import { parseText } from "../gocompat/neturl.ts";
+import { classifyEntries } from "../lockfile/classify.ts";
 import { Entry, type Lock } from "../lockfile/lockfile.ts";
 import type { Manifest } from "../lockfile/manifest.ts";
 import { compareVersions, packageName } from "./security_dependencies_osv.ts";
@@ -32,10 +33,11 @@ function sortedKeys(lock: Lock): string[] {
 
 /**
  * lockedVersions lists the registry packages of a lockfile, one row per
- * name and version, in name and version order. Links, workspace folders and
- * entries that do not come from an http(s) registry (git and file sources)
- * are left out: the registry knows nothing about them, and they are no
- * unknowns.
+ * name and version, in name and version order. Links, local packages (the
+ * project's own folders, see classifyEntries) and entries that do not come
+ * from an http(s) registry (git and file sources) are left out: the registry
+ * knows nothing about them, a public package of the same name tells nothing
+ * about them, and they are no unknowns.
  *
  * A version is direct when the manifest names it: the root entry of the
  * lockfile and the manifest, when there is one, are both read. An alias
@@ -46,6 +48,7 @@ export function lockedVersions(
   manifest: Manifest | null,
 ): LockedVersion[] {
   const direct = directFolders(lock, manifest);
+  const classes = classifyEntries(lock);
   const rows = new Map<string, LockedVersion>();
   const order: LockedVersion[] = [];
   for (const key of sortedKeys(lock)) {
@@ -55,6 +58,7 @@ export function lockedVersions(
       key === "" ||
       e.link ||
       e.version === "" ||
+      classes.get(key) === "local" ||
       !fromRegistry(e)
     ) {
       continue;
@@ -153,7 +157,7 @@ export function validHost(s: string): boolean {
  * rejectedVersions lists, sorted, the registry entries of a lockfile whose
  * name or version is not valid (see validPackageName). lockedVersions leaves
  * them out; the registry-data step counts them as unknown, so they are never
- * read as fine.
+ * read as fine. A local package is no registry entry and is not listed.
  */
 export function rejectedVersions(lock: Lock): string[] {
   return rejected(lock, null);
@@ -173,8 +177,15 @@ export function rejectedDirectVersions(
 
 function rejected(lock: Lock, direct: Set<string> | null): string[] {
   const seen = new Set<string>();
+  const classes = classifyEntries(lock);
   for (const [key, e] of lock.packages) {
-    if (key === "" || e.link || e.version === "" || !fromRegistry(e)) {
+    if (
+      key === "" ||
+      e.link ||
+      e.version === "" ||
+      classes.get(key) === "local" ||
+      !fromRegistry(e)
+    ) {
       continue;
     }
     if (direct !== null) {

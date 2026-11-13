@@ -7,6 +7,8 @@ import * as gojson from "../gocompat/json.ts";
 import {
   lockedVersions,
   registryRequestPackages,
+  rejectedDirectVersions,
+  rejectedVersions,
   validHost,
 } from "./registry_data.ts";
 import {
@@ -105,4 +107,53 @@ test("a host must look like Go's host grammar to be named", () => {
   ] as const) {
     assert.equal(validHost(host), want, JSON.stringify(host));
   }
+});
+
+// A local package is the project's own code: the registry knows nothing about
+// it, and a public package of the same name tells nothing about it (spec 19,
+// finding X2).
+const localLockEntries = `
+	"node_modules/is-odd": {"version": "3.0.1", "resolved": "https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz", "integrity": "sha512-aaa"},
+	"node_modules/shared-lib": {"resolved": "libs/shared-lib", "link": true},
+	"libs/shared-lib": {"name": "shared-lib", "version": "1.0.0"},
+	"libs/unnamed": {"version": "2.0.0"},
+	"../outside/sibling": {"name": "sibling", "version": "1.2.3"},
+	"node_modules/linked": {"resolved": "libs/inner", "link": true},
+	"libs/inner": {"name": "inner-lib", "version": "0.1.0", "dev": true},
+	"libs/shared-lib/node_modules/nested": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/nested/-/nested-1.0.0.tgz", "integrity": "sha512-bbb"}`;
+const localRoot = `{"name": "x", "dependencies": {"is-odd": "^3.0.1", "shared-lib": "file:libs/shared-lib"}}`;
+
+test("a local package is not a locked version of the registry step, whatever name its entry carries", () => {
+  const lock = rootedLock(localRoot, localLockEntries);
+
+  const got = lockedVersions(lock, null);
+
+  assert.deepEqual(
+    got.map((v) => `${v.name}@${v.version}`),
+    ["is-odd@3.0.1", "nested@1.0.0"],
+  );
+  assert.deepEqual(
+    registryRequestPackages(got).map((p) => p.name),
+    ["is-odd", "nested"],
+  );
+});
+
+test("a local package is no rejected entry either: the Checks do not list it as unknown", () => {
+  const lock = rootedLock(localRoot, localLockEntries);
+
+  assert.deepEqual(rejectedVersions(lock), []);
+  assert.deepEqual(rejectedDirectVersions(lock, null), []);
+});
+
+test("an entry that records a download is a registry package wherever its key is", () => {
+  const lock = rootedLock(
+    localRoot,
+    `"libs/downloaded": {"name": "downloaded", "version": "1.0.0", "resolved": "https://registry.npmjs.org/downloaded/-/downloaded-1.0.0.tgz", "integrity": "sha512-ccc"},
+	"node_modules/shared-lib": {"resolved": "libs/downloaded", "link": true}`,
+  );
+
+  assert.deepEqual(
+    lockedVersions(lock, null).map((v) => `${v.name}@${v.version}`),
+    ["downloaded@1.0.0"],
+  );
 });

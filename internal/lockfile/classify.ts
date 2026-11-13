@@ -78,6 +78,24 @@ export function classifyEntries(lock: Lock): ReadonlyMap<string, EntryClass> {
 }
 
 /**
+ * localFolders is the keys of the local packages that are folders of the
+ * project: class "local" and a key that is not below a `node_modules` folder.
+ * An entry below `node_modules` is never in it, even when a link points at it
+ * and it records no `resolved` and no `integrity`: a Check that leaves
+ * entries out of what it examines uses this set, so a lockfile cannot hide a
+ * package that is installed under `node_modules` by making it look local.
+ */
+export function localFolders(lock: Lock): Set<string> {
+  const out = new Set<string>();
+  for (const [key, class_] of classifyEntries(lock)) {
+    if (class_ === "local" && !belowNodeModules(normalizedPath(key))) {
+      out.add(key);
+    }
+  }
+  return out;
+}
+
+/**
  * linkTarget is the lockfile key that a link entry points at: its `resolved`
  * path in the form npm writes keys (no `./`, no doubled or trailing slash,
  * `..` resolved), or null for an entry that is no link, a link without a
