@@ -4460,18 +4460,6 @@
    "compose": ""
   },
   {
-   "name": "directive",
-   "text": "%YAML 1.2\n---\na: 1\n",
-   "unmarshal": {
-    "error": "yaml: found incompatible YAML document"
-   },
-   "documents": {
-    "error": "yaml: found incompatible YAML document",
-    "value": []
-   },
-   "compose": "it is not valid YAML of the compose format: yaml: found incompatible YAML document"
-  },
-  {
    "name": "yaml 1.1 directive",
    "text": "%YAML 1.1\n---\na: 1\n",
    "unmarshal": {

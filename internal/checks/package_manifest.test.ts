@@ -148,7 +148,9 @@ test("a dependency missing from the lockfile is a Gate naming it", async (t) => 
 });
 
 test("a specifier that does not match the lockfile is a Gate", async (t) => {
-  // Go: TestASpecifierThatDoesNotMatchTheLockfileIsAGate
+  // Go: TestASpecifierThatDoesNotMatchTheLockfileIsAGate. Spec 18 (X1): the
+  // Check judges the locked version against the range, as npm ci does, so
+  // "actual" is the locked version, not the root entry's record.
   const res = await runManifest(t, {
     "package.json": `{"dependencies": {"a": "^2.0.0"}, "devDependencies": {"b": "~2.1.0"}}`,
     "package-lock.json": lock3,
@@ -156,7 +158,7 @@ test("a specifier that does not match the lockfile is a Gate", async (t) => {
   const got = byRule(res).get("lockfile-specifier-mismatch");
   assert.equal(got?.length, 1);
   assert.ok(got[0]?.gate);
-  assert.deepEqual([got[0].expected, got[0].actual], ["^2.0.0", "^1.0.0"]);
+  assert.deepEqual([got[0].expected, got[0].actual], ["^2.0.0", "1.2.0"]);
 });
 
 test("a missing lockfile is a warning, not a Gate", async (t) => {

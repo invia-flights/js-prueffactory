@@ -1052,7 +1052,10 @@ function process_directives(
           token.start_mark,
         );
       }
-      if (token.major !== 1 || token.minor !== 1) {
+      // go-yaml reads only %YAML 1.1. The Checks only ask whether a file
+      // parses, and the scanner reads a YAML 1.2 document with the same
+      // rules, so %YAML 1.2 is read as well (spec 18, P3).
+      if (token.major !== 1 || (token.minor !== 1 && token.minor !== 2)) {
         return set_parser_error(
           parser,
           "found incompatible YAML document",
