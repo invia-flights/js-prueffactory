@@ -15,6 +15,7 @@ import { redacted } from "../checks/cut_redacted.ts";
 import { cutUTF8, utf8Length } from "../gocompat/strings.ts";
 import type { Logger } from "../progress/progress.ts";
 import type { Redactor } from "../redact/redact.ts";
+import { controlAndFormat } from "../resultset/hidden_characters.ts";
 import {
   MaxProjectTextBytes,
   MaxTrustedTextBytes,
@@ -24,9 +25,6 @@ import {
 
 // Line breaks of every kind: the ones that end a line in text.
 const lineBreaks = /\r\n|[\n\r\v\f\x85\u{2028}\u{2029}]/gu;
-// What is dropped: control characters (Cc) and format characters (Cf), which
-// hold the bidi controls and the zero-width characters.
-const controlAndFormat = /[\p{Cc}\p{Cf}]/gu;
 // What project text loses: control characters except line breaks and tabs.
 // eslint-disable-next-line no-control-regex
 const controlsButBreaksAndTabs = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/gu;

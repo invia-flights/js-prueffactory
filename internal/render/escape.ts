@@ -4,18 +4,13 @@
 
 import {
   fields,
-  isControl,
   isSpace,
   trim,
   trimRight,
   trimSpace,
 } from "../gocompat/strings.ts";
+import { hiddenCharacter } from "../resultset/hidden_characters.ts";
 import { longestBacktickRun, quote } from "../resultset/quote.ts";
-
-// invisible is a character a reader cannot see and a program can: the Unicode
-// format class Cf (bidi controls, zero-width characters, the byte order mark,
-// the soft hyphen) and the line and paragraph separators U+2028 and U+2029.
-const invisible = /^[\p{Cf}\u2028\u2029]$/u;
 
 /**
  * clean removes control characters other than tab and newline, the format
@@ -32,7 +27,7 @@ export function clean(s: string): string {
       out += ch;
     } else if (c >= 0xd800 && c <= 0xdfff) {
       out += "\ufffd";
-    } else if (!isControl(c) && !invisible.test(ch)) {
+    } else if (!hiddenCharacter.test(ch)) {
       out += ch;
     }
   }
