@@ -14,12 +14,13 @@ import {
   jsonFileEntryOf,
 } from "./json_comments.ts";
 import { decodeRune } from "../gocompat/utf8.ts";
-import { ruleJSONWithComments } from "./names.ts";
+import { ruleJSONWithComments, ruleTemplatedYAML } from "./names.ts";
+import { errorLineHoldsMarker } from "./templated_yaml.ts";
 import * as yaml from "../yamlv3/yaml.ts";
 
 export const ruleInvalidJSON = "invalid-json";
 export const ruleInvalidYAML = "invalid-yaml";
-export { ruleJSONWithComments };
+export { ruleJSONWithComments, ruleTemplatedYAML };
 
 /**
  * ParseError is where and why a file does not parse. A zero line or column
@@ -112,7 +113,12 @@ export function decodeYAMLDocuments(data: Uint8Array): {
       }
       return {
         docs,
-        error: yamlParseError(data, err.message, err.onFirstLine),
+        error: yamlParseError(
+          data,
+          err.message,
+          err.onFirstLine,
+          err.problemLine,
+        ),
       };
     }
     if (doc === null) {
@@ -127,11 +133,17 @@ export function decodeYAMLDocuments(data: Uint8Array): {
  * onFirstLine says the parser put the error on the first line of the file
  * but the text names no line (go-yaml counts lines from zero and leaves a
  * zero out): the error then has line 1 (spec 18, P3).
+ *
+ * An error whose line holds a template marker (`{%` or an unquoted `{{`) has
+ * the rule templated-yaml instead (spec 19, P16). The line that is looked at
+ * is the one where the parser stopped (problemLine, when it knows it), which
+ * for many errors is one line below the line the message names.
  */
 export function yamlParseError(
   data: Uint8Array,
   text: string,
   onFirstLine = false,
+  problemLine = 0,
 ): ParseError {
   let msg = text.startsWith("yaml: ") ? text.slice("yaml: ".length) : text;
   let line = 0;
@@ -151,7 +163,12 @@ export function yamlParseError(
       msg = `${msg} (U+${r.toString(16).toUpperCase().padStart(4, "0")})`;
     }
   }
-  return { rule: ruleInvalidYAML, line, column, message: msg };
+  const markerLine = problemLine > 0 ? problemLine : line;
+  const rule =
+    markerLine > 0 && errorLineHoldsMarker(data, markerLine)
+      ? ruleTemplatedYAML
+      : ruleInvalidYAML;
+  return { rule, line, column, message: msg };
 }
 
 /**

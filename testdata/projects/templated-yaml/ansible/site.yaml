@@ -1,0 +1,5 @@
+- hosts: all
+  tasks:
+    - name: install the package
+      ansible.builtin.debug:
+        msg: {{ package }}-{{ version }}

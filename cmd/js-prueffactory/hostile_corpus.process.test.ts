@@ -917,6 +917,63 @@ const runs: readonly RunCase[] = [
     },
   },
   {
+    name: "P16: a 15 MiB YAML file with a template marker on every line is a templated file, found on its first line",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/app.yaml": repeated("key: {{ value }}-{{ other }}\n", 15 << 20),
+    },
+    only: "artifacts.structured",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "artifacts.structured").status,
+        "completed",
+      );
+      assert.deepEqual(
+        report.findings.map((f) => f.rule_id),
+        ["templated-yaml"],
+      );
+      assert.ok(
+        report.limitations.some(
+          (l) => l.reason_code === "templated_files_not_examined",
+        ),
+      );
+    },
+  },
+  {
+    name: "P16: a 15 MiB block scalar full of markers above a syntax error on a line without one stays invalid-yaml",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      // In Test data, so that the Gate does not end the Run with exit code 1.
+      "testdata/app.yaml": `text: |\n${repeated("  {% if x %} {{ y }}\n", 15 << 20)}bad:\n\t- x\n`,
+    },
+    only: "artifacts.structured",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "artifacts.structured").status,
+        "completed",
+      );
+      assert.deepEqual(
+        report.findings.map((f) => f.rule_id),
+        ["invalid-yaml"],
+      );
+    },
+  },
+  {
+    name: "P16: a single 15 MiB line of template openers is read once",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "deploy/app.yaml": `a: ${repeated("{{ ", 15 << 20)}\n`,
+    },
+    only: "artifacts.structured",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "artifacts.structured").status,
+        "completed",
+      );
+      assert.equal(report.findings.length, 1, JSON.stringify(report.findings));
+    },
+  },
+  {
     name: "P4: a .gitlab-ci.yml of 20,000 documents reads two at most and counts the rest",
     files: {
       "package.json": JSON.stringify({ name: "demo" }),

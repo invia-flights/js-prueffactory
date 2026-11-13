@@ -30,7 +30,11 @@ import {
   ruleOf,
   type Measure,
 } from "./parts.ts";
-import { ruleExclusiveTests, ruleJSONWithComments } from "../checks/names.ts";
+import {
+  ruleExclusiveTests,
+  ruleJSONWithComments,
+  ruleTemplatedYAML,
+} from "../checks/names.ts";
 import { checkFlaky, measureFlakyTests } from "./parts_flaky.ts";
 import { checkSchemaDrift, measureSchemaDrift } from "./parts_schema_drift.ts";
 import {
@@ -212,7 +216,7 @@ export const parts: readonly PartDef[] = [
   def({ id: "syntax", label: "Syntax", area: areaValidity, checks: [checkSyntax], x50: 1, unit: "files",
     measure: measureFiles(notInTestData) }),
   def({ id: "structured_files", label: "Structured files", area: areaValidity, checks: [checkStructured], x50: 1, unit: "files",
-    measure: measureFiles((f) => !f.in_test_data && f.rule_id !== ruleJSONWithComments) }),
+    measure: measureFiles((f) => !f.in_test_data && f.rule_id !== ruleJSONWithComments && f.rule_id !== ruleTemplatedYAML) }),
   def({ id: "openapi", label: "OpenAPI", area: areaValidity, checks: [checkAPILint], x50: 2, unit: "hits",
     measure: measureDampedHits((f) => isError(f) && !f.in_test_data) }),
   def({ id: "json_schema", label: "JSON Schema", area: areaValidity, checks: [checkSchema], x50: 2, unit: "schemas",
