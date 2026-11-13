@@ -1,0 +1,7 @@
+{
+  // A shared base that the tsconfig files extend: TypeScript reads it with
+  // comments and trailing commas whatever its name is.
+  "compilerOptions": {
+    "strict": true,
+  },
+}

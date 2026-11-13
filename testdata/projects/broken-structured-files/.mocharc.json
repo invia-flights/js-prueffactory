@@ -1,0 +1,4 @@
+{
+  // Mocha removes comments from this file before it parses it (no trailing comma).
+  "spec": "test/**/*.js"
+}

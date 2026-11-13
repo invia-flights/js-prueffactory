@@ -19,6 +19,10 @@ import {
   parseCruiseResult,
 } from "./modules_cycles.ts";
 import { packageFolder } from "./eslint_run.ts";
+import {
+  selfImportCruiseOutput,
+  selfImportPackage,
+} from "./self_import.testutil.ts";
 import { typesInput } from "./types.testutil.ts";
 
 const rules = join(import.meta.dirname, "config", "depcruise.json");
@@ -83,6 +87,61 @@ test("the helper with the Check's rules finds a cycle and an import of a package
     (l) => l.reason_code === "imports_not_resolved",
   );
   assert.match(unresolved?.message ?? "", /left-pad-not-declared/);
+});
+
+// A module that imports itself (spec gates-only-for-real-defects, ticket 15,
+// finding Q2): the pinned cruiser reports a cycle of one member for the
+// CommonJS, the ES module and the folder-index form, the stored fixture is
+// what it prints today, and the Check's reader returns one Finding for each
+// module and the Finding of the ring of two.
+test("the helper reports a module that imports itself in three forms and the real reader returns one Finding for each", async (t) => {
+  const input = typesInput(t, selfImportPackage());
+  const [targets, held] = cruiseTargets(input.context);
+
+  const answer = runHelper(
+    t,
+    "depcruise.js",
+    JSON.stringify({
+      depcruise: join(
+        toolsetModules(),
+        "dependency-cruiser",
+        "bin",
+        "dependency-cruiser.mjs",
+      ),
+      config: rules,
+      root: packageFolder(input),
+      files: targets,
+    }),
+  );
+  assert.equal(answer.status, 0, answer.stderr);
+  assert.deepEqual(
+    JSON.parse(answer.stdout.toString("utf8")),
+    JSON.parse(selfImportCruiseOutput()),
+    "the fixture of depcruise-<version>-self-import.json is what the pinned cruiser prints",
+  );
+  const out = parseCruiseResult(answer.stdout);
+  assert.deepEqual(
+    out.violations.map((v) => v.cycle.length).sort(),
+    [1, 1, 1, 2],
+  );
+
+  const res = interpretCycles(
+    input,
+    out,
+    held,
+    await cyclesEntryPoints(new AbortController().signal, input, targets),
+  );
+  assert.equal(res.status, "completed", res.reason);
+  const alone = (res.findings ?? []).filter((f) => f.locations.length === 1);
+  assert.deepEqual(
+    alone.map((f) => [f.rule_id, f.locations[0]?.path, f.message]),
+    [
+      ["circular-import", "src/esm.mjs", "The module imports itself."],
+      ["circular-import", "src/lib/index.js", "The module imports itself."],
+      ["circular-import", "src/service.js", "The module imports itself."],
+    ],
+  );
+  assert.equal(res.findings?.length, 4, "and the ring of two modules");
 });
 
 test(
