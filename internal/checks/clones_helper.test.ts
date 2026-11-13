@@ -136,7 +136,7 @@ void test("a jscpd that fails keeps being a group error, with its output", (t) =
   const [source] = runClonesHelper(t, "", 3).groups;
   assert.equal(source?.unreadable, undefined);
   assert.equal(typeof source?.error, "string");
-  assert.notEqual(source.error, "");
+  assert.notEqual(source?.error, "");
 });
 
 // --- js/depcruise.js ---
