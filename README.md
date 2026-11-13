@@ -222,7 +222,9 @@ Without a Dockerfile, the package runs in the full Debian `node:<major>` image, 
 
 ### How the project's tests run
 
-The tool reads `scripts.test` from `package.json` and runs the same runner with the same arguments. Without a test script, a `.mocharc.*` file means Mocha with that config.
+The tool reads `scripts.test` from `package.json` and runs the same runner with the same arguments. Without a test script, a `.mocharc.*` file or a `mocha` key in `package.json` means Mocha with that config.
+
+The tool runs the `test` script only. A package with no usable `test` script (none, or npm's placeholder) and no Mocha config is searched for a runner in three more places: the runner word of every other script, the config files of the named runners (`jest.config.*`, `vitest.config.*`, `ava.config.*`, `karma.conf.*`, `playwright.config.*`, `cypress.config.*`, `jasmine.json`, `.taprc`) and the `jest` key of `package.json`. A runner found there makes `tests.existing` `unsupported`, and the other Checks that need a test command show the same state and reason. For Jest, Vitest or another runner the tool does not run, the reason code is `test_runner_unsupported` and the reason names the runner and the place, for example "Jest, in the script test:unit". For Mocha or `node --test` in a script other than `test`, the reason code is `test_script_missing`, and the reason says that the tool runs the `test` script only and names every script that holds a runner. The tool runs none of these scripts. A package with a usable `test` script is read as before, whatever its other scripts hold; a package with no runner anywhere stays `not_applicable`.
 
 - `mocha …` and `node --test …` are recognized, also behind `VAR=value`, `cross-env`, `c8` or `nyc`.
 - A chain joined by `&&`, including `npm run <script>` steps up to 5 levels deep, becomes one Suite per runner step. Every Suite runs, even after an earlier one fails, each in its own container with fresh Services. A step that runs `eslint` or `biome` is left to `lint.existing`.

@@ -115,6 +115,9 @@ export class Package {
   // mochaDependency is true when `mocha` is in the manifest's
   // `dependencies` or `devDependencies`. Use usesMocha for the decision.
   mochaDependency = false;
+  // mochaKey is true when the manifest has a `mocha` key that holds an
+  // object: a Mocha config, like a `.mocharc.*` file.
+  mochaKey = false;
   // generatorScripts are the scripts schema.drift runs, in name order.
   generatorScripts: GeneratorScript[] = [];
   // serviceRefs lists the compose Services the Run does not start that the
