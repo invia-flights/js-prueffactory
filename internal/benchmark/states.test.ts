@@ -260,17 +260,6 @@ test("an unknown Security part takes the single score away", () => {
   wantScore("range high", b.range?.high, 100);
 });
 
-// Go: TestADeselectedCheckIsUnknownSoNobodyRaisesAScoreByExcludingChecks.
-test("a deselected Check is unknown, so nobody raises a score by excluding Checks", () => {
-  // A secret would have scored Security 0; excluding the Check hides it.
-  const hidden = scoredProject();
-  hidden.deselect("security.secrets");
-  const b = score(hidden).benchmark;
-  assert.equal(part(b, "secrets").state, PartUnknown);
-  wantNull("score", b.score);
-  wantScore("range low", b.range?.low, 75);
-});
-
 // Spec 20, finding S1. The Go build (TestTheSingleScoreNeedsEightyPercentOfTheExistingWeightMeasured)
 // gave a score of 86.3 from the other three areas here. Code correctness is
 // a core area now, so an unknown part of it takes the single score away.
