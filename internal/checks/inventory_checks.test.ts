@@ -462,6 +462,35 @@ test("njsscan-ignore and nosemgrep comments are suppressions", async (t) => {
   );
 });
 
+test("type-coverage ignore comments are Suppressions of their own two kinds", async (t) => {
+  const root = project(t, {
+    "package.json": '{"name":"p"}',
+    "src/app.ts":
+      "// type-coverage:ignore-next-line\n" +
+      "const a: any = 1;\n" +
+      "const b: any = 2; // type-coverage:ignore-line\n" +
+      "/* type-coverage:ignore-line */\n" +
+      "// type-coverage:ignore-lines\n" +
+      "// type-coverage:ignore-next-lines\n" +
+      "const s = 'a type-coverage:ignore-line in a string is not a comment';\n",
+    "test/app.test.ts":
+      "// type-coverage:ignore-next-line\nconst c: any = 3;\n",
+  });
+
+  const got = suppressionCounts(
+    inventoryOf(await runNativeCheck("quality.suppressions", root)),
+  );
+
+  assert.deepEqual(
+    got,
+    new Map([
+      ["type-coverage:ignore-line in source", 2],
+      ["type-coverage:ignore-next-line in source", 1],
+      ["type-coverage:ignore-next-line in test_code", 1],
+    ]),
+  );
+});
+
 test("suppression comments match as RE2 does: its white space, its case folding and in linear time", async (t) => {
   const root = project(t, {
     // \v and U+00A0 are no white space for RE2's \s; Kelvin sign and long s fold in (?i:).
