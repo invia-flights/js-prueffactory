@@ -696,3 +696,54 @@ test("the environment of every service is kept, started or not, interpolated fro
     ],
   );
 });
+
+test("a service says which folder it builds and which file gave its command", () => {
+  const p = project({
+    "package.json": "{}",
+    "compose.yaml": `services:
+  short:
+    build: ./services/api/
+    command: node a.js
+  long:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    entrypoint: ["node"]
+  quoted:
+    build: "."
+  remote:
+    build: https://example.invalid/repo.git
+  variable:
+    build: \${CONTEXT}
+  outside:
+    build: ../elsewhere
+  absolute:
+    build: /srv/app
+  none:
+    image: redis:7
+`,
+    "compose.override.yaml": `services:
+  long:
+    command: server.js
+`,
+  });
+
+  const contexts = Object.fromEntries(
+    p.services.map((s) => [s.name, s.buildContext]),
+  );
+  assert.deepEqual(contexts, {
+    absolute: null,
+    long: ".",
+    none: null,
+    outside: null,
+    quoted: ".",
+    remote: null,
+    short: "services/api",
+    variable: null,
+  });
+  const long = serviceOf(p, "long");
+  assert.equal(long.entrypointFile, "compose.yaml");
+  assert.equal(long.commandFile, "compose.override.yaml");
+  assert.equal(serviceOf(p, "short").commandFile, "compose.yaml");
+  assert.equal(serviceOf(p, "none").commandFile, "");
+});

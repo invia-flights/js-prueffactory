@@ -55,6 +55,7 @@ import {
 } from "./modules_entrypoints.ts";
 import {
   deploymentEntryPoints,
+  processFileReader,
   projectDeploymentCommands,
   type StartedEntry,
   startScriptEntryPoints,
@@ -468,10 +469,12 @@ export async function cyclesEntryPoints(
     unresolved: [],
   };
   const known = new Set(entries.files);
+  const processFile = processFileReader(input.snapshotDir, pkg.path);
   const script = startScriptEntryPoints(
     manifest,
     input.manifestPath(),
     cruised,
+    processFile,
   );
   for (const f of script.files) {
     if (!known.has(f)) {
@@ -485,6 +488,7 @@ export async function cyclesEntryPoints(
     pkg.path,
     manifest,
     cruised,
+    processFile,
   );
   for (const s of deployed.started) {
     if (!known.has(s.file)) {
