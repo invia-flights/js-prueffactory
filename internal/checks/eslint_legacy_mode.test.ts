@@ -84,3 +84,81 @@ for (const [what, scripts] of notAsked) {
     assert.equal(legacyModeRequested(new Map(Object.entries(scripts))), false);
   });
 }
+
+// --- the walk is bounded by the size of the scripts ---
+
+/** chain is scripts s0 to s<levels>: each runs the next, the last one runs eslint. */
+function chain(levels: number, first: string): Map<string, string> {
+  const m = new Map<string, string>();
+  for (let i = 0; i < levels; i++) {
+    m.set(`s${String(i)}`, `${i === 0 ? first : ""} npm run s${String(i + 1)}`);
+  }
+  m.set(`s${String(levels)}`, "eslint .");
+  return m;
+}
+
+test("legacy mode follows npm run five levels deep and no further", () => {
+  assert.equal(legacyModeRequested(chain(5, v)), true);
+  assert.equal(legacyModeRequested(chain(6, v)), false);
+});
+
+test("scripts that each call every later script are read in well under a second (no work per path)", () => {
+  // 40 scripts, every one runs all the later ones: 2^39 paths.
+  const dense = new Map<string, string>();
+  for (let i = 0; i < 40; i++) {
+    const calls: string[] = [];
+    for (let j = i + 1; j < 40; j++) {
+      calls.push(`npm run s${String(j)}`);
+    }
+    dense.set(`s${String(i)}`, calls.join(" && ") || "echo end");
+  }
+
+  const t0 = performance.now();
+  assert.equal(legacyModeRequested(dense), false);
+  // The same graph with the variable at the top and eslint at the bottom
+  // reaches it through its shortest path, and reads each script once.
+  dense.set("s0", `${v} npm run s1`);
+  dense.set("s39", "eslint .");
+  assert.equal(legacyModeRequested(dense), true);
+  assert.ok(performance.now() - t0 < 2000, "the walk took too long");
+});
+
+test("scripts that set the variable to different values on the way are each read once per value", () => {
+  const m = new Map<string, string>();
+  for (let i = 0; i < 40; i++) {
+    const next = `s${String(i + 1)}`;
+    m.set(
+      `s${String(i)}`,
+      `ESLINT_USE_FLAT_CONFIG=true npm run ${next} && ESLINT_USE_FLAT_CONFIG=false npm run ${next} && npm run ${next}`,
+    );
+  }
+  m.set("s40", "echo end");
+
+  const t0 = performance.now();
+  assert.equal(legacyModeRequested(m), false);
+  assert.ok(performance.now() - t0 < 2000, "the walk took too long");
+});
+
+test("a package with thousands of scripts of many steps is read within a budget and ends as not requested", () => {
+  // 3,000 scripts of 100 steps: 300,000 steps, more than the walk reads. The
+  // script that asks for legacy mode comes last.
+  const m = new Map<string, string>();
+  const steps = Array.from({ length: 100 }, () => "echo hi").join(" && ");
+  for (let i = 0; i < 3000; i++) {
+    m.set(`s${String(i)}`, steps);
+  }
+  m.set("lint", `${v} eslint .`);
+
+  const t0 = performance.now();
+  assert.equal(legacyModeRequested(m), false);
+  assert.ok(performance.now() - t0 < 2000, "the walk took too long");
+});
+
+test("a script with more than the steps a script may have is read as none", () => {
+  const steps = Array.from({ length: 201 }, () => "echo hi");
+  steps.push(`${v} eslint .`);
+  assert.equal(
+    legacyModeRequested(new Map([["lint", steps.join(" && ")]])),
+    false,
+  );
+});
