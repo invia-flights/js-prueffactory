@@ -454,7 +454,11 @@ export async function execute(
   r.log.print(`running ${p.entry.id} in ${p.context.id} (${p.context.path})`);
   const started = new Date();
   const startedMono = performance.now();
-  const limit = timeLimit(p.entry.id, r.limits);
+  const limit = timeLimit(
+    p.entry.id,
+    r.limits,
+    p.context.package?.tests?.suites.length,
+  );
   const own = withTimeout(budget, limit);
   let res: Result;
   try {

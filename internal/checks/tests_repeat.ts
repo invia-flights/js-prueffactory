@@ -7,7 +7,7 @@
 // in the package's Working copy, one after another.
 import { isDeadline, withTimeout } from "../gocompat/context.ts";
 import { join } from "../gocompat/path.ts";
-import { type Duration, minute } from "../gocompat/time.ts";
+import { type Duration, millisecond } from "../gocompat/time.ts";
 import { fingerprintWithSuite } from "../resultset/fingerprint.ts";
 import {
   type Finding,
@@ -34,28 +34,13 @@ import { testsExistingID } from "./tests_existing.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /**
- * SuiteRunTimeout is the time limit of one run of a suite, a repeat run
- * included. It is bounded by what is left of the Budget.
+ * repeatRunLimit is the time limit of one repeat run of the suite the Input
+ * is bound to: the limit of a Suite run of the Run's table of limits, like
+ * the first run of the suite has. It is bounded by what is left of the
+ * Budget.
  */
-export const SuiteRunTimeout: Duration = 30n * minute;
-
-let repeatRunTimeout: Duration = SuiteRunTimeout;
-
-/**
- * useRepeatRunTimeout shortens the time limit of a repeat run (Go: tests
- * assign repeatRunTimeout) and returns the function that restores it.
- */
-export function useRepeatRunTimeout(d: Duration): () => void {
-  const old = repeatRunTimeout;
-  repeatRunTimeout = d;
-  return () => {
-    repeatRunTimeout = old;
-  };
-}
-
-/** currentRepeatRunTimeout is the time limit a repeat run has now. */
-export function currentRepeatRunTimeout(): Duration {
-  return repeatRunTimeout;
+export function repeatRunLimit(input: Input): Duration {
+  return BigInt(input.limits.suiteRunMs) * millisecond;
 }
 
 /** RepeatRun says what a further run of a suite differs in. */
@@ -138,7 +123,7 @@ export async function runRepeat(
   input: Input,
   r: RepeatRun,
 ): Promise<[Result, RepeatEnd]> {
-  const rctx = withTimeout(signal, repeatRunTimeout);
+  const rctx = withTimeout(signal, repeatRunLimit(input));
   let res: Result;
   let rAborted: boolean;
   try {
