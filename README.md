@@ -368,7 +368,7 @@ Run `list-checks` for the Catalog and what applies to a project. The Gate column
 | `types.javascript` | Type errors TypeScript finds through JSDoc and `.d.ts` files | TypeScript | no |
 | `types.strictness` | Type coverage of Source code, errors that only strict mode adds | TypeScript, type-coverage | no |
 | `quality.unused` | Unused files, exports and dependencies, unresolved imports | Knip | no |
-| `modules.cycles` | Circular imports, devDependencies reached from production entry points | dependency-cruiser | no |
+| `modules.cycles` | Circular imports (a module that imports itself is reported too), devDependencies reached from production entry points | dependency-cruiser | no |
 | `quality.clones` | Duplicated code | jscpd | no |
 | `quality.metrics` | Complexity and length per function in Source code | ESLint, eslint-plugin-sonarjs | no |
 | `quality.size` | Lines per File class (Documentation counts as its own class), the largest files | native | no |
