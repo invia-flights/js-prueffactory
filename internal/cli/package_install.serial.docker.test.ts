@@ -264,6 +264,12 @@ test("a failing lifecycle script is the project's fault and a Gate", async (t) =
   assert.equal(findings.length, 1);
   assert.equal(findings[0]?.gate, true);
   assert.equal(findings[0].rule_id, "lifecycle-script-failed");
+  // X3: the message names the script that failed. npm writes no error block
+  // for a root script, so the second step names the event itself.
+  assert.ok(
+    findings[0].message.includes("The script `preinstall` failed."),
+    findings[0].message,
+  );
   const text = findings[0].evidence[0]?.text ?? "";
   // The failing `preinstall` of the root package runs in the second step:
   // npm names the script or says that the command failed, and the log of
