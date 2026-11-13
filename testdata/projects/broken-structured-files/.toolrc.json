@@ -1,0 +1,4 @@
+{
+  // An invented tool, not in the table: valid JSON only without this comment.
+  "level": "strict"
+}
