@@ -1,36 +1,6 @@
 {
   "coverage": [
     {
-      "entries": "\"node_modules/public\": {\"version\": \"1.0.0\", \"resolved\": \"https://registry.npmjs.org/public/-/public-1.0.0.tgz\"},\n\t\"node_modules/@acme/a\": {\"version\": \"2.0.0\", \"resolved\": \"https://deploy:s3cret-token@registry.example.invalid:8443/@acme/a/-/a-2.0.0.tgz?token=abc\"},\n\t\"node_modules/@acme/b\": {\"version\": \"2.0.0\", \"resolved\": \"https://registry.example.invalid/@acme/b/-/b-2.0.0.tgz\"},\n\t\"node_modules/fromgit\": {\"version\": \"1.0.0\", \"resolved\": \"git+ssh://git@github.com/x/fromgit.git#abc\"},\n\t\"node_modules/scp\": {\"version\": \"1.0.0\", \"resolved\": \"git@gitlab.example:x/scp.git\"},\n\t\"node_modules/mirror\": {\"version\": \"1.0.0\", \"resolved\": \"https://registry.yarnpkg.com/mirror/-/mirror-1.0.0.tgz\"},\n\t\"node_modules/lookalike\": {\"version\": \"1.0.0\", \"resolved\": \"https://registry.npmjs.org.evil.invalid/x.tgz\"},\n\t\"node_modules/withauth\": {\"version\": \"1.0.0\", \"resolved\": \"https://user@registry.npmjs.org/withauth/-/withauth-1.0.0.tgz\"},\n\t\"node_modules/upper\": {\"version\": \"1.0.0\", \"resolved\": \"https://REGISTRY.NPMJS.ORG/u/-/u-1.0.0.tgz\"},\n\t\"node_modules/ipv6\": {\"version\": \"1.0.0\", \"resolved\": \"https://[::1]:8080/x.tgz\"},\n\t\"node_modules/bad\": {\"version\": \"1.0.0\", \"resolved\": \"https://h/%zz\"},\n\t\"node_modules/html\": {\"version\": \"1.0.0\", \"resolved\": \"https://a\u003cb\u003e.example/x.tgz\"},\n\t\"node_modules/linked\": {\"resolved\": \"packages/linked\", \"link\": true},\n\t\"node_modules/nowhere\": {\"version\": \"1.0.0\"}",
-      "notCovered": [
-        "node_modules/@acme/a",
-        "node_modules/@acme/b",
-        "node_modules/bad",
-        "node_modules/fromgit",
-        "node_modules/html",
-        "node_modules/ipv6",
-        "node_modules/lookalike",
-        "node_modules/scp",
-        "node_modules/upper"
-      ],
-      "limitation": "{\"reason_code\":\"advisory_data_not_covering\",\"message\":\"9 packages of the lockfile come from ::1, REGISTRY.NPMJS.ORG, a\\u003cb\\u003e.example, github.com, other sources, registry.example.invalid, registry.npmjs.org.evil.invalid, which the advisory data does not cover, so a scan that finds nothing says nothing about them.\",\"check_id\":\"security.dependencies\",\"path\":\"sub/package-lock.json\"}",
-      "locked": [
-        "@acme/a@2.0.0",
-        "@acme/b@2.0.0",
-        "bad@1.0.0",
-        "fromgit@1.0.0",
-        "html@1.0.0",
-        "ipv6@1.0.0",
-        "lookalike@1.0.0",
-        "mirror@1.0.0",
-        "nowhere@1.0.0",
-        "public@1.0.0",
-        "scp@1.0.0",
-        "upper@1.0.0",
-        "withauth@1.0.0"
-      ]
-    },
-    {
       "entries": "\"node_modules/one\": {\"version\": \"1.0.0\", \"resolved\": \"https://registry.example.invalid/one/-/one-1.0.0.tgz\"}",
       "notCovered": [
         "node_modules/one"

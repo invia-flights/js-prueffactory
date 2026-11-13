@@ -156,6 +156,27 @@ const bodySchema: json.Schema = {
 // once, however many Checks read it.
 export const parseCount = { lockfiles: 0 };
 
+// unsupportedLockfileVersion is the error parseLock throws for a readable
+// lockfile whose version is not 2 or 3, or null for any other lockfile: of a
+// supported version, or one whose version cannot be read (parseLock then
+// fails with the text of the problem). It reads the version alone, not the
+// packages, and counts no parse.
+export function unsupportedLockfileVersion(
+  data: Uint8Array,
+): UnsupportedVersionError | null {
+  try {
+    const head = decode(trimBOM(data), headSchema) as {
+      lockfileVersion: bigint | null;
+    };
+    const version = head.lockfileVersion;
+    return version === null || version === 2n || version === 3n
+      ? null
+      : new UnsupportedVersionError(version);
+  } catch {
+    return null;
+  }
+}
+
 // parseLock reads an npm lockfile. It throws a SyntaxError for a broken
 // document and an UnsupportedVersionError for any version other than 2 or 3.
 export function parseLock(data: Uint8Array): Lock {

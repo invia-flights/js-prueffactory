@@ -167,15 +167,21 @@ test("sets with a remote include are found, including through local includes", (
   });
   const remote = new Map(
     composeSets(proj).map((set) => [
-      set.files[0],
+      set.files.join(" + "),
       composeRemoteIncludes(input, set),
     ]),
   );
   assert.deepEqual(remote.get("compose.yaml"), [
     { file: "parts/db.yaml", value: "https://example.test/shared.git" },
   ]);
-  assert.equal(remote.get("compose.ci.yaml")?.length, 1);
-  assert.deepEqual(remote.get("compose.dev.yaml"), []);
+  // A set with the base file below it holds the base file's remote include too.
+  assert.deepEqual(remote.get("compose.yaml + compose.ci.yaml"), [
+    { file: "parts/db.yaml", value: "https://example.test/shared.git" },
+    { file: "compose.ci.yaml", value: "oci://registry.example.test/stack:1" },
+  ]);
+  assert.deepEqual(remote.get("compose.yaml + compose.dev.yaml"), [
+    { file: "parts/db.yaml", value: "https://example.test/shared.git" },
+  ]);
 });
 
 test("a remote include Limitation quotes only values that look like addresses", () => {

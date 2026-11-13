@@ -136,3 +136,24 @@ test("Mocha globals are known when the test script delegates through npm run", a
     "Mocha's globals must be known in Test code and a real no-undef in Source code reported",
   );
 });
+
+test("lint.correctness honours a global comment and still reports a browser global that nothing declares", async (t) => {
+  const original = copyProject(t, "global-comment");
+
+  const r = await realRun(t, ["test", original, "--only", "lint.correctness"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  assertNothingLeft(r);
+  const names: string[] = [];
+  for (const f of findingsOf(lintReport(r), "lint.correctness")) {
+    assert.equal(f.rule_id, "no-undef", `finding ${JSON.stringify(f)}`);
+    assert.equal(f.locations[0]?.path, "src/index.js");
+    names.push(f.message);
+  }
+  assert.equal(names.length, 1, names.join("; "));
+  assert.ok(names[0]?.includes("'window' is not defined"), names[0]);
+  assert.ok(
+    !names.some((m) => m.includes("'jQuery'")),
+    "the declared name is no hit",
+  );
+});

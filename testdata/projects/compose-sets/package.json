@@ -1,0 +1,9 @@
+{
+  "name": "compose-sets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: a base compose file with an override file and another compose file that only add ports.",
+  "scripts": {
+    "test": "node --test"
+  }
+}
