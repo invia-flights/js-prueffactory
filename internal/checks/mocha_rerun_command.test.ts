@@ -159,6 +159,22 @@ for (const [name, config, filter] of [
   });
 }
 
+for (const [name, config] of [
+  ["dry-run", `{ "dry-run": true }`],
+  ["dry-run and a grep", `{ "dry-run": true, "grep": "unit" }`],
+] as const) {
+  test(`a Mocha config file that sets ${name}: the command of a failing test switches it off, so that it runs the test, fails, and passes once the test is fixed`, (t) => {
+    const { root, args } = rerunCommand(t, "mocha", config);
+    assert.ok(args.includes("--no-dry-run"), JSON.stringify(args));
+    assertRunsOnlyTheTest(root, args);
+  });
+}
+
+test("a project without a dry-run in its config gets no --no-dry-run in the command", (t) => {
+  const { args } = rerunCommand(t, "mocha", `{ "timeout": 4000 }`);
+  assert.ok(!args.includes("--no-dry-run"), JSON.stringify(args));
+});
+
 test("a Mocha config file that sets grep: a title with regular expression characters is matched literally", (t) => {
   const { root, args } = rerunCommand(
     t,

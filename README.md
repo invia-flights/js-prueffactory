@@ -252,7 +252,7 @@ The Gate `test-failures-not-recorded` is titled "The test run failed, but no fai
 
 A test that the runner reports without a test file, such as one that a Mocha root hook adds to the root suite while the Suite runs, counts in the results of the Suite but is in no row of the Inventory's list of test files, because a row needs a file name. The Report holds the Limitation `test_file_unknown` with the number of such tests, and the per-file counts of the Benchmark do not include them.
 
-**The re-run command of a failing test.** Every test Finding of `tests.existing`, `tests.flaky` and `runtime.unhandled-rejections` has `reproduction.test.native_command`, the project's own command for that test, and `native_command_scope` with what the command runs: `test`, `parent_test` or `file`. An exit code of 0 from the command then means that what it ran passes, and `report.md` says so next to the command when the scope is not `test`.
+**The re-run command of a failing test.** Every test Finding of `tests.existing`, `tests.flaky` and `runtime.unhandled-rejections` has `reproduction.test.native_command`, the project's own command for that test, and `native_command_scope` with what the command runs: `test`, `parent_test` or `file`. A Mocha config file that sets `grep`, `invert` or `dry-run` is overridden in the command (`--grep` for the title, `--no-invert`, `--no-dry-run`), so that the command runs the test and does not pass without running it. An exit code of 0 from the command then means that what it ran passes, and `report.md` says so next to the command when the scope is not `test`.
 
 | `native_command_scope` | The command runs | When |
 |---|---|---|

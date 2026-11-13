@@ -781,17 +781,23 @@ export interface NativeRerun {
 }
 
 /**
- * ConfigFilter says which test filters a Mocha config file of the project
- * sets, as the reporter's config event reports them.
+ * ConfigFilter says which test filters and which dry-run a Mocha config file
+ * of the project sets, as the reporter's config event reports them.
  */
 export interface ConfigFilter {
   grep: boolean;
   invert: boolean;
+  /** dryRun is true when the config sets Mocha's dry-run, which runs no test. */
+  dryRun?: boolean;
 }
 
 /** configFilterOf reads the config filters from the events of a run, or of none. */
 export function configFilterOf(ev: SuiteEvents | null): ConfigFilter {
-  return { grep: ev?.projectGrep === true, invert: ev?.projectInvert === true };
+  return {
+    grep: ev?.projectGrep === true,
+    invert: ev?.projectInvert === true,
+    dryRun: ev?.projectDryRun === true,
+  };
 }
 
 /**
@@ -834,16 +840,22 @@ function grepPattern(fullTitle: string): string {
  * the command's --fgrep next to a configured grep, so the command then
  * filters with --grep, which replaces the configured one, and a configured
  * invert is switched off with --no-invert. Mocha 9 to 12 all behave so; the
- * other way round, --no-grep next to --fgrep, only Mocha 12 accepts.
+ * other way round, --no-grep next to --fgrep, only Mocha 12 accepts. A
+ * configured dry-run would let the command pass without running the test, so
+ * the command of every Mocha test or file switches it off with --no-dry-run
+ * (Mocha 9 and later know the option, which is all the tool supports).
  */
 export function nativeTestRerun(
   input: Input,
   base: readonly string[],
   file: string,
   t: TestRecord | null,
-  config: ConfigFilter = { grep: false, invert: false },
+  config: ConfigFilter = { grep: false, invert: false, dryRun: false },
 ): NativeRerun {
   const cmd = [...base];
+  if (config.dryRun && runnerName(input) !== RunnerNodeTest) {
+    cmd.push("--no-dry-run");
+  }
   let scope: NativeCommandScope = NativeScopeFile;
   if (t !== null) {
     const nodeTest = runnerName(input) === RunnerNodeTest;
