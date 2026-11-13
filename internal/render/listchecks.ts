@@ -56,6 +56,7 @@ export function listChecksMarkdown(l: Listing): Uint8Array {
   b += listedContexts(l.contexts);
   b += listedLimitations(l.contexts);
   b += listedSuites(l.contexts);
+  b += listedGeneratorScripts(l.contexts);
   b += listedServices(l.services);
   return Buffer.from(b, "utf8");
 }
@@ -214,6 +215,35 @@ function listedSuites(contexts: readonly ListedContext[]): string {
   return (
     "\nTest suites:\n\n" +
     "| Context | Suite | Runner | Arguments |\n" +
+    "|---|---|---|---|\n" +
+    rows.map((r) => r + "\n").join("")
+  );
+}
+
+// listedGeneratorScripts is the table of the scripts schema.drift runs, per
+// package, or "" when no package has one. The texts are shown ones, and the
+// values of the variables a command sets are not shown.
+function listedGeneratorScripts(contexts: readonly ListedContext[]): string {
+  const rows: string[] = [];
+  for (const c of contexts) {
+    for (const g of c.generator_scripts) {
+      const command = [
+        ...g.env.map((n) => n + "=…"),
+        "node",
+        g.file,
+        ...g.args,
+      ].join(" ");
+      rows.push(
+        `| ${cell(c.id)} | ${cellCode(c.path)} | ${cellCode(g.name)} | ${cellCode(command)} |`,
+      );
+    }
+  }
+  if (rows.length === 0) {
+    return "";
+  }
+  return (
+    "\nGenerator scripts (schema.drift runs these):\n\n" +
+    "| Context | Path | Script | Command |\n" +
     "|---|---|---|---|\n" +
     rows.map((r) => r + "\n").join("")
   );

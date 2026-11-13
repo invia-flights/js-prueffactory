@@ -38,6 +38,9 @@ export const ruleDriftChanged = "schema-drift.changed";
 /** ruleJSONWithComments is the rule of the warning for the config file of an unknown tool that is valid JSON only without its comments (artifacts.structured). The Structured files part does not count it: it is a doubt, no proof of a defect. */
 export const ruleJSONWithComments = "json-with-comments";
 
+/** ruleTemplatedYAML is the rule of the warning for a YAML file that fails to parse at a template marker (artifacts.structured). Like the comments warning, the Structured files part does not count it: the file may be a Jinja or Ansible template, no config file. */
+export const ruleTemplatedYAML = "templated-yaml";
+
 /**
  * ruleExclusiveTests is the rule of a focused test (tests.smells): it makes the
  * suite skip every other test and is not meant to be committed. A focused

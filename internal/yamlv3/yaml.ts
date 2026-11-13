@@ -131,7 +131,11 @@ class NodeParser {
     // line in go-yaml (its count starts at zero); the flag keeps that fact.
     const positioned =
       p.error === yaml_SCANNER_ERROR || p.error === yaml_PARSER_ERROR;
-    failf(where + msg, line === 0 && positioned);
+    failf(
+      where + msg,
+      line === 0 && positioned,
+      positioned ? p.problem_mark.line + 1 : 0,
+    );
   }
 
   anchor(n: Node, anchor: number[] | null): void {
