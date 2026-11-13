@@ -47,6 +47,12 @@ import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import {
+  legacyModeRequested,
+  legacyModeSetting,
+  legacyModeVariable,
+} from "./eslint_legacy_mode.ts";
+import { readScripts } from "../discovery/testfiles.ts";
+import {
   rawOutputArtifacts,
   ToolOutputs,
   UnreadableOutput,
@@ -132,7 +138,8 @@ export interface LintRun extends ContainerResult {
  * LintContainer runs one command of the Check in the package's folder of the
  * Working copy. resultFile is the path of the file the command writes its
  * result to, or null for a command that prints it; the container then has the
- * tool's folder mounted and the run carries the file's content.
+ * tool's folder mounted and the run carries the file's content. env is added
+ * to the container's environment.
  */
 export type LintContainer = (
   signal: AbortSignal,
@@ -140,6 +147,7 @@ export type LintContainer = (
   name: string,
   cmd: string[],
   resultFile?: string | null,
+  env?: Readonly<Record<string, string>>,
 ) => Promise<LintRun>;
 
 /**
@@ -153,6 +161,7 @@ const defaultRunLintContainer: LintContainer = async (
   name,
   cmd,
   resultFile = null,
+  extraEnv = {},
 ) => {
   const pkg = input.context.package;
   const docker = input.docker;
@@ -174,7 +183,7 @@ const defaultRunLintContainer: LintContainer = async (
     name: suffix,
     image: node.image,
     cmd,
-    env: { NO_COLOR: "1", FORCE_COLOR: "0", CI: "true" },
+    env: { NO_COLOR: "1", FORCE_COLOR: "0", CI: "true", ...extraEnv },
     workDir: workPath(pkg),
     network: input.network,
     mounts,
@@ -544,6 +553,30 @@ function notInstalled(input: Input, t: LintTool): Finding[] {
 
 // --- ESLint ---
 
+/** legacyModeOverride is what the lint record says about the variable the run sets. */
+const legacyModeOverride = `${legacyModeSetting} was set in the container, because the package has a legacy ESLint config and no flat config, ESLint 9 reads it only with that setting, and a script of the package that runs eslint sets it`;
+
+/**
+ * asksForLegacyMode says whether the run sets ESLINT_USE_FLAT_CONFIG=false as
+ * the project's own lint script does: ESLint is major 9, the package has a
+ * legacy config and no flat config (l.legacyESLint is empty with a flat
+ * config), and a script of the package that runs eslint sets the variable.
+ * ESLint 10 has no legacy mode and ignores the variable, so with it the lint
+ * cannot run and the Gate eslint-legacy-config stays; ESLint 8 reads a legacy
+ * config without the variable.
+ */
+function asksForLegacyMode(input: Input, l: Linters, version: string): boolean {
+  const pkg = input.context.package;
+  return (
+    pkg !== null &&
+    l.legacyESLint !== "" &&
+    version.split(".")[0] === "9" &&
+    legacyModeRequested(
+      readScripts(input.snapshotDir, join(input.snapshotDir, pkg.path)),
+    )
+  );
+}
+
 async function runESLint(
   signal: AbortSignal,
   input: Input,
@@ -561,6 +594,7 @@ async function runESLint(
   }
   const version = v.version;
   const cmd = command(t);
+  const legacyMode = asksForLegacyMode(input, l, version);
   let c: LintRun;
   try {
     c = await runLintContainer(
@@ -569,6 +603,7 @@ async function runESLint(
       "lint-eslint",
       cmd,
       eslintResultFile,
+      legacyMode ? { [legacyModeVariable]: "false" } : {},
     );
   } catch (err) {
     return outcome({ failed: failedToRun({ status: StatusToolError }, err) });
@@ -578,7 +613,7 @@ async function runESLint(
     version,
     command: cmd,
     exit_code: c.exitCode,
-    override: "",
+    override: legacyMode ? legacyModeOverride : "",
   };
   const out = outcome({ record });
 
@@ -607,6 +642,17 @@ async function runESLint(
 }
 
 /**
+ * noFlatConfigFound says whether stderr is ESLint's message for the one case
+ * the Gate eslint-legacy-config is made for: ESLint 9 or newer found no flat
+ * config ("ESLint couldn't find an eslint.config.(js|mjs|cjs) file."). A
+ * flat config that fails to load names its file too, so that word alone does
+ * not tell the two apart.
+ */
+function noFlatConfigFound(stderr: string): boolean {
+  return stderr.includes("ESLint couldn't find an eslint.config");
+}
+
+/**
  * eslintExitedWithTwo is the outcome of an ESLint run that ended with exit
  * code 2. A legacy configuration that ESLint no longer reads and a
  * configuration it cannot load are defects of the project: the Gates below are
@@ -624,7 +670,7 @@ function eslintExitedWithTwo(
 ): LintOutcome {
   const t = eslintTool;
   const stderr = goString(c.stderr);
-  if (l.legacyESLint !== "" && stderr.includes("eslint.config")) {
+  if (l.legacyESLint !== "" && noFlatConfigFound(stderr)) {
     outputs.answered();
     out.findings = [
       lintProjectError(
