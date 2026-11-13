@@ -95,7 +95,10 @@ export function decodeYAMLDocuments(data: Uint8Array): {
           },
         };
       }
-      return { docs, error: yamlParseError(data, err.message) };
+      return {
+        docs,
+        error: yamlParseError(data, err.message, err.onFirstLine),
+      };
     }
     if (doc === null) {
       return { docs, error: null };
@@ -104,7 +107,17 @@ export function decodeYAMLDocuments(data: Uint8Array): {
   }
 }
 
-export function yamlParseError(data: Uint8Array, text: string): ParseError {
+/**
+ * yamlParseError is the ParseError of an error text of the YAML parser.
+ * onFirstLine says the parser put the error on the first line of the file
+ * but the text names no line (go-yaml counts lines from zero and leaves a
+ * zero out): the error then has line 1 (spec 18, P3).
+ */
+export function yamlParseError(
+  data: Uint8Array,
+  text: string,
+  onFirstLine = false,
+): ParseError {
   let msg = text.startsWith("yaml: ") ? text.slice("yaml: ".length) : text;
   let line = 0;
   let column = 0;
@@ -112,6 +125,8 @@ export function yamlParseError(data: Uint8Array, text: string): ParseError {
   if (m !== null) {
     line = atoiClamped(m[1] ?? "0");
     msg = msg.replace(yamlLineAll, "");
+  } else if (onFirstLine) {
+    line = 1;
   } else if (msg.includes("control characters are not allowed")) {
     // The reader of the parser does not say where. A UTF-8 text that was
     // once read as Windows-1252 leaves U+009D and the like in it.

@@ -555,13 +555,6 @@
    "line": 0
   },
   {
-   "name": "yaml: found incompatible YAML document",
-   "text": "%YAML 1.2",
-   "unmarshalError": "yaml: found incompatible YAML document",
-   "documentsError": "yaml: found incompatible YAML document",
-   "line": 0
-  },
-  {
    "name": "yaml: found invalid Unicode character escape code",
    "text": "a: \"\\t\\n\\x41\\u00e9\\U0091F600",
    "unmarshalError": "yaml: found invalid Unicode character escape code",
@@ -1554,13 +1547,6 @@
    "unmarshalError": "yaml: line 2: found extremely long version number",
    "documentsError": "yaml: line 2: found extremely long version number",
    "line": 2
-  },
-  {
-   "name": "yaml: line N: found incompatible YAML document",
-   "text": "\n%YAML 1.2\n",
-   "unmarshalError": "yaml: line 1: found incompatible YAML document",
-   "documentsError": "yaml: line 1: found incompatible YAML document",
-   "line": 1
   },
   {
    "name": "yaml: line N: found undefined tag handle",

@@ -49,6 +49,7 @@ import {
   yaml_MAPPING_START_EVENT,
   yaml_NO_ERROR,
   yaml_NO_EVENT,
+  yaml_PARSER_ERROR,
   yaml_SCALAR_EVENT,
   yaml_SCANNER_ERROR,
   yaml_SEQUENCE_END_EVENT,
@@ -126,7 +127,11 @@ class NodeParser {
     const where = line !== 0 ? `line ${String(line)}: ` : "";
     const msg =
       p.problem.length > 0 ? p.problem : "unknown problem parsing YAML content";
-    failf(where + msg);
+    // A scanner or parser error whose marks are on the first line names no
+    // line in go-yaml (its count starts at zero); the flag keeps that fact.
+    const positioned =
+      p.error === yaml_SCANNER_ERROR || p.error === yaml_PARSER_ERROR;
+    failf(where + msg, line === 0 && positioned);
   }
 
   anchor(n: Node, anchor: number[] | null): void {
