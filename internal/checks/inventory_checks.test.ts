@@ -84,8 +84,8 @@ test("size counts lines per File class and extension", async () => {
     await runNativeCheck("quality.size", suppressionsProject),
   );
   const want: Record<string, number> = {
-    "lines.file_class:source": 44,
-    "non_blank_lines.file_class:source": 43,
+    "lines.file_class:source": 59,
+    "non_blank_lines.file_class:source": 58,
     "lines.file_class:test_code": 9,
     "non_blank_lines.file_class:test_code": 9,
     "lines.file_class:test_data": 5,
@@ -97,8 +97,8 @@ test("size counts lines per File class and extension", async () => {
     "non_blank_lines.file_class:documentation": 2,
     "lines.extension:.json": 20,
     "non_blank_lines.extension:.json": 20,
-    "lines.extension:.js": 33,
-    "non_blank_lines.extension:.js": 32,
+    "lines.extension:.js": 48,
+    "non_blank_lines.extension:.js": 47,
     "lines.extension:.md": 3,
     "non_blank_lines.extension:.md": 2,
     "lines.extension:.sh": 3,
@@ -238,8 +238,8 @@ test("the size Inventory mirrors the metrics", async () => {
   const js = inv.size.find((s) => s.group === "extension" && s.name === ".js");
   assert.deepEqual(
     [src?.lines, src?.non_blank_lines],
-    [44, 43],
-    "source: 44 lines, 43 non-blank",
+    [59, 58],
+    "source: 59 lines, 58 non-blank",
   );
   const docs = inv.size.find(
     (s) => s.group === "file_class" && s.name === "documentation",
@@ -251,8 +251,8 @@ test("the size Inventory mirrors the metrics", async () => {
   );
   assert.deepEqual(
     [js?.lines, js?.non_blank_lines],
-    [33, 32],
-    ".js: 33 lines, 32 non-blank",
+    [48, 47],
+    ".js: 48 lines, 47 non-blank",
   );
 });
 
@@ -286,7 +286,7 @@ function suppressionCounts(inv: Inventory): Map<string, number> {
 test("suppressions are counted by kind and File class in Source and Test code only", async () => {
   const res = await runNativeCheck("quality.suppressions", suppressionsProject);
   const want = new Map<string, number>([
-    ["eslint-disable in source", 4], // block, next-line, line, and packages/lib
+    ["eslint-disable in source", 5], // block, next-line, line, packages/lib and the block comment of src/multiline-block.js
     ["biome-ignore in source", 1],
     ["@ts-ignore in source", 1],
     ["@ts-expect-error in source", 1],
@@ -299,6 +299,10 @@ test("suppressions are counted by kind and File class in Source and Test code on
     ["shellcheck disable in source", 1],
     ["jscpd:ignore-start in source", 1],
     ["stryker disable in source", 1],
+    ["eslint rule off in source", 1], // src/eslint-config-comment.js; its "error" comment is none
+    ["v8 ignore in source", 1], // src/v8-ignore.js
+    // src/literals.js holds directives in a string, a template, a regular
+    // expression and a biome-ignore-end comment: none of them counts.
     ["eslint-disable in test_code", 1],
     ["@ts-ignore in test_code", 2],
     ["c8 ignore in test_code", 1],

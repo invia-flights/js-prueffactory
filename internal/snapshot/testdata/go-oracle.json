@@ -452,16 +452,6 @@
    "limitations": []
   },
   {
-   "name": "testdata/projects/suppressions",
-   "hash": "6ad2a33f543b78449a8c7f001aa73b00c0d8334d40fe316c12687f50f7b39f8f",
-   "fileCount": 19,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
    "name": "testdata/projects/symlinks",
    "hash": "d4b5604ac6c27adadd22fe57c26bb786d3abab105e799b1956715763b0570ec5",
    "fileCount": 5,

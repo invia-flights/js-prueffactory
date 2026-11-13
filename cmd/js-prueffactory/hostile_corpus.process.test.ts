@@ -663,6 +663,7 @@ interface RunReport {
     gate: number;
   }[];
   findings: { rule_id: string | null; check_id: string }[];
+  inventory: { suppressions: { kind: string; count: number }[] };
 }
 
 /** executionOf is the one execution of the Check in the Report. */
@@ -1014,6 +1015,29 @@ const runs: readonly RunCase[] = [
     },
     "(package.json:",
   ),
+  {
+    name: "L9: quality.suppressions reads a 10 MiB line, templates nested 1,000 deep, a comment that is never closed and a million block comments",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "src/line.js": `// eslint-disable ${"x".repeat(10 << 20)}\n`,
+      "src/nested.js": `const a = ${"`${".repeat(1000)}1${"}`".repeat(1000)}; // @ts-ignore\n`,
+      "src/open.ts": `// eslint-disable\n/* never closed\n${"`${".repeat(50_000)}\n`,
+      "src/many.js": `${"/**/".repeat(1_000_000)}// nosemgrep\n`,
+    },
+    only: "quality.suppressions",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "quality.suppressions").status,
+        "completed",
+      );
+      const counted = new Map(
+        report.inventory.suppressions.map((x) => [x.kind, x.count]),
+      );
+      assert.equal(counted.get("eslint-disable"), 2);
+      assert.equal(counted.get("@ts-ignore"), 1);
+      assert.equal(counted.get("nosemgrep"), 1);
+    },
+  },
   {
     name: "P13: a Run on a kustomization file of 100,000 patches that names 25 files, and one nested 5,000 levels, lists 20 patches and names the deep file",
     files: {
