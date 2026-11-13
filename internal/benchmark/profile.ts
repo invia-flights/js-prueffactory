@@ -53,18 +53,16 @@ export const areaCode = "code_correctness";
 
 /**
  * Profile holds the weights and the single-score rule. The scorer takes it
- * as a value so that tests can try the rule at its boundary with other
- * weights.
+ * as a value so that tests can try the rule with other weights.
  */
 export interface Profile {
   readonly id: string;
   readonly weights: Readonly<Record<string, number>>;
   /**
-   * minMeasuredPercent is the share of the weight of all existing areas that
-   * fully measured areas must hold for a single score.
+   * required lists the core areas: every one of them that exists must be
+   * fully measured for a single score. An area whose parts are all not
+   * applicable does not exist and does not block a score.
    */
-  readonly minMeasuredPercent: number;
-  /** required lists the areas that must be fully measured for a single score. */
   readonly required: readonly string[];
 }
 
@@ -76,8 +74,7 @@ export const v0: Profile = {
     [areaSecurity]: 25,
     [areaCode]: 15,
   },
-  minMeasuredPercent: 80,
-  required: [areaTests, areaValidity, areaSecurity],
+  required: [areaTests, areaValidity, areaSecurity, areaCode],
 };
 
 /** areaOrder is the order areas are reported in. */
