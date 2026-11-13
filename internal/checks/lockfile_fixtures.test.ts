@@ -6,9 +6,9 @@
 // project folder as the Snapshot and start no container.
 //
 // A result that the audit lists as a bug is a todo test that states the
-// answer the README promises, and names the ticket that fixes it: X1 is
-// gates-only-for-real-defects 01, X2 is checks-find-what-they-say 06. The
-// ticket that fixes it removes the `todo` option.
+// answer the README promises, and names the ticket that fixes it: X2 is
+// checks-find-what-they-say 06. The ticket that fixes it removes the `todo`
+// option. X1 (gates-only-for-real-defects 01) is fixed.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -28,7 +28,6 @@ const fileDependency = projects + "lockfile-file-dependency";
 const compatibleSpecifier = projects + "lockfile-compatible-specifier";
 const longNames = projects + "lockfile-long-names";
 
-const fixingXOne = "gates-only-for-real-defects 01 (X1)";
 const fixingXTwo = "checks-find-what-they-say 06 (X2)";
 
 function input(dir: string): Input {
@@ -149,16 +148,12 @@ test("package.manifest gives no Finding for lockfile keys of 227 characters", as
   assert.deepEqual(summary(res.findings), []);
 });
 
-test(
-  "package.manifest gives no Gate for a specifier that the locked version still satisfies, because npm ci accepts the lockfile",
-  { todo: fixingXOne },
-  async () => {
-    const res = await run("package.manifest", compatibleSpecifier);
+test("package.manifest gives no Gate for a specifier that the locked version still satisfies, because npm ci accepts the lockfile", async () => {
+  const res = await run("package.manifest", compatibleSpecifier);
 
-    assert.equal(res.status, "completed", res.reason);
-    assert.deepEqual(summary(res.findings), []);
-  },
-);
+  assert.equal(res.status, "completed", res.reason);
+  assert.deepEqual(summary(res.findings), []);
+});
 
 // --- security.integrity ---
 
