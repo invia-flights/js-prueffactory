@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { describe, test, type TestContext } from "node:test";
 
 import { check } from "../../dev/reportcheck/main.ts";
 import type { Limits } from "../limits/limits.ts";
@@ -70,13 +70,14 @@ function run(
   containers: ContainerAnswers,
   limits: Partial<Limits> = { suiteRunMs: limitMs },
   more: string[] = [],
+  options: Omit<NonNullable<Parameters<typeof standInRun>[3]>, "limits"> = {},
 ): Promise<StandInRun> {
   const original = copyProject(t, "npm-run-chain");
   return standInRun(
     t,
     ["test", original, "--only", `package.install,${checks}`, ...more],
     { containers: [installedMocha, ...containers] },
-    { limits },
+    { limits, ...options },
   );
 }
 
@@ -95,151 +96,187 @@ function startedTests(r: StandInRun): string[] {
     .filter((n) => n !== undefined);
 }
 
-test(
-  "a package with two Suites that each take two thirds of the limit of a Suite run completes both Suites",
-  { timeout: testTimeout },
-  async (t) => {
-    const r = await run(
-      t,
-      existing,
-      suiteContainers({ delayMs: twoThirdsMs }, { delayMs: twoThirdsMs }),
-    );
+describe("the time limit of one Suite run", { concurrency: 4 }, () => {
+  test(
+    "a package with two Suites that each take two thirds of the limit of a Suite run completes both Suites",
+    { timeout: testTimeout },
+    async (t) => {
+      const r = await run(
+        t,
+        existing,
+        suiteContainers({ delayMs: twoThirdsMs }, { delayMs: twoThirdsMs }),
+      );
 
-    const s = full(r);
-    const e = executionOf(s, existing);
-    assert.equal(e.status, "completed", `${r.stderr}\n${e.reason ?? ""}`);
-    assert.equal(e.reason_code, null);
-    assert.deepEqual(startedTests(r), ["tests-c-0002", "tests-c-0002-s2"]);
-    assert.deepEqual(
-      s.inventory.test_suites.map((x) => [x.suite, x.run, x.passed]),
-      [
-        [unit, 2, 2],
-        [api, 2, 2],
-      ],
-    );
-    assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual(check(r.reportDir), []);
-  },
-);
-
-test(
-  "with a Budget shorter than the sum of the limits of two Suite runs, the Budget ends tests.existing as budget_exhausted and not a Suite limit",
-  { timeout: testTimeout },
-  async (t) => {
-    // The Budget has six seconds of work, of which the preparation of the Run
-    // takes one or two, and the Suites are allowed three seconds each. The
-    // first Suite takes two and a half, so the second one meets the end of the
-    // Budget before its own limit, and the sum of the limits is longer than the
-    // Budget. One limit for the whole execution would end it before the Budget.
-    const r = await run(
-      t,
-      existing,
-      suiteContainers({ delayMs: 2_500 }, { hang: true }),
-      { suiteRunMs: 3_000, reserveMs: 1_000, minimumWorkMs: 1_000 },
-      ["--budget", "7000ms"],
-    );
-
-    const e = executionOf(full(r), existing);
-    assert.equal(e.status, "budget_exhausted", r.stderr);
-    assert.equal(e.reason_code, "budget_exhausted");
-    assert.deepEqual(startedTests(r), ["tests-c-0002", "tests-c-0002-s2"]);
-    r.docker.assertNothingLeft();
-    assert.equal(r.code, 2);
-    assert.deepEqual(check(r.reportDir), []);
-  },
-);
-
-// What the Run starts for the repeats of the Suite test:api, which does not
-// time out: three finished runs of two tests.
-const repeatsOfApi = [
-  events("-s2-run2"),
-  events("-s2-run3"),
-  events("-s2-run4"),
-];
-
-const repeatChecks = `${existing},${flaky},${rejections}`;
-
-/** startedNotEnded is the event file of a run that wrote tests and never its end event. */
-const startedNotEnded = {
-  match: { name: "events-c-0002" },
-  files: { [eventsFilePath]: passingTests(2) },
-};
-
-test(
-  "a Suite whose first run timed out is not run again by tests.flaky or runtime.unhandled-rejections, which end partial with suite_not_repeated and name it, while the other Suite is repeated",
-  { timeout: testTimeout },
-  async (t) => {
-    const r = await run(
-      t,
-      repeatChecks,
-      [
-        // The first Suite hangs after it wrote tests, and the Run stops it at the limit.
-        startedNotEnded,
-        ...suiteContainers({ hang: true }, {}).slice(1),
-        ...repeatsOfApi,
-      ],
-      { suiteRunMs: 2_500 },
-    );
-
-    const s = full(r);
-    const first = executionOf(s, existing);
-    assert.equal(first.status, "timed_out", r.stderr);
-    assert.equal(first.reason_code, "timeout");
-    for (const id of [flaky, rejections]) {
-      const e = executionOf(s, id);
-      assert.equal(e.status, "partial", `${id}: ${r.stderr}`);
-      assert.equal(e.reason_code, "suite_not_repeated");
-      assert.ok(e.reason?.includes(`\`${unit}\``), `${id}: ${e.reason ?? ""}`);
-      assert.ok(!e.reason?.includes(`\`${api}\``), `${id}: ${e.reason ?? ""}`);
-    }
-    // The call record: no further container for test:unit, and the runs of
-    // test:api as before (two of tests.flaky, one of the strict run).
-    assert.deepEqual(startedTests(r), [
-      "tests-c-0002",
-      "tests-c-0002-s2",
-      "tests-c-0002-s2-run2",
-      "tests-c-0002-s2-run3",
-      "tests-c-0002-s2-run4",
-    ]);
-    assert.equal(
-      s.metrics.find((m) => m.check_id === flaky && m.name === "flaky_tests")
-        ?.value,
-      0,
-    );
-    assert.equal(r.code, 2, r.stderr);
-    assert.deepEqual(check(r.reportDir), []);
-  },
-);
-
-test(
-  "a package whose only Suite timed out is not repeated and both Checks end timed_out with the reason of the first run",
-  { timeout: testTimeout },
-  async (t) => {
-    const original = copyProject(t, "clean-mocha");
-
-    const r = await standInRun(
-      t,
-      ["test", original, "--only", `package.install,${repeatChecks}`],
-      {
-        containers: [
-          installedMocha,
-          startedNotEnded,
-          { match: { name: "tests-c-0002" }, hang: true },
+      const s = full(r);
+      const e = executionOf(s, existing);
+      assert.equal(e.status, "completed", `${r.stderr}\n${e.reason ?? ""}`);
+      assert.equal(e.reason_code, null);
+      assert.deepEqual(startedTests(r), ["tests-c-0002", "tests-c-0002-s2"]);
+      assert.deepEqual(
+        s.inventory.test_suites.map((x) => [x.suite, x.run, x.passed]),
+        [
+          [unit, 2, 2],
+          [api, 2, 2],
         ],
-      },
-      { limits: { suiteRunMs: 2_500 } },
-    );
+      );
+      assert.equal(r.code, 0, r.stderr);
+      assert.deepEqual(check(r.reportDir), []);
+    },
+  );
 
-    const s = full(r);
-    for (const id of [existing, flaky, rejections]) {
-      const e = executionOf(s, id);
-      assert.equal(e.status, "timed_out", `${id}: ${r.stderr}`);
-      assert.equal(e.reason_code, "timeout");
-      assert.match(e.reason ?? "", /time limit/);
-    }
-    assert.deepEqual(startedTests(r), ["tests-c-0002"]);
-    r.docker.assertNothingLeft();
-    assert.equal(r.code, 2, r.stderr);
-    assert.deepEqual(check(r.reportDir), []);
-  },
-);
+  test(
+    "with a Budget shorter than the sum of the limits of two Suite runs, the Budget ends tests.existing as budget_exhausted and not a Suite limit",
+    { timeout: testTimeout },
+    async (t) => {
+      // How long this machine takes to bring a Run to its first Suite (the
+      // preparation): a first Run goes that far and is cancelled. The Budget
+      // of the Run under test is made of it (the method of results_after_end).
+      // The first Suite takes half a second; the work of the Budget ends
+      // slack milliseconds after the second Suite starts, and a Suite run is
+      // allowed twice that, so the second Suite meets the end of the Budget
+      // before its own limit, and the sum of the limits is longer than the
+      // Budget. One limit for the whole execution would end it before the
+      // Budget.
+      const began = Date.now();
+      let toSuiteMs = 0;
+      const first = new AbortController();
+      await run(
+        t,
+        existing,
+        suiteContainers({}, { hang: true }),
+        { readEventsAfterInterruptMs: 100 },
+        [],
+        {
+          signal: first.signal,
+          onStderrLine: (line) => {
+            if (toSuiteMs === 0 && line.includes("running tests.existing")) {
+              toSuiteMs = Date.now() - began;
+              first.abort();
+            }
+          },
+        },
+      );
+      assert.ok(toSuiteMs > 0, "the first Run never reached tests.existing");
+      const delayMs = 500;
+      const slackMs = Math.max(3_000, 3 * toSuiteMs);
+      const reserveMs = 1_000;
+      const workMs = toSuiteMs + delayMs + slackMs;
+      const r = await run(
+        t,
+        existing,
+        suiteContainers({ delayMs }, { hang: true }),
+        { suiteRunMs: 2 * slackMs, reserveMs, minimumWorkMs: 1_000 },
+        ["--budget", `${String(workMs + reserveMs)}ms`],
+      );
+
+      const e = executionOf(full(r), existing);
+      assert.equal(e.status, "budget_exhausted", r.stderr);
+      assert.equal(e.reason_code, "budget_exhausted");
+      assert.deepEqual(startedTests(r), ["tests-c-0002", "tests-c-0002-s2"]);
+      r.docker.assertNothingLeft();
+      assert.equal(r.code, 2);
+      assert.deepEqual(check(r.reportDir), []);
+    },
+  );
+
+  // What the Run starts for the repeats of the Suite test:api, which does not
+  // time out: three finished runs of two tests.
+  const repeatsOfApi = [
+    events("-s2-run2"),
+    events("-s2-run3"),
+    events("-s2-run4"),
+  ];
+
+  const repeatChecks = `${existing},${flaky},${rejections}`;
+
+  /** startedNotEnded is the event file of a run that wrote tests and never its end event. */
+  const startedNotEnded = {
+    match: { name: "events-c-0002" },
+    files: { [eventsFilePath]: passingTests(2) },
+  };
+
+  test(
+    "a Suite whose first run timed out is not run again by tests.flaky or runtime.unhandled-rejections, which end partial with suite_not_repeated and name it, while the other Suite is repeated",
+    { timeout: testTimeout },
+    async (t) => {
+      const r = await run(
+        t,
+        repeatChecks,
+        [
+          // The first Suite hangs after it wrote tests, and the Run stops it at the limit.
+          startedNotEnded,
+          ...suiteContainers({ hang: true }, {}).slice(1),
+          ...repeatsOfApi,
+        ],
+        { suiteRunMs: 2_500 },
+      );
+
+      const s = full(r);
+      const first = executionOf(s, existing);
+      assert.equal(first.status, "timed_out", r.stderr);
+      assert.equal(first.reason_code, "timeout");
+      for (const id of [flaky, rejections]) {
+        const e = executionOf(s, id);
+        assert.equal(e.status, "partial", `${id}: ${r.stderr}`);
+        assert.equal(e.reason_code, "suite_not_repeated");
+        assert.ok(
+          e.reason?.includes(`\`${unit}\``),
+          `${id}: ${e.reason ?? ""}`,
+        );
+        assert.ok(
+          !e.reason?.includes(`\`${api}\``),
+          `${id}: ${e.reason ?? ""}`,
+        );
+      }
+      // The call record: no further container for test:unit, and the runs of
+      // test:api as before (two of tests.flaky, one of the strict run).
+      assert.deepEqual(startedTests(r), [
+        "tests-c-0002",
+        "tests-c-0002-s2",
+        "tests-c-0002-s2-run2",
+        "tests-c-0002-s2-run3",
+        "tests-c-0002-s2-run4",
+      ]);
+      assert.equal(
+        s.metrics.find((m) => m.check_id === flaky && m.name === "flaky_tests")
+          ?.value,
+        0,
+      );
+      assert.equal(r.code, 2, r.stderr);
+      assert.deepEqual(check(r.reportDir), []);
+    },
+  );
+
+  test(
+    "a package whose only Suite timed out is not repeated and both Checks end timed_out with the reason of the first run",
+    { timeout: testTimeout },
+    async (t) => {
+      const original = copyProject(t, "clean-mocha");
+
+      const r = await standInRun(
+        t,
+        ["test", original, "--only", `package.install,${repeatChecks}`],
+        {
+          containers: [
+            installedMocha,
+            startedNotEnded,
+            { match: { name: "tests-c-0002" }, hang: true },
+          ],
+        },
+        { limits: { suiteRunMs: 2_500 } },
+      );
+
+      const s = full(r);
+      for (const id of [existing, flaky, rejections]) {
+        const e = executionOf(s, id);
+        assert.equal(e.status, "timed_out", `${id}: ${r.stderr}`);
+        assert.equal(e.reason_code, "timeout");
+        assert.match(e.reason ?? "", /time limit/);
+      }
+      assert.deepEqual(startedTests(r), ["tests-c-0002"]);
+      r.docker.assertNothingLeft();
+      assert.equal(r.code, 2, r.stderr);
+      assert.deepEqual(check(r.reportDir), []);
+    },
+  );
+});
