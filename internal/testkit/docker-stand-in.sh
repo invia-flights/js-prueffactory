@@ -398,8 +398,13 @@ create)
   net=
   labels=
   mounts=
+  envs=
   while [ $# -gt 0 ]; do
     case "$1" in
+    --env)
+      envs="$envs$2$nl"
+      shift 2
+      ;;
     --name)
       name=$2
       shift 2
@@ -416,7 +421,7 @@ create)
       net=$2
       shift 2
       ;;
-    --pull | --security-opt | --pids-limit | --cap-drop | --cap-add | --network-alias | --dns-opt | --cpus | --memory | --memory-swap | --log-driver | --log-opt | --workdir | --env | --entrypoint) shift 2 ;;
+    --pull | --security-opt | --pids-limit | --cap-drop | --cap-add | --network-alias | --dns-opt | --cpus | --memory | --memory-swap | --log-driver | --log-opt | --workdir | --entrypoint) shift 2 ;;
     -*) uncovered ;;
     *) break ;;
     esac
@@ -451,6 +456,7 @@ create)
   mkdir -p "$mk"
   printf '%s' "$labels" >"$mk/labels"
   printf '%s' "$mounts" >"$mk/mounts"
+  printf '%s' "$envs" >"$mk/env"
   echo "$net" >"$mk/net"
   echo "$ans" >"$mk/answer"
   # A name is taken in one step, as in a daemon: of two creates of one name at
@@ -516,6 +522,16 @@ start)
     # What the container wrote before it hung reaches the attached CLI.
     if [ -f "$ans/stdout" ]; then cat "$ans/stdout"; fi
     if [ -f "$ans/stderr" ]; then cat "$ans/stderr" >&2; fi
+    # The value of an environment variable of the container, as a reporter
+    # prints the end marker it was given.
+    if [ -f "$ans/print-env" ]; then
+      read -r _name <"$ans/print-env"
+      while IFS= read -r _l; do
+        case "$_l" in
+        "$_name="*) echo "${_l#"$_name="}" >&2 ;;
+        esac
+      done <"$d/env"
+    fi
     # Ends when stop or rm takes the marker away.
     while [ -f "$d/running" ]; do sleep 0.05; done
     exit 137

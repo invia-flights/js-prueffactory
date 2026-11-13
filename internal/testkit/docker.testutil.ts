@@ -47,6 +47,12 @@ export interface Answer {
    */
   readonly hang?: boolean;
   /**
+   * printEnv is the name of an environment variable of the container whose
+   * value a hanging container prints on stderr, after its stderr text: a
+   * reporter that prints the end marker it was given, such as JSPF_END_MARKER.
+   */
+  readonly printEnv?: string;
+  /**
    * lostAttach makes the attach of `docker start --attach` end early, as on a
    * lost connection to a remote daemon: the CLI prints the stdout and stderr
    * of the answer (the part of the output that got through), then fails with
@@ -266,6 +272,9 @@ function writeAnswer(dir: string, a: Answer, pattern: string): void {
   }
   if (a.hang === true) {
     writeFileSync(join(dir, "hang"), "");
+  }
+  if (a.printEnv !== undefined) {
+    writeFileSync(join(dir, "print-env"), a.printEnv + "\n");
   }
   if (a.lostAttach !== undefined) {
     writeFileSync(join(dir, "lost"), String(a.lostAttach.stillRunning) + "\n");
