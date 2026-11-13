@@ -275,9 +275,12 @@ export class Md {
   resultLine(): void {
     const s = this.s;
     const sc = s.summary.scope_completeness;
+    const st = s.summary.standard_completeness;
+    const planned = s.summary.planned_catalog_entries;
     this.line(
       `**Result:** exit code ${String(s.run.exit_code)} (${exitMeaning[s.run.exit_code] ?? ""}). Gates: ${String(s.summary.gates)}. ` +
         `Scope completeness: ${String(sc.completed)} of ${String(sc.required)} (${percent(sc)}). ` +
+        `Standard completeness: ${String(st.completed)} of ${String(st.required)} (${percent(st)}) over the implemented Checks, ${planned === 0 ? "none" : `${String(planned)} more`} planned. ` +
         `Original unchanged since the Snapshot: ${yesNo(s.source.original_unchanged)}.`,
     );
     this.line("");
@@ -376,8 +379,18 @@ export class Md {
       );
     }
     if (!rc.all_findings_included) {
+      const cutters = [
+        ...new Set(
+          s.limitations
+            .filter((l) => l.reason_code === "findings_cut")
+            .flatMap((l) => (l.check_id === null ? [] : [l.check_id])),
+        ),
+      ].sort(compareBytes);
       items.push(
-        "- Report completeness: not every Finding is included in report.json.",
+        "- Report completeness: Findings were cut, so the Report does not hold every Finding the Run found." +
+          (cutters.length > 0
+            ? " Checks that cut theirs: " + joinCodeAnd(cutters) + "."
+            : ""),
       );
     }
     items.push("- Network isolation: " + code(s.summary.network_isolation));

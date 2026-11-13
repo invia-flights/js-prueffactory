@@ -377,6 +377,12 @@ export interface Summary {
   test_cases: TestCounts;
   scope_completeness: Completeness;
   standard_completeness: Completeness;
+  /**
+   * planned_catalog_entries is the number of Catalog entries that are planned
+   * and not implemented. They have no execution, so Standard completeness
+   * does not count them.
+   */
+  planned_catalog_entries: number;
   network_isolation: string;
 }
 
@@ -524,6 +530,13 @@ export interface FingerprintFields {
   profile_id: string;
   catalog_version: string;
   toolset_version: string;
+  /** execution_profile_id is the Execution profile whose Gate rules the Run used. */
+  execution_profile_id: string;
+  /**
+   * deselected_checks are the IDs of the implemented Checks the Selection left
+   * out by --only, --exclude or --fast, sorted. Empty for a default Run.
+   */
+  deselected_checks: string[];
   image_digests: string[];
   eslint_config_hashes: string[];
   security_rule_hashes: string[];
@@ -1020,6 +1033,7 @@ export const SummaryShape = object<Summary>([
   ["test_cases", TestCountsShape],
   ["scope_completeness", CompletenessShape],
   ["standard_completeness", CompletenessShape],
+  ["planned_catalog_entries", number],
   ["network_isolation", string],
 ]);
 
@@ -1071,6 +1085,8 @@ export const FingerprintFieldsShape = object<FingerprintFields>([
   ["profile_id", string, "vocabulary"],
   ["catalog_version", string, "vocabulary"],
   ["toolset_version", string, "vocabulary"],
+  ["execution_profile_id", string, "vocabulary"],
+  ["deselected_checks", strings, "vocabulary"],
   ["image_digests", strings, "identifier"],
   ["eslint_config_hashes", strings, "identifier"],
   ["security_rule_hashes", strings, "identifier"],

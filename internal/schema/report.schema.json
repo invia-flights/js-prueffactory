@@ -107,7 +107,7 @@
     "services": { "type": "array", "items": { "$ref": "#/$defs/service" } },
     "summary": {
       "type": "object", "additionalProperties": false,
-      "required": ["findings_by_severity", "gates", "test_cases", "scope_completeness", "standard_completeness", "network_isolation"],
+      "required": ["findings_by_severity", "gates", "test_cases", "scope_completeness", "standard_completeness", "planned_catalog_entries", "network_isolation"],
       "properties": {
         "findings_by_severity": {
           "type": "object", "additionalProperties": false,
@@ -132,6 +132,7 @@
         },
         "scope_completeness": { "$ref": "#/$defs/completeness" },
         "standard_completeness": { "$ref": "#/$defs/completeness" },
+        "planned_catalog_entries": { "type": "integer", "minimum": 0 },
         "network_isolation": { "enum": ["not_probed", "confirmed", "not_isolated"] }
       }
     },
@@ -465,11 +466,13 @@
         "hash": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
         "fields": {
           "type": "object", "additionalProperties": false,
-          "required": ["profile_id", "catalog_version", "toolset_version", "image_digests", "eslint_config_hashes", "security_rule_hashes", "advisory_database_date", "typescript6_version", "gitlab_ci_schema_hash", "kubernetes_schema_version", "typed_lint_rules_hash", "runtimes"],
+          "required": ["profile_id", "catalog_version", "toolset_version", "execution_profile_id", "deselected_checks", "image_digests", "eslint_config_hashes", "security_rule_hashes", "advisory_database_date", "typescript6_version", "gitlab_ci_schema_hash", "kubernetes_schema_version", "typed_lint_rules_hash", "runtimes"],
           "properties": {
             "profile_id": { "type": "string" },
             "catalog_version": { "type": "string" },
             "toolset_version": { "type": "string" },
+            "execution_profile_id": { "type": "string" },
+            "deselected_checks": { "$ref": "#/$defs/strings" },
             "image_digests": { "$ref": "#/$defs/strings" },
             "eslint_config_hashes": { "$ref": "#/$defs/strings" },
             "security_rule_hashes": { "$ref": "#/$defs/strings" },

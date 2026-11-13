@@ -586,7 +586,7 @@ test("a flood of resolution errors gets a Limitation naming the missing project 
   assert.equal(m.unit, "errors");
 });
 
-test("few resolution errors get a metric but no Limitation", async (t) => {
+test("a few resolution errors among many get a metric but no Limitation", async (t) => {
   const input = typesInput(t, {
     "package.json": '{"name":"x"}',
     "src/a.ts": "export {};\n",
@@ -594,9 +594,11 @@ test("few resolution errors get a metric but no Limitation", async (t) => {
   });
   const cases: Record<string, string> = {
     "a small share of many": resolutionDiagnostics(10) + otherError.repeat(90),
-    "too few to say anything": resolutionDiagnostics(4),
-    "exactly a fifth is still few":
-      resolutionDiagnostics(10) + otherError.repeat(40),
+    "10 of 49 is under half": resolutionDiagnostics(10) + otherError.repeat(39),
+    "2 of 2 is too few to say anything": resolutionDiagnostics(2),
+    "3 of 7 is under half": resolutionDiagnostics(3) + otherError.repeat(4),
+    "19 of 100 is under 20 and under half":
+      resolutionDiagnostics(19) + otherError.repeat(81),
   };
   for (const [name, out] of Object.entries(cases)) {
     await t.test(name, () => {
@@ -604,6 +606,35 @@ test("few resolution errors get a metric but no Limitation", async (t) => {
       const res = interpretTypes(input, diags, [], 2);
       assert.deepEqual(res.limitations, []);
       assert.notEqual(metricOf(res, "resolution_errors")?.value, undefined);
+    });
+  }
+});
+
+test("a small project whose errors are mostly unresolved modules gets the Limitation", async (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/a.ts": "export {};\n",
+    "src/b.js": "1;\n",
+  });
+  const cases: Record<string, [string, string]> = {
+    "4 of 4": [resolutionDiagnostics(4), "4 of 4"],
+    "3 of 6 is exactly half": [
+      resolutionDiagnostics(3) + otherError.repeat(3),
+      "3 of 6",
+    ],
+    "20 of 1000 is enough whatever the share": [
+      resolutionDiagnostics(20) + otherError.repeat(980),
+      "20 of 1000",
+    ],
+  };
+  for (const [name, [out, said]] of Object.entries(cases)) {
+    await t.test(name, () => {
+      const { diags } = parseTSC(out);
+      const res = interpretTypes(input, diags, [], 2);
+      assert.equal(res.limitations?.length, 1);
+      const l = res.limitations[0];
+      assert.equal(l?.reason_code, "project_tsconfig_not_used");
+      assert.ok(l.message.includes(said), l.message);
     });
   }
 });
@@ -711,6 +742,11 @@ test("a require of a JSON file that Node resolves is not a missing module", (t) 
   const dropped = metricOf(res, "json_modules_dropped");
   assert.equal(dropped?.value, 3);
   assert.equal(dropped.unit, "errors");
+  // Spec 20 (Q11): all 4 remaining errors are unresolved modules, so the hint
+  // for the project's tsconfig appears (the Go build gave none for 4 of 4).
+  assert.equal(res.limitations?.length, 1);
+  assert.equal(res.limitations[0]?.reason_code, "project_tsconfig_not_used");
+  assert.ok(res.limitations[0].message.includes("4 of 4"));
   const doc = droppedJSONList(res);
   assert.equal(doc.dropped, 3);
   assert.equal(doc.omitted, 0);

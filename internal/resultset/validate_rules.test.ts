@@ -163,10 +163,6 @@ const mutations: Record<string, (s: Set) => void> = {
   "context ID of the wrong form": (s) => {
     at(s.contexts, 2).id = "C-12\u00E9";
   },
-  "deselected by --fast although the Run was not fast": (s) => {
-    at(s.checks, 0).selected = false;
-    at(s.checks, 0).reason_code = ReasonDeselectedByFast;
-  },
   "Check both selected and deselected": (s) => {
     s.selection.deselected_checks.push(...s.selection.effective_checks);
   },
@@ -250,6 +246,22 @@ describe("validate rejects every broken rule with the Go build's messages", () =
       Object.keys(mutations).sort(),
     );
   });
+});
+
+// Spec 20, finding M8: an execution that is not selected has the outcome
+// unknown, so the passed of the fixture is wrong once the execution is
+// deselected. The Go build's oracle entry for this mutation was dropped; the
+// messages are stated here.
+test("deselected by --fast although the Run was not fast", () => {
+  const s = fullSet();
+  s.selection.effective_checks = ["syntax.parse"];
+  at(s.checks, 0).selected = false;
+  at(s.checks, 0).reason_code = ReasonDeselectedByFast;
+  assert.deepEqual(normalizePointers(validate(s)), [
+    "execution E-0001 has outcome passed but was not selected",
+    "summary.scope_completeness {Required:2 Completed:2 Ratio:<pointer>} does not match the executions {Required:1 Completed:1 Ratio:<pointer>}",
+    "execution E-0001 is deselected by --fast but selected is false and selection.fast is false",
+  ]);
 });
 
 // A case-insensitive file system writes two paths that differ only in case to

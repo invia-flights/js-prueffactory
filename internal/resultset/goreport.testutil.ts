@@ -5,7 +5,8 @@
 // (spec 21, ticket 10) and its redaction has neither unread_values (spec 21,
 // ticket 03) nor env_names_left_readable (spec 21, ticket 05), and the native
 // command of a test has no native_command_scope (spec 17, ticket 11): the Go
-// build ran one test with it. Its recorded
+// build ran one test with it, and the summary has no planned_catalog_entries
+// (spec 20, ticket 12). Its recorded
 // answers (oracle files that may not be
 // edited) hold Reports of that shape. The oracle tests read them through
 // these helpers, so that everything else a recording says is still compared
@@ -77,7 +78,7 @@ export function asGoReport(json: string): string {
       .split("\n")
       .filter(
         (line) =>
-          !/^"(in_documentation|advisory_severity|dependency_scope)":/.test(
+          !/^"(in_documentation|advisory_severity|dependency_scope|planned_catalog_entries)":/.test(
             line.trimStart(),
           ),
       )
@@ -118,6 +119,15 @@ export function upgradeGoDocument(doc: unknown): unknown {
     if (typeof docker === "object" && docker !== null) {
       (docker as Record<string, unknown>).parallel_checks ??= 0;
     }
+  }
+  const summary = report.summary;
+  if (
+    typeof summary === "object" &&
+    summary !== null &&
+    !Array.isArray(summary)
+  ) {
+    // The Go build did not say how many Catalog entries were planned.
+    (summary as Record<string, unknown>).planned_catalog_entries ??= 0;
   }
   const completeness = report.report_completeness;
   if (
@@ -223,6 +233,14 @@ export function upgradeGoText(text: string): UpgradedText {
         `${m[1] ?? ""}"dependency_scope": null,\n`,
     });
   }
+  // network_isolation is the field after the Completeness of the summary: the
+  // planned count goes before it.
+  for (const m of text.matchAll(/^( *)"network_isolation": /gm)) {
+    inserts.push({
+      at: m.index,
+      add: `${m[1] ?? ""}"planned_catalog_entries": 0,\n`,
+    });
+  }
   // native_command is the last field of the test of a reproduction: the
   // scope, which the Go build did not write, follows its closing bracket.
   for (const m of text.matchAll(nativeCommand)) {
@@ -306,6 +324,10 @@ export function shiftOfCurrentGolden(
   const longer = schemaVersion.length - goSchemaVersion.length;
   if (versionAt >= 0 && longer > 0) {
     added.push({ at: versionAt + version.length - 1 - longer, length: longer });
+  }
+  const planned = /^ *"planned_catalog_entries": \d+,\n/m.exec(text);
+  if (planned !== null) {
+    added.push({ at: planned.index, length: planned[0].length });
   }
   const m = /^( *)"memory_bytes": \d+(,\n *"parallel_checks": \d+)$/m.exec(
     text,

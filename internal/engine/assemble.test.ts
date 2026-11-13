@@ -36,6 +36,7 @@ import {
   newArtifact,
   newEvidence,
   newFinding,
+  newLimitation,
   newLocation,
   newService,
   newTestCase,
@@ -632,4 +633,62 @@ test("a read of the Snapshot that the guarded reader refused is a symlink_outsid
       .map((l) => l.path),
     ["d1/d2/dir-link/secret.txt"],
   );
+});
+
+// Spec 20 (finding M2): all_findings_included says what its name says.
+async function assembleWithResults(
+  t: TestContext,
+  checks: { id: string; limitations: ReturnType<typeof newLimitation>[] }[],
+) {
+  const r = runState(t);
+  let n = 0;
+  for (const c of checks) {
+    n++;
+    const p = planned({
+      key: `x${String(n)}`,
+      entry: entry(c.id),
+      check: fakeCheck({
+        status: StatusCompleted,
+        limitations: c.limitations,
+      }),
+    });
+    r.results.push(await executeOne(r, p));
+  }
+  const snap = r.snap;
+  const proj = r.proj;
+  assert.ok(snap && proj);
+  return assemble(r, new AbortController().signal, snap, proj, selection({}));
+}
+
+test("a Check that cut its Findings makes all_findings_included false", async (t) => {
+  const set = await assembleWithResults(t, [
+    {
+      id: "lint.correctness",
+      limitations: [
+        newLimitation({
+          reason_code: "findings_cut",
+          check_id: "lint.correctness",
+          message: "The Report keeps the first 10 hits; 5 more are left out.",
+        }),
+      ],
+    },
+    { id: "syntax.parse", limitations: [] },
+  ]);
+  assert.equal(set.report_completeness.all_findings_included, false);
+});
+
+test("a set in which no Check cut its Findings keeps all_findings_included true", async (t) => {
+  const set = await assembleWithResults(t, [
+    {
+      id: "lint.correctness",
+      limitations: [
+        newLimitation({
+          reason_code: "files_not_checked",
+          check_id: "lint.correctness",
+          message: "Some files were not checked.",
+        }),
+      ],
+    },
+  ]);
+  assert.equal(set.report_completeness.all_findings_included, true);
 });

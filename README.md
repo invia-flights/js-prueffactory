@@ -377,7 +377,7 @@ A Gate means that the service itself is broken: it does not install, its Source 
 
 Secret and vulnerability Findings have severity `error` but are never Gates. Packages from a registry other than the public npm registry are reported as not covered by advisory data, never as clean.
 
-`types.javascript` and `types.strictness` generate their own TypeScript config and never read the project's `tsconfig.json`. If most errors are "cannot find module", the Report adds the Limitation `project_tsconfig_not_used`, because path aliases from the project's own config are the likely cause.
+`types.javascript` and `types.strictness` generate their own TypeScript config and never read the project's `tsconfig.json`. If at least 3 and at least half of all type errors are "cannot find module", or at least 20 are whatever their share, the Report adds the Limitation `project_tsconfig_not_used`, because path aliases from the project's own config are the likely cause. `lint.typed` gives the same hint by the same rule. The numbers are `tsconfigHintMin`, `tsconfigHintShare` and `tsconfigHintFlood` in [`internal/checks/types_javascript.ts`](internal/checks/types_javascript.ts).
 
 ## Reading the Report
 
@@ -397,7 +397,7 @@ A Report is whole or absent. The tool writes the artifacts and `report.schema.js
 
 `report.md` puts the most important parts first:
 
-1. The result line: exit code, Gate count, Scope completeness, and whether the Original stayed unchanged.
+1. The result line: exit code, Gate count, Scope completeness, Standard completeness with the number of planned Catalog entries beside it, and whether the Original stayed unchanged.
 2. The Benchmark section.
 3. Gaps: Checks that did not complete, Limitations, and the network isolation status.
 4. A summary per Check family and package.
@@ -434,7 +434,7 @@ Text from the project or from a tool is data, and `report.md` shows what is ther
 | `inventory` | Test counts per package, Suite and file, Suppression counts, hashes of test code and config files |
 | `limitations` | Everything that was not checked, with reason codes |
 | `artifacts` | Every artifact file with path, SHA-256 and size |
-| `report_completeness` | Whether the Report holds everything it should: Findings and artifacts included, cut Evidence items, how much was redacted (`redaction`: the count, `unread_values`, how many flagged values the tool could not read and so did not redact, 0 in a healthy Run, above 0 do not publish the Report before you have looked for them, and `env_names_left_readable`), and `trusted_text_repaired`, the number of trusted fields the tool had to repair (0 in a healthy Run) |
+| `report_completeness` | Whether the Report holds everything it should: `all_findings_included` (false when any Check cut its Findings at its cap and so added the Limitation `findings_cut`; `report.md` then says that Findings were cut and names the Checks, and the score does not change), artifacts included, cut Evidence items, how much was redacted (`redaction`: the count, `unread_values`, how many flagged values the tool could not read and so did not redact, 0 in a healthy Run, above 0 do not publish the Report before you have looked for them, and `env_names_left_readable`), and `trusted_text_repaired`, the number of trusted fields the tool had to repair (0 in a healthy Run) |
 
 A Finding, shortened:
 
@@ -493,7 +493,7 @@ A Check execution has independent fields, so a crashed tool never reads as a fai
 |---|---|
 | Applicability | `applicable`, `not_applicable`, `unknown`. `list-checks` also shows `tool_error` for a Check that failed while the tool decided whether it applies; the Report then has `unknown` and the execution status `tool_error` with reason code `internal_error`. |
 | Execution status | `not_started`, `completed`, `partial`, `blocked`, `unsupported`, `timed_out`, `budget_exhausted`, `cancelled`, `tool_error`, `infrastructure_error` |
-| Outcome | `passed` (completed, no Findings), `failed` (a Gate fired), `observations_only` (Findings but no Gate), `unknown` |
+| Outcome | `passed` (completed, no Findings), `failed` (a Gate fired), `observations_only` (completed, with Findings but no Gate), `unknown` (the execution did not complete, or it was not selected, so the Report holds none of its Findings). Metrics play no role: a completed execution with Metrics and no Finding is `passed`. |
 | Test case outcome | `passed`, `failed`, `skipped`, `todo`, `never_run` |
 | Finding severity | `error`, `warning`, `note`. Whether a Finding is a Gate is the separate boolean `gate`. |
 | Confidence | `confirmed` for test failures and parse errors, `likely` for lint results, `suspected` for secrets and heuristics |
@@ -528,8 +528,8 @@ An execution that does not end `completed` carries a `reason_code` and a `reason
 
 ### Completeness
 
-- **Scope completeness.** How many selected applicable Checks completed.
-- **Standard completeness.** How much of the whole Catalog completed. A Run with `--only` scores low here.
+- **Scope completeness.** How many selected applicable Check executions completed. It counts executions, one per Check and Context: in a project with two packages, a Check that runs per package counts twice, so "12 of 14" is 14 executions and not 14 Checks.
+- **Standard completeness.** How many of the executions of the implemented Checks completed, selected or not. A Run with `--only` scores low here. A planned Catalog entry has no execution, so it is not in the count: `summary.planned_catalog_entries` in `report.json` holds the number of Catalog entries that are planned and not implemented, and `report.md` prints it beside the figure ("… over the implemented Checks, 5 more planned"). "42 of 42" never means the whole Catalog.
 - **Report completeness.** Whether the Report holds every result and every piece of evidence, and whether redaction worked.
 - **`source.original_unchanged`.** Whether the Original was byte-for-byte the same at the end. A change does not alter the exit code, because the Checks ran on the Snapshot, but the Report lists the changed paths and stderr warns.
 
@@ -565,7 +565,7 @@ Side indicators appear next to the score with weight 0, for example Coverage, co
 
 The tool never compares a Run against an earlier version of the project or a reference solution. Compare attempts yourself, with two parts of each Report:
 
-- **Fingerprint and build.** Scores are comparable only between Reports with the same Benchmark fingerprint and the same `producer.vcs_revision`. A newer vulnerability database alone can change a score.
+- **Fingerprint and build.** Scores are comparable only between Reports with the same Benchmark fingerprint and the same `producer.vcs_revision`. A newer vulnerability database alone can change a score. The fingerprint holds the Benchmark profile ID, the Execution profile ID, the Catalog version, the toolset version, the Checks that the Selection left out (`deselected_checks`: the sorted IDs left out by `--only`, `--exclude` or `--fast`, empty for a default Run), the image digests, the hashes of the lint and security rules, the date of the advisory database, the TypeScript version, the GitLab CI schema hash, the Kubernetes schema version, the hash of the typed lint rules and the Node and npm versions of the Contexts. Typing the same Selection in another order, or leaving out the same Checks with `--fast` and with `--exclude`, gives the same fingerprint. The Budget and the host architecture are not part of it: a Budget that ends early leaves parts unknown and so removes the score, and the Report records the architecture (`run.host.arch`) next to the fingerprint, so a Run on a laptop and one on a CI runner stay comparable when they measured the same parts.
 - **Inventory.** Test counts, Suppression counts and hashes of every test and config file. An attempt that deleted tests or loosened the lint config to look better shows up here.
 
 ## Safety: what the tool touches

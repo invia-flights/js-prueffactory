@@ -177,6 +177,7 @@ describe("a score outside its range is rejected", () => {
     });
     assert.deepEqual(problems, [
       "benchmark area tests score 87.5 is outside its range 87.5 to 1.0",
+      "/benchmark/areas/0/range: area tests has the range 87.5 to 1, which is not inside 0 to 100 or is upside down",
     ]);
   });
 });
