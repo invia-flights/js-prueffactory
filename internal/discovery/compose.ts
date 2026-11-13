@@ -306,9 +306,11 @@ export function readCompose(
 
   const problems: ComposeProblem[] = [];
   const merged = new Map<string, RawService>();
-  // secrets layers the `environment` of every definition in every file, the
-  // ones that decide nothing included: Redaction reads them all.
-  const secrets = new Map<string, Map<string, EnvValue>>();
+  // secrets holds the `environment` of every definition in every file, one
+  // entry per service and file, never layered over another: a file that
+  // decides nothing, or a value that a later file replaces, is still a value
+  // Redaction must know.
+  const secrets: [string, Map<string, EnvValue>][] = [];
   // namedIn lists, per service, the files that name it.
   const namedIn = new Map<string, string[]>();
   const readable = new Set<string>();
@@ -344,12 +346,9 @@ export function readCompose(
     if (role === "base") contributed.add(name);
     for (const [svc, def] of doc.services ?? []) {
       if (def !== null) {
-        let env = secrets.get(svc);
-        if (env === undefined) {
-          env = new Map();
-          secrets.set(svc, env);
-        }
+        const env = new Map<string, EnvValue>();
         mergeEnvironment(env, def.environment);
+        secrets.push([svc, env]);
       }
       if (role === "redaction") continue;
       const files = namedIn.get(svc);
@@ -398,7 +397,7 @@ export function readCompose(
     resolveService(m, name, dotenv, namedIn.get(name) ?? []),
   );
   out.sort((a, b) => compareBytes(a.name, b.name));
-  const environments = [...secrets]
+  const environments = secrets
     .map(([service, env]): ServiceEnvironment => ({
       service,
       env: serviceEnvironment(env, dotenv)[0],

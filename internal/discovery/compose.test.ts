@@ -249,6 +249,26 @@ test("a file that only starts with compose is no compose file: no Service, no pr
   );
 });
 
+test("every value of one variable of one service is registered, whichever file sets it", () => {
+  const set = (v: string): string =>
+    `services:\n  web:\n    image: redis:7\n    environment:\n      API_TOKEN: ${v}\n`;
+  const p = project({
+    "compose.yml": set("sk_prod_real"),
+    "compose.override.yml": set("sk_prod_override"),
+    "compose.ci.yml": set("sk_prod_added"),
+    "compose-notes.yml": set("sk_prod_decoy"),
+  });
+  assert.deepEqual(
+    p.serviceEnvironments
+      .filter((e) => e.service === "web")
+      .map((e) => e.env.get("API_TOKEN"))
+      .sort(),
+    ["sk_prod_added", "sk_prod_decoy", "sk_prod_override", "sk_prod_real"],
+  );
+  // The base pair decides: the override file's value wins.
+  assert.equal(serviceOf(p, "web").env?.get("API_TOKEN"), "sk_prod_override");
+});
+
 test("an override file that names no service is not used; an unreadable file is a problem, not an unused file", () => {
   const p = project({
     "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
@@ -322,15 +342,14 @@ test("the environment of a file that decides nothing is still redacted", () => {
     "compose.ci.yml":
       "services:\n  db:\n    environment:\n      CI_PASSWORD: sk_prod_ci\n",
   });
-  const byService = new Map(
-    p.serviceEnvironments.map((e) => [e.service, e.env]),
-  );
-  assert.equal(
-    byService.get("db")?.get("DB_PASSWORD"),
-    "sk_prod_stalepassword",
-  );
-  assert.equal(byService.get("db")?.get("CI_PASSWORD"), "sk_prod_ci");
-  assert.equal(byService.get("gone")?.get("TOKEN"), "sk_prod_other");
+  const value = (service: string, name: string): (string | undefined)[] =>
+    p.serviceEnvironments
+      .filter((e) => e.service === service)
+      .map((e) => e.env.get(name))
+      .filter((v) => v !== undefined);
+  assert.deepEqual(value("db", "DB_PASSWORD"), ["sk_prod_stalepassword"]);
+  assert.deepEqual(value("db", "CI_PASSWORD"), ["sk_prod_ci"]);
+  assert.deepEqual(value("gone", "TOKEN"), ["sk_prod_other"]);
   // What decides stays what the base pair says.
   assert.equal(serviceOf(p, "db").env?.size, 0);
 });

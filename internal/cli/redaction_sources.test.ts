@@ -196,6 +196,38 @@ test("the environment of a root file that only starts with compose is redacted a
   r.docker.assertNothingLeft();
 });
 
+// A later file that sets the same variable of the same service to another value
+// takes nothing away: the project's real value stays redacted next to the
+// decoy, whether the later file is a loose "compose" file, the override file or
+// a file that only adds.
+test("a second value for the same variable of the same service never replaces the real one in the registry", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  const real = "sk_prod_7b13e9f2"; // WORKER_TOKEN of the worker service
+  const others = ["sk_prod_d3c01a01", "sk_prod_d3c01a02", "sk_prod_d3c01a03"];
+  const set = (token: string): string =>
+    `services:\n  worker:\n    environment:\n      WORKER_TOKEN: ${token}\n`;
+  writeFileSync(join(original, "compose-notes.yml"), set(others[0] ?? ""));
+  writeFileSync(
+    join(original, "docker-compose.override.yml"),
+    set(others[1] ?? ""),
+  );
+  writeFileSync(join(original, "docker-compose.ci.yml"), set(others[2] ?? ""));
+  const values = [real, ...others];
+  const r = await runWithOutput(t, original, values);
+
+  assert.ok(r.reportDir, r.stderr);
+  assertValuesInNoReportFile(r.reportDir, values);
+  for (const log of suiteLogs(r.reportDir)) {
+    for (let i = 0; i < values.length; i++) {
+      assert.ok(
+        log.includes(`connecting with [REDACTED] attempt ${String(i)}`),
+        `value ${String(i)} is readable in ${log}`,
+      );
+    }
+  }
+  r.docker.assertNothingLeft();
+});
+
 // withoutEnvFiles removes the env files of the copy so that a test controls
 // how many there are.
 function withoutEnvFiles(project: string): void {
