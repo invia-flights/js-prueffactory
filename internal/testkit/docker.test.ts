@@ -288,54 +288,6 @@ test("a container set to hang ends when the Run stops it, and the record shows t
   );
 });
 
-test("a hanging container prints the value of the environment variable the answer names, as a reporter prints its end marker", async (t) => {
-  const d = standInDocker(t, {
-    containers: [
-      {
-        match: { cmd: "wait" },
-        hang: true,
-        stderr: "tests done\n",
-        printEnv: "JSPF_END_MARKER",
-      },
-    ],
-  });
-  call(d, [
-    "create",
-    "--name",
-    "jspf-RUN-marker",
-    "--pull",
-    "never",
-    "--label",
-    "js-prueffactory.run-id=RUN",
-    "--env",
-    "OTHER=1",
-    "--env",
-    "JSPF_END_MARKER=@@end-abc@@",
-    "--network",
-    "none",
-    image,
-    "wait",
-  ]);
-  const child = spawn(d.exe, ["start", "--attach", "jspf-RUN-marker"], {
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  let err = "";
-  child.stderr.on("data", (b: Buffer) => {
-    err += b.toString("utf8");
-  });
-  const ended = new Promise<number | null>((resolve) => {
-    child.on("close", resolve);
-  });
-  while (!err.includes("@@end-abc@@")) {
-    await new Promise((r) => setTimeout(r, 10));
-  }
-
-  call(d, ["stop", "--time", "2", "jspf-RUN-marker"]);
-  await ended;
-
-  assert.equal(err, "tests done\n@@end-abc@@\n");
-});
-
 test("a gated container waits for the test to create its file and then answers", async (t) => {
   const gate = join(tempDir(t), "open");
   const d = standInDocker(t, {

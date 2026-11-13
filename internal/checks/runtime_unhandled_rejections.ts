@@ -12,6 +12,7 @@ import {
   SeverityWarning,
   StatusCompleted,
   StatusPartial,
+  StatusTimedOut,
   StatusUnsupported,
   TestFailed,
   TestNeverRun,
@@ -50,6 +51,7 @@ import {
   type RepeatCut,
   testsFlaky,
   testsFlakyID,
+  withNotRepeated,
 } from "./tests_flaky.ts";
 import {
   flakyTestsSharedKey,
@@ -175,12 +177,19 @@ export const runtimeUnhandledRejections: Check = {
     const suites: SuiteRuns[] = [];
     let ran = 0;
     let left = 0;
+    const notRepeated: string[] = [];
     for (const [i, p] of perSuite(first).entries()) {
+      const bound = input.forSuite(i);
+      if (p.status === StatusTimedOut) {
+        // A Suite that ran into its time limit once would again, and the run
+        // takes as long as the limit.
+        notRepeated.push(bound.suite()?.origin ?? "");
+        continue;
+      }
       const firstEvents = p.suite?.events;
       if (!firstEvents?.started) {
         continue; // the suite never got going, so there is nothing to compare
       }
-      const bound = input.forSuite(i);
       const sr = new SuiteRuns(bound, bound.suite()?.origin ?? "");
       sr.add(1, p, firstEvents, true);
       ran++;
@@ -217,7 +226,7 @@ export const runtimeUnhandledRejections: Check = {
         sr.add(n, res, ev, end === RepeatDone);
       }
       if (crash === null) {
-        const c = repeatProblem(sr.name, n, res, ev, end);
+        const c = repeatProblem(bound, n, res, ev, end);
         if (c !== null && cut === null) {
           cut = c;
         }
@@ -272,6 +281,7 @@ export const runtimeUnhandledRejections: Check = {
     out.metrics = [
       newMetric({ name: "explained_by_flakiness", value: left, unit: "tests" }),
     ];
+    cut = withNotRepeated(cut, notRepeated);
     if (cut !== null) {
       out.status = StatusPartial;
       out.reasonCode = cut.code;

@@ -118,11 +118,16 @@ export function newPackageTests(contextID: string): PackageTests {
  * many tests it affects, and those tests are never_run with the hook as the
  * reason, not failures. A test that has no result is never_run: because of
  * a hook, because a .only excluded it, or because the run stopped.
+ *
+ * lostExit is the exit code of a run whose failure the events do not hold
+ * (the agreement rule, see test_agreement.ts), or null: a test without a
+ * result is then not one that a filter excluded.
  */
 export function suiteResults(
   input: Input,
   ev: SuiteEvents,
   native: readonly string[],
+  lostExit: number | null = null,
 ): SuiteResults {
   const r: SuiteResults = {
     findings: [],
@@ -154,7 +159,7 @@ export function suiteResults(
   for (const t of ev.tests) {
     if (
       t.outcome === "" &&
-      !explainNeverRun(input, t, ev, hookOf, anyFocused)
+      !explainNeverRun(input, t, ev, hookOf, anyFocused, lostExit)
     ) {
       // Its result may be in the part of the event file that was not read.
       continue;
@@ -267,6 +272,7 @@ export function explainNeverRun(
   ev: SuiteEvents,
   hookOf: readonly number[],
   anyFocused: boolean,
+  lostExit: number | null = null,
 ): boolean {
   for (const [i, h] of ev.hooks.entries()) {
     if (isPrefix(h.scopePath, t.suitePath)) {
@@ -285,6 +291,8 @@ export function explainNeverRun(
     t.neverRunReason = "a test marked .only elsewhere excluded it";
   } else if (ev.incomplete) {
     return false;
+  } else if (ev.ended && lostExit !== null) {
+    t.neverRunReason = `the test process exited with code ${String(lostExit)} after the run ended, and the results of the failure were lost, so this test has no result`;
   } else if (ev.ended) {
     t.neverRunReason =
       "the run finished without running it, for example because the runner's own filter such as --grep excluded it";

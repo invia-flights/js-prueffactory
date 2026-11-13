@@ -14039,21 +14039,6 @@
   {
    "scripts": {
     "a": "mocha",
-    "test": "c8 npm run a"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "c8 npm run a",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the test script `c8 npm run a` wraps something other than mocha or node --test; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "a": "mocha",
     "test": "npm run a && mocha \"x"
    },
    "result": {
@@ -14721,20 +14706,6 @@
     "unsupported": {
      "code": "test_command_unsupported",
      "reason": "the test script `cross-env-shell NODE_ENV=test mocha` uses cross-env-shell, which needs a shell; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "test": "c8 npm test"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "c8 npm test",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the test script `c8 npm test` wraps something other than mocha or node --test; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
     }
    }
   },

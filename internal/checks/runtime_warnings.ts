@@ -289,6 +289,31 @@ function warningsSelected(input: Input): boolean {
 }
 
 /**
+ * reporterExitMs is how long the Mocha reporter waits after its end event
+ * before it ends a process that is still alive, and how long the node:test
+ * reporter waits without an event, with every test finished and a test file's
+ * process alive, before it writes its end event (the default of both, which
+ * a Run never changes).
+ */
+export const reporterExitMs = 30_000;
+
+/**
+ * stopAfterSeconds is how long after the end event the process that did not
+ * exit was ended: by the reporter after reporterExitMs, or by the host after
+ * the grace period of the table of limits.
+ */
+function stopAfterSeconds(input: Input, ev: SuiteEvents): number {
+  return (ev.forcedExit ? reporterExitMs : input.limits.exitGraceMs) / 1000;
+}
+
+/** stopBy says who ended the process, as the end of a sentence. */
+function stopBy(ev: SuiteEvents): string {
+  return ev.forcedExit
+    ? "the reporter ended the process, which let Node write the coverage data"
+    : "the tool stopped the container";
+}
+
+/**
  * recordSuiteRun notes in the suite's result what runtime.warnings reads,
  * and the Limitations that belong to the run whoever reports it: the Node
  * flags added to the project's command, and a process that had to be
@@ -314,7 +339,7 @@ export function recordSuiteRun(
   } else if (run.hung) {
     (res.limitations ??= []).push({
       reason_code: "process_stopped_after_grace",
-      message: `The test process was still running ${String(input.limits.exitGraceMs / 1000)} seconds after the tests finished, so the tool stopped the container. Every result was recorded. runtime.warnings is not selected, so this is not reported as a Finding.`,
+      message: `The test process was still running ${String(stopAfterSeconds(input, ev))} seconds after the tests finished, so ${stopBy(ev)}. Every result was recorded. runtime.warnings is not selected, so this is not reported as a Finding.`,
       check_id: testsExistingID,
       path: input.manifestPath(),
     });
@@ -346,9 +371,6 @@ export function addWarningsEnv(
   }
   const marker = "@@jspf-end-" + randomBytes(12).toString("hex") + "@@";
   env.JSPF_END_MARKER = marker;
-  // The node:test reporter ends a run whose test file keeps its process alive
-  // after this much quiet; the host's grace period then follows.
-  env.JSPF_EXIT_GRACE_MS = String(input.limits.exitGraceMs);
   return { text: marker, graceMs: input.limits.exitGraceMs };
 }
 
@@ -367,7 +389,7 @@ export function suiteRunOf(
     runner: runnerName(input),
     stderr: c === null ? Buffer.alloc(0) : c.stderr,
     stderrTruncated: c?.stderrTruncated === true,
-    hung: c?.stoppedAfterGrace ?? false,
+    hung: (c?.stoppedAfterGrace ?? false) || ev.forcedExit,
   };
 }
 
@@ -821,10 +843,11 @@ export function suiteHealthFindings(
   if (hung) {
     rule = "process-did-not-exit";
     title = "process did not exit after tests finished";
-    message = `The test process was still running 30 seconds after the ${runner} reporter wrote its end event, so the tool stopped the container. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit.`;
+    message = `The test process was still running ${String(stopAfterSeconds(input, ev))} seconds after the ${runner} reporter wrote its end event, so ${stopBy(ev)}. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit.`;
     if (ev.aliveFiles.length > 0) {
-      const seconds = String(input.limits.exitGraceMs / 1000);
-      message = `The ${runner} reporter saw no event for ${seconds} seconds after the last test finished, while the process of a test file was still running, so it wrote its end event, and the tool stopped the container ${seconds} seconds later. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit. Still running: ${aliveFilesText(ev.aliveFiles)}.`;
+      const quiet = String(reporterExitMs / 1000);
+      const grace = String(input.limits.exitGraceMs / 1000);
+      message = `The ${runner} reporter saw no event for ${quiet} seconds after the last test finished, while the process of a test file was still running, so it wrote its end event, and the tool stopped the container ${grace} seconds later. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit. Still running: ${aliveFilesText(ev.aliveFiles)}.`;
     } else if (!ev.resourcesKnown) {
       message += " This runner does not list the resources that were open.";
     } else if (counted === "") {

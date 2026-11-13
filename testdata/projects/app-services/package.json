@@ -1,0 +1,15 @@
+{
+  "name": "app-services",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: its compose file has a Postgres Service, an app service, a worker, a test service and a migrate service. Only migrate is an Init service.",
+  "scripts": {
+    "start": "node src/server.js",
+    "worker": "node src/worker.js",
+    "migrate": "node scripts/migrate.js",
+    "test": "mocha"
+  },
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}

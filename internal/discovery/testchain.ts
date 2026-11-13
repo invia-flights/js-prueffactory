@@ -1,18 +1,25 @@
 import { base } from "../gocompat/path.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { quote } from "../resultset/quote.ts";
+import { shownCommand } from "../checks/shown_text.ts";
 import { cut } from "./nodetestargs.ts";
 import {
   assignment,
   CodeTestCommandUnsupported,
   CodeTestRunnerUnsupported,
+  harmlessStep,
+  isMochaStart,
   isMochaWord,
-  isRunnerWord,
+  isNodeTest,
   isWrapper,
+  launchedProgram,
+  type LeftOutKind,
   namedRunners,
   newSuite,
   RunnerMocha,
   RunnerNodeTest,
+  skipNPMOptions,
+  skipWrapperOptions,
   type Suite,
   type TestSetup,
 } from "./testcommand.ts";
@@ -36,11 +43,13 @@ const onlyRunners =
   "js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`";
 
 // LeftOutStep is a step of a test script chain that the tool does not run
-// because another Check covers it: a linter. step is the text of the step,
-// and script the npm script it is in.
+// because another Check covers it or because it only checks: a linter, a
+// type check, a format check. step is the text of the step, script the npm
+// script it is in and kind what it is.
 export interface LeftOutStep {
   readonly step: string;
   readonly script: string;
+  readonly kind: LeftOutKind;
 }
 
 // Scripts are the string-valued scripts of a package.json, by name.
@@ -53,8 +62,8 @@ export type Scripts = ReadonlyMap<string, string>;
 // The script is split on top-level `&&` only. A step is a runner command
 // (`mocha …`, `node … --test …`, with the usual wrappers), a reference to
 // another script of the package (`npm run <name>`, `npm run-script <name>`,
-// `npm test`, `npm t`, followed recursively), or a lint step that is left
-// out. Everything else makes the tests unsupported, and the reason names the
+// `npm test`, `npm t`, followed recursively), or a lint, type check or format
+// check step that is left out. Everything else makes the tests unsupported, and the reason names the
 // step and the script it is in.
 export function resolveTestScript(scripts: Scripts): TestSetup {
   const text = scripts.get("test") ?? "";
@@ -195,8 +204,12 @@ class ChainResolver {
       const parsed = parseStep(st.words, env, subject);
       if ("problem" in parsed) return parsed;
       switch (parsed.kind) {
-        case "lint":
-          this.leftOut.push({ step: st.text, script: name });
+        case "left-out":
+          this.leftOut.push({
+            step: st.text,
+            script: name,
+            kind: parsed.leftOut,
+          });
           break;
         case "runner": {
           const s = parsed.suite;
@@ -235,6 +248,12 @@ class ChainResolver {
             subject,
           );
           if ("problem" in inner) return inner;
+          // A wrapper in front of the reference wraps the script's runner.
+          for (const s of inner.suites) {
+            s.dropped = [parsed.dropped, s.dropped]
+              .filter((d) => d !== "")
+              .join(" ");
+          }
           appendAll(suites, inner.suites);
           break;
         }
@@ -266,8 +285,13 @@ function nameRepeatedOrigins(suites: Suite[]): void {
 // front of it, with the inherited ones.
 type ParsedStep =
   | { kind: "runner"; suite: Suite; env: Map<string, string> }
-  | { kind: "lint" }
-  | { kind: "npm"; npm: string[]; env: Map<string, string> };
+  | { kind: "left-out"; leftOut: LeftOutKind }
+  | {
+      kind: "npm";
+      npm: string[];
+      env: Map<string, string>;
+      dropped: string;
+    };
 
 const lintPrograms = new Set(["eslint", "biome"]);
 
@@ -291,51 +315,102 @@ function parseStep(
       env.set(k, v);
     }
   };
-  take();
-  if (i < words.length && words[i] === "cross-env-shell") {
-    return unsupported(
-      CodeTestCommandUnsupported,
-      "uses cross-env-shell, which needs a shell",
-    );
-  }
-  if (i < words.length && words[i] === "cross-env") {
-    i++;
+  // wrappers are the wrapper words and options that the tool does not run,
+  // in the order they stand.
+  const wrappers: string[] = [];
+  let wrapper = "";
+  // launcher is the `npx` or `npm` in front of the program, or "".
+  let launcher = "";
+  // The rules of the start of a step hold again after every wrapper and its
+  // options: assignments, `cross-env`, `npm run`, a linter, another wrapper.
+  for (;;) {
     take();
-  }
-  if (i >= words.length) {
-    return unsupported(CodeTestCommandUnsupported, "holds no command");
-  }
-  if (words[i] === "npm") {
-    return { kind: "npm", npm: words.slice(i + 1), env };
-  }
-  if (lintPrograms.has(base(words[i] ?? ""))) return { kind: "lint" };
-  if (isWrapper(words[i] ?? "")) {
-    let j = i + 1;
-    while (j < words.length && !isRunnerWord(words[j] ?? "")) j++;
-    if (j === words.length) {
+    if (i < words.length && words[i] === "cross-env-shell") {
       return unsupported(
         CodeTestCommandUnsupported,
-        "wraps something other than mocha or node --test",
+        "uses cross-env-shell, which needs a shell",
       );
     }
-    cmd.dropped = words.slice(i, j).join(" ");
-    i = j;
+    if (i < words.length && words[i] === "cross-env") {
+      i++;
+      take();
+    }
+    if (i >= words.length) {
+      return unsupported(
+        CodeTestCommandUnsupported,
+        wrapper === ""
+          ? "holds no command"
+          : `ends after ${wrapper}, with no test runner for it to wrap`,
+      );
+    }
+    // `npx` and `npm exec` start the program that follows them. A reason
+    // still names the launcher as the word the step starts with.
+    const launched = launchedProgram(words, i);
+    if (launched !== null) {
+      launcher = words[i] ?? "";
+      i = launched;
+    }
+    if (words[i] === "npm") {
+      return {
+        kind: "npm",
+        npm: words.slice(i + 1),
+        env,
+        dropped: wrappers.join(" "),
+      };
+    }
+    if (lintPrograms.has(base(words[i] ?? ""))) {
+      return { kind: "left-out", leftOut: "lint" };
+    }
+    const harmless = harmlessStep(words[i] ?? "", words.slice(i + 1));
+    if (harmless !== null) return { kind: "left-out", leftOut: harmless };
+    if (!isWrapper(words[i] ?? "")) break;
+    launcher = "";
+    wrapper = base(words[i] ?? "");
+    const skipped = skipWrapperOptions(wrapper, words, i + 1);
+    if ("unknown" in skipped) {
+      return unsupported(
+        CodeTestCommandUnsupported,
+        `has the option ${quote(shownCommand(skipped.unknown))} after ${wrapper}, which is not one of the options of ${wrapper} that js-prueffactory skips`,
+      );
+    }
+    wrappers.push(words.slice(i, skipped.next).join(" "));
+    i = skipped.next;
   }
+  cmd.dropped = wrappers.join(" ");
 
   const word = words[i] ?? "";
+  // startWord is the word a reason says the step starts with.
+  const startWord = launcher !== "" ? launcher : word;
   if (isMochaWord(word)) {
     cmd.runner = RunnerMocha;
     cmd.args = words.slice(i + 1);
+  } else if (word === "node" && isMochaStart(words.slice(i + 1))) {
+    cmd.runner = RunnerMocha;
+    cmd.args = words.slice(i + 2);
   } else if (word === "node") {
     const rest = words.slice(i + 1);
-    if (!rest.includes("--test")) {
+    if (!isNodeTest(rest)) {
       return unsupported(
         CodeTestCommandUnsupported,
-        "runs node without --test, so it is a script of the project and not a test runner",
+        rest.includes("--test")
+          ? `runs a script of the project (node ${quote(shownCommand(rest.find((w) => !w.startsWith("-")) ?? ""))}), and the --test after it is an argument of that script, not of node`
+          : "runs node without --test, so it is a script of the project and not a test runner",
       );
     }
     cmd.runner = RunnerNodeTest;
     cmd.args = rest;
+  } else if (wrapper !== "") {
+    const name = namedRunners.get(base(word));
+    if (name !== undefined) {
+      return unsupported(
+        CodeTestRunnerUnsupported,
+        `runs ${name}, which is not supported`,
+      );
+    }
+    return unsupported(
+      CodeTestCommandUnsupported,
+      `has the word ${quote(shownCommand(startWord))} after ${wrapper}, which is no option of ${wrapper}, no assignment, no \`cross-env\`, no \`npm run\` and not the test runner`,
+    );
   } else {
     for (const w of words.slice(i)) {
       const name = namedRunners.get(base(w));
@@ -348,7 +423,7 @@ function parseStep(
     }
     return unsupported(
       CodeTestCommandUnsupported,
-      `is not a test runner command (it starts with ${quote(word)})`,
+      `is not a test runner command (it starts with ${quote(startWord)})`,
     );
   }
   cmd.env = new Map(env);
@@ -363,28 +438,6 @@ interface ScriptReference {
   name: string;
   extra: string[];
 }
-
-// workspaceOptions select another package than the one the script is in.
-const workspaceOptions = new Set([
-  "-w",
-  "--workspace",
-  "-ws",
-  "--workspaces",
-  "--include-workspace-root",
-  "--iwr",
-  "--prefix",
-  "-C",
-]);
-
-// valueOptions are npm options that take their value as the next word when
-// it is not joined with `=`.
-const valueOptions = new Set([
-  "--loglevel",
-  "--registry",
-  "--cache",
-  "--userconfig",
-  "--logs-dir",
-]);
 
 // parseNPMReference reads what follows `npm` in a step: options (ignored,
 // except workspace options), the command (`run`, `run-script`, `test`, `t`),
@@ -402,18 +455,9 @@ function parseNPMReference(
   let i = 0;
   // options skips npm options and reports a workspace option.
   const options = (): string => {
-    while (
-      i < words.length &&
-      (words[i] ?? "").startsWith("-") &&
-      words[i] !== "--"
-    ) {
-      const w = words[i] ?? "";
-      const [opt, , joined] = cut(w, "=");
-      i++;
-      if (workspaceOptions.has(opt)) return w;
-      if (valueOptions.has(opt) && !joined && i < words.length) i++;
-    }
-    return "";
+    const skipped = skipNPMOptions(words, i);
+    i = skipped.next;
+    return skipped.workspace;
   };
   const workspaceFail = (bad: string) =>
     fail(

@@ -454,11 +454,15 @@ export async function execute(
   r.log.print(`running ${p.entry.id} in ${p.context.id} (${p.context.path})`);
   const started = new Date();
   const startedMono = performance.now();
-  const limit = timeLimit(p.entry.id, r.limits);
+  const limit = timeLimit(
+    p.entry.id,
+    r.limits,
+    p.context.package?.tests?.suites.length,
+  );
   const own = withTimeout(budget, limit);
   let res: Result;
   try {
-    res = await safeRun(r, own.signal, p, docker);
+    res = await safeRun(r, own.signal, p, docker, signal, budget);
     if (
       res.status !== StatusCompleted &&
       !(res.keepsStatus === true && !signal.aborted)
@@ -595,6 +599,8 @@ async function safeRun(
   signal: AbortSignal,
   p: Planned,
   docker: boolean,
+  run: AbortSignal,
+  budget: AbortSignal,
 ): Promise<Result> {
   try {
     const proj = r.proj;
@@ -613,6 +619,8 @@ async function safeRun(
       shared: r.shared,
       redactor: r.redactor,
       limits: r.limits,
+      runSignal: run,
+      budgetSignal: budget,
     });
     if (p.check.readsFileClasses?.() === true) {
       // The probes this execution waited for have finished. The Project it

@@ -31,7 +31,7 @@ function hungSuite(events: string): Scenario {
         match: { cmd: "node-test-reporter" },
         hang: true,
         stdout: "# tests 2\n",
-        printEnv: "JSPF_END_MARKER",
+        printsEndMarker: true,
       },
       eventFileOf(Buffer.from(events)),
     ],
@@ -92,17 +92,15 @@ test("after the end marker the host stops the container, the Suite keeps its res
   assert.equal(findingsOf(s, existing).length, 0);
 });
 
-test("the grace period of the Run reaches the reporter as its waiting time", async (t) => {
+test("the Run leaves the reporter's waiting time at its default of 30 seconds", async (t) => {
   const r = await run(t, events);
 
   const create = r.docker
     .lines()
     .find((l) => l.startsWith("create ") && l.includes("node-test-reporter"));
   assert.ok(create, "the Suite's container was created");
-  assert.ok(
-    create.includes(`--env JSPF_EXIT_GRACE_MS=${String(exitGraceMs)}`),
-    create,
-  );
+  assert.ok(!create.includes("JSPF_EXIT_AFTER_MS"), create);
+  assert.ok(create.includes("--env JSPF_END_MARKER="), create);
 });
 
 test("without runtime.warnings the stop is a Limitation", async (t) => {

@@ -2,7 +2,7 @@
 // server open holds `node --test` for ever, because the runner waits for the
 // file's process, and the reporter's end never came. The reporter now ends the
 // run itself when every test it knows has finished and no event came for the
-// waiting time (JSPF_EXIT_GRACE_MS, 30 seconds in a Run, a short time here):
+// waiting time (JSPF_EXIT_AFTER_MS, 30 seconds in a Run, a short time here):
 // it writes the end event and the end marker, and the host stops the
 // container. The real reader (parseTestEvents) reads what it wrote.
 import assert from "node:assert/strict";
@@ -27,7 +27,7 @@ function touch(name: string): string {
 }
 
 const idle = 800;
-const env = { JSPF_EXIT_GRACE_MS: String(idle) };
+const env = { JSPF_EXIT_AFTER_MS: String(idle) };
 
 // The limit of a wait for a stop that must come: a multiple of the time it
 // takes, because other tests run at the same time.

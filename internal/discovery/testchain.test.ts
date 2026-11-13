@@ -173,6 +173,31 @@ test("a chain drops the wrapper of each step", () => {
   );
 });
 
+// Spec 17, ticket 18, finding G5: the Go build read `c8 npm run a` as a
+// wrapper around something else and refused it. The oracle entry of that
+// script (go-oracle.json) was dropped; this test states the answer.
+test("a wrapper around an npm step resolves the script", () => {
+  const got = resolveTestScript(
+    scripts({ test: "c8 npm run a", a: "mocha --recursive" }),
+  );
+  assert.equal(got.unsupported, null);
+  assert.equal(got.suites.length, 1);
+  const s = got.suites[0];
+  assert.ok(s);
+  assert.deepEqual(
+    [s.origin, s.runner, s.args, s.dropped],
+    ["a", RunnerMocha, ["--recursive"], "c8"],
+  );
+});
+
+test("a wrapper around npm run keeps the wrapper of the script it reaches", () => {
+  const got = resolveTestScript(
+    scripts({ test: "nyc npm run a", a: "c8 mocha" }),
+  );
+  assert.equal(got.unsupported, null);
+  assert.equal(got.suites[0]?.dropped, "nyc c8");
+});
+
 test("a chain leaves out lint steps", () => {
   const got = resolveTestScript(
     scripts({
@@ -361,10 +386,16 @@ test("a chain refuses what it cannot run and names the step", async (t) => {
       ["empty"],
     ],
     [
-      "c8 around an npm step",
-      { test: "c8 npm run a", a: "mocha" },
+      "c8 around npm test",
+      { test: "c8 npm test" },
       "test_command_unsupported",
-      ["`c8 npm run a`"],
+      ["cycle", "test -> test"],
+    ],
+    [
+      "a word between c8 and npm",
+      { test: "c8 ./setup.sh npm run a", a: "mocha" },
+      "test_command_unsupported",
+      ["`./setup.sh`", "c8"],
     ],
     [
       "unterminated quote",

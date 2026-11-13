@@ -1,0 +1,13 @@
+{
+  "name": "mocha-dry-run",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: Mocha's dry-run is set in its config, which would report every test as passed without running it. One test fails when it runs.",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "mocha"
+  },
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}

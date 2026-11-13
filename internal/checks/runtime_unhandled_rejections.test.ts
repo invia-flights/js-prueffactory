@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { background, withCancel } from "../gocompat/context.ts";
-import { millisecond } from "../gocompat/time.ts";
+import { limitsOf } from "../limits/limits.ts";
 import { quote } from "../resultset/quote.ts";
 import { newFinding } from "../resultset/zero.ts";
 import {
@@ -61,7 +61,6 @@ import {
   suiteRunWith,
   untilAborted,
 } from "./tests_flaky.testutil.ts";
-import { useRepeatRunTimeout } from "./tests_repeat.ts";
 import { Shared } from "./shared.ts";
 
 function rejectionsInput(t: Parameters<typeof suiteInput>[0]): Input {
@@ -522,8 +521,8 @@ test("a crash that the first run had too is not blamed on the flag", async (t) =
 // --- limits and failures ---
 
 test("a strict run that times out makes the execution partial and keeps the Findings it has", async (t) => {
-  t.after(useRepeatRunTimeout(20n * millisecond));
   const input = rejectionsInput(t);
+  input.limits = limitsOf({ suiteRunMs: 20 });
   input.selection = selectionWithout(testsFlakyID);
   stubRuns(t, async (i, n, signal) => {
     if (n === 1) {

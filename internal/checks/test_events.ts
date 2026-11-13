@@ -138,6 +138,11 @@ export class SuiteEvents {
    */
   projectBail = false;
   /**
+   * projectDryRun is true when the project's own configuration sets Mocha's
+   * dry-run, which the run switches off.
+   */
+  projectDryRun = false;
+  /**
    * partial says why the reporter could not announce every test, such as
    * "parallel", or is empty. Counts of found, never-run and focused tests
    * are lower bounds then.
@@ -157,6 +162,13 @@ export class SuiteEvents {
    * (node:test only). It is empty when the run ended by itself.
    */
   aliveFiles: string[] = [];
+  /**
+   * forcedExit is true when the reporter ended the process itself because it
+   * did not exit after its end event (event forced_exit, Mocha only). The
+   * resources of that event, when it lists them, replace the ones of the end
+   * event: they are what kept the process alive until then.
+   */
+  forcedExit = false;
   /**
    * raw is the start of the event file as it was (the first 1 MiB), kept
    * only when it holds no event line at all (started is false): the content
@@ -259,6 +271,7 @@ export interface EventLine {
   scope: string;
   scopePath: string[];
   bail: boolean;
+  dryRun: boolean;
   reason: string;
   text: string;
   resources: string[] | null;
@@ -301,6 +314,7 @@ const eventLineSchema: Schema = {
     { name: "scope", schema: { kind: "string" } },
     { name: "scopePath", schema: strings },
     { name: "bail", schema: { kind: "bool" } },
+    { name: "dryRun", schema: { kind: "bool" } },
     { name: "reason", schema: { kind: "string" } },
     { name: "text", schema: { kind: "string" } },
     { name: "resources", schema: { kind: "pointer", elem: strings } },
@@ -334,6 +348,7 @@ function decodeLine(line: Uint8Array): EventLine | null {
     scope: v.scope as string,
     scopePath: items(v.scopePath),
     bail: v.bail as boolean,
+    dryRun: v.dryRun as boolean,
     reason: v.reason as string,
     text: v.text as string,
     resources: v.resources === null ? null : items(v.resources),
@@ -527,6 +542,7 @@ export class EventReader {
     switch (l.ev) {
       case "config":
         ev.projectBail = l.bail;
+        ev.projectDryRun = l.dryRun;
         break;
       case "partial":
         ev.partial = l.reason;
@@ -582,6 +598,13 @@ export class EventReader {
         }
         if (l.alive !== null) {
           ev.aliveFiles = l.alive;
+        }
+        break;
+      case "forced_exit":
+        ev.forcedExit = true;
+        if (l.resources !== null) {
+          ev.resources = l.resources;
+          ev.resourcesKnown = true;
         }
         break;
     }

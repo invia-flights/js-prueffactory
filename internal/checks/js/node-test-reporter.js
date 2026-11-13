@@ -3,7 +3,7 @@
 // js-prueffactory's node:test reporter. `node --test` loads it with
 // --test-reporter, and it learns where to write from the JSPF_EVENTS
 // environment variable, the same one the Mocha reporter reads. It reads
-// JSPF_EVENTS, JSPF_END_MARKER and JSPF_EXIT_GRACE_MS once, when it loads, and
+// JSPF_EVENTS, JSPF_END_MARKER and JSPF_EXIT_AFTER_MS once, when it loads, and
 // never again.
 //
 // It appends one JSON event per line and writes each line before it returns,
@@ -39,7 +39,7 @@
 // alive after its tests, and `node --test` waits for that process for ever, so
 // the event stream would never end. The reporter therefore ends the run
 // itself: when every test the runner announced has finished, no event came for
-// JSPF_EXIT_GRACE_MS milliseconds (30 seconds in a Run) and at least one test
+// JSPF_EXIT_AFTER_MS milliseconds (30 seconds in a Run) and at least one test
 // file's process is still running, it writes the end event, with the files
 // that are still alive, and the end marker. The host stops the container after
 // its own grace period. A test that is still running, and a test file that has
@@ -74,13 +74,16 @@ const MAX_QUEUE = 16 * 1024 * 1024;
 const eventsPath = process.env.JSPF_EVENTS || "";
 const endMarker = process.env.JSPF_END_MARKER || "";
 // How long the run may be quiet, with every announced test finished and a test
-// file's process still running, before the reporter ends it. The default is
-// the one of a Run; a test of this helper passes a shorter time.
-const configuredGrace = Number(process.env.JSPF_EXIT_GRACE_MS);
-const idleMs =
-  Number.isFinite(configuredGrace) && configuredGrace > 0
-    ? configuredGrace
-    : 30000;
+// file's process still running, before the reporter ends it. The Run never
+// sets JSPF_EXIT_AFTER_MS (the Mocha reporter reads the same variable); a test
+// of the reporter does, to wait for milliseconds and not for seconds.
+const DEFAULT_EXIT_AFTER_MS = 30000;
+const idleMs = (function () {
+  const given = Number(process.env.JSPF_EXIT_AFTER_MS);
+  return Number.isSafeInteger(given) && given > 0
+    ? given
+    : DEFAULT_EXIT_AFTER_MS;
+})();
 
 let fd = -1;
 function openEvents() {

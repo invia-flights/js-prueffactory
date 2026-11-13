@@ -398,11 +398,13 @@ create)
   net=
   labels=
   mounts=
-  envs=
+  endmarker=
   while [ $# -gt 0 ]; do
     case "$1" in
     --env)
-      envs="$envs$2$nl"
+      # Only the end marker is kept: an answer that prints it plays a test
+      # process that ended its reporter's run and then kept running.
+      case "$2" in JSPF_END_MARKER=*) endmarker=${2#JSPF_END_MARKER=} ;; esac
       shift 2
       ;;
     --name)
@@ -456,8 +458,8 @@ create)
   mkdir -p "$mk"
   printf '%s' "$labels" >"$mk/labels"
   printf '%s' "$mounts" >"$mk/mounts"
-  printf '%s' "$envs" >"$mk/env"
   echo "$net" >"$mk/net"
+  printf '%s' "$endmarker" >"$mk/endmarker"
   echo "$ans" >"$mk/answer"
   # A name is taken in one step, as in a daemon: of two creates of one name at
   # the same time exactly one succeeds. The folder is the mutex of the name for
@@ -522,16 +524,7 @@ start)
     # What the container wrote before it hung reaches the attached CLI.
     if [ -f "$ans/stdout" ]; then cat "$ans/stdout"; fi
     if [ -f "$ans/stderr" ]; then cat "$ans/stderr" >&2; fi
-    # The value of an environment variable of the container, as a reporter
-    # prints the end marker it was given.
-    if [ -f "$ans/print-env" ]; then
-      read -r _name <"$ans/print-env"
-      while IFS= read -r _l; do
-        case "$_l" in
-        "$_name="*) echo "${_l#"$_name="}" >&2 ;;
-        esac
-      done <"$d/env"
-    fi
+    if [ -f "$ans/prints-end-marker" ]; then cat "$d/endmarker" >&2; fi
     # Ends when stop or rm takes the marker away.
     while [ -f "$d/running" ]; do sleep 0.05; done
     exit 137

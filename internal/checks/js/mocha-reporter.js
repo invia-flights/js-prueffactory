@@ -3,8 +3,8 @@
 // js-prueffactory's Mocha reporter. Mocha loads it with --reporter, and it
 // learns where to write from the JSPF_EVENTS environment variable, because a
 // reporter option from the project's config file can beat the command line.
-// It reads JSPF_EVENTS and JSPF_END_MARKER once, when it loads, and never
-// again: a project's hook can replace process.env.
+// It reads JSPF_EVENTS, JSPF_END_MARKER and JSPF_EXIT_AFTER_MS once, when it
+// loads, and never again: a project's hook can replace process.env.
 //
 // It appends one JSON event per line and writes each line before it returns,
 // so the results survive a crash or a timeout. A write that fails, as it does
@@ -17,7 +17,7 @@
 // that its details were lost. The format is internal; the Go
 // side (test_events.go) is its only reader. Events:
 //
-//   config     what the project's own configuration says about bail, which
+//   config     what the project's own configuration says about bail and dry-run, which
 //              the run overrides
 //   found      every test of the loaded files, before Mocha runs or filters any
 //   partial    the tests were not all announced, and why
@@ -26,6 +26,16 @@
 //   hook_fail  a hook that threw, with its scope
 //   end        the run finished, with the resources still open, from
 //              process.getActiveResourcesInfo()
+//   forced_exit  the process was still alive EXIT_AFTER_MS after the end
+//              event, so the reporter ended it, with the resources still open
+//
+// A Mocha process whose tests leave a handle open does not exit by itself, and
+// Node writes coverage data only when a process ends by itself. So when the
+// end event is written, a timer starts that does not keep the process alive.
+// If the process still runs after 30 seconds, the reporter writes forced_exit
+// and ends the process with the exit code Mocha would have used, the number of
+// failed tests, so that Node writes the coverage data. The host's own stop,
+// ten seconds later, is the backstop for a process that blocks its exit.
 //
 // Every text of an event, such as a test title, a full title, an error message
 // or a stack, is cut to 16 KiB (cap), so that one line stays far below what the
@@ -46,6 +56,22 @@ const MAX_QUEUE = 16 * 1024 * 1024;
 // process.env must not hide the end of the run.
 const eventsPath = process.env.JSPF_EVENTS || "";
 const endMarker = process.env.JSPF_END_MARKER || "";
+
+// How long after the end event a process may run on before the reporter ends
+// it. The Run never sets JSPF_EXIT_AFTER_MS; a test of the reporter does, to
+// wait for milliseconds and not for seconds.
+const DEFAULT_EXIT_AFTER_MS = 30000;
+const exitAfterMs = (function () {
+  const given = Number(process.env.JSPF_EXIT_AFTER_MS);
+  return Number.isSafeInteger(given) && given > 0
+    ? given
+    : DEFAULT_EXIT_AFTER_MS;
+})();
+
+// The timer and the exit of the project may be replaced, by fake timers or a
+// stub of process.exit, so the reporter keeps its own.
+const realSetTimeout = setTimeout;
+const realExit = process.exit.bind(process);
 
 let fd = -1;
 function openEvents() {
@@ -232,23 +258,31 @@ function isFocused(test) {
   return false;
 }
 
-// The project's own bail setting, from its config files, package.json and
-// MOCHA_OPTIONS, as Mocha itself reads them. The run switches bail off with
-// --no-bail, which wins over all of them, so the reporter reads the options
-// again without the last argument, which is that --no-bail. Mocha's option
-// loader sits in lib/cli/options.js, or options.cjs from Mocha 12 on.
-function projectBail() {
+// The project's own bail and dry-run settings, from its config files,
+// package.json and MOCHA_OPTIONS, as Mocha itself reads them. The run switches
+// both off with --no-bail and, for a Mocha that knows the option,
+// --no-dry-run at the end of the command line. Those win over all of them, so
+// the reporter reads the options again without them. Mocha's option loader
+// sits in lib/cli/options.js, or options.cjs from Mocha 12 on.
+function projectSettings() {
   try {
     const mochaDir = path.resolve(path.dirname(process.argv[1]), "..");
     const argv = process.argv.slice(2);
-    if (argv[argv.length - 1] === "--no-bail") argv.pop();
+    while (
+      argv.length > 0 &&
+      (argv[argv.length - 1] === "--no-bail" ||
+        argv[argv.length - 1] === "--no-dry-run")
+    ) {
+      argv.pop();
+    }
     for (const name of ["options.js", "options.cjs"]) {
       const file = path.join(mochaDir, "lib", "cli", name);
       if (!fs.existsSync(file)) continue;
-      return require(file).loadOptions(argv).bail === true;
+      const opts = require(file).loadOptions(argv);
+      return { bail: opts.bail === true, dryRun: opts["dry-run"] === true };
     }
   } catch {
-    // Without an answer the Report says nothing about bail.
+    // Without an answer the Report says nothing about them.
   }
   return undefined;
 }
@@ -331,6 +365,34 @@ function hookTypeOf(title) {
   return at === -1 ? unquoted : unquoted.slice(0, at);
 }
 
+// exitWhenStuck starts the timer that ends a process that does not exit after
+// the run. The timer is not ref'd: a process that exits by itself does not
+// wait for it.
+function exitWhenStuck(runner) {
+  try {
+    const timer = realSetTimeout(() => {
+      const resources = openResources();
+      emit(
+        () =>
+          resources ? { ev: "forced_exit", resources } : { ev: "forced_exit" },
+        () => ({ ev: "forced_exit" }),
+        true,
+      );
+      try {
+        flush();
+      } catch {
+        // The exit handler tries again.
+      }
+      // What Mocha itself exits with: the number of failed tests, at most 255.
+      const failures = Number(runner.failures);
+      realExit(failures > 0 ? Math.min(failures, 255) : undefined);
+    }, exitAfterMs);
+    if (timer && typeof timer.unref === "function") timer.unref();
+  } catch {
+    // The host's stop remains.
+  }
+}
+
 function JspfReporter(runner) {
   const ids = new WeakMap();
   let seq = 0;
@@ -362,8 +424,14 @@ function JspfReporter(runner) {
     return minimal;
   }
 
-  const bail = projectBail();
-  if (bail !== undefined) emit(() => ({ ev: "config", bail }));
+  const settings = projectSettings();
+  if (settings !== undefined) {
+    emit(() => ({
+      ev: "config",
+      bail: settings.bail,
+      dryRun: settings.dryRun,
+    }));
+  }
   if (isParallel(runner)) emit(() => ({ ev: "partial", reason: "parallel" }));
 
   // Mocha builds this reporter after it loaded the test files and before it
@@ -493,6 +561,7 @@ function JspfReporter(runner) {
       true,
     );
     announceEnd();
+    exitWhenStuck(runner);
   });
 }
 

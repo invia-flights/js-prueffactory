@@ -169,6 +169,8 @@ export interface ListedUnsupported {
 export interface ListedLeftOut {
   step: string;
   script: string;
+  /** kind is "lint", "type-check" or "format-check". */
+  kind: string;
 }
 
 /** ListedNode is the Node runtime of a package Context. */
@@ -303,6 +305,7 @@ export const ListingShape: ObjectShape = object<Listing>([
                   object<ListedLeftOut>([
                     ["step", string],
                     ["script", string],
+                    ["kind", string],
                   ]),
                 ),
               ],
@@ -478,6 +481,10 @@ function listedTests(t: TestSetup): ListedTests {
       t.unsupported === null
         ? null
         : { code: t.unsupported.code, reason: t.unsupported.reason },
-    left_out: t.leftOut.map((l) => ({ step: l.step, script: l.script })),
+    left_out: t.leftOut.map((l) => ({
+      step: l.step,
+      script: l.script,
+      kind: l.kind,
+    })),
   };
 }

@@ -7,7 +7,9 @@ import { splitSteps } from "./testchain.ts";
 import {
   assignment,
   CodeTestRunnerUnsupported,
+  isMochaStart,
   isMochaWord,
+  isNodeTest,
   isWrapper,
   namedRunners,
   type Unsupported,
@@ -45,37 +47,14 @@ const configFiles: readonly [RegExp, string][] = [
   [/^\.taprc$/, "tap"],
 ];
 
-// nodeOptionsWithValue are node options that take their value as the next
-// word, so that the word is not read as the start of the program.
-const nodeOptionsWithValue = new Set([
-  "-r",
-  "--require",
-  "--import",
-  "--loader",
-  "--experimental-loader",
-  "-C",
-  "--conditions",
-  "--input-type",
-  "--env-file",
-]);
-
-// isNodeTest says whether the words after `node` run Node's test runner:
-// `--test` stands before the first word that is not an option.
-function isNodeTest(rest: readonly string[]): boolean {
-  for (let i = 0; i < rest.length; i++) {
-    const w = rest[i] ?? "";
-    if (w === "--test" || w.startsWith("--test=")) return true;
-    if (!w.startsWith("-")) return false;
-    if (nodeOptionsWithValue.has(w)) i++;
-  }
-  return false;
-}
-
 // runnerAt names the runner that the word at words[i] starts, or null.
 function runnerAt(words: readonly string[], i: number): FoundRunnerName | null {
   const w = words[i] ?? "";
   if (isMochaWord(w)) return { name: "Mocha", supported: true };
   if (w === "node") {
+    if (isMochaStart(words.slice(i + 1))) {
+      return { name: "Mocha", supported: true };
+    }
     return isNodeTest(words.slice(i + 1))
       ? { name: "node --test", supported: true }
       : null;

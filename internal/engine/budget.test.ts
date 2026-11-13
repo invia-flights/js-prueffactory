@@ -113,6 +113,17 @@ test("time limits", () => {
   assert.ok(!isTestSuite("package.install"));
 });
 
+test("an execution that runs the Suites of a package once has the limit of a Suite run for each of them", () => {
+  assert.equal(timeLimit("tests.existing", undefined, 1), 30n * minute);
+  assert.equal(timeLimit("tests.existing", undefined, 2), 60n * minute);
+  assert.equal(timeLimit("tests.coverage", undefined, 3), 90n * minute);
+  assert.equal(timeLimit("runtime.warnings", undefined, 2), 60n * minute);
+  // No Suite is no run, and every other Check has its limit whatever the count.
+  assert.equal(timeLimit("tests.existing", undefined, 0), 30n * minute);
+  assert.equal(timeLimit("syntax.parse", undefined, 3), 10n * minute);
+  assert.equal(timeLimit("tests.flaky", undefined, 3), 24n * 60n * minute);
+});
+
 test("work ends when the reserve starts, sixty seconds before the Budget ends", () => {
   // Go: TestWorkEndsWhenTheReserveStartsSixtySecondsBeforeTheBudgetEnds
   const start = 1_234_567;

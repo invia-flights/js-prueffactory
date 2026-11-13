@@ -187,7 +187,7 @@ function listedSuites(contexts: readonly ListedContext[]): string {
     }
     for (const l of t.left_out) {
       rows.push(
-        `| ${cell(c.id)} | - | - | left out: ${cellCode(l.step)} in ${cellCode(l.script)} (lint.existing covers it) |`,
+        `| ${cell(c.id)} | - | - | left out: ${cellCode(l.step)} in ${cellCode(l.script)} (${leftOutNote(l.kind)}) |`,
       );
     }
   }
@@ -200,6 +200,19 @@ function listedSuites(contexts: readonly ListedContext[]): string {
     "|---|---|---|---|\n" +
     rows.map((r) => r + "\n").join("")
   );
+}
+
+// leftOutNote says in a row of the Suites table which Check covers a step
+// that is not run.
+function leftOutNote(kind: string): string {
+  switch (kind) {
+    case "type-check":
+      return "a type check that writes no file; the type Checks cover it";
+    case "format-check":
+      return "a format check that changes no file";
+    default:
+      return "lint.existing covers it";
+  }
 }
 
 // suiteCommand is the environment variables and arguments of a suite as one

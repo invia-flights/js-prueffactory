@@ -15,10 +15,8 @@ import {
   RunnerNodeTest,
 } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
-import { withTimeout } from "../gocompat/context.ts";
 import { clean, isAbs } from "../gocompat/path.ts";
 import { trimSpace } from "../gocompat/strings.ts";
-import { second } from "../gocompat/time.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
@@ -42,6 +40,7 @@ import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { packageInstallID, workMount, workPath } from "./package_install.ts";
+import { afterEndLimit } from "./read_after_end.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { invalidServices, unresolvedServices } from "./services.ts";
 import {
@@ -49,7 +48,7 @@ import {
   EventReader,
   type SuiteEvents,
 } from "./test_events.ts";
-import { eventLimitations } from "./test_visibility.ts";
+import { dryRunLimitation, eventLimitations } from "./test_visibility.ts";
 import {
   firstErrorLine,
   locate,
@@ -283,7 +282,11 @@ export async function runSuite(
     return res;
   }
 
-  const plan = planMochaArgs(tc.args, reporterPath);
+  const plan = planMochaArgs(
+    tc.args,
+    reporterPath,
+    mochaKnowsDryRun(install.version),
+  );
   const launched = await launchSuite(signal, input, res, {
     cmd: [
       "node",
@@ -294,7 +297,7 @@ export async function runSuite(
     overrides: commandOverrides(input, tc, plan),
     reporterPath,
     reporter: mochaReporterScript,
-    eventLimitations: (ev) => eventLimitations(input, ev),
+    eventLimitations: (ev) => eventLimitations(input, ev, plan.dryRun),
   });
   if (launched.done !== null) {
     return launched.done;
@@ -438,6 +441,27 @@ export interface MochaPlan {
   nativeOptions: string[];
   /** overrides lists the project's arguments that were removed. */
   overrides: string[];
+  /**
+   * dryRun is true when the project's command line sets Mocha's dry-run,
+   * which is removed from the command. It has no entry in overrides: the
+   * Limitation for it is the fixed text of dryRunLimitation, which a
+   * dry-run of a config file shares.
+   */
+  dryRun: boolean;
+}
+
+/** dryRunOptions are the spellings of Mocha's dry-run option that a run removes. */
+const dryRunOptions = new Set(["dry-run", "dryRun", "no-dry-run"]);
+
+/**
+ * mochaKnowsDryRun says whether the installed Mocha has the dry-run option,
+ * which Mocha has had since 9.0.0. A version without a major number is taken
+ * to know it: an unsupported Mocha is not run at all.
+ */
+export function mochaKnowsDryRun(v: string): boolean {
+  const dot = v.indexOf(".");
+  const major = dot < 0 ? v : v.slice(0, dot);
+  return !/^[0-9]+$/.test(major) || Number(major) >= 9;
 }
 
 const replacedOptions = new Set([
@@ -453,16 +477,33 @@ const replacedOptions = new Set([
 /**
  * planMochaArgs keeps the project's arguments, takes out the ones that would
  * replace our reporter or hide results (its reporter and options, and bail),
- * and adds our reporter and --no-bail. A reporter option from a config file
- * can beat the command line in Mocha 10, which is why the reporter learns
- * its output path from the environment and not from a reporter option.
+ * and adds our reporter and --no-bail. A dry-run option, which reports every
+ * test as passed without running it, is taken out too, and --no-dry-run is
+ * added last when the Mocha knows the option (knowsDryRun, which every
+ * supported Mocha does), so that it also beats a dry-run of a config file. A
+ * reporter option from a config file can beat the command line in Mocha 10,
+ * which is why the reporter learns its output path from the environment and
+ * not from a reporter option.
  */
 export function planMochaArgs(
   args: readonly string[],
   reporter: string,
+  knowsDryRun = true,
 ): MochaPlan {
-  const p: MochaPlan = { args: [], nativeOptions: [], overrides: [] };
+  const p: MochaPlan = {
+    args: [],
+    nativeOptions: [],
+    overrides: [],
+    dryRun: false,
+  };
   for (const a of parseMochaArgs(args)) {
+    if (dryRunOptions.has(a.name)) {
+      // --no-dry-run and --dry-run=false ask for the real run already.
+      if (a.name !== "no-dry-run" && a.value !== "false") {
+        p.dryRun = true;
+      }
+      continue;
+    }
     if (replacedOptions.has(a.name)) {
       p.overrides.push(a.words.join(" "));
       continue;
@@ -473,6 +514,9 @@ export function planMochaArgs(
     }
   }
   p.args.push("--reporter", reporter, "--no-bail");
+  if (knowsDryRun) {
+    p.args.push("--no-dry-run");
+  }
   return p;
 }
 
@@ -494,7 +538,7 @@ function commandOverrides(
   tc: Suite,
   plan: MochaPlan,
 ): Limitation[] {
-  return overrideLimitations(
+  const out = overrideLimitations(
     input,
     tc,
     "Mocha runs with js-prueffactory's own reporter, which records every test, and with --no-bail, so that one failure does not hide the rest. `exit` stays as the project configured it.",
@@ -502,18 +546,22 @@ function commandOverrides(
       `The project's argument ${arg} is not passed on, because the reporter and bail settings are ours.`,
     plan.overrides,
   );
+  if (plan.dryRun) {
+    // After the general note and the arguments, before a dropped wrapper.
+    out.splice(1 + plan.overrides.length, 0, dryRunLimitation(input));
+  }
+  return out;
 }
-
-/** readEventsTimeout bounds the reading of the event file. */
-const readEventsTimeout = 60n * second;
 
 /**
  * readEvents reads the reporter's event file from its volume, as a stream
  * copied out of a container that never runs, so that its size is bounded by
  * the event file limits and not by what captured output can hold. It does
  * not depend on the Check's own signal, because it is needed most after a
- * timeout or a cancellation. A file that is not there, or a copy that did
- * not work, gives events with no line.
+ * timeout or a cancellation. It has a minute, and less once the Run is over
+ * (see afterEndLimit): 10 seconds after an interrupt, 20 after the end of the
+ * Budget, so that the Report is written inside the reserve. A file that is
+ * not there, or a copy that did not work, gives events with no line.
  */
 export async function readEvents(
   input: Input,
@@ -527,7 +575,12 @@ export async function readEvents(
   if (drv === null) {
     return reader.finish(null);
   }
-  const r = withTimeout(new AbortController().signal, readEventsTimeout);
+  const r = afterEndLimit(
+    input,
+    input.limits.readEventsMs,
+    input.limits.readEventsAfterInterruptMs,
+    input.limits.readEventsAfterBudgetMs,
+  );
   let size: number | null = null;
   try {
     size = await drv.streamVolumeFile(
