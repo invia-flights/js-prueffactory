@@ -152,6 +152,22 @@ describe("count-based parts score from their own x50", () => {
       want: 50,
     },
     {
+      // Spec 18, P2: a commented config file of an unknown tool is a doubt.
+      name: "structured files: a json-with-comments warning does not count",
+      part: "structured_files",
+      build: (p) => {
+        p.add(
+          "artifacts.structured",
+          "json-with-comments",
+          false,
+          atPath(".toolrc.json"),
+        );
+      },
+      raw: 0,
+      nEff: 0,
+      want: 100,
+    },
+    {
       name: "openapi: two structural errors of one rule, style hits ignored",
       part: "openapi",
       build: (p) => {

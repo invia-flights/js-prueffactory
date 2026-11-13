@@ -7,6 +7,7 @@ import { test } from "node:test";
 import {
   compilerOptionsSource,
   hasTopLevelCompilerOptions,
+  isToolConfigFile,
   jsonAllowsByName,
   jsonFileTable,
 } from "./json_comments.ts";
@@ -91,4 +92,30 @@ test("a top-level compilerOptions key is found through comments and trailing com
   assert.equal(hasTopLevelCompilerOptions(b('["compilerOptions"]')), false);
   assert.equal(hasTopLevelCompilerOptions(b('{"compilerOptions": ')), false);
   assert.equal(hasTopLevelCompilerOptions(b("{}")), false);
+});
+
+test("a tool configuration file is told by its name or by a folder that starts with a dot", () => {
+  for (const p of [
+    ".toolrc.json",
+    "a/.toolrc.json",
+    ".json",
+    "toolrc.json",
+    "x/tool-rc.json",
+    "extra.config.json",
+    "a/b/extra.config.json",
+    ".tools/settings.json",
+    "a/.tools/b/settings.json",
+  ]) {
+    assert.equal(isToolConfigFile(p), true, p);
+  }
+  for (const p of [
+    "settings.json",
+    "config.json",
+    "src/archive.json",
+    "rc.jsonx.json",
+    "a/b/data.json",
+    "app/tools./x.json",
+  ]) {
+    assert.equal(isToolConfigFile(p), false, p);
+  }
 });

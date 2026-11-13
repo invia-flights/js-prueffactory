@@ -179,7 +179,7 @@ export class TargetIndex {
 
   /**
    * file returns the facts of a YAML or JSON file of the project (a path
-   * with the extension .json, .yaml or .yml), reading and analysing it at
+   * with the extension .json, .jsonc, .yaml or .yml), reading and analysing it at
    * the first call.
    */
   file(rel: string): FileFacts {

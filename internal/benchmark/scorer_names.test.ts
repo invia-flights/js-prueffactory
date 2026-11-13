@@ -35,6 +35,7 @@ const selected: readonly (readonly [Use, string])[] = [
   ["rule", "gitlab-ci.yaml"],
   ["rule", "flaky-test"],
   ["rule", "schema-drift.changed"],
+  ["rule", "json-with-comments"],
   ["rule", "circular-import"],
   ["rule", "unused-file"],
   ["rule", "unused-export"],

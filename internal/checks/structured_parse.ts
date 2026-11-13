@@ -9,14 +9,17 @@ import { atoiClamped } from "../gocompat/strconv.ts";
 import { checkValid } from "../gocompat/unmarshal.ts";
 import {
   hasTopLevelCompilerOptions,
+  isToolConfigFile,
   type JSONAllows,
   jsonFileEntryOf,
 } from "./json_comments.ts";
 import { decodeRune } from "../gocompat/utf8.ts";
+import { ruleJSONWithComments } from "./names.ts";
 import * as yaml from "../yamlv3/yaml.ts";
 
 export const ruleInvalidJSON = "invalid-json";
 export const ruleInvalidYAML = "invalid-yaml";
+export { ruleJSONWithComments };
 
 /**
  * ParseError is where and why a file does not parse. A zero line or column
@@ -39,7 +42,9 @@ export type StructuredKind = "none" | "json" | "yaml";
 
 export function structuredKindOf(rel: string): StructuredKind {
   switch (ext(rel)) {
+    // Spec 18, P2: .jsonc announces comments; the table reads the file.
     case ".json":
+    case ".jsonc":
       return "json";
     case ".yaml":
     case ".yml":
@@ -196,6 +201,16 @@ function parseJSON(rel: string, data: Uint8Array): ParseError | null {
   if (entry === null && hasTopLevelCompilerOptions(data)) {
     return null;
   }
+  // The config file of a tool the table does not know: the file is valid JSON
+  // once its comments are removed, and the tool does not know whether the
+  // reader of that tool accepts them. A trailing comma still fails it.
+  if (
+    entry === null &&
+    isToolConfigFile(rel) &&
+    checkValid(stripJSONC(data, false)) === undefined
+  ) {
+    return commentsWarning(data);
+  }
   let offset = data.length;
   if (
     err.offset > 0 &&
@@ -219,6 +234,22 @@ function parseJSON(rel: string, data: Uint8Array): ParseError | null {
     perr.trailingComma = true;
   }
   return perr;
+}
+
+/** commentsWarning is the ParseError of a file that holds comments, at the first of them. */
+function commentsWarning(data: Uint8Array): ParseError {
+  const err = checkValid(data);
+  const offset =
+    err !== undefined && err.offset > 0 && err.offset <= data.length
+      ? err.offset - 1
+      : 0;
+  const [line, column] = lineAndColumn(data, offset);
+  return {
+    rule: ruleJSONWithComments,
+    line,
+    column,
+    message: err?.message ?? "",
+  };
 }
 
 /** withoutExtras blanks what the file may hold beyond strict JSON. */
