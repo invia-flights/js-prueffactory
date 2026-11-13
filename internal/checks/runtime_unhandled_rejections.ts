@@ -54,6 +54,7 @@ import {
   withNotRepeated,
 } from "./tests_flaky.ts";
 import {
+  repeatRunLimit,
   flakyTestsSharedKey,
   type FlakyTests,
   type Observation,
@@ -191,7 +192,15 @@ export const runtimeUnhandledRejections: Check = {
         continue; // the suite never got going, so there is nothing to compare
       }
       const sr = new SuiteRuns(bound, bound.suite()?.origin ?? "");
-      sr.add(1, p, firstEvents, true);
+      const limit = repeatRunLimit(bound);
+      // The first run counts by the same rule as the strict run. When it
+      // does not, it is left out of the comparison and the Check says so.
+      const c1 = repeatProblem(sr.name, 1, p, firstEvents, RepeatDone, limit);
+      if (c1?.code === "repeat_run_incomplete") {
+        cut ??= c1;
+      } else {
+        sr.add(1, p, firstEvents, true);
+      }
       ran++;
 
       const n = strictRunNumber(input);
@@ -199,6 +208,7 @@ export const runtimeUnhandledRejections: Check = {
         checkID: runtimeUnhandledRejectionsID,
         number: n,
         nodeOptions: strictRejectionsFlag,
+        underCoverage: false,
       });
       sr.readServices(runtimeUnhandledRejectionsID, p, [res]);
       suites.push(sr);
@@ -222,14 +232,13 @@ export const runtimeUnhandledRejections: Check = {
       if (crash?.byFlag === true) {
         (out.findings ??= []).push(crashFinding(sr, crash, several));
       }
-      if (ev?.started === true) {
+      const c =
+        crash === null ? repeatProblem(sr.name, n, res, ev, end, limit) : null;
+      if (ev?.started === true && c?.code !== "repeat_run_incomplete") {
         sr.add(n, res, ev, end === RepeatDone);
       }
-      if (crash === null) {
-        const c = repeatProblem(bound, n, res, ev, end);
-        if (c !== null && cut === null) {
-          cut = c;
-        }
+      if (c !== null && cut === null) {
+        cut = c;
       }
       const [fs, skipped] = rejectionFindings(
         sr,
@@ -320,8 +329,8 @@ export function rejectionFindings(
 ): [Finding[], number] {
   const out: Finding[] = [];
   let left = 0;
-  const first = s.runs[0];
-  const strict = s.runs[1];
+  const first = s.runs.find((r) => r.number === 1);
+  const strict = s.runs.find((r) => r.number > 1);
   if (first === undefined || strict === undefined) {
     return [out, 0]; // the strict run produced no events
   }
@@ -395,7 +404,7 @@ function rejectionFinding(
     title:
       "Test fails with strict unhandled rejections: " +
       redactedQuotedTitle(input.redactor, title),
-    message: `The test ${redactedQuotedTitle(input.redactor, title)} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. Await the promise, return it or give it a catch handler, then run the test again.`,
+    message: `The test ${redactedQuotedTitle(input.redactor, title)} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. The strict run is a run of this Check with that flag of its own: it has no c8 wrapper and none of the warning flags of runtime.warnings. Await the promise, return it or give it a catch handler, then run the test again.`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(runtimeUnhandledRejectionsID),
     limitations: [],
