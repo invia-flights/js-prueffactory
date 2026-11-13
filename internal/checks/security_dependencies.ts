@@ -3,7 +3,7 @@ import { formatRFC3339 } from "../gocompat/json.ts";
 import { join } from "../gocompat/path.ts";
 import { compareBytes, sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
-import { classifyEntries } from "../lockfile/classify.ts";
+import { localFolders } from "../lockfile/classify.ts";
 import { type Entry, type Lock, parseLock } from "../lockfile/lockfile.ts";
 import { lockfileTooLarge } from "../lockfile/load.ts";
 import { maxProjectFileBytes } from "./readcap.ts";
@@ -83,7 +83,11 @@ import {
   unreadableResult,
   tooLargeResult,
 } from "./tool_output.ts";
-import { evidenceAdvisorySeverity, evidenceDependencyScope } from "./names.ts";
+import {
+  evidenceAdvisorySeverity,
+  evidenceDependencyScope,
+  metricLocalPackages,
+} from "./names.ts";
 import { Turns } from "./turns.ts";
 
 export const depsSecurityID = "security.dependencies";
@@ -338,6 +342,16 @@ async function runDependencies(
     }),
   ];
   res.limitations = [];
+  if (src.localFolders > 0) {
+    // What the scan leaves out is named, never dropped silently.
+    res.metrics.push(
+      newMetric({
+        name: metricLocalPackages,
+        value: src.localFolders,
+        unit: "packages",
+      }),
+    );
+  }
   const l = notCoveringLimitation(src.lock, src.path, depsSecurityID);
   if (l !== null) {
     res.limitations.push(l);
@@ -569,24 +583,29 @@ export interface DependencySource {
    */
   scanRaw: Uint8Array;
   scanLock: Lock;
+  /**
+   * localFolders is how many folders of local packages the scan copy leaves
+   * out; the Report counts them (Metric local_packages).
+   */
+  localFolders: number;
   /** located finds the entry's line in a lockfile of the project. */
   located: PackageLockfile | null;
 }
 
 /** newDependencySource prepares the copy of the lockfile that is scanned. */
 function newDependencySource(
-  src: Omit<DependencySource, "scanRaw" | "scanLock">,
+  src: Omit<DependencySource, "scanRaw" | "scanLock" | "localFolders">,
 ): [DependencySource, null] | [null, Result] {
   try {
-    const local = new Set<string>();
-    for (const [key, class_] of classifyEntries(src.lock)) {
-      if (class_ === "local") {
-        local.add(key);
-      }
-    }
+    const local = localFolders(src.lock);
     const [raw, dropped] = scannableLockfile(src.raw, local);
     return [
-      { ...src, scanRaw: raw, scanLock: withoutEntries(src.lock, dropped) },
+      {
+        ...src,
+        scanRaw: raw,
+        scanLock: withoutEntries(src.lock, dropped),
+        localFolders: dropped.filter((k) => local.has(k)).length,
+      },
       null,
     ];
   } catch (err) {
