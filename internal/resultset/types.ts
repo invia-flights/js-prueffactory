@@ -377,6 +377,12 @@ export interface Summary {
   test_cases: TestCounts;
   scope_completeness: Completeness;
   standard_completeness: Completeness;
+  /**
+   * planned_catalog_entries is the number of Catalog entries that are planned
+   * and not implemented. They have no execution, so Standard completeness
+   * does not count them.
+   */
+  planned_catalog_entries: number;
   network_isolation: string;
 }
 
@@ -971,6 +977,7 @@ export const SummaryShape = object<Summary>([
   ["test_cases", TestCountsShape],
   ["scope_completeness", CompletenessShape],
   ["standard_completeness", CompletenessShape],
+  ["planned_catalog_entries", number],
   ["network_isolation", string],
 ]);
 

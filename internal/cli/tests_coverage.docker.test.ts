@@ -58,7 +58,7 @@ test("a Mocha suite has line, branch and function coverage and the untested func
   const e = oneExecution(s, coverage);
   assert.equal(e.selected, true);
   assert.equal(e.status, "completed");
-  assert.equal(e.outcome, "observations_only");
+  assert.equal(e.outcome, "passed");
   assert.equal(e.gate, 0);
   // tests.existing was not asked for: it reports nothing, and the suite ran
   // for the coverage.

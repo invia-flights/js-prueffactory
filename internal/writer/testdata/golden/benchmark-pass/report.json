@@ -164,6 +164,7 @@
       "completed": 24,
       "ratio": 1
     },
+    "planned_catalog_entries": 0,
     "network_isolation": "not_probed"
   },
   "benchmark": {
@@ -1100,7 +1101,7 @@
       "selected": true,
       "applicability": "applicable",
       "status": "completed",
-      "outcome": "observations_only",
+      "outcome": "passed",
       "reason_code": null,
       "reason": null,
       "gate": 0,

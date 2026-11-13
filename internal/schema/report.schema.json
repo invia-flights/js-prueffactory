@@ -107,7 +107,7 @@
     "services": { "type": "array", "items": { "$ref": "#/$defs/service" } },
     "summary": {
       "type": "object", "additionalProperties": false,
-      "required": ["findings_by_severity", "gates", "test_cases", "scope_completeness", "standard_completeness", "network_isolation"],
+      "required": ["findings_by_severity", "gates", "test_cases", "scope_completeness", "standard_completeness", "planned_catalog_entries", "network_isolation"],
       "properties": {
         "findings_by_severity": {
           "type": "object", "additionalProperties": false,
@@ -132,6 +132,7 @@
         },
         "scope_completeness": { "$ref": "#/$defs/completeness" },
         "standard_completeness": { "$ref": "#/$defs/completeness" },
+        "planned_catalog_entries": { "type": "integer", "minimum": 0 },
         "network_isolation": { "enum": ["not_probed", "confirmed", "not_isolated"] }
       }
     },

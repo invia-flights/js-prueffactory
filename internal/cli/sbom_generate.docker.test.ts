@@ -59,7 +59,7 @@ test("the SBOM of a clean project is a CycloneDX artifact with one component per
   assert.equal(treeFingerprint(original), before, "the Original changed");
   const [e, art, raw] = sbomOf(r);
   assert.equal(e.status, "completed");
-  assert.equal(e.outcome, "observations_only");
+  assert.equal(e.outcome, "passed");
   assert.equal(e.gate, 0);
   assert.deepEqual(e.finding_ids, []);
   assert.deepEqual(findingsOf(r, "sbom.generate"), []);
@@ -101,7 +101,7 @@ test("lockfile entries without resolved or integrity are one Limitation that nam
 
   const [e] = sbomOf(r);
   assert.equal(e.status, "completed");
-  assert.equal(e.outcome, "observations_only");
+  assert.equal(e.outcome, "passed");
   const got = full(r).limitations.filter(
     (l) => l.reason_code === "sbom_entries_incomplete",
   );
@@ -129,7 +129,7 @@ test("a package without a lockfile gets the SBOM of the lockfile its install pro
   assert.equal(r.code, 0, r.stderr);
   const [e, , raw] = sbomOf(r);
   assert.equal(e.status, "completed");
-  assert.equal(e.outcome, "observations_only");
+  assert.equal(e.outcome, "passed");
   assert.deepEqual(withoutSecretScan(r), ["package.install"]);
   const bom = JSON.parse(raw.toString("utf8")) as {
     components: { name: string }[];
