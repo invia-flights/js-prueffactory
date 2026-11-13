@@ -475,6 +475,14 @@ const replacedOptions = new Set([
 ]);
 
 /**
+ * filterOptions are the Mocha options that choose which tests run. The
+ * command that re-runs one test (nativeBase) leaves them out: Mocha refuses
+ * --grep next to the --fgrep that the command adds, and --invert would turn
+ * the tool's filter around.
+ */
+const filterOptions = new Set(["grep", "g", "fgrep", "f", "invert", "i"]);
+
+/**
  * planMochaArgs keeps the project's arguments, takes out the ones that would
  * replace our reporter or hide results (its reporter and options, and bail),
  * and adds our reporter and --no-bail. A dry-run option, which reports every
@@ -509,7 +517,7 @@ export function planMochaArgs(
       continue;
     }
     appendAll(p.args, a.words);
-    if (!a.file) {
+    if (!a.file && !filterOptions.has(a.name)) {
       appendAll(p.nativeOptions, a.words);
     }
   }
@@ -523,7 +531,8 @@ export function planMochaArgs(
 /**
  * nativeBase is the start of the command that re-runs one test with the
  * project's own tools: its environment variables, the runner and its
- * options.
+ * options, except the ones that filter tests (filterOptions), which the
+ * command of one test replaces with its own.
  */
 export function nativeBase(tc: Suite, plan: MochaPlan): string[] {
   return [...nativeEnvPrefix(tc), "npx", "mocha", ...plan.nativeOptions];

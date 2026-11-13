@@ -18,7 +18,8 @@
 // side (test_events.go) is its only reader. Events:
 //
 //   config     what the project's own configuration says about bail and dry-run, which
-//              the run overrides
+//              the run overrides, and whether a config file sets grep or invert,
+//              which the command that re-runs one test has to override
 //   found      every test of the loaded files, before Mocha runs or filters any
 //   partial    the tests were not all announced, and why
 //   result     the final outcome of one test
@@ -278,13 +279,49 @@ function projectSettings() {
     for (const name of ["options.js", "options.cjs"]) {
       const file = path.join(mochaDir, "lib", "cli", name);
       if (!fs.existsSync(file)) continue;
-      const opts = require(file).loadOptions(argv);
-      return { bail: opts.bail === true, dryRun: opts["dry-run"] === true };
+      const loader = require(file);
+      const opts = loader.loadOptions(argv);
+      const filter = configFilter(loader, argv);
+      return {
+        bail: opts.bail === true,
+        dryRun: opts["dry-run"] === true,
+        grep: filter.grep,
+        invert: filter.invert,
+      };
     }
   } catch {
     // Without an answer the Report says nothing about them.
   }
   return undefined;
+}
+
+// Mocha's options that choose which tests run, with the ones that take the
+// next word as their value. The command that re-runs one test brings its own
+// filter, and Mocha refuses a --grep of a config file next to the --fgrep of
+// that command, and a configured invert turns the command's filter around.
+const FILTER_OPTIONS = ["grep", "g", "fgrep", "f", "invert", "i"];
+const FILTER_WITH_VALUE = ["grep", "g", "fgrep", "f"];
+
+// Whether the project's config files, package.json or MOCHA_OPTIONS set grep
+// and invert, apart from the filter of the command line, which the command
+// that re-runs one test leaves out. A configured fgrep needs no answer: the
+// command's own --fgrep replaces it.
+function configFilter(loader, argv) {
+  try {
+    const rest = [];
+    for (let i = 0; i < argv.length; i++) {
+      const m = /^--?([^=]+)(=.*)?$/.exec(argv[i]);
+      if (m && FILTER_OPTIONS.indexOf(m[1]) !== -1) {
+        if (m[2] === undefined && FILTER_WITH_VALUE.indexOf(m[1]) !== -1) i++;
+        continue;
+      }
+      rest.push(argv[i]);
+    }
+    const opts = loader.loadOptions(rest);
+    return { grep: !!opts.grep, invert: !!opts.invert };
+  } catch {
+    return { grep: false, invert: false };
+  }
 }
 
 // In parallel mode the files are loaded in worker processes, so the reporter
@@ -430,6 +467,8 @@ function JspfReporter(runner) {
       ev: "config",
       bail: settings.bail,
       dryRun: settings.dryRun,
+      grep: settings.grep,
+      invert: settings.invert,
     }));
   }
   if (isParallel(runner)) emit(() => ({ ev: "partial", reason: "parallel" }));

@@ -36,6 +36,7 @@ import {
 } from "./tests_existing_nodetest.ts";
 import { errorText, type SuiteEvents, type TestErr } from "./test_events.ts";
 import {
+  configFilterOf,
   locate,
   nativeTestCommand,
   projectFrames,
@@ -610,6 +611,7 @@ function flakyFinding(
       nativeBaseOfSuite(input),
       file,
       title,
+      configFilterOf(s.runs[0]?.events ?? null),
     ),
   };
   s.attachSuite(f, qualify);

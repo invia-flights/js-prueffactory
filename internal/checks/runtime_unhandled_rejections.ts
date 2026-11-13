@@ -26,6 +26,7 @@ import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
 import { errText, type SuiteEvents, type TestErr } from "./test_events.ts";
 import {
+  configFilterOf,
   errorEvidence,
   firstErrorLine,
   locate,
@@ -414,7 +415,13 @@ function rejectionFinding(
     file,
     full_title: title,
     native_command: strictNativeCommand(
-      nativeTestCommand(input, nativeBaseOfSuite(input), file, title),
+      nativeTestCommand(
+        input,
+        nativeBaseOfSuite(input),
+        file,
+        title,
+        configFilterOf(s.runs[0]?.events ?? null),
+      ),
     ),
   };
   s.attachSuite(f, qualify);

@@ -143,6 +143,15 @@ export class SuiteEvents {
    */
   projectDryRun = false;
   /**
+   * projectGrep and projectInvert are true when a Mocha config file (or
+   * MOCHA_OPTIONS) sets grep or invert, apart from the command line. The
+   * command that re-runs one test has to override them: Mocha refuses a
+   * configured grep next to the --fgrep of that command, and a configured
+   * invert turns its filter around.
+   */
+  projectGrep = false;
+  projectInvert = false;
+  /**
    * partial says why the reporter could not announce every test, such as
    * "parallel", or is empty. Counts of found, never-run and focused tests
    * are lower bounds then.
@@ -266,6 +275,8 @@ export interface EventLine {
   scopePath: string[];
   bail: boolean;
   dryRun: boolean;
+  grep: boolean;
+  invert: boolean;
   reason: string;
   text: string;
   resources: string[] | null;
@@ -308,6 +319,8 @@ const eventLineSchema: Schema = {
     { name: "scopePath", schema: strings },
     { name: "bail", schema: { kind: "bool" } },
     { name: "dryRun", schema: { kind: "bool" } },
+    { name: "grep", schema: { kind: "bool" } },
+    { name: "invert", schema: { kind: "bool" } },
     { name: "reason", schema: { kind: "string" } },
     { name: "text", schema: { kind: "string" } },
     { name: "resources", schema: { kind: "pointer", elem: strings } },
@@ -341,6 +354,8 @@ function decodeLine(line: Uint8Array): EventLine | null {
     scopePath: items(v.scopePath),
     bail: v.bail as boolean,
     dryRun: v.dryRun as boolean,
+    grep: v.grep as boolean,
+    invert: v.invert as boolean,
     reason: v.reason as string,
     text: v.text as string,
     resources: v.resources === null ? null : items(v.resources),
@@ -534,6 +549,8 @@ export class EventReader {
       case "config":
         ev.projectBail = l.bail;
         ev.projectDryRun = l.dryRun;
+        ev.projectGrep = l.grep;
+        ev.projectInvert = l.invert;
         break;
       case "partial":
         ev.partial = l.reason;
