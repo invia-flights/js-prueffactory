@@ -246,6 +246,13 @@ export function finishReport(r: RunState, s: ResultSet): void {
   if (r.cfg.command === "benchmark") {
     // The score reads the finished Report and changes nothing in it but
     // the benchmark section. The exit code stays what the Checks decided.
-    applyBenchmark(s, r.measured ?? undefined);
+    if (r.measured === null) {
+      // assemble measures every benchmark Run before redaction. Scoring the
+      // redacted set instead would let project text move a part.
+      throw new Error(
+        "internal error: the benchmark Run has no measured parts",
+      );
+    }
+    applyBenchmark(s, r.measured);
   }
 }
