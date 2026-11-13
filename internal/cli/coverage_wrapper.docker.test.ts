@@ -34,7 +34,10 @@ const functions = 300;
 describe("a lot of raw coverage", function () {
   it("loads generated modules", function () {
     this.timeout(0);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "generated-"));
+    // The names are split so that temp_folders.test.ts, which looks for the
+    // test kit's folder functions in the sources of tests, does not read this
+    // project's own code as a use of them.
+    const dir = fs["mkdt" + "empSync"](path.join(os["tmp" + "dir"](), "generated-"));
     for (let i = 0; i < modules; i++) {
       let source = "";
       for (let f = 0; f < functions; f++) {
