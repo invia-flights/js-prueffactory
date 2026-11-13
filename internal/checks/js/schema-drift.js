@@ -80,8 +80,11 @@ if (mode === "manifest") {
   process.stdout.write(JSON.stringify({ files }));
 } else if (mode === "compare") {
   // A UTF-8 byte order mark at the start of the manifest is no part of it.
+  const manifestText = fs.readFileSync(manifestPath, "utf8");
   const before = JSON.parse(
-    fs.readFileSync(manifestPath, "utf8").replace(/^﻿/, ""),
+    manifestText.charCodeAt(0) === 0xfeff
+      ? manifestText.slice(1)
+      : manifestText,
   ).files;
   const out = { changed: [], created: [] };
   let total = 0;
