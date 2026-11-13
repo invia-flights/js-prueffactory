@@ -186,6 +186,61 @@ describe("Redactor.apply", () => {
     assert.equal(set.checks[0].reason, "it [REDACTED]");
   });
 
+  // Spec 20, ticket 04: `.env` holds AUTH_LEVEL=high and KEY_ROTATION=critical.
+  // The words are registered, and the advisory severity and the dependency
+  // scope of a Finding, whose values the schema fixes, stay as they are with
+  // add, with addTextOnly and with a value of the scope's word. The Evidence
+  // text is a text field and is replaced.
+  test("leaves advisory_severity and dependency_scope alone, also when a registered value equals the word", () => {
+    const r = newRedactor();
+    r.add("high");
+    r.addTextOnly("critical");
+    r.add("prod");
+    r.addTextOnly("moderate");
+    const set = newSet({
+      findings: [
+        newFinding({
+          id: "f1",
+          check_id: "security.dependencies",
+          advisory_severity: "high",
+          dependency_scope: "prod",
+          evidence: [
+            newEvidence({
+              kind: "advisory_severity",
+              text: "high",
+              origin: "osv-scanner",
+              trust: TrustUntrusted,
+            }),
+          ],
+        }),
+        newFinding({
+          id: "f2",
+          check_id: "security.dependencies",
+          advisory_severity: "critical",
+          dependency_scope: "unknown",
+        }),
+        newFinding({
+          id: "f3",
+          check_id: "security.dependencies",
+          advisory_severity: "moderate",
+          dependency_scope: "dev",
+        }),
+      ],
+    });
+
+    r.apply(set);
+
+    assert.deepEqual(
+      set.findings.map((f) => [f.advisory_severity, f.dependency_scope]),
+      [
+        ["high", "prod"],
+        ["critical", "unknown"],
+        ["moderate", "dev"],
+      ],
+    );
+    assert.equal(set.findings[0]?.evidence[0]?.text, Placeholder);
+  });
+
   // Go: TestNothingToRedactChangesNothing
   test("changes nothing when there is nothing to redact", () => {
     const set = leakySet();

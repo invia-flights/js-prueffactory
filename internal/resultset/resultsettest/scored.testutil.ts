@@ -426,6 +426,35 @@ export const inTestCode: FindingMod = (f) => {
   f.in_test_code = true;
 };
 
+/**
+ * advisoryFields sets the closed fields advisory_severity and
+ * dependency_scope of a Finding of security.dependencies, as given.
+ */
+export function advisoryFields(severity: string, scope: string): FindingMod {
+  return (f) => {
+    f.advisory_severity = severity;
+    f.dependency_scope = scope;
+  };
+}
+
+/**
+ * advisoryMods is an advisory as the Check reports it: the two closed fields,
+ * where a word the schema does not list is "unknown", and the two Evidence
+ * items with the words as given.
+ */
+export function advisoryMods(severity: string, scope: string): FindingMod[] {
+  const closed = (word: string, words: readonly string[]): string =>
+    words.includes(word) ? word : "unknown";
+  return [
+    advisoryFields(
+      closed(severity, ["critical", "high", "moderate", "low"]),
+      closed(scope, ["prod", "dev"]),
+    ),
+    evidence("advisory_severity", severity),
+    evidence("dependency_scope", scope),
+  ];
+}
+
 /** evidence adds an evidence item to a Finding. */
 export function evidence(kind: string, text: string): FindingMod {
   return (f) => {

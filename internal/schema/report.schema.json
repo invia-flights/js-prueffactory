@@ -12,7 +12,7 @@
   ],
   "properties": {
     "format": { "const": "js-prueffactory.report" },
-    "schema_version": { "const": "0.9.0" },
+    "schema_version": { "const": "0.10.0" },
     "producer": {
       "type": "object", "additionalProperties": false,
       "required": ["name", "version", "vcs_revision"],
@@ -413,11 +413,13 @@
         "hash": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
         "fields": {
           "type": "object", "additionalProperties": false,
-          "required": ["profile_id", "catalog_version", "toolset_version", "image_digests", "eslint_config_hashes", "security_rule_hashes", "advisory_database_date", "typescript6_version", "gitlab_ci_schema_hash", "kubernetes_schema_version", "typed_lint_rules_hash", "runtimes"],
+          "required": ["profile_id", "catalog_version", "toolset_version", "execution_profile_id", "deselected_checks", "image_digests", "eslint_config_hashes", "security_rule_hashes", "advisory_database_date", "typescript6_version", "gitlab_ci_schema_hash", "kubernetes_schema_version", "typed_lint_rules_hash", "runtimes"],
           "properties": {
             "profile_id": { "type": "string" },
             "catalog_version": { "type": "string" },
             "toolset_version": { "type": "string" },
+            "execution_profile_id": { "type": "string" },
+            "deselected_checks": { "$ref": "#/$defs/strings" },
             "image_digests": { "$ref": "#/$defs/strings" },
             "eslint_config_hashes": { "$ref": "#/$defs/strings" },
             "security_rule_hashes": { "$ref": "#/$defs/strings" },
@@ -597,7 +599,7 @@
       "type": "object", "additionalProperties": false,
       "required": [
         "id", "check_id", "execution_id", "context_id", "rule_id", "fingerprint", "kind", "severity",
-        "confidence", "gate", "in_test_data", "in_test_code", "in_documentation", "title", "message", "locations", "expected", "actual",
+        "confidence", "gate", "in_test_data", "in_test_code", "in_documentation", "advisory_severity", "dependency_scope", "title", "message", "locations", "expected", "actual",
         "evidence", "reproduction", "limitations", "suite"
       ],
       "properties": {
@@ -629,6 +631,14 @@
         "in_documentation": {
           "type": "boolean",
           "description": "True when the File class of the primary location is Documentation, whatever Check produced the Finding: a file with the extension .md, .mdx, .markdown, .rst, .adoc or .txt anywhere, or a file below a folder named docs or doc that is not JavaScript or TypeScript, unless it is Test data or Build output. False for a Finding without a file location."
+        },
+        "advisory_severity": {
+          "enum": ["critical", "high", "moderate", "low", "unknown", null],
+          "description": "The severity of the advisory of a Finding of security.dependencies; unknown when the advisory data names a word the Check does not know. Null on every other Finding. The Vulnerabilities part of the Benchmark reads this field, and unknown counts as moderate."
+        },
+        "dependency_scope": {
+          "enum": ["prod", "dev", "unknown", null],
+          "description": "prod or dev for the package of a Finding of security.dependencies, from the dev flag of its lockfile entries; unknown when the Check cannot tell. Null on every other Finding. The Vulnerabilities part of the Benchmark reads this field, and unknown counts as production."
         },
         "suite": { "type": ["string", "null"], "minLength": 1 },
         "title": { "type": "string" },
@@ -706,6 +716,19 @@
           }
         },
         "limitations": { "$ref": "#/$defs/strings" }
+      },
+      "if": { "properties": { "check_id": { "const": "security.dependencies" } } },
+      "then": {
+        "properties": {
+          "advisory_severity": { "type": "string" },
+          "dependency_scope": { "type": "string" }
+        }
+      },
+      "else": {
+        "properties": {
+          "advisory_severity": { "type": "null" },
+          "dependency_scope": { "type": "null" }
+        }
       }
     },
     "position": {

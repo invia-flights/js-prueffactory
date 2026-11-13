@@ -8,10 +8,17 @@ import { lockfileTooLarge } from "../lockfile/load.ts";
 import { maxProjectFileBytes } from "./readcap.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
+  AdvisorySeverityCritical,
+  AdvisorySeverityHigh,
+  AdvisorySeverityLow,
+  AdvisorySeverityModerate,
   Applicable,
   ConfidenceLikely,
+  DependencyScopeDev,
+  DependencyScopeProd,
   type Evidence,
   type ExecStatus,
+  FieldUnknown,
   type Finding,
   KindDefect,
   type Location,
@@ -738,6 +745,30 @@ function advisorySeverity(level: string): Severity {
   return SeverityNote;
 }
 
+/**
+ * advisorySeverityField is the closed value of a Finding's advisory_severity:
+ * the advisory severity when it is one of the four words, and "unknown" for
+ * anything else, so that a word the advisory data adds or renames never
+ * reaches the Report and never counts as another severity by chance.
+ */
+export function advisorySeverityField(level: string): string {
+  switch (level) {
+    case AdvisorySeverityCritical:
+    case AdvisorySeverityHigh:
+    case AdvisorySeverityModerate:
+    case AdvisorySeverityLow:
+      return level;
+  }
+  return FieldUnknown;
+}
+
+/** dependencyScopeField is the closed value of a Finding's dependency_scope. */
+export function dependencyScopeField(scope: string): string {
+  return scope === DependencyScopeProd || scope === DependencyScopeDev
+    ? scope
+    : FieldUnknown;
+}
+
 /** dependencyFinding is the Finding of one advisory. */
 export function dependencyFinding(
   input: Input,
@@ -802,6 +833,11 @@ export function dependencyFinding(
     ),
     kind: KindDefect,
     severity: advisorySeverity(a.severity),
+    // An advisory that states no severity (severityNote says so) is a guess:
+    // the field says unknown, and the scorer counts it as moderate.
+    advisory_severity:
+      a.severityNote === "" ? advisorySeverityField(a.severity) : FieldUnknown,
+    dependency_scope: dependencyScopeField(a.scope),
     confidence: ConfidenceLikely,
     title: `Known vulnerability ${shownRule} in ${pkg} ${ver}`,
     message: `\`${pkg}\` ${ver}, a ${a.scope} dependency in ${locked}, is affected by ${ids} (advisory severity ${a.severity}); ${fixed}. Advisory database of ${date}.`,

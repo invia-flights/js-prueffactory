@@ -1,6 +1,6 @@
 {
   "format": "js-prueffactory.report",
-  "schema_version": "0.9.0",
+  "schema_version": "0.10.0",
   "producer": {
     "name": "js-prueffactory",
     "version": "test",
@@ -210,6 +210,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 0",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -262,6 +264,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 1",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -314,6 +318,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 2",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -366,6 +372,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 3",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -418,6 +426,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 4",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -470,6 +480,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 5",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -522,6 +534,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 6",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -574,6 +588,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 7",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -626,6 +642,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 8",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -678,6 +696,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 9",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -730,6 +750,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 10",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -782,6 +804,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 11",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -834,6 +858,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 12",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -886,6 +912,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 13",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -938,6 +966,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 14",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -990,6 +1020,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 15",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1042,6 +1074,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 16",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1094,6 +1128,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 17",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1146,6 +1182,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 18",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1198,6 +1236,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 19",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1250,6 +1290,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 20",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1302,6 +1344,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 21",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1354,6 +1398,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 22",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1406,6 +1452,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 23",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1458,6 +1506,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 24",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1510,6 +1560,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 25",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1562,6 +1614,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 26",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1614,6 +1668,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 27",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1666,6 +1722,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 28",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1718,6 +1776,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 29",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1770,6 +1830,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 30",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1822,6 +1884,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 31",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1874,6 +1938,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 32",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1926,6 +1992,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 33",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -1978,6 +2046,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 34",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2030,6 +2100,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 35",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2082,6 +2154,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 36",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2134,6 +2208,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 37",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2186,6 +2262,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 38",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2238,6 +2316,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 39",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2290,6 +2370,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 40",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2342,6 +2424,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 41",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2394,6 +2478,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 42",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2446,6 +2532,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 43",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2498,6 +2586,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 44",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2550,6 +2640,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 45",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2602,6 +2694,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 46",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2654,6 +2748,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 47",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2706,6 +2802,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 48",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2758,6 +2856,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 49",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2810,6 +2910,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 50",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2862,6 +2964,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 51",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2914,6 +3018,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "Problem 52",
       "message": "node --check reports a syntax error in this file.",
       "locations": [
@@ -2960,10 +3066,17 @@
     "size": [],
     "moved_test_files": []
   },
-  "limitations": [],
+  "limitations": [
+    {
+      "reason_code": "findings_cut",
+      "message": "The Report keeps the first 53 Findings of this Check; 40 more were found and are left out.",
+      "check_id": "syntax.parse",
+      "path": null
+    }
+  ],
   "artifacts": [],
   "report_completeness": {
-    "all_findings_included": true,
+    "all_findings_included": false,
     "truncated_evidence_items": 0,
     "missing_artifacts": [],
     "redaction": {

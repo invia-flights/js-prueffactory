@@ -434,7 +434,7 @@ Text from the project or from a tool is data, and `report.md` shows what is ther
 | `inventory` | Test counts per package, Suite and file, Suppression counts, hashes of test code and config files |
 | `limitations` | Everything that was not checked, with reason codes |
 | `artifacts` | Every artifact file with path, SHA-256 and size |
-| `report_completeness` | Whether the Report holds everything it should: Findings and artifacts included, cut Evidence items, how much was redacted (`redaction`: the count, `unread_values`, how many flagged values the tool could not read and so did not redact, 0 in a healthy Run, above 0 do not publish the Report before you have looked for them, and `env_names_left_readable`), and `trusted_text_repaired`, the number of trusted fields the tool had to repair (0 in a healthy Run) |
+| `report_completeness` | Whether the Report holds everything it should: `all_findings_included` (false when any Check cut its Findings at its cap and so added the Limitation `findings_cut`; `report.md` then says that Findings were cut and names the Checks, and the score does not change), artifacts included, cut Evidence items, how much was redacted (`redaction`: the count, `unread_values`, how many flagged values the tool could not read and so did not redact, 0 in a healthy Run, above 0 do not publish the Report before you have looked for them, and `env_names_left_readable`), and `trusted_text_repaired`, the number of trusted fields the tool had to repair (0 in a healthy Run) |
 
 A Finding, shortened:
 
@@ -483,6 +483,7 @@ Rules for processing the file automatically:
 - Fields that are project text by definition are not trusted fields: `expected`, `actual`, a snippet's text, a test case's `full_title` and an attempt's `error`. They are cut to 4 KiB and lose control characters except line breaks and tabs. That is not a repair and is not counted.
 - Findings sort by Gate, severity, Check ID, path, line and rule, and get their IDs after sorting. Two Runs with the same results give the same order.
 - `in_test_code` is true when the Finding's primary location is Test code, and `in_documentation` when it is Documentation, whatever Check made the Finding. `in_test_data` is true when the Check treated the file as Test data.
+- A Finding of `security.dependencies` has two fields with a closed vocabulary, `advisory_severity` (`critical`, `high`, `moderate`, `low` or `unknown`) and `dependency_scope` (`prod`, `dev` or `unknown`); both are `null` on every other Finding. `unknown` stands for a severity word the Check does not know, an advisory that states no severity, or a package whose scope the lockfile does not tell. The schema fixes the values, so redaction never rewrites them and the validator rejects any other word. The Vulnerabilities part of the Benchmark reads these two fields and nothing else, so a reader who recomputes it from `report.json` gets the tool's number. The Evidence items `advisory_severity` and `dependency_scope` stay on the Finding as the advisory data worded them, for human readers.
 
 ### Status, Outcome and severity
 
@@ -547,7 +548,7 @@ How the numbers combine:
 
 1. A count-based part scores `100 · 2^(−x / x50)`, where `x50` is the count that halves the score. The constants are in [`internal/benchmark/profile.ts`](internal/benchmark/profile.ts) and in every Report.
 2. Repeated hits of one rule count as `1 + log2(count)`, so 200 copies of one warning don't outweigh ten different problems.
-3. Vulnerabilities are weighted by severity and by whether the package is a production or a dev dependency.
+3. Vulnerabilities are weighted by the `advisory_severity` and the `dependency_scope` of each `security.dependencies` Finding. An `unknown` severity counts as moderate and an `unknown` scope as production (`unknownSeverityCountsAs` and `unknownScopeCountsAs` in the profile module).
 4. An area scores its worst part. Excellent linting can't hide a leaked secret.
 5. The total is the weighted mean of the areas. Counts are absolute, not scaled by project size.
 6. The pass rate is the mean over (Suite, test file) pairs of passed divided by found. Skipped, todo and never-run tests count as not passed. A project without tests gets 0.
@@ -563,7 +564,7 @@ Side indicators appear next to the score with weight 0, for example Coverage, co
 
 The tool never compares a Run against an earlier version of the project or a reference solution. Compare attempts yourself, with two parts of each Report:
 
-- **Fingerprint and build.** Scores are comparable only between Reports with the same Benchmark fingerprint and the same `producer.vcs_revision`. A newer vulnerability database alone can change a score.
+- **Fingerprint and build.** Scores are comparable only between Reports with the same Benchmark fingerprint and the same `producer.vcs_revision`. A newer vulnerability database alone can change a score. The fingerprint holds the Benchmark profile ID, the Execution profile ID, the Catalog version, the toolset version, the Checks that the Selection left out (`deselected_checks`: the sorted IDs left out by `--only`, `--exclude` or `--fast`, empty for a default Run), the image digests, the hashes of the lint and security rules, the date of the advisory database, the TypeScript version, the GitLab CI schema hash, the Kubernetes schema version, the hash of the typed lint rules and the Node and npm versions of the Contexts. Typing the same Selection in another order, or leaving out the same Checks with `--fast` and with `--exclude`, gives the same fingerprint. The Budget and the host architecture are not part of it: a Budget that ends early leaves parts unknown and so removes the score, and the Report records the architecture (`run.host.arch`) next to the fingerprint, so a Run on a laptop and one on a CI runner stay comparable when they measured the same parts.
 - **Inventory.** Test counts, Suppression counts and hashes of every test and config file. An attempt that deleted tests or loosened the lint config to look better shows up here.
 
 ## Safety: what the tool touches

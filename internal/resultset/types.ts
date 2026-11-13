@@ -22,7 +22,7 @@ import {
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.9.0";
+export const SchemaVersion = "0.10.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
@@ -84,6 +84,18 @@ export const SeverityWarning = "warning";
 export const SeverityNote = "note";
 export type Severity =
   typeof SeverityError | typeof SeverityWarning | typeof SeverityNote;
+
+// The closed vocabularies of the two fields a Finding of security.dependencies
+// carries for readers who recompute the Vulnerabilities part (spec 20, finding
+// S2). The schema's enums list the same words.
+export const AdvisorySeverityCritical = "critical";
+export const AdvisorySeverityHigh = "high";
+export const AdvisorySeverityModerate = "moderate";
+export const AdvisorySeverityLow = "low";
+export const DependencyScopeProd = "prod";
+export const DependencyScopeDev = "dev";
+/** Unknown is the value of either field when the data names no known word. */
+export const FieldUnknown = "unknown";
 
 // Confidence of a Finding.
 export const ConfidenceConfirmed = "confirmed";
@@ -456,6 +468,13 @@ export interface FingerprintFields {
   profile_id: string;
   catalog_version: string;
   toolset_version: string;
+  /** execution_profile_id is the Execution profile whose Gate rules the Run used. */
+  execution_profile_id: string;
+  /**
+   * deselected_checks are the IDs of the implemented Checks the Selection left
+   * out by --only, --exclude or --fast, sorted. Empty for a default Run.
+   */
+  deselected_checks: string[];
   image_digests: string[];
   eslint_config_hashes: string[];
   security_rule_hashes: string[];
@@ -555,6 +574,20 @@ export interface Finding {
    * engine sets it with in_test_code, for every Check, and never clears it.
    */
   in_documentation: boolean;
+  /**
+   * advisory_severity is the severity of the advisory of a Finding of
+   * security.dependencies: "critical", "high", "moderate", "low" or "unknown" when the
+   * advisory data names a word the Check does not know. It is null on every
+   * other Finding. The schema fixes the values, so redaction never rewrites
+   * it, and the Benchmark scorer reads it instead of the Evidence text.
+   */
+  advisory_severity: string | null;
+  /**
+   * dependency_scope is "prod", "dev" or "unknown" for a Finding of
+   * security.dependencies and null on every other Finding. Like
+   * advisory_severity it is closed by the schema and read by the scorer.
+   */
+  dependency_scope: string | null;
   title: string;
   message: string;
   locations: Location[];
@@ -989,6 +1022,8 @@ export const FingerprintFieldsShape = object<FingerprintFields>([
   ["profile_id", string, "vocabulary"],
   ["catalog_version", string, "vocabulary"],
   ["toolset_version", string, "vocabulary"],
+  ["execution_profile_id", string, "vocabulary"],
+  ["deselected_checks", strings, "vocabulary"],
   ["image_digests", strings, "identifier"],
   ["eslint_config_hashes", strings, "identifier"],
   ["security_rule_hashes", strings, "identifier"],
@@ -1131,6 +1166,8 @@ export const FindingShape = object<Finding>([
   ["in_test_data", bool],
   ["in_test_code", bool],
   ["in_documentation", bool],
+  ["advisory_severity", nullable(string)],
+  ["dependency_scope", nullable(string)],
   ["title", string],
   ["message", string],
   ["locations", array(LocationShape)],

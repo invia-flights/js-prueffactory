@@ -1,5 +1,6 @@
 // The Go build wrote the report schema 0.4.0, in which a Finding has no
-// in_documentation, the Docker facts of the Run have no parallel_checks
+// in_documentation, advisory_severity and dependency_scope (spec 20, ticket
+// 04), the Docker facts of the Run have no parallel_checks
 // (spec 16, ticket 20), report_completeness has no trusted_text_repaired
 // (spec 21, ticket 10) and its redaction has neither unread_values (spec 21,
 // ticket 03) nor env_names_left_readable (spec 21, ticket 05), and the native
@@ -21,10 +22,24 @@ const goSchemaVersion = "0.4.0";
 /** schemaVersion is the schema version of this build. */
 const schemaVersion = SchemaVersion;
 
+/**
+ * goAbsentFindingFields are the fields of a Finding that the Go build did not
+ * write. A comparison with a recording that holds Findings stops comparing
+ * advisory_severity and dependency_scope: the Go build put the words in
+ * Evidence only, and the tests of spec 20 state the fields themselves.
+ */
+const goAbsentFindingFields = [
+  "in_documentation",
+  "advisory_severity",
+  "dependency_scope",
+];
+
 /** GoFindingShape is FindingShape as the Go build wrote a Finding. */
 export const GoFindingShape: ObjectShape = {
   kind: "object",
-  fields: FindingShape.fields.filter((f) => f.key !== "in_documentation"),
+  fields: FindingShape.fields.filter(
+    (f) => !goAbsentFindingFields.includes(f.key),
+  ),
 };
 
 /**
@@ -60,7 +75,12 @@ export function asGoReport(json: string): string {
   return (
     withoutAddedFields(json)
       .split("\n")
-      .filter((line) => !line.trimStart().startsWith('"in_documentation":'))
+      .filter(
+        (line) =>
+          !/^"(in_documentation|advisory_severity|dependency_scope)":/.test(
+            line.trimStart(),
+          ),
+      )
       .join("\n")
       // parallel_checks is the last field of the Docker facts: take it and the
       // comma of the line before it.
@@ -121,6 +141,19 @@ export function upgradeGoDocument(doc: unknown): unknown {
       if (typeof f === "object" && f !== null && !Array.isArray(f)) {
         const finding = f as Record<string, unknown>;
         finding.in_documentation ??= false;
+        // The Go build kept the words in Evidence only: a Finding of
+        // security.dependencies gets them from there, as the Check now does.
+        const word = (kind: string, words: readonly string[]): string | null =>
+          finding.check_id === "security.dependencies"
+            ? evidenceWord(finding.evidence, kind, words)
+            : null;
+        finding.advisory_severity ??= word("advisory_severity", [
+          "critical",
+          "high",
+          "moderate",
+          "low",
+        ]);
+        finding.dependency_scope ??= word("dependency_scope", ["prod", "dev"]);
         const repro = finding.reproduction;
         if (typeof repro === "object" && repro !== null) {
           const test = (repro as Record<string, unknown>).test;
@@ -133,6 +166,27 @@ export function upgradeGoDocument(doc: unknown): unknown {
     }
   }
   return report;
+}
+
+/** evidenceWord is the text of the first Evidence item of a kind when it is one of words, else "unknown". */
+function evidenceWord(
+  evidence: unknown,
+  kind: string,
+  words: readonly string[],
+): string {
+  if (Array.isArray(evidence)) {
+    for (const e of evidence as unknown[]) {
+      if (typeof e === "object" && e !== null) {
+        const item = e as Record<string, unknown>;
+        if (item.kind === kind) {
+          return typeof item.text === "string" && words.includes(item.text)
+            ? item.text
+            : "unknown";
+        }
+      }
+    }
+  }
+  return "unknown";
 }
 
 /** nativeCommand finds a native_command array, to its closing bracket. */
@@ -163,7 +217,10 @@ export function upgradeGoText(text: string): UpgradedText {
   for (const m of text.matchAll(/^( *)"in_test_code": [a-z]+,\n/gm)) {
     inserts.push({
       at: m.index + m[0].length,
-      add: `${m[1] ?? ""}"in_documentation": false,\n`,
+      add:
+        `${m[1] ?? ""}"in_documentation": false,\n` +
+        `${m[1] ?? ""}"advisory_severity": null,\n` +
+        `${m[1] ?? ""}"dependency_scope": null,\n`,
     });
   }
   // native_command is the last field of the test of a reproduction: the
@@ -200,6 +257,10 @@ export function upgradeGoText(text: string): UpgradedText {
     });
   }
   inserts.sort((a, b) => a.at - b.at);
+  const goVersion = `"schema_version": "${goSchemaVersion}"`;
+  const versionEnd = text.includes(goVersion)
+    ? text.indexOf(goVersion) + goVersion.length
+    : Infinity;
   let out = "";
   let last = 0;
   for (const ins of inserts) {
@@ -214,6 +275,10 @@ export function upgradeGoText(text: string): UpgradedText {
     ),
     shift: (offset, isEnd = false) =>
       offset +
+      // The version of this build is longer than the Go build's.
+      (offset >= versionEnd
+        ? schemaVersion.length - goSchemaVersion.length
+        : 0) +
       inserts.reduce(
         (n, i) =>
           (isEnd ? offset > i.at : offset >= i.at) ? n + i.add.length : n,
@@ -234,6 +299,14 @@ export function shiftOfCurrentGolden(
   // Every place where this build's text holds something the Go text did not:
   // where it starts in the current text and how long it is.
   const added: { at: number; length: number }[] = [];
+  // The version of this build is longer than the Go build's: its last
+  // characters are what the Go text did not have.
+  const version = `"schema_version": "${schemaVersion}"`;
+  const versionAt = text.indexOf(version);
+  const longer = schemaVersion.length - goSchemaVersion.length;
+  if (versionAt >= 0 && longer > 0) {
+    added.push({ at: versionAt + version.length - 1 - longer, length: longer });
+  }
   const m = /^( *)"memory_bytes": \d+(,\n *"parallel_checks": \d+)$/m.exec(
     text,
   );
