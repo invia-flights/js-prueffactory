@@ -7,7 +7,12 @@
 // outputs of the real npm, recorded in testdata/npm/ with the version of npm in
 // their name: npm 11.17.0 on small invented projects. The private registry of
 // two samples answered from a server on the recording machine, whose address
-// was replaced by the invented host registry.corp.example.invalid.
+// was replaced by the invented host registry.corp.example.invalid. The sample
+// registry-503-npmrc-registry was recorded with the local npm 11.17.0 (on the
+// developer's machine, not in the Run's container) against a local server
+// that answers every request with 503, with `npm install --loglevel http`
+// and the registry set in the project's .npmrc; the address and the folder of
+// npm's log were replaced.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -191,6 +196,21 @@ test("a package name and a host with Markdown reach the reason as placeholders, 
   assert.ok(!reason.includes("evil.example.invalid"), reason);
   const text = readFileSync(join(r.reportDir, "report.json"), "utf8");
   assert.ok(!text.includes(token));
+});
+
+test("a 503 from the registry of the project's .npmrc stays an infrastructure error, not blocked and not a Gate (recorded with the local npm 11.17.0 against a local server that answers 503)", async (t) => {
+  const r = await runWith(t, sample("registry-503-npmrc-registry"), (dir) => {
+    writeFileSync(join(dir, ".npmrc"), `registry=https://${privateHost}/\n`);
+  });
+
+  const s = full(r);
+  const e = oneExecution(s, install);
+  assert.equal(e.status, "infrastructure_error", JSON.stringify(e));
+  assert.equal(e.reason_code, "registry_unreachable");
+  assert.equal(e.gate, 0);
+  assert.deepEqual(findingsOf(s, install), []);
+  assert.ok(!reasonOf(r, install).includes(credentialsSentence));
+  assert.equal(r.code, 2, r.stderr);
 });
 
 test("the Checks that need the install are blocked with the same reason code", async (t) => {
