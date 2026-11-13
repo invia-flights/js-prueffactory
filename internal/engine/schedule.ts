@@ -458,7 +458,7 @@ export async function execute(
   const own = withTimeout(budget, limit);
   let res: Result;
   try {
-    res = await safeRun(r, own.signal, p, docker);
+    res = await safeRun(r, own.signal, p, docker, signal, budget);
     if (
       res.status !== StatusCompleted &&
       !(res.keepsStatus === true && !signal.aborted)
@@ -595,6 +595,8 @@ async function safeRun(
   signal: AbortSignal,
   p: Planned,
   docker: boolean,
+  run: AbortSignal,
+  budget: AbortSignal,
 ): Promise<Result> {
   try {
     const proj = r.proj;
@@ -613,6 +615,8 @@ async function safeRun(
       shared: r.shared,
       redactor: r.redactor,
       limits: r.limits,
+      runSignal: run,
+      budgetSignal: budget,
     });
     if (p.check.readsFileClasses?.() === true) {
       // The probes this execution waited for have finished. The Project it

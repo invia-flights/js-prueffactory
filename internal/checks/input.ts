@@ -107,6 +107,15 @@ export interface InputFields {
   /** limits is the table of time limits of the Run; defaultLimits when left out. */
   limits: Readonly<Limits>;
   /**
+   * runSignal ends when the user interrupts the Run; budgetSignal ends when
+   * the Budget does (when the reserve for the Report starts), or with the
+   * Run. A step that must not wait for the Check's own signal, because it
+   * is needed most after the Check was stopped, reads them through
+   * endedBy. They never end for an Input that was not given them.
+   */
+  runSignal: AbortSignal;
+  budgetSignal: AbortSignal;
+  /**
    * imagePullFailures are the images the Preparation phase could not pull,
    * by reference, with the daemon's last line. A Service whose image is among
    * them cannot start.
@@ -140,6 +149,8 @@ export class Input implements InputFields {
   selection: Selection | null = null;
   shared: Shared | null = null;
   limits: Readonly<Limits> = defaultLimits;
+  runSignal: AbortSignal = new AbortController().signal;
+  budgetSignal: AbortSignal = new AbortController().signal;
   imagePullFailures: ReadonlyMap<string, string> = new Map();
   /**
    * suiteIndex says which suite of the package's tests the Input is bound to
@@ -210,6 +221,18 @@ export class Input implements InputFields {
       loc.start = { line, column: column > 0 ? column : null };
     }
     return loc;
+  }
+
+  /**
+   * endedBy says why the Run is over for the work around a Suite: "interrupt"
+   * when the user interrupted it, "budget" when the Budget ended, null while
+   * neither did. It is read anew at each call.
+   */
+  endedBy(): "interrupt" | "budget" | null {
+    if (this.runSignal.aborted) {
+      return "interrupt";
+    }
+    return this.budgetSignal.aborted ? "budget" : null;
   }
 
   /**

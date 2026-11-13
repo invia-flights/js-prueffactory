@@ -26,6 +26,19 @@ export interface Limits {
   reserveMs: number;
   /** minimumWorkMs is the work time that the smallest Budget has beyond the reserve. */
   minimumWorkMs: number;
+  /** readEventsMs is the limit of the reading of a Suite's event file while the Run goes on normally. */
+  readEventsMs: number;
+  /**
+   * readEventsAfterInterruptMs is the limit of that reading once the Run was
+   * interrupted: counted from the interrupt, or from the start of the reading
+   * when the interrupt came before it.
+   */
+  readEventsAfterInterruptMs: number;
+  /**
+   * readEventsAfterBudgetMs is the limit of that reading once the Budget has
+   * ended (the reserve started), counted the same way.
+   */
+  readEventsAfterBudgetMs: number;
   /** exitGraceMs is how long a test process gets to exit after its reporter finished. */
   exitGraceMs: number;
   /** hardStopGraceMs is how long a Run stopped by a second interrupt waits for its work before it cleans up a last time. */
@@ -73,6 +86,9 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   oldToolsetCleanupMs: minute,
   reserveMs: minute,
   minimumWorkMs: minute,
+  readEventsMs: minute,
+  readEventsAfterInterruptMs: 10_000,
+  readEventsAfterBudgetMs: 20_000,
   exitGraceMs: 30_000,
   hardStopGraceMs: 10_000,
   cleanupLockWaitMs: 5_000,
