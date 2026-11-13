@@ -1,0 +1,9 @@
+{
+  "name": "entry-point-compose",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: the only start command is the `command` of a compose service that builds this folder, and server.js loads the devDependency mocha.",
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}
