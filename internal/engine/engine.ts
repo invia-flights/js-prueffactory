@@ -13,8 +13,8 @@
 // from which of them ended (budget.ts endReason).
 import { rmSync } from "node:fs";
 
-import { apply as applyBenchmark } from "../benchmark/benchmark.ts";
 import "../checks/all.ts";
+import type { Measured } from "../benchmark/score.ts";
 import { catalog } from "../checks/catalog.ts";
 import { applicabilityWarning } from "../checks/placement.ts";
 import { resolve, type Selection } from "../checks/selection.ts";
@@ -31,7 +31,6 @@ import type { Logger } from "../progress/progress.ts";
 import { EnvRegistry } from "../redact/envregistry.ts";
 import { newRedactor, type Redactor } from "../redact/redact.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
-import { finalize } from "../resultset/resultset.ts";
 import type {
   GitState,
   Limitation,
@@ -39,7 +38,7 @@ import type {
 } from "../resultset/types.ts";
 import type { Snapshot } from "../snapshot/snapshot.ts";
 import { type Formats, InvalidReportError, write } from "../writer/writer.ts";
-import { assemble } from "./assemble.ts";
+import { assemble, finishReport } from "./assemble.ts";
 import type { ExecResult } from "./execution.ts";
 import { plan, type Planned } from "./plan.ts";
 import {
@@ -206,6 +205,12 @@ export class RunState {
   /** npmrcNotFullyRead counts the .npmrc files longer than the cap, read only up to it. */
   npmrcNotFullyRead = 0;
   prerequisites: string[] = [];
+  /**
+   * measured is what the Checks measured, read from the assembled result set
+   * before redaction ran (benchmark command only). finishReport hands it to
+   * the scorer.
+   */
+  measured: Measured | null = null;
   /** limitations collects Run-level Limitations next to those of Checks. */
   limitations: Limitation[] = [];
   cancelled = false;
@@ -395,12 +400,7 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     await r.cleanup();
 
     const set = await assemble(r, signal, snap, proj, sel);
-    finalize(set);
-    if (cfg.command === "benchmark") {
-      // The score reads the finished Report and changes nothing in it but
-      // the benchmark section. The exit code stays what the Checks decided.
-      applyBenchmark(set);
-    }
+    finishReport(r, set);
     writeReport(r, set);
     r.log.print(`report written to ${cfg.reportDir}`);
     return { exitCode: set.run.exit_code, reportDir: cfg.reportDir };
