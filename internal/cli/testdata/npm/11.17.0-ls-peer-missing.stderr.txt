@@ -1,0 +1,2 @@
+npm error code ELSPROBLEMS
+npm error missing: react@^17.0.0, required by foo@1.0.0

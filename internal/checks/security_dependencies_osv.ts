@@ -636,8 +636,15 @@ const rawMapSchema = (type: string): Schema => ({
  * filtered copy is rebuilt with sorted keys, as Go's json.Marshal of a map
  * writes it; only osv-scanner reads it. It throws Go's error text when the
  * lockfile is no JSON object.
+ *
+ * leave names further keys to leave out: the local packages of the project,
+ * which are its own code, so the advisory data must not be asked about a
+ * public package that happens to share their name.
  */
-export function scannableLockfile(raw: Uint8Array): [Uint8Array, string[]] {
+export function scannableLockfile(
+  raw: Uint8Array,
+  leave: ReadonlySet<string> = new Set(),
+): [Uint8Array, string[]] {
   const body =
     raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf
       ? raw.subarray(3)
@@ -671,6 +678,10 @@ export function scannableLockfile(raw: Uint8Array): [Uint8Array, string[]] {
   const dropped: string[] = [];
   for (const [key, entry] of packages ?? []) {
     if (entry === null || key === "") {
+      continue;
+    }
+    if (leave.has(key)) {
+      dropped.push(key);
       continue;
     }
     let e: { resolved: string; link: boolean };

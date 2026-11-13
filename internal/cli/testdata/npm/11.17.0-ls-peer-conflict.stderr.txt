@@ -1,0 +1,2 @@
+npm error code ELSPROBLEMS
+npm error invalid: react@18.0.0 /work/node_modules/react

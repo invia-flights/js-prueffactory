@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "name": "x",
+  "problems": [
+    "missing: react@^17.0.0, required by foo@1.0.0"
+  ],
+  "dependencies": {
+    "foo": {
+      "version": "1.0.0",
+      "overridden": false,
+      "dependencies": {
+        "react": {
+          "required": "^17.0.0",
+          "missing": true,
+          "problems": [
+            "missing: react@^17.0.0, required by foo@1.0.0"
+          ]
+        }
+      }
+    }
+  },
+  "error": {
+    "code": "ELSPROBLEMS",
+    "summary": "missing: react@^17.0.0, required by foo@1.0.0",
+    "detail": ""
+  }
+}

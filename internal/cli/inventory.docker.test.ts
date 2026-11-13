@@ -45,7 +45,9 @@ test("the Report carries size, suppressions and hashes in the Inventory", async 
     counts.set(`${x.kind}|${x.file_class}`, x.count);
   }
   for (const [k, want] of Object.entries({
-    "eslint-disable|source": 4,
+    "eslint-disable|source": 5,
+    "eslint rule off|source": 1,
+    "v8 ignore|source": 1,
     "@ts-ignore|source": 1,
     "stryker disable|source": 1,
     "eslint-disable|test_code": 1,
@@ -75,10 +77,10 @@ test("the Report carries size, suppressions and hashes in the Inventory", async 
   );
 
   const sizes = new Map(inv.size.map((x) => [`${x.group}|${x.name}`, x.lines]));
-  assert.equal(sizes.get("file_class|source"), 44);
+  assert.equal(sizes.get("file_class|source"), 59);
   // README.md is Documentation, a class of its own.
   assert.equal(sizes.get("file_class|documentation"), 3);
-  assert.equal(sizes.get("extension|.js"), 33);
+  assert.equal(sizes.get("extension|.js"), 48);
 
   assert.ok(
     s.limitations.some(
@@ -89,7 +91,10 @@ test("the Report carries size, suppressions and hashes in the Inventory", async 
 
   const md = readFileSync(join(r.reportDir, "report.md"), "utf8");
   assert.ok(
-    md.includes("eslint-disable") && md.includes("4db68dbad53e"),
+    md.includes("eslint-disable") &&
+      md.includes("eslint rule off") &&
+      md.includes("v8 ignore") &&
+      md.includes("4db68dbad53e"),
     "report.md does not show the Inventory",
   );
   assert.equal(treeFingerprint(original), before, "the Original changed");

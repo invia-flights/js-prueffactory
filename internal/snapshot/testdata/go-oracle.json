@@ -392,16 +392,6 @@
    "limitations": []
   },
   {
-   "name": "testdata/projects/registry-data",
-   "hash": "f35a3077aa51ae9f133ce50445029d5343787815e5df18613b41a528512720e7",
-   "fileCount": 4,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
    "name": "testdata/projects/schema-drift",
    "hash": "3c1a3c3fdc1593b600c7839c3ec7848bf7f41531757071cebe3386dd449657cf",
    "fileCount": 9,
@@ -455,16 +445,6 @@
    "name": "testdata/projects/sub-package",
    "hash": "93d037094a90a4a8e1141ff2159791d0504ef996b5681b81a4822baeff859d0a",
    "fileCount": 8,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
-   "name": "testdata/projects/suppressions",
-   "hash": "6ad2a33f543b78449a8c7f001aa73b00c0d8334d40fe316c12687f50f7b39f8f",
-   "fileCount": 19,
    "excluded": [
     "node_modules/",
     ".git"

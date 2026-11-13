@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classifyEntries, linkTarget } from "./classify.ts";
+import { classifyEntries, linkTarget, localFolders } from "./classify.ts";
 import { parseLock } from "./lockfile.ts";
 
 function classesOf(
@@ -235,4 +235,31 @@ test("linkTarget: names the folder a link points at, as a lockfile key", () => {
   assert.equal(target("node_modules/d"), "../d");
   assert.equal(target("node_modules/e"), null);
   assert.equal(target("node_modules/f"), null);
+});
+
+test("localFolders holds the folders of the project and never an entry below node_modules, whatever links to it or records", () => {
+  const lock = parseLock(
+    Buffer.from(
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: {
+          "": {},
+          "libs/shared-lib": { version: "1.0.0" },
+          "../outside": { version: "1.0.0" },
+          "node_modules/lodash": { version: "4.17.20" },
+          "node_modules/alias": { resolved: "node_modules/lodash", link: true },
+          "libs/shared-lib/node_modules/inner": { version: "1.0.0" },
+          "node_modules/shared-lib": {
+            resolved: "libs/shared-lib",
+            link: true,
+          },
+        },
+      }),
+    ),
+  );
+
+  assert.deepEqual([...localFolders(lock)].sort(), [
+    "../outside",
+    "libs/shared-lib",
+  ]);
 });

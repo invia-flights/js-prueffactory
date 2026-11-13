@@ -40,11 +40,15 @@ test("parseNPMLs accepts a clean tree", () => {
   assert.deepEqual(ls(npmLsClean, 0), []);
 });
 
-test("parseNPMLs gives peer problems their own rule", () => {
-  const out = `{"problems":["peer dep missing: react@^17, required by foo@1.0.0","invalid: react@18.0.0 /w/node_modules/react (peer)"]}`;
-  for (const p of ls(out, 1)) {
-    assert.equal(p.rule, "deps-peer-conflict", p.text);
-  }
+test("parseNPMLs files a problem under the word before its first colon, not under the word peer", () => {
+  // npm 11 writes no peer word (see deps_tree_problem_words.test.ts); the
+  // lines below are the ones a missing and a conflicting peer dependency
+  // give, and the one npm 6 wrote for a missing peer dependency.
+  const out = `{"problems":["peer dep missing: react@^17, required by foo@1.0.0","invalid: react@18.0.0 /w/node_modules/react (peer)","missing: react@^17.0.0, required by foo@1.0.0"]}`;
+  assert.deepEqual(
+    ls(out, 1).map((p) => p.rule),
+    ["deps-peer-conflict", "deps-invalid", "deps-missing"],
+  );
 });
 
 test("parseNPMLs refuses what it cannot read", () => {

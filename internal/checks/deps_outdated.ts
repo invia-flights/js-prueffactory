@@ -24,8 +24,12 @@ import { type Input, untrusted } from "./input.ts";
 import { type LockedVersion, validVersion } from "./registry_data.ts";
 import {
   answered,
+  causeNoAnswer,
+  causeNotTheLockedPackage,
+  causeRegistryUrlInvalid,
   formatFetchedAt,
   type RegistryAnswers,
+  type UnknownCause,
 } from "./registry_answers.ts";
 import {
   metric,
@@ -82,9 +86,9 @@ export const depsOutdated: Check = {
       metric(metricMajorsBehind, majors, "dependencies"),
       data.unknownMetricOf(unknown),
     ];
-    res.limitations = data.unknownLimitationsOf(
+    res.limitations = data.unknownLimitationsByCause(
       depsOutdatedID,
-      unknown,
+      outdatedUnknownByCause(rows, data.rejectedDirect),
       outdatedUnknownCause,
     );
     res.artifacts = [
@@ -184,7 +188,15 @@ export function outdatedRows(
     const a = answers.byName.get(v.name);
     if (a === undefined || !answered(a)) {
       row.status = outdatedUnknown;
-      row.reason = reasonNoAnswer;
+      row.reason =
+        a?.error === causeNotTheLockedPackage ||
+        a?.error === causeRegistryUrlInvalid
+          ? a.error
+          : reasonNoAnswer;
+    } else if (a.notLocked.has(v.version)) {
+      // The registry's latest is the latest of another package.
+      row.status = outdatedUnknown;
+      row.reason = causeNotTheLockedPackage;
     } else if (!validVersion(a.latest)) {
       // The registry's text is no version, or there is none.
       row.status = outdatedUnknown;
@@ -293,6 +305,47 @@ export function outdatedUnknownNames(
     seen.add(r);
   }
   return [...seen].sort(compareBytes);
+}
+
+/**
+ * outdatedUnknownByCause is outdatedUnknownNames grouped by the cause a
+ * name is unknown for. A name that is unknown for two causes is listed under
+ * the first row's. The registry's two causes about the lockfile and the
+ * .npmrc have their own group; every other reason, and an invalid entry of
+ * the lockfile, is "no_answer".
+ */
+export function outdatedUnknownByCause(
+  rows: readonly OutdatedRow[],
+  rejectedDirect: readonly string[],
+): Map<UnknownCause, string[]> {
+  const causeOfName = new Map<string, UnknownCause>();
+  for (const r of rows) {
+    if (r.status !== outdatedUnknown || causeOfName.has(r.name)) {
+      continue;
+    }
+    causeOfName.set(
+      r.name,
+      r.reason === causeNotTheLockedPackage ||
+        r.reason === causeRegistryUrlInvalid
+        ? r.reason
+        : causeNoAnswer,
+    );
+  }
+  for (const r of rejectedDirect) {
+    if (!causeOfName.has(r)) {
+      causeOfName.set(r, causeNoAnswer);
+    }
+  }
+  const out = new Map<UnknownCause, string[]>();
+  for (const [name, cause] of causeOfName) {
+    const names = out.get(cause);
+    if (names === undefined) {
+      out.set(cause, [name]);
+    } else {
+      names.push(name);
+    }
+  }
+  return out;
 }
 
 /**
