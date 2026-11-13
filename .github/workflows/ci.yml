@@ -3,7 +3,7 @@
 # lockfile check), the fast tests on every supported Node major (on Node 24
 # with the coverage thresholds), the toolset tests (helpers that need the
 # pinned toolset packages, no Docker), the Docker tests and a vulnerability
-# scan of the package lockfile.
+# scan of both package lockfiles: the tool's own and the toolset's.
 name: ci
 
 on:
@@ -118,10 +118,15 @@ jobs:
         with:
           persist-credentials: false
       # The image the tool itself pins (internal/toolset/osvscanner.ts), by
-      # digest. Exit code 1 means the lockfile has a known vulnerability.
-      - name: Scan the lockfile
+      # digest. Exit code 1 means one of the two lockfiles has a known
+      # vulnerability that osv-scanner.toml does not accept: the tool's own
+      # and the one of the toolset (internal/toolset/npm), which holds the
+      # tools that parse the projects inside the containers.
+      - name: Scan both lockfiles
         env:
           OSV_SCANNER_IMAGE: ghcr.io/google/osv-scanner@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0 # v2.7.0
         run: |
           docker run --rm --volume "$GITHUB_WORKSPACE:/work:ro" "$OSV_SCANNER_IMAGE" \
-            scan --lockfile /work/package-lock.json
+            scan --config /work/osv-scanner.toml \
+            --lockfile /work/package-lock.json \
+            --lockfile /work/internal/toolset/npm/package-lock.json

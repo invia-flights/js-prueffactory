@@ -1,0 +1,15 @@
+# Advisories that the osv-scanner job of .github/workflows/ci.yml accepts, each
+# with its reason and an expiry date. The job scans package-lock.json and
+# internal/toolset/npm/package-lock.json with this file (--config). When a
+# date passes, the advisory fails the job again: fix it or renew the entry with
+# a new reason. AGENTS.md says how to change the toolset's lockfile.
+
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+ignoreUntil = 2026-12-31
+reason = """glob 13.0.6 and 13.0.7 (fixed in 14.0.2): an aborted walk keeps \
+reading directories when the caller passes an AbortSignal. Nothing here passes \
+one: mocha 12.0.3 (development tools) and test-exclude 8.0.0 (c8 12.0.0 of \
+the toolset) are the only users, neither sets the glob option signal, and both \
+declare glob ^13, so the fix cannot be installed without overriding their \
+range. Remove the entry when mocha or test-exclude moves to glob 14."""
