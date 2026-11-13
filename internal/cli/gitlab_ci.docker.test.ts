@@ -65,3 +65,27 @@ test("broken GitLab CI files are errors without a Gate and an unresolved include
   assert.equal(treeFingerprint(original), before, "the Original changed");
   assertNothingLeft(r);
 });
+
+test("a main file and an include with a spec header have their jobs checked, and a third document is a Limitation", async (t) => {
+  const original = copyProject(t, "gitlab-ci-header");
+  const before = treeFingerprint(original);
+
+  const r = await realRun(t, ["test", original, "--only", id]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = fullReport(r);
+  assert.equal(executionOf(s, id).status, "completed");
+  // .base is defined in the include after its header; the typo is in the
+  // configuration after the main file's header, at its line of the file.
+  const found = findingsOf(s, id);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0]?.rule_id, "gitlab-ci.unknown-job");
+  assert.equal(found[0].locations[0]?.start?.line, 22);
+  const limitations = limitationsOf(s, id);
+  assert.equal(limitations.length, 1);
+  assert.equal(limitations[0]?.reason_code, "gitlab_ci_documents_ignored");
+  assert.equal(limitations[0].path, "ci/base.yml");
+  assert.equal(s.summary.gates, 0);
+  assert.equal(treeFingerprint(original), before, "the Original changed");
+  assertNothingLeft(r);
+});

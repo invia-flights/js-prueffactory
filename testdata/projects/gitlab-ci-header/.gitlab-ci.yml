@@ -1,0 +1,24 @@
+spec:
+  inputs:
+    environment:
+      type: string
+      default: production
+---
+include:
+  - local: ci/base.yml
+
+stages:
+  - build
+  - test
+
+build:
+  extends: .base
+  stage: build
+  script:
+    - make build
+
+test:
+  stage: test
+  needs: [biuld]
+  script:
+    - make test

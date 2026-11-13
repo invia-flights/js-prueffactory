@@ -25,6 +25,8 @@ import { appendAll } from "../gocompat/append.ts";
 
 const ruleGitlabIncludeMissing = "gitlab-ci.include-missing";
 export const reasonIncludeNotResolved = "include_not_resolved";
+// The Limitation of a file with documents the Check does not read.
+export const reasonDocumentsIgnored = "gitlab_ci_documents_ignored";
 // maxCIFiles is GitLab's limit of includes in one pipeline, so a glob
 // cannot make the Check read without bound.
 const maxCIFiles = 150;
@@ -120,7 +122,24 @@ class Resolver {
     }
     const file: CIFile = { path: rel, class: cls, doc };
     this.res.files.push(file);
+    // The header is judged as the whole file was before documents were read
+    // one by one; ticket 17 of spec 18 takes it out of the schema's reach.
+    if (doc.header !== null) {
+      appendAll(
+        this.res.findings,
+        schemaFindings(this.input, rel, cls, doc.header),
+      );
+    }
     appendAll(this.res.findings, schemaFindings(this.input, rel, cls, doc));
+    if (doc.ignoredDocuments > 0) {
+      const n = doc.ignoredDocuments;
+      this.res.limitations.push({
+        reason_code: reasonDocumentsIgnored,
+        message: `${String(n)} YAML document${n === 1 ? "" : "s"} of ${shownPath(rel)} ${n === 1 ? "was" : "were"} not read: the Check reads an optional spec header and one pipeline configuration`,
+        check_id: gitlabCIID,
+        path: rel,
+      });
+    }
     await this.followIncludes(file);
   }
 

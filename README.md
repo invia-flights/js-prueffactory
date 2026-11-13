@@ -345,7 +345,7 @@ Run `list-checks` for the Catalog and what applies to a project. The Gate column
 | `repository.dockerfile` | Dockerfile problems | hadolint | no |
 | `repository.shell` | Shell script problems | ShellCheck | no |
 | `repository.helm` | Helm charts that fail to lint or render | Helm | no |
-| `repository.gitlab-ci` | `.gitlab-ci.yml` and local includes against GitLab's schema, broken job and stage references | native | no |
+| `repository.gitlab-ci` | `.gitlab-ci.yml` and local includes against GitLab's schema, broken job and stage references. It reads every YAML document of a file: when the first document's only top-level key is `spec` and a second document exists, the first is the header and the second is the pipeline configuration, in the main file and in a local include alike, and a Finding in the second document is at its line of the file. Any further document, or a first document that is no header while more follow, is not read, and the Limitation `gitlab_ci_documents_ignored` names the file and the number of documents | native | no |
 | `repository.kubernetes` | Invalid resources in plain manifests and rendered Helm charts | kubeconform | no |
 | `repository.compose` | Compose files that `docker compose config` rejects | Docker CLI | no |
 | `repository.github-actions` | Problems in `.github/workflows/` | actionlint, zizmor | no |
