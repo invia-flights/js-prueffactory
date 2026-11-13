@@ -23,6 +23,7 @@ import {
   listChecksJSON,
   testdataProject,
 } from "./listchecks.testutil.ts";
+import { writeTree } from "../checks/checks.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 import { findingsOf, type Full, oneExecution } from "./suites.testutil.ts";
@@ -124,6 +125,37 @@ test("list-checks shows lint.existing not applicable for the root package of esl
   const [state, reason] = applicabilityAt(l, lintExisting, "package", ".");
   assert.equal(state, "not_applicable");
   assert.match(reason, /neither ESLint nor Biome as a dependency/);
+});
+
+test("list-checks shows lint.existing applicable for a package below a folder that holds the legacy config, and not applicable when the only file is .eslintrc.bak (spec 18, L6, L3)", async (t) => {
+  const shared = writeTree(t, {
+    "package.json": '{"name":"root"}',
+    ".eslintrc.json": "{}\n",
+    "packages/a/package.json": '{"devDependencies":{"eslint":"^9.0.0"}}',
+    "packages/a/index.js": "1;\n",
+  });
+  const leftover = writeTree(t, {
+    "package.json": '{"name":"root"}',
+    "packages/a/package.json": '{"devDependencies":{"eslint":"^9.0.0"}}',
+    "packages/a/.eslintrc.bak": "{}\n",
+    "packages/a/index.js": "1;\n",
+  });
+
+  const l = await listChecksJSON(t, shared, "--format", "json");
+  assert.deepEqual(applicabilityAt(l, lintExisting, "package", "packages/a"), [
+    "applicable",
+    "",
+  ]);
+
+  const none = await listChecksJSON(t, leftover, "--format", "json");
+  const [state, reason] = applicabilityAt(
+    none,
+    lintExisting,
+    "package",
+    "packages/a",
+  );
+  assert.equal(state, "not_applicable");
+  assert.match(reason, /ESLint is a dependency, but there is no ESLint config/);
 });
 
 // --- Reports, with the stand-in docker ---

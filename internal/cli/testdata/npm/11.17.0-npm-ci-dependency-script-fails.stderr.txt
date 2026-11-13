@@ -1,0 +1,7 @@
+npm http cache baddep@file:/dep-src/baddep-1.0.0.tgz 0ms (cache hit)
+npm error code 2
+npm error path /work/node_modules/baddep
+npm error command failed
+npm error command sh -c node boom.js
+npm error boom
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_36_48_741Z-debug-0.log

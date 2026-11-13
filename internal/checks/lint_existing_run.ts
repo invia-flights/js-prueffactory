@@ -41,6 +41,7 @@ import {
   lintExistingID,
   lintProjectError,
   projectESLintFindings,
+  projectFile,
 } from "./lint_existing_parse.ts";
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
@@ -631,7 +632,7 @@ function eslintExitedWithTwo(
         t.name,
         "eslint-legacy-config",
         "The ESLint configuration is in a format the installed ESLint no longer reads",
-        `The package has the legacy ESLint configuration ${shownPath(l.legacyESLint)} and ESLint ${shownWord(version, "version")} installed. ESLint reads only an eslint.config.* file since version 9 (the legacy format needs ESLINT_USE_FLAT_CONFIG=false up to version 9 and is gone in version 10), so the project's own lint fails: no eslint.config.* file was found.`,
+        `The package has the legacy ESLint configuration ${shownPath(projectFile(input, l.legacyESLint))} and ESLint ${shownWord(version, "version")} installed. ESLint reads only an eslint.config.* file since version 9 (the legacy format needs ESLINT_USE_FLAT_CONFIG=false up to version 9 and is gone in version 10), so the project's own lint fails: no eslint.config.* file was found.`,
         stderr,
         l.legacyESLint,
       ),

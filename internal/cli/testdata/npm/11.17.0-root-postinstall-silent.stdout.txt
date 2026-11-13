@@ -1,0 +1,5 @@
+rebuilt dependencies successfully
+
+> capture-silent@1.0.0 postinstall
+> node silent.js
+
