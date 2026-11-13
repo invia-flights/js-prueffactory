@@ -706,6 +706,64 @@ function callingEachOther(n: number, calls: number): Record<string, string> {
 const repeated = (piece: string, bytes: number): string =>
   piece.repeat(Math.ceil(bytes / piece.length));
 
+/**
+ * nestedShells is `node ./gone.js` inside `sh -c "..."`, depth times over. The
+ * quotes of every level are escaped, so the text doubles per level: this is as
+ * deep as a shell string can be written. (`sh -c sh -c ...` a thousand times
+ * is no nesting: each `-c` takes one word.)
+ */
+function nestedShells(depth: number): string {
+  let text = "node ./gone.js";
+  for (let i = 0; i < depth; i++) {
+    text = `sh -c "${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+  }
+  return text;
+}
+
+/** noCruiseFindings is what the cruise container prints for a package without a violation. */
+const noCruiseFindings: readonly ContainerAnswer[] = [
+  {
+    match: { cmd: "/jspf/depcruise.js" },
+    stdout:
+      '{"version":"18.7.0","total_cruised":1,"violations":[],"unresolved":[],"edges":{}}',
+  },
+];
+
+/**
+ * startCommandCase is a Run of modules.cycles on a package whose start
+ * command is hostile (Q7, ticket 12 of spec checks-find-what-they-say): the
+ * parser ends, the Check completes, and the Limitation names the command that
+ * did not resolve.
+ */
+function startCommandCase(
+  name: string,
+  files: Files,
+  limitationFor: string,
+): RunCase {
+  return {
+    name: `Q7: a Run on ${name} ends and names the start command that did not resolve`,
+    files: {
+      "package-lock.json": JSON.stringify({
+        name: "demo",
+        lockfileVersion: 3,
+        packages: { "": { name: "demo" } },
+      }),
+      "src/a.js": "'use strict';\n",
+      ...files,
+    },
+    only: "package.install,modules.cycles",
+    containers: noCruiseFindings,
+    check: (report) => {
+      assert.equal(executionOf(report, "modules.cycles").status, "completed");
+      const lim = report.limitations.find(
+        (l) => l.reason_code === "production_entry_points_unknown",
+      );
+      assert.ok(lim, JSON.stringify(report.limitations));
+      assert.ok(lim.message.includes(limitationFor), lim.message);
+    },
+  };
+}
+
 const runs: readonly RunCase[] = [
   {
     name: "P1: a Run on YAML and JSON files nested 5,000 levels names them in one Limitation",
@@ -908,6 +966,54 @@ const runs: readonly RunCase[] = [
       assert.ok(executionOf(report, "repository.gitlab-ci").status.length > 0);
     },
   },
+  startCommandCase(
+    "a start script of 10,000 tokens",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "node " + "--flag ".repeat(10_000) + "./gone.js" },
+      }),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "a Dockerfile CMD of `sh -c` strings nested 14 deep",
+    {
+      "package.json": JSON.stringify({ name: "demo" }),
+      Dockerfile: `FROM node:22\nCMD ${nestedShells(14)}\n`,
+    },
+    "(Dockerfile:2)",
+  ),
+  startCommandCase(
+    "a start script of 100,000 wrappers in front of node",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "exec ".repeat(100_000) + "node ./a.js" },
+      }),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "a start script with an unterminated quote",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: 'node "./a.js' },
+      }),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "3,000 scripts that call each other in rings",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { ...callingEachOther(3000, 12), start: "npm run s0" },
+      }),
+    },
+    "(package.json:",
+  ),
   {
     name: "P13: a Run on a kustomization file of 100,000 patches that names 25 files, and one nested 5,000 levels, lists 20 patches and names the deep file",
     files: {
