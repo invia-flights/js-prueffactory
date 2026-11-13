@@ -52,6 +52,7 @@ export const reasonCodes = [
   "docker_error",
   "docker_setup_failed",
   "eslint_failed",
+  "eslint_legacy_mode_not_decided",
   "files_not_checked",
   "files_not_parsed",
   "findings_cut",

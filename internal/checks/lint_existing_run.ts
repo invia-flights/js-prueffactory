@@ -50,6 +50,7 @@ import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import {
+  type LegacyModeWalk,
   legacyModeRequested,
   legacyModeSetting,
   legacyModeVariable,
@@ -625,15 +626,17 @@ const legacyModeOverride = `${legacyModeSetting} was set in the container, becau
  * cannot run and the Gate eslint-legacy-config stays; ESLint 8 reads a legacy
  * config without the variable.
  */
-function asksForLegacyMode(input: Input, l: Linters, version: string): boolean {
+function asksForLegacyMode(
+  input: Input,
+  l: Linters,
+  version: string,
+): LegacyModeWalk | null {
   const pkg = input.context.package;
-  return (
-    pkg !== null &&
-    l.legacyESLint !== "" &&
-    version.split(".")[0] === "9" &&
-    legacyModeRequested(
-      readScripts(input.snapshotDir, join(input.snapshotDir, pkg.path)),
-    )
+  if (pkg === null || l.legacyESLint === "" || version.split(".")[0] !== "9") {
+    return null;
+  }
+  return legacyModeRequested(
+    readScripts(input.snapshotDir, join(input.snapshotDir, pkg.path)),
   );
 }
 
@@ -654,7 +657,8 @@ async function runESLint(
   }
   const version = v.version;
   const cmd = command(t);
-  const legacyMode = asksForLegacyMode(input, l, version);
+  const walk = asksForLegacyMode(input, l, version);
+  const legacyMode = walk?.requested === true;
   let c: LintRun;
   try {
     c = await runLintContainer(
@@ -676,6 +680,16 @@ async function runESLint(
     override: legacyMode ? legacyModeOverride : "",
   };
   const out = outcome({ record });
+  if (walk?.decided === false) {
+    out.limitations.push(
+      newLimitation({
+        reason_code: "eslint_legacy_mode_not_decided",
+        check_id: lintExistingID,
+        message:
+          "The lint scripts of this package are too large to read completely; whether they ask ESLint for its legacy mode is not decided.",
+      }),
+    );
+  }
 
   if (!c.oomKilled && c.exitCode <= 1) {
     const found = readESLintResult(input, outputs, c);

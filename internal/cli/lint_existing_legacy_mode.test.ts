@@ -17,7 +17,12 @@ import { test, type TestContext } from "node:test";
 import { writeTree } from "../checks/checks.testutil.ts";
 import type { ContainerAnswer } from "../testkit/docker.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
-import { findingsOf, type Full, oneExecution } from "./suites.testutil.ts";
+import {
+  findingsOf,
+  type Full,
+  limitationOf,
+  oneExecution,
+} from "./suites.testutil.ts";
 
 const lintExisting = "lint.existing";
 const resultFile = "/jspf-lint/eslint.json";
@@ -316,3 +321,55 @@ for (const [what, flat, sample, error] of unloadable) {
     r.docker.assertNothingLeft();
   });
 }
+
+// --- the walk of the scripts has a budget, and a budget that runs out says so ---
+
+const notDecided = "eslint_legacy_mode_not_decided";
+
+test("scripts too large to read completely leave the Limitation eslint_legacy_mode_not_decided, and ESLint runs without the variable", async (t) => {
+  const steps = Array.from({ length: 100 }, () => "echo hi").join(" && ");
+  const scripts: Record<string, string> = {};
+  for (let i = 0; i < 700; i++) {
+    scripts[`s${String(i)}`] = steps;
+  }
+  scripts["zz-lint"] = `${variable} eslint .`;
+  const original = project(t, {
+    eslint: "^9.39.0",
+    scripts,
+    files: legacyFiles,
+  });
+
+  const r = await standInRun(t, ["test", original, "--only", lintExisting], {
+    containers: eslintContainers("9.39.5", {
+      exit: 2,
+      stderr: recorded("9.39.5-stderr-no-config.txt"),
+    }),
+  });
+
+  const s = report(r);
+  const l = limitationOf(s, notDecided);
+  assert.equal(l?.check_id, lintExisting);
+  assert.equal(
+    l.message,
+    "The lint scripts of this package are too large to read completely; whether they ask ESLint for its legacy mode is not decided.",
+  );
+  assert.ok(!eslintRun(r).includes("ESLINT_USE_FLAT_CONFIG"), eslintRun(r));
+  r.docker.assertNothingLeft();
+});
+
+test("scripts that the walk reads completely leave no Limitation about the legacy mode", async (t) => {
+  const original = project(t, {
+    eslint: "^9.39.0",
+    scripts: { lint: "eslint ." },
+    files: legacyFiles,
+  });
+
+  const r = await standInRun(t, ["test", original, "--only", lintExisting], {
+    containers: eslintContainers("9.39.5", {
+      exit: 2,
+      stderr: recorded("9.39.5-stderr-no-config.txt"),
+    }),
+  });
+
+  assert.equal(limitationOf(report(r), notDecided), undefined);
+});

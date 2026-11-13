@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { legacyModeRequested } from "./eslint_legacy_mode.ts";
+import { legacyModeRequested, maxWalkWords } from "./eslint_legacy_mode.ts";
 
 const v = "ESLINT_USE_FLAT_CONFIG=false";
+
+const walked = (scripts: ReadonlyMap<string, string>) =>
+  legacyModeRequested(scripts);
+const requested = (scripts: ReadonlyMap<string, string>): boolean =>
+  walked(scripts).requested;
 
 const asked: [string, Record<string, string>][] = [
   ["the variable in front of eslint", { lint: `${v} eslint .` }],
@@ -40,7 +45,7 @@ const asked: [string, Record<string, string>][] = [
 
 for (const [what, scripts] of asked) {
   test(`legacy mode is requested by ${what}`, () => {
-    assert.equal(legacyModeRequested(new Map(Object.entries(scripts))), true);
+    assert.equal(requested(new Map(Object.entries(scripts))), true);
   });
 }
 
@@ -81,7 +86,7 @@ const notAsked: [string, Record<string, string>][] = [
 
 for (const [what, scripts] of notAsked) {
   test(`legacy mode is not requested by ${what}`, () => {
-    assert.equal(legacyModeRequested(new Map(Object.entries(scripts))), false);
+    assert.equal(requested(new Map(Object.entries(scripts))), false);
   });
 }
 
@@ -98,11 +103,11 @@ function chain(levels: number, first: string): Map<string, string> {
 }
 
 test("legacy mode follows npm run five levels deep and no further", () => {
-  assert.equal(legacyModeRequested(chain(5, v)), true);
-  assert.equal(legacyModeRequested(chain(6, v)), false);
+  assert.equal(requested(chain(5, v)), true);
+  assert.equal(requested(chain(6, v)), false);
 });
 
-test("scripts that each call every later script are read in well under a second (no work per path)", () => {
+test("scripts that each call every later script are read once each, not once per path", () => {
   // 40 scripts, every one runs all the later ones: 2^39 paths.
   const dense = new Map<string, string>();
   for (let i = 0; i < 40; i++) {
@@ -113,14 +118,19 @@ test("scripts that each call every later script are read in well under a second 
     dense.set(`s${String(i)}`, calls.join(" && ") || "echo end");
   }
 
-  const t0 = performance.now();
-  assert.equal(legacyModeRequested(dense), false);
+  const none = walked(dense);
+  assert.equal(none.requested, false);
+  assert.equal(none.decided, true);
+  // Each script is read once: 780 steps of three words (2,342 words in all),
+  // however many paths lead to it.
+  assert.ok(none.words <= 2400, `${String(none.words)} words`);
   // The same graph with the variable at the top and eslint at the bottom
-  // reaches it through its shortest path, and reads each script once.
+  // reaches it through its shortest path.
   dense.set("s0", `${v} npm run s1`);
   dense.set("s39", "eslint .");
-  assert.equal(legacyModeRequested(dense), true);
-  assert.ok(performance.now() - t0 < 2000, "the walk took too long");
+  const found = walked(dense);
+  assert.equal(found.requested, true);
+  assert.ok(found.words <= 2 * 2400, `${String(found.words)} words`);
 });
 
 test("scripts that set the variable to different values on the way are each read once per value", () => {
@@ -134,12 +144,15 @@ test("scripts that set the variable to different values on the way are each read
   }
   m.set("s40", "echo end");
 
-  const t0 = performance.now();
-  assert.equal(legacyModeRequested(m), false);
-  assert.ok(performance.now() - t0 < 2000, "the walk took too long");
+  const w = walked(m);
+  assert.equal(w.requested, false);
+  assert.equal(w.decided, true);
+  // 40 scripts of three steps (four words each, at most five), each read for
+  // the three classes of the value it inherits.
+  assert.ok(w.words <= 40 * 3 * 3 * 5, `${String(w.words)} words`);
 });
 
-test("a package with thousands of scripts of many steps is read within a budget and ends as not requested", () => {
+test("a package with thousands of scripts of many steps is read within the budget of words, and the walk says it is not decided", () => {
   // 3,000 scripts of 100 steps: 300,000 steps, more than the walk reads. The
   // script that asks for legacy mode comes last.
   const m = new Map<string, string>();
@@ -149,12 +162,14 @@ test("a package with thousands of scripts of many steps is read within a budget 
   }
   m.set("lint", `${v} eslint .`);
 
-  const t0 = performance.now();
-  assert.equal(legacyModeRequested(m), false);
-  assert.ok(performance.now() - t0 < 2000, "the walk took too long");
+  assert.deepEqual(walked(m), {
+    requested: false,
+    decided: false,
+    words: maxWalkWords,
+  });
 });
 
-test("a package with thousands of scripts of long steps is read in well under a second", () => {
+test("a package with thousands of scripts of long steps is read within the same budget of words", () => {
   // 3,000 scripts of 100 steps of 200 words each: 60 million words. A step
   // of assignments is the one that costs the most to skip.
   const m = new Map<string, string>();
@@ -167,10 +182,15 @@ test("a package with thousands of scripts of long steps is read in well under a 
   }
   m.set("lint", `${v} eslint .`);
 
-  const t0 = performance.now();
-  assert.equal(legacyModeRequested(m), false);
-  const took = performance.now() - t0;
-  assert.ok(took < 1000, `the walk took ${String(took)} ms`);
+  const w = walked(m);
+  assert.equal(w.requested, false);
+  assert.equal(w.decided, false);
+  assert.equal(w.words, maxWalkWords);
+});
+
+test("a walk that finds the request before its budget ends is decided", () => {
+  const w = walked(new Map([["lint", `${v} eslint .`]]));
+  assert.deepEqual(w, { requested: true, decided: true, words: 3 });
 });
 
 test("only whether the inherited value is false, another value or none decides what a script finds", () => {
@@ -186,18 +206,15 @@ test("only whether the inherited value is false, another value or none decides w
     m.set(`s${String(i)}`, calls.join(" && "));
   }
   m.set("s40", "eslint .");
-  assert.equal(legacyModeRequested(m), false);
+  assert.equal(requested(m), false);
   m.set("s0", `${v} npm run s1`);
   m.set("s1", "npm run s2");
   m.set("s2", "eslint .");
-  assert.equal(legacyModeRequested(m), true);
+  assert.equal(requested(m), true);
 });
 
 test("a script with more than the steps a script may have is read as none", () => {
   const steps = Array.from({ length: 201 }, () => "echo hi");
   steps.push(`${v} eslint .`);
-  assert.equal(
-    legacyModeRequested(new Map([["lint", steps.join(" && ")]])),
-    false,
-  );
+  assert.equal(requested(new Map([["lint", steps.join(" && ")]])), false);
 });
