@@ -1,0 +1,10 @@
+{
+  "name": "node-test-open-handle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: a node:test suite with two files whose tests pass, where the first test file leaves a server open, so its process stays alive after its tests and node --test waits for it.",
+  "main": "src/server.js",
+  "scripts": {
+    "test": "node --test 'test/**/*.test.js'"
+  }
+}
