@@ -1,22 +1,29 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { background } from "../gocompat/context.ts";
 import {
   evidenceAdvisorySeverity,
   evidenceDependencyScope,
+  metricFunctionsAbovePrefix,
   ruleFlakyTest,
 } from "../checks/names.ts";
 import type { Check } from "../checks/check.ts";
 import {
   type Benchmark,
   type ExecStatus,
+  type Metric,
   type Finding,
   StatusCompleted,
   StatusPartial,
   StatusToolError,
 } from "../resultset/types.ts";
-import { newEvidence, newFinding } from "../resultset/zero.ts";
+import { newEvidence, newFinding, newMetric } from "../resultset/zero.ts";
+import type { Snapshot } from "../snapshot/snapshot.ts";
+import { tempDir } from "../testkit/fs.testutil.ts";
+import { write } from "../writer/writer.ts";
 import { assemble, finishReport } from "./assemble.ts";
 import {
   contextWithID,
@@ -61,11 +68,16 @@ async function assembled(
   checks: {
     id: string;
     findings: Finding[];
+    metrics?: Metric[];
     status?: ExecStatus;
     context?: string;
   }[],
   register: (r: RunState) => void,
-): Promise<{ benchmark: Benchmark; findings: Finding[] }> {
+): Promise<{
+  benchmark: Benchmark;
+  findings: Finding[];
+  text: () => string;
+}> {
   const r = runState(t, { command: "benchmark" });
   register(r);
   let n = 0;
@@ -73,6 +85,7 @@ async function assembled(
     const check: Check = fakeCheck({
       status: c.status ?? StatusCompleted,
       findings: c.findings,
+      metrics: c.metrics ?? [],
     });
     r.results.push(
       await executeOne(
@@ -89,9 +102,29 @@ async function assembled(
   if (r.snap === null || r.proj === null) {
     throw new Error("runState gives a Snapshot and a Project");
   }
-  const set = await assemble(r, background(), r.snap, r.proj, selection({}));
+  for (const id of new Set(checks.map((c) => c.context ?? "C-0002"))) {
+    r.proj.contexts.push(contextWithID(id));
+  }
+  const snap = {
+    algorithm: "test",
+    dir: r.snap.dir,
+    hash: "0".repeat(64),
+    fileCount: 0,
+    excluded: [],
+  } as unknown as Snapshot;
+  const set = await assemble(r, background(), snap, r.proj, selection({}));
   finishReport(r, set);
-  return { benchmark: set.benchmark, findings: set.findings };
+  return {
+    benchmark: set.benchmark,
+    findings: set.findings,
+    text: () => {
+      const dir = join(tempDir(t), "report");
+      write(dir, set, { json: true, markdown: true });
+      return ["report.json", "report.md"]
+        .map((name) => readFileSync(join(dir, name), "utf8"))
+        .join("\n");
+    },
+  };
 }
 
 function part(b: Benchmark, id: string) {
@@ -182,4 +215,52 @@ test("the Benchmark section does not depend on the order in which the Checks fin
     "tool_error (and 1 more)",
   );
   assert.deepEqual(backward.benchmark, forward.benchmark);
+});
+
+test("a registered token in the reason of a Metric reaches no file through the side indicators, and the score stays", async (t) => {
+  // The side indicators of the Benchmark section quote Metric names, units
+  // and reasons, so they are built from the finished, redacted set, and a
+  // registered value never reaches report.json or report.md through them.
+  const token = "sk_prod_npm9f3k2x7q4"; // made up
+  const checks = (): Parameters<typeof assembled>[1] => [
+    {
+      id: "quality.metrics",
+      findings: [],
+      metrics: [
+        newMetric({
+          name: `${metricFunctionsAbovePrefix}10`,
+          value: 3,
+          unit: "functions",
+        }),
+        newMetric({
+          name: `${metricFunctionsAbovePrefix}20`,
+          value: null,
+          reason: `could not read ${token}`,
+          unit: "functions",
+        }),
+      ],
+    },
+    { id: "tests.flaky", findings: [] },
+  ];
+  const plain = await assembled(t, checks(), () => undefined);
+  const withToken = await assembled(t, checks(), (r) => {
+    r.redactor.addFrom(".npmrc", token);
+  });
+  assert.ok(plain.text().includes(token), "the plain Run does show the value");
+  assert.ok(!withToken.text().includes(token), "a registered value is gone");
+  assert.ok(
+    withToken.benchmark.side_indicators.some((i) =>
+      i.id.startsWith("complexity."),
+    ),
+    "the Metric indicators are still there",
+  );
+  assert.ok(
+    withToken.benchmark.side_indicators.some(
+      (i) => i.reason?.includes("[REDACTED]") === true,
+    ),
+    "the indicator quotes the redacted reason",
+  );
+  assert.equal(withToken.benchmark.score, plain.benchmark.score);
+  assert.deepEqual(withToken.benchmark.areas, plain.benchmark.areas);
+  assert.equal(withToken.benchmark.verdict, plain.benchmark.verdict);
 });
