@@ -141,7 +141,7 @@ function structuredFinding(input: Input, f: File, perr: ParseError): Finding {
       perr.rule === ruleInvalidYAML
         ? "YAML file does not parse"
         : "JSON file does not parse",
-    message: `The file is not valid ${word}, so a tool that reads it will fail.`,
+    message: `The file is not valid ${word}, so a tool that reads it will fail.${trailingCommaNote(perr)}`,
     locations: [input.location("primary", f.path, perr.line, perr.column)],
     evidence: [
       untrusted("tool_output", perr.message, "artifacts.structured parser"),
@@ -152,12 +152,22 @@ function structuredFinding(input: Input, f: File, perr: ParseError): Finding {
   if (inTestData) {
     finding.severity = SeverityNote;
     finding.gate = false;
-    finding.message = `The file is not valid ${word}. Test data may be invalid on purpose, so this is only a note.`;
+    finding.message = `The file is not valid ${word}. Test data may be invalid on purpose, so this is only a note.${trailingCommaNote(perr)}`;
   } else if (inDocumentation) {
     finding.gate = false;
-    finding.message = `The file is not valid ${word}. It lies in Documentation, which the service does not load, so this is an error without a Gate.`;
+    finding.message = `The file is not valid ${word}. It lies in Documentation, which the service does not load, so this is an error without a Gate.${trailingCommaNote(perr)}`;
   }
   return finding;
+}
+
+/**
+ * trailingCommaNote says what a file whose reader strips comments but not
+ * trailing commas fails on, when a trailing comma is the cause.
+ */
+function trailingCommaNote(perr: ParseError): string {
+  return perr.trailingComma === true
+    ? " The file may hold comments, but a trailing comma is not allowed in it."
+    : "";
 }
 
 function structuredLimitations(
