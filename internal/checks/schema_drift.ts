@@ -11,7 +11,10 @@ import { readFileSync } from "node:fs";
 
 import type { ContainerResult, ContainerSpec, File } from "../docker/driver.ts";
 import { NetworkNone } from "../docker/driver.ts";
+import type { GeneratorScript } from "../discovery/generators.ts";
+import { isDeadline, withTimeout } from "../gocompat/context.ts";
 import { toLower } from "../gocompat/strings.ts";
+import { millisecond } from "../gocompat/time.ts";
 import { type GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import {
   Applicable,
@@ -159,6 +162,17 @@ const compareSchema: Schema = {
   fields: [
     { name: "changed", schema: driftFileSchema },
     { name: "created", schema: driftFileSchema },
+    {
+      name: "limits",
+      schema: {
+        kind: "struct",
+        type: "checks.driftLimits",
+        fields: [
+          { name: "max_file", schema: { kind: "int" } },
+          { name: "max_total", schema: { kind: "int" } },
+        ],
+      },
+    },
   ],
 };
 
@@ -174,6 +188,8 @@ const driftFileShape = shape.object(
 const compareShape = shape.object({
   changed: shape.nullable(shape.array(driftFileShape)),
   created: shape.nullable(shape.array(driftFileShape)),
+  // The two limits the helper applied: the Check words its Limitation with them.
+  limits: shape.object({ max_file: shape.number, max_total: shape.number }),
 });
 
 /**
@@ -185,10 +201,12 @@ function parseCompare(stdout: Uint8Array): DriftCompareOutput {
   const out = unmarshal(stdout, compareSchema) as {
     changed: GoSlice | null;
     created: GoSlice | null;
+    limits: { max_file: bigint; max_total: bigint };
   };
   return {
     changed: (out.changed?.items() ?? []) as DriftFile[],
     created: (out.created?.items() ?? []) as DriftFile[],
+    limits: { maxFile: out.limits.max_file, maxTotal: out.limits.max_total },
   };
 }
 
@@ -198,9 +216,11 @@ function parseCompare(stdout: Uint8Array): DriftCompareOutput {
  * what they left with the Snapshot. The generators are project code, so they
  * get what every container of the Execution phase gets and nothing more: no
  * network beyond the Run's own, the container limits of every container,
- * and a volume that belongs to this Check only. The Check's time limit bounds
- * all of them together, and a script that outlives it ends the execution as
- * timed out.
+ * and a volume that belongs to this Check only. Each generator has the limit
+ * generatorMs; one that is still running is stopped and named in the
+ * Limitation generator_not_finished, the Check ends partial and the other
+ * generators are still compared. The Check's time limit bounds all of them
+ * together, and what outlives it ends the execution as timed out.
  */
 async function runSchemaDrift(
   signal: AbortSignal,
@@ -242,8 +262,10 @@ async function runSchemaDrift(
     return failedToRun(res, err);
   }
 
-  const run = async (spec: ContainerSpec): Promise<ContainerResult> =>
-    driftDocker.runContainer(signal, input, spec);
+  const run = async (
+    spec: ContainerSpec,
+    within: AbortSignal = signal,
+  ): Promise<ContainerResult> => driftDocker.runContainer(within, input, spec);
 
   let c: ContainerResult;
   try {
@@ -315,23 +337,41 @@ async function runSchemaDrift(
   }
 
   const failures: DriftFailure[] = [];
+  const unfinished: GeneratorScript[] = [];
   for (const [i, s] of scripts.entries()) {
     let g: ContainerResult;
+    // Each generator has its own time inside the Check's: one that does not
+    // end is stopped and named, and the others still run and are compared.
+    const own = withTimeout(
+      signal,
+      BigInt(input.limits.generatorMs) * millisecond,
+    );
     try {
-      g = await run({
-        name: `drift-${suffix}-${String(i + 1)}`,
-        image,
-        cmd: ["node", s.file, ...s.args],
-        ...(s.env.size > 0 ? { env: Object.fromEntries(s.env) } : {}),
-        workDir: workPath(pkg),
-        // The Run's internal network, like every container of the Execution
-        // phase: a generator that needs the internet fails and is
-        // reported, and never reaches it.
-        network: input.network,
-        mounts: [{ volume: copyVolume, path: driftCopyMount }],
-      });
+      g = await run(
+        {
+          name: `drift-${suffix}-${String(i + 1)}`,
+          image,
+          cmd: ["node", s.file, ...s.args],
+          ...(s.env.size > 0 ? { env: Object.fromEntries(s.env) } : {}),
+          workDir: workPath(pkg),
+          // The Run's internal network, like every container of the Execution
+          // phase: a generator that needs the internet fails and is
+          // reported, and never reaches it.
+          network: input.network,
+          mounts: [{ volume: copyVolume, path: driftCopyMount }],
+        },
+        own.signal,
+      );
     } catch (err) {
+      // The driver removes the container before it throws, so the copy is not
+      // written to any longer when the comparison starts.
+      if (!signal.aborted && isDeadline(own.signal)) {
+        unfinished.push(s);
+        continue;
+      }
       return failedToRun(res, err);
+    } finally {
+      own.cancel();
     }
     if (g.exitCode !== 0 || g.oomKilled) {
       failures.push({
@@ -401,7 +441,7 @@ async function runSchemaDrift(
     );
   }
 
-  const done = driftResult(input, scripts, failures, out);
+  const done = driftResult(input, scripts, failures, out, unfinished);
   if (res.command) done.command = res.command;
   return done;
 }

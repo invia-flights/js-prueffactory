@@ -30,6 +30,9 @@ const helperSource = readFileSync(helperPath);
 
 const MiB = 1024 * 1024;
 
+/** helperLimits are the two limits that every answer of compare states. */
+const helperLimits = { max_file: 4 * MiB, max_total: 12 * MiB };
+
 interface Manifest {
   files: Record<string, string>;
 }
@@ -42,6 +45,7 @@ interface Compared {
     too_large?: boolean;
   }[];
   created: { path: string; size: number }[];
+  limits: { max_file: number; max_total: number };
 }
 
 /** helper runs one step of the helper in a folder of its own. */
@@ -196,6 +200,7 @@ test("the files a generator changed come with their content, the ones it created
   assert.deepEqual(Object.keys(JSON.parse(raw) as object), [
     "changed",
     "created",
+    "limits",
   ]);
   assert.deepEqual(compared, {
     changed: [
@@ -206,6 +211,7 @@ test("the files a generator changed come with their content, the ones it created
       },
     ],
     created: [{ path: "schemas/new.json", size: 3 }],
+    limits: helperLimits,
   });
 });
 
@@ -220,7 +226,11 @@ test("a file that the install changed and the generator did not is not drift", (
 
   const c = helper(t, ["compare", copy, snapshot, manifest]);
 
-  assert.deepEqual(JSON.parse(c.stdout), { changed: [], created: [] });
+  assert.deepEqual(JSON.parse(c.stdout), {
+    changed: [],
+    created: [],
+    limits: helperLimits,
+  });
 });
 
 test("a file that a generator changed and changed back is not drift", (t) => {
@@ -232,7 +242,11 @@ test("a file that a generator changed and changed back is not drift", (t) => {
     },
   });
 
-  assert.deepEqual(compared, { changed: [], created: [] });
+  assert.deepEqual(compared, {
+    changed: [],
+    created: [],
+    limits: helperLimits,
+  });
 });
 
 test("a file that a generator removed is not reported", (t) => {
@@ -243,7 +257,11 @@ test("a file that a generator removed is not reported", (t) => {
     },
   });
 
-  assert.deepEqual(compared, { changed: [], created: [] });
+  assert.deepEqual(compared, {
+    changed: [],
+    created: [],
+    limits: helperLimits,
+  });
 });
 
 test("a file that is in the manifest but not in the Snapshot is not drift", (t) => {
@@ -255,7 +273,11 @@ test("a file that is in the manifest but not in the Snapshot is not drift", (t) 
     },
   });
 
-  assert.deepEqual(compared, { changed: [], created: [] });
+  assert.deepEqual(compared, {
+    changed: [],
+    created: [],
+    limits: helperLimits,
+  });
 });
 
 test("a file named like an object property is compared like any other", (t) => {
@@ -294,6 +316,7 @@ test("compare looks at the same files as the manifest: no node_modules, .git, li
   assert.deepEqual(compared, {
     changed: [],
     created: [{ path: "real.json", size: 3 }],
+    limits: helperLimits,
   });
 });
 
@@ -313,6 +336,7 @@ test("a link in the Snapshot is no file there: the generator's file counts as cr
   assert.deepEqual(JSON.parse(c.stdout), {
     changed: [],
     created: [{ path: "a.json", size: 3 }],
+    limits: helperLimits,
   });
 });
 
@@ -335,6 +359,22 @@ test("a changed file over 4 MiB is reported without its content, and one of exac
   // 4 MiB in base64: 1,398,102 groups of three bytes, four characters each.
   assert.equal(compared.changed[0]?.content?.length, 5_592_408);
   assert.equal(compared.changed[1]?.content, undefined);
+});
+
+// Spec 19, ticket 21 (P11): the answer carries the two limits it applied, so
+// that the Check states what the helper did and not a number of its own.
+test("a changed file of 5 MiB is flagged without content and the answer states the limits of 4 MiB and 12 MiB", (t) => {
+  const { compared } = drift(t, {
+    copy: { "five.bin": "x" },
+    generate(copy) {
+      write(copy, "five.bin", Buffer.alloc(5 * MiB, 1));
+    },
+  });
+
+  assert.deepEqual(compared.changed, [
+    { path: "five.bin", size: 5 * MiB, too_large: true },
+  ]);
+  assert.deepEqual(compared.limits, helperLimits);
 });
 
 test("the content of all changed files together stays within 12 MiB; the rest is reported without it", (t) => {
@@ -373,7 +413,11 @@ test("a file too large to carry that equals the Snapshot's is not reported", (t)
     },
   });
 
-  assert.deepEqual(compared, { changed: [], created: [] });
+  assert.deepEqual(compared, {
+    changed: [],
+    created: [],
+    limits: helperLimits,
+  });
 });
 
 // --- the Check reads the helper's documents ---
@@ -484,11 +528,22 @@ test("the Check reports a changed file that is too large to compare as a Limitat
     write(copy, "schemas/a.json", Buffer.alloc(4 * MiB + 1, 0x20));
   });
 
-  assert.equal(res.status, "completed", res.reason);
+  // A file that was not compared makes the Check partial (spec 19, P11), and
+  // the Limitation states the limits that the real helper applied.
+  assert.deepEqual(
+    [res.status, res.reasonCode],
+    ["partial", "files_too_large_to_compare"],
+  );
   assert.deepEqual(res.findings ?? [], []);
   assert.deepEqual(
     (res.limitations ?? []).map((l) => l.reason_code),
     ["files_too_large_to_compare"],
+  );
+  assert.ok(
+    res.limitations?.[0]?.message.includes(
+      "4 MiB for one file and 12 MiB for all changed files",
+    ),
+    res.limitations?.[0]?.message,
   );
 });
 

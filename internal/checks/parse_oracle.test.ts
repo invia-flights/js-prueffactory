@@ -6,6 +6,11 @@
 // whose recorded line is 0: the Go build named no line there, and a Finding
 // without one has no location. yaml_first_line.test.ts states their new
 // answers. The %YAML 1.3 entry went with them for the same line.
+//
+// Spec 19 (ticket 21, finding P15) dropped the drift entry crlf.txt: the Go
+// build diffed the raw bytes, so every line of a CRLF file carried its
+// carriage return; the Check now compares text with CRLF and LF alike and
+// diffs the lines without them. schema_drift.test.ts states the answer.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

@@ -16,6 +16,8 @@ test("the defaults are the limits the README documents", () => {
   assert.equal(limits.suiteRunMs, 30 * 60_000);
   assert.equal(limits.checkMs, 10 * 60_000);
   assert.equal(limits.registryMs, 5 * 60_000);
+  // A generator of schema.drift has 2 minutes of the Check's 10.
+  assert.equal(limits.generatorMs, 2 * 60_000);
   assert.equal(limits.reserveMs, 60_000);
   // A test Service has a minute to pass its probe, which runs four times a second.
   assert.equal(limits.serviceReadyMs, 60_000);

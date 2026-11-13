@@ -34,7 +34,14 @@ import { cutList } from "./cut_text.ts";
 import { unifiedDiff } from "./schema_drift_diff.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { maxProjectFileBytes } from "./readcap.ts";
-import { readStructuredBytes, strictJSON } from "./structured_file.ts";
+import { yamlAsJSON } from "./schema_drift_yaml.ts";
+import {
+  readStructuredBytes,
+  strictJSON,
+  structuredText,
+} from "./structured_file.ts";
+import { structuredKindOf } from "./structured_parse.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { ruleDriftChanged } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -57,8 +64,25 @@ const driftOutputTail = 4096;
  */
 const driftMaxFindings = 200;
 
+const reasonFailed = "generator_failed";
+const reasonNotFinished = "generator_not_finished";
 const reasonDriftTooLarge = "files_too_large_to_compare";
 const reasonDriftCut = "findings_cut";
+
+/** byteWords is a size in bytes as the Report words it: whole MiB, else bytes. */
+function byteWords(n: bigint): string {
+  const mib = 1024n * 1024n;
+  return n % mib === 0n ? `${String(n / mib)} MiB` : `${String(n)} bytes`;
+}
+
+/** durationWords is a limit in milliseconds as the Report words it: whole minutes, else seconds, else milliseconds. */
+function durationWords(ms: number): string {
+  const plural = (n: number, unit: string): string =>
+    `${String(n)} ${unit}${n === 1 ? "" : "s"}`;
+  if (ms % 60_000 === 0) return plural(ms / 60_000, "minute");
+  if (ms % 1000 === 0) return plural(ms / 1000, "second");
+  return `${String(ms)} milliseconds`;
+}
 
 /**
  * DriftCompareOutput is what the compare helper of the generators' copy
@@ -72,6 +96,12 @@ export interface DriftCompareOutput {
   changed: DriftFile[];
   /** created holds the files the generators made that the Snapshot lacks. */
   created: DriftFile[];
+  /**
+   * limits are the two limits the helper applied, in bytes: the most it
+   * carries of one changed file and of all changed files together. A changed
+   * file over either comes without its content (DriftFile.too_large).
+   */
+  limits: { maxFile: bigint; maxTotal: bigint };
 }
 
 /** DriftFile is one file of the compare helper's report. */
@@ -99,13 +129,14 @@ export interface DriftFailure {
 /**
  * driftResult turns what the generators and the compare helper left into
  * the Check's Result. scripts are all the generator scripts that ran, in
- * order.
+ * order; unfinished are those that were stopped at their time limit.
  */
 export function driftResult(
   input: Input,
   scripts: readonly GeneratorScript[],
   failures: readonly DriftFailure[],
   out: DriftCompareOutput,
+  unfinished: readonly GeneratorScript[] = [],
 ): Result {
   const findings: Finding[] = [];
   const artifacts: Artifact[] = [];
@@ -114,7 +145,10 @@ export function driftResult(
   const names = shownScriptNames(scripts);
 
   const changed = [...out.changed].sort((a, b) => compareBytes(a.path, b.path));
+  // Files the helper left without content (over its limits), and committed
+  // files over the size the tool reads.
   const tooLarge: string[] = [];
+  const committedTooLarge: string[] = [];
   let cut = 0;
   let nChanged = 0;
   const used = new Set<string>();
@@ -133,11 +167,15 @@ export function driftResult(
     const committed = readStructuredBytes(input.snapshotDir, f.path);
     if (!(committed instanceof Uint8Array)) {
       if (committed.kind === "too_large") {
-        tooLarge.push(f.path);
+        committedTooLarge.push(f.path);
       }
       continue;
     }
-    const [diff, differs] = driftDiff(f.path, committed, generatedBytes);
+    const [diff, differs, compared] = driftDiff(
+      f.path,
+      committed,
+      generatedBytes,
+    );
     if (!differs) {
       continue;
     }
@@ -153,7 +191,9 @@ export function driftResult(
       used,
     );
     artifacts.push(artifact);
-    findings.push(driftChangedFinding(input, f.path, names, artifact));
+    findings.push(
+      driftChangedFinding(input, f.path, names, artifact, compared),
+    );
   }
 
   const created = [...out.created].sort((a, b) => compareBytes(a.path, b.path));
@@ -172,19 +212,63 @@ export function driftResult(
   for (const fl of failures) {
     findings.push(driftFailedFinding(input, fl));
   }
+  // Why the Check is partial, most telling first: a generator that failed, one
+  // that did not finish, a changed file that was not compared.
+  const why: [code: ReasonCode, reason: string][] = [];
   const firstFailure = failures[0];
   if (firstFailure !== undefined) {
-    res.status = StatusPartial;
-    res.reasonCode = "generator_failed";
-    res.reason = `${String(failures.length)} of ${String(scripts.length)} generator script(s) failed, for example ${shownWord(firstFailure.script.name, "script name")}; the cause may be missing network or credentials, so the drift of this package is unknown`;
+    why.push([
+      reasonFailed,
+      `${String(failures.length)} of ${String(scripts.length)} generator script(s) failed, for example ${shownWord(firstFailure.script.name, "script name")}; the cause may be missing network or credentials, so the drift of this package is unknown`,
+    ]);
+  }
+  if (unfinished.length > 0) {
+    const named = cutList(
+      unfinished.map((s) => shownWord(s.name, "script name")),
+      5,
+    ).join(", ");
+    const message = `${String(unfinished.length)} of ${String(scripts.length)} generator script(s) did not finish within ${durationWords(input.limits.generatorMs)} and were stopped: ${named}. The files they wrote until then were compared as they were and may be incomplete; the files they would have written are missing from the comparison`;
+    limitations.push({
+      reason_code: reasonNotFinished,
+      check_id: schemaDriftID,
+      path: null,
+      message,
+    });
+    why.push([reasonNotFinished, message]);
   }
   if (tooLarge.length > 0) {
+    const message = `${String(tooLarge.length)} generated file(s) were not compared because they are over the limits of the comparison, ${byteWords(out.limits.maxFile)} for one file and ${byteWords(out.limits.maxTotal)} for all changed files together: ${cutList(tooLarge.map(shownPath), 20).join(", ")}`;
     limitations.push({
       reason_code: reasonDriftTooLarge,
       check_id: schemaDriftID,
       path: null,
-      message: `${String(tooLarge.length)} changed file(s) are over ${String(maxProjectFileBytes >> 20)} MiB and were not compared: ${cutList(tooLarge.map(shownPath), 20).join(", ")}`,
+      message,
     });
+    why.push([reasonDriftTooLarge, message]);
+  }
+  if (committedTooLarge.length > 0) {
+    limitations.push({
+      reason_code: reasonDriftTooLarge,
+      check_id: schemaDriftID,
+      path: null,
+      message: `${String(committedTooLarge.length)} committed file(s) are over ${String(maxProjectFileBytes >> 20)} MiB and were not compared: ${cutList(committedTooLarge.map(shownPath), 20).join(", ")}`,
+    });
+    if (!why.some(([c]) => c === reasonDriftTooLarge)) {
+      why.push([
+        reasonDriftTooLarge,
+        `${String(committedTooLarge.length)} committed file(s) are over ${String(maxProjectFileBytes >> 20)} MiB and were not compared`,
+      ]);
+    }
+  }
+  const [firstCode, firstReason] = why[0] ?? [undefined, ""];
+  if (firstCode !== undefined) {
+    res.status = StatusPartial;
+    res.reasonCode = firstCode;
+    res.reason = firstReason;
+    const later = why.slice(1).map(([, r]) => r);
+    if (later.length > 0) {
+      res.reason += ". Also: " + later.join(". Also: ");
+    }
   }
   if (cut > 0) {
     limitations.push({
@@ -253,27 +337,37 @@ function utf8ByteString(s: string): string {
 }
 
 /**
+ * Compared says how driftDiff compared two files: "values" for JSON and YAML
+ * files that parse, as parsed values; "text" for every other file, line by
+ * line with CRLF and LF alike; "bytes" for a file with a NUL byte, which is
+ * binary.
+ */
+export type Compared = "values" | "text" | "bytes";
+
+/**
  * driftDiff compares a committed file with what the generators left. When
- * both parse as JSON they are equal if their parsed values are, and the diff
- * shows both with sorted keys and fixed indentation, so that formatting never
- * hides or adds a line. Otherwise the bytes are compared and the diff shows
- * them as they are. It returns the unified diff as a byte string, and whether
- * the files differ.
+ * both are JSON, or both are YAML by their name and parse, they are equal if
+ * their parsed values are, and the diff shows both as JSON with sorted keys
+ * and fixed indentation, so that formatting, key order and comments never hide
+ * or add a line. Every other file is compared as text with CRLF and LF alike,
+ * and the diff shows the lines without their carriage returns; a file with a
+ * NUL byte is compared byte for byte. It returns the unified diff as a byte
+ * string, whether the files differ, and how they were compared.
  */
 export function driftDiff(
   rel: string,
   committed: Uint8Array,
   generated: Uint8Array,
-): [diff: string, differs: boolean] {
+): [diff: string, differs: boolean, compared: Compared] {
   const header = utf8ByteString(cleanForHeader(rel));
   const oldName = "a/" + header;
   const newName = "b/" + header;
-  const a = parseJSONValue(committed);
+  const a = parseValue(rel, committed);
   if (a !== undefined) {
-    const b = parseJSONValue(generated);
+    const b = parseValue(rel, generated);
     if (b !== undefined) {
       if (jsonValuesEqual(a.value, b.value)) {
-        return ["", false];
+        return ["", false, "values"];
       }
       return [
         unifiedDiff(
@@ -283,24 +377,47 @@ export function driftDiff(
           utf8ByteString(canonicalJSON(b.value)),
         ),
         true,
+        "values",
       ];
     }
   }
-  if (Buffer.from(committed).equals(generated)) {
-    return ["", false];
-  }
   if (committed.includes(0) || generated.includes(0)) {
-    return [`Binary files ${oldName} and ${newName} differ\n`, true];
+    if (Buffer.from(committed).equals(generated)) {
+      return ["", false, "bytes"];
+    }
+    return [`Binary files ${oldName} and ${newName} differ\n`, true, "bytes"];
   }
-  return [
-    unifiedDiff(
-      oldName,
-      newName,
-      Buffer.from(committed).toString("latin1"),
-      Buffer.from(generated).toString("latin1"),
-    ),
-    true,
-  ];
+  const before = lineFeedsOnly(committed);
+  const after = lineFeedsOnly(generated);
+  if (before === after) {
+    return ["", false, "text"];
+  }
+  return [unifiedDiff(oldName, newName, before, after), true, "text"];
+}
+
+/** lineFeedsOnly is a text as a byte string with CRLF line endings written as LF. */
+function lineFeedsOnly(data: Uint8Array): string {
+  return Buffer.from(data).toString("latin1").replaceAll("\r\n", "\n");
+}
+
+/**
+ * parseValue reads a file as a value when it is JSON (valid by the one reader
+ * of structured files), or YAML by its name that parses and that fits the
+ * read of values. It returns undefined for every other file.
+ */
+function parseValue(
+  rel: string,
+  data: Uint8Array,
+): { value: JSONValue } | undefined {
+  if (structuredKindOf(rel) === "yaml") {
+    const text = structuredText(rel, data);
+    if (text.kind !== "yaml" || text.yaml === null) {
+      return undefined;
+    }
+    const json = yamlAsJSON(text.yaml.docs);
+    return json === undefined ? undefined : parseJSONValue(json);
+  }
+  return parseJSONValue(data);
 }
 
 /**
@@ -690,15 +807,25 @@ function driftFinding(
   });
 }
 
+/** comparedSentence says which comparison found the difference, in fixed words. */
+const comparedSentence: Record<Compared, string> = {
+  values:
+    "The two files were compared as parsed values (JSON and YAML files are), so formatting and key order are not the cause. The unified diff of the values, written as JSON with sorted keys, is in the Evidence.",
+  text: "The two files were compared as text, with CRLF and LF line endings treated alike, so line endings are not the cause. The unified diff is in the Evidence.",
+  bytes:
+    "The two files were compared byte for byte, because they are binary. The Evidence says that they differ.",
+};
+
 function driftChangedFinding(
   input: Input,
   rel: string,
   scripts: string,
   diff: Artifact,
+  compared: Compared,
 ): Finding {
   const f = driftFinding(input, ruleDriftChanged, rel, "");
   f.title = "Committed file differs from what its generator produces";
-  f.message = `Running the generator script(s) ${scripts} of this package in a separate copy changes the content of ${shownPath(rel)}, so the committed file was not regenerated after its source changed. JSON files are compared as parsed values, so formatting and key order are not the cause. The unified diff is in the Evidence.`;
+  f.message = `Running the generator script(s) ${scripts} of this package in a separate copy changes the content of ${shownPath(rel)}, so the committed file was not regenerated after its source changed. ${comparedSentence[compared]}`;
   f.evidence = [driftEvidence(input.redactor, diff)];
   return f;
 }

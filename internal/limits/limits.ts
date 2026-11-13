@@ -17,6 +17,12 @@ export interface Limits {
   /** checkMs is the limit of any other Check execution. */
   checkMs: number;
   /**
+   * generatorMs is the limit of one generator script of schema.drift, inside
+   * checkMs for all of them together. A script still running at it is stopped
+   * and named in the Limitation generator_not_finished.
+   */
+  generatorMs: number;
+  /**
    * repeatRunsMs is the limit of an execution that runs a Suite several times,
    * such as tests.flaky. Each of its runs has suiteRunMs; the execution as a
    * whole has only the Budget.
@@ -104,6 +110,7 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   installMs: 15 * minute,
   suiteRunMs: 30 * minute,
   checkMs: 10 * minute,
+  generatorMs: 2 * minute,
   repeatRunsMs: 24 * 60 * minute,
   registryMs: 5 * minute,
   preflightCallMs: 30_000,

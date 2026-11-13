@@ -11,7 +11,11 @@
 //     prints the files whose content differs from the manifest taken before the
 //     generators ran: "changed" holds those that exist in the snapshot with
 //     other bytes, with their content in base64, and "created" those that are in
-//     neither the manifest nor the snapshot.
+//     neither the manifest nor the snapshot. A changed file over the limit of
+//     one file, or past the limit of all of them together, is listed without its
+//     content and with "too_large". The answer also holds "limits" with the two
+//     limits it applied (max_file and max_total, in bytes), so that the caller
+//     says what the helper did and keeps no copy of the numbers.
 //
 // Links and special files are skipped, so nothing the generators linked to is
 // ever read.
@@ -86,7 +90,11 @@ if (mode === "manifest") {
       ? manifestText.slice(1)
       : manifestText,
   ).files;
-  const out = { changed: [], created: [] };
+  const out = {
+    changed: [],
+    created: [],
+    limits: { max_file: MAX_FILE, max_total: MAX_TOTAL },
+  };
   let total = 0;
   for (const rel of walk(root)) {
     const file = path.join(root, rel);

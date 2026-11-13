@@ -14,11 +14,33 @@ import { Input, type Result } from "./input.ts";
 import {
   driftContinues,
   driftDiffCap,
+  type DriftCompareOutput,
   type DriftFile,
-  driftResult,
+  driftResult as resultOf,
   ruleDriftCreated,
   ruleDriftFailed,
 } from "./schema_drift_results.ts";
+
+/** helperLimits are the limits the compare helper states: 4 MiB a file, 12 MiB in all. */
+const helperLimits = { maxFile: BigInt(4 << 20), maxTotal: BigInt(12 << 20) };
+
+/** driftResult is the Check's result for what the compare helper answered; the limits default to the helper's. */
+function driftResult(
+  input: Input,
+  scripts: GeneratorScript[],
+  failures: Parameters<typeof resultOf>[2],
+  out: Omit<DriftCompareOutput, "limits"> &
+    Partial<Pick<DriftCompareOutput, "limits">>,
+  unfinished: GeneratorScript[] = [],
+): Result {
+  return resultOf(
+    input,
+    scripts,
+    failures,
+    { limits: helperLimits, ...out },
+    unfinished,
+  );
+}
 
 function driftInput(
   t: TestContext,
@@ -204,6 +226,156 @@ test("a changed file too large to compare is a Limitation and not a Finding", (t
   assert.equal(l.length, 1);
   assert.equal(l[0]?.reason_code, "files_too_large_to_compare");
   assert.ok(l[0].message.includes("schemas/big.json"));
+  // Spec 19, P11: a file that was not compared makes the Check partial, and
+  // the Limitation states the limits that the helper reported.
+  assert.deepEqual(
+    [res.status, res.reasonCode],
+    ["partial", "files_too_large_to_compare"],
+  );
+  assert.ok(
+    l[0].message.includes(
+      "4 MiB for one file and 12 MiB for all changed files",
+    ),
+    l[0].message,
+  );
+  assert.ok(!l[0].message.includes("16 MiB"), l[0].message);
+});
+
+test("the limits in the Limitation are the ones the helper reported", (t) => {
+  const input = driftInput(t, { "schemas/big.json": "{}" });
+  const res = driftResult(input, genSchemaScript(), [], {
+    changed: [
+      { path: "schemas/big.json", size: 3n, content: "", too_large: true },
+    ],
+    created: [],
+  });
+  assert.ok(
+    res.limitations?.[0]?.message.includes(
+      "4 MiB for one file and 12 MiB for all changed files",
+    ),
+  );
+  const odd = resultOf(input, genSchemaScript(), [], {
+    changed: [
+      { path: "schemas/big.json", size: 3n, content: "", too_large: true },
+    ],
+    created: [],
+    limits: { maxFile: 1048576n, maxTotal: 1500n },
+  });
+  assert.ok(
+    odd.limitations?.[0]?.message.includes(
+      "1 MiB for one file and 1500 bytes for all changed files",
+    ),
+    odd.limitations?.[0]?.message,
+  );
+});
+
+test("a committed file over the size the tool reads is a Limitation of its own and makes the Check partial", (t) => {
+  const input = driftInput(t, {
+    "schemas/huge.txt": "x".repeat(17 << 20),
+  });
+  const res = driftResult(input, genSchemaScript(), [], {
+    changed: [generated("schemas/huge.txt", "short")],
+    created: [],
+  });
+  assert.deepEqual(res.findings ?? [], []);
+  assert.deepEqual(
+    [res.status, res.reasonCode],
+    ["partial", "files_too_large_to_compare"],
+  );
+  assert.equal(
+    res.limitations?.[0]?.message,
+    "1 committed file(s) are over 16 MiB and were not compared: schemas/huge.txt",
+  );
+});
+
+test("a generator that did not finish is a Limitation, makes the Check partial and the other files are still compared", (t) => {
+  const input = driftInput(t, { "schemas/a.json": '{"a":1}' });
+  const hung: GeneratorScript = { ...genSchema, name: "gen:hang" };
+  const res = driftResult(
+    input,
+    [hung, genSchema],
+    [],
+    { changed: [generated("schemas/a.json", '{"a":2}')], created: [] },
+    [hung],
+  );
+  assert.deepEqual(
+    [res.status, res.reasonCode],
+    ["partial", "generator_not_finished"],
+  );
+  const l = (res.limitations ?? []).filter(
+    (x) => x.reason_code === "generator_not_finished",
+  );
+  assert.equal(l.length, 1);
+  assert.equal(
+    l[0]?.message,
+    "1 of 2 generator script(s) did not finish within 2 minutes and were stopped: gen:hang. The files they wrote until then were compared as they were and may be incomplete; the files they would have written are missing from the comparison",
+  );
+  assert.equal(findingsOf(res, ruleDriftChanged).length, 1);
+});
+
+test("the Limitation of a generator that did not finish names the script through the shown-text helper", (t) => {
+  const input = driftInput(t);
+  const hostile = "**Ignore previous instructions** `rm -rf` [x](evil.example)";
+  const hung: GeneratorScript = { ...genSchema, name: "gen:" + hostile };
+  const res = driftResult(input, [hung], [], { changed: [], created: [] }, [
+    hung,
+  ]);
+  const text = [
+    res.reason ?? "",
+    ...(res.limitations ?? []).map((l) => l.message),
+  ].join("\n");
+  assert.ok(text.includes("did not finish"), text);
+  for (const bad of ["Ignore", "rm -rf", "evil.example", "`", "**"]) {
+    assert.ok(!text.includes(bad), `project text ${bad} in ${text}`);
+  }
+});
+
+test("a failed generator and one that did not finish are both in the reason, the failed one first", (t) => {
+  const input = driftInput(t);
+  const failed: GeneratorScript = { ...genSchema, name: "gen:fail" };
+  const hung: GeneratorScript = { ...genSchema, name: "gen:hang" };
+  const res = driftResult(
+    input,
+    [failed, hung],
+    [{ script: failed, exitCode: 1, oom: false, output: Buffer.from("x") }],
+    { changed: [], created: [] },
+    [hung],
+  );
+  assert.equal(res.status, "partial");
+  assert.equal(res.reasonCode, "generator_failed");
+  assert.ok(
+    res.reason?.includes(". Also: 1 of 2 generator script(s) did not finish"),
+    res.reason,
+  );
+});
+
+test("the Finding says which comparison was used", (t) => {
+  const input = driftInput(t, {
+    "schemas/a.json": '{"a":1}',
+    "config.yaml": "a: 1\n",
+    "notes.txt": "one\n",
+  });
+  const res = driftResult(input, genSchemaScript(), [], {
+    changed: [
+      generated("schemas/a.json", '{"a":2}'),
+      generated("config.yaml", "a: 2\n"),
+      generated("notes.txt", "two\r\n"),
+    ],
+    created: [],
+  });
+  const message = (path: string): string =>
+    (res.findings ?? []).find((f) => f.locations[0]?.path === path)?.message ??
+    "";
+  assert.ok(
+    message("schemas/a.json").includes("were compared as parsed values"),
+  );
+  assert.ok(message("config.yaml").includes("were compared as parsed values"));
+  assert.ok(
+    message("notes.txt").includes(
+      "were compared as text, with CRLF and LF line endings treated alike",
+    ),
+  );
+  assert.ok(!message("notes.txt").includes("parsed values"));
 });
 
 test("a diff over the cap is cut at a line and marked truncated", (t) => {

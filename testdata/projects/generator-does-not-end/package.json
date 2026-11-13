@@ -1,0 +1,11 @@
+{
+  "name": "generator-does-not-end",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: gen:hang is a generator that never ends, gen:schema is a generator that ends and writes a JSON Schema that differs from the committed one. Both are plain node calls.",
+  "main": "scripts/gen-schema.js",
+  "scripts": {
+    "gen:hang": "node scripts/hang.js",
+    "gen:schema": "node scripts/gen-schema.js"
+  }
+}

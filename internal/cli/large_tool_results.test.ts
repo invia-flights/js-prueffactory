@@ -30,6 +30,7 @@ function driftCompare(changed: { path: string; content: string }[]): string {
       too_large: false,
     })),
     created: [],
+    limits: { max_file: 4 * 1024 * 1024, max_total: 12 * 1024 * 1024 },
   });
 }
 
