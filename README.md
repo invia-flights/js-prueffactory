@@ -366,7 +366,7 @@ Run `list-checks` for the Catalog and what applies to a project. The Gate column
 | `lint.typed` | Floating and misused promises, `await` on non-promises | typescript-eslint | no |
 | `quality.suppressions` | Comments that silence a tool, such as `eslint-disable` or `@ts-ignore`, and the two `type-coverage:ignore-line` and `type-coverage:ignore-next-line` comments | native | no |
 | `types.javascript` | Type errors TypeScript finds through JSDoc and `.d.ts` files | TypeScript | no |
-| `types.strictness` | Type coverage of Source code, errors that only strict mode adds | TypeScript, type-coverage | no |
+| `types.strictness` | Type coverage of Source code, errors that only strict mode adds. type-coverage's own ignore comments (`type-coverage:ignore-line`, `type-coverage:ignore-next-line`) have no effect on the percentage: a file measures the same with and without them. They are counted as Suppressions by `quality.suppressions` instead | TypeScript, type-coverage | no |
 | `quality.unused` | Unused files, exports and dependencies, unresolved imports | Knip | no |
 | `modules.cycles` | Circular imports (a module that imports itself is reported too), devDependencies reached from production entry points | dependency-cruiser | no |
 | `quality.clones` | Duplicated code | jscpd | no |

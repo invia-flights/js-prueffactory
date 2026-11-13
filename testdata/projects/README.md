@@ -108,6 +108,7 @@ The rules for tests and the commands are in [AGENTS.md](../../AGENTS.md).
 | `types-tsx` | A `.tsx` file next to JavaScript |
 | `types-path-aliases` | Path aliases only the project's tsconfig knows, which trigger `project_tsconfig_not_used` |
 | `typed-js` | JSDoc-typed and untyped functions: type coverage between 0 and 100, and one error that only strict mode reports (shared with `lint.typed`) |
+| `type-coverage-ignore-comments` | Two packages (the root and the nested `commented/`) hold the same source file with six untyped functions; the copy in `commented/` carries six type-coverage ignore comments (three `ignore-next-line`, three `ignore-line`). The ignore comments have no effect: both packages report the same `type_coverage_percent`, strictly between 0 and 100 (`types_strictness.docker.test.ts`). The helper `internal/checks/js/type-coverage-run.js` does this; a bump of type-coverage that brings the comments back fails that test, and `type_coverage_run.toolset.test.ts` shows it on the host |
 | `typescript-source` | A TypeScript file without errors in a JavaScript package |
 | `typescript-build-step` | TypeScript compiled to `dist/` needs a build step and is unsupported |
 | `needs-build` | A Babel config means a build step |
