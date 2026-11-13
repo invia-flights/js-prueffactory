@@ -13,6 +13,7 @@ The rules for tests and the commands are in [AGENTS.md](../../AGENTS.md).
 |---|---|
 | `clean-mocha` | Every applicable Check completes, nothing fires, exit 0, no leftovers |
 | `failing-test` | One failing test gives one Gate with file, title, expected, actual and re-run command |
+| `mocked-file-system` | The Mocha hooks replace the file system's write functions before each test and restore them after it, as `mock-fs` does, and one test fails while the mock is active: the failure is one Gate with title and file, and the Run exits 1. The reporter must keep the event that its write could not deliver |
 | `failing-root-hook` | A failing root `before` hook gives one hook Finding, the other tests are `never_run` |
 | `bail-and-retries` | `bail` is switched off, all failures are recorded, retries and the flaky flag |
 | `flaky-test` | A test that fails only in the second run (it counts the runs in a file of its package folder), reported by `tests.flaky` with all three outcomes; a test that fails in every run is a failed test and not a Flaky test |
