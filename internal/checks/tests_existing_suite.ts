@@ -176,6 +176,13 @@ export async function launchSuite(
     };
     res.testCases = sr.testCases;
     if (c === null) {
+      // The time limit, a cancellation or a Docker error ended the run
+      // without a result of the container: the process did not end by
+      // itself, so Node wrote no coverage that could be trusted, and a
+      // report over the empty volume would list every file with 0 hits.
+      if (coverage !== null) {
+        coverage.endedFromOutside = true;
+      }
       return { done: failedToRun(res, runErr) };
     }
     if (coverage !== null && endedFromOutside(c, ev)) {

@@ -207,7 +207,6 @@ export const testsFlaky: Check = {
           checkID: testsFlakyID,
           number: n,
           nodeOptions: "",
-          underCoverage: p.coverage?.unavailable === "",
         });
         own.push(res);
         appendAll((out.artifacts ??= []), res.artifacts ?? []);

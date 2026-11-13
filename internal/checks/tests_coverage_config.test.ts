@@ -1,4 +1,4 @@
-// c8 wraps the runner with a config file that we write, never with options
+// The c8 report reads its config from a file that we write, never from options
 // built from project paths: a path cannot become an option, and a glob
 // character in a path cannot widen an exclusion (Go:
 // tests_coverage_config_test.go).
@@ -18,11 +18,7 @@ import {
 import {
   coverageConfig,
   coverageDir,
-  coverageMount,
   coverageTmp,
-  repeatCoverageConfig,
-  suiteCoverageConfig,
-  wrapWithC8,
 } from "./tests_coverage_config.ts";
 
 interface C8Doc {
@@ -158,67 +154,6 @@ test("c8 exclusions take glob characters and leading bangs of paths literally", 
   }
 });
 
-test("c8 wraps the runner after a double dash so that its own options are never the project's", () => {
-  const got = wrapWithC8([
-    "node",
-    "/work/node_modules/mocha/bin/mocha.js",
-    "--reporter",
-    "/jspf/mocha-reporter.js",
-    "-r",
-    "x",
-  ]);
-
-  assert.deepEqual(got, [
-    "node",
-    "/toolset/node_modules/c8/bin/c8.js",
-    "--config",
-    "/jspf/c8.json",
-    "--",
-    "node",
-    "/work/node_modules/mocha/bin/mocha.js",
-    "--reporter",
-    "/jspf/mocha-reporter.js",
-    "-r",
-    "x",
-  ]);
-});
-
-test("the c8 of a suite only collects into the shared temp directory and keeps what the suites before it wrote", () => {
-  const pkg = new Package(".");
-  const proj = projectOf(pkg);
-  const doc = JSON.parse(
-    suiteCoverageConfig(proj, pkg).toString("utf8"),
-  ) as C8Doc;
-
-  assert.equal(doc.tempDirectory, coverageTmp);
-  assert.equal(doc.clean, false);
-  assert.equal(doc.all, false);
-  assert.notEqual(doc.reportsDir, coverageDir);
-  assert.deepEqual(doc.exclude, c8DocOf(proj, pkg).exclude);
-});
-
-// Spec 17, ticket 07 (T13): a Repeat run of tests.flaky has the first run's
-// c8 wrapper. Its raw coverage stays in the container, so the Coverage of the
-// package is the first run's alone.
-test("the c8 of a Repeat run collects like the first run's, but writes nothing into the volume of the raw coverage", () => {
-  const pkg = new Package(".");
-  const proj = projectOf(pkg);
-  const doc = JSON.parse(
-    repeatCoverageConfig(proj, pkg).toString("utf8"),
-  ) as C8Doc;
-  const suite = JSON.parse(
-    suiteCoverageConfig(proj, pkg).toString("utf8"),
-  ) as C8Doc;
-
-  assert.ok(!doc.tempDirectory.startsWith(coverageMount), doc.tempDirectory);
-  assert.ok(!doc.reportsDir.startsWith(coverageMount), doc.reportsDir);
-  assert.deepEqual(
-    { ...doc, tempDirectory: "", reportsDir: "" },
-    { ...suite, tempDirectory: "", reportsDir: "" },
-    "the same exclusions, the same collecting",
-  );
-});
-
 test("the config document is Go's: keys in sorted order, one line", () => {
   const pkg = new Package(".");
   const text = coverageConfig(projectOf(pkg), pkg).toString("utf8");
@@ -234,30 +169,26 @@ test("the config document is Go's: keys in sorted order, one line", () => {
   ]);
 });
 
-// Spec 17, ticket 01 (T9): c8 passes the exit code of the runner through, and
-// only when it checks coverage does it fail a run of its own. The tool's
-// configuration never sets a check or a threshold, so that c8 cannot make a
-// green run exit non-zero.
-test("neither c8 configuration sets a coverage check or a threshold", () => {
+// Spec 17, ticket 01 (T9): c8 fails a run of its own only when it checks
+// coverage. The tool's configuration never sets a check or a threshold, so
+// that the report step cannot end non-zero for a green run. (Since ticket 09
+// no c8 stands around a suite's runner, so the runner's exit code is the
+// container's.)
+test("the c8 configuration sets no coverage check and no threshold", () => {
   const pkg = new Package(".");
-  const proj = projectOf(pkg);
-  for (const [name, buffer] of [
-    ["the report", coverageConfig(proj, pkg)],
-    ["the suite", suiteCoverageConfig(proj, pkg)],
-    ["the Repeat run", repeatCoverageConfig(proj, pkg)],
-  ] as const) {
-    const doc = JSON.parse(buffer.toString("utf8")) as Record<string, unknown>;
-    for (const key of [
-      "check-coverage",
-      "checkCoverage",
-      "lines",
-      "functions",
-      "branches",
-      "statements",
-      "per-file",
-      "perFile",
-    ]) {
-      assert.ok(!(key in doc), `${name} config sets ${key}`);
-    }
+  const doc = JSON.parse(
+    coverageConfig(projectOf(pkg), pkg).toString("utf8"),
+  ) as Record<string, unknown>;
+  for (const key of [
+    "check-coverage",
+    "checkCoverage",
+    "lines",
+    "functions",
+    "branches",
+    "statements",
+    "per-file",
+    "perFile",
+  ]) {
+    assert.ok(!(key in doc), `the config sets ${key}`);
   }
 });

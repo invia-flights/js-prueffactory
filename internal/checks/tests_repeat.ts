@@ -2,9 +2,9 @@
 // runtime.unhandled-rejections run a suite again after the shared first run.
 // A repeat run is a new container on the package's Context image with the
 // first run's runner, arguments, environment and overrides and our reporter,
-// and without the warning flags of runtime.warnings. The Repeat runs of
-// tests.flaky also have the first run's c8 wrapper (see RepeatRun), without
-// the report step. A repeat run has its own network and fresh Services,
+// and without the warning flags of runtime.warnings. Like the first run, it
+// has no c8 around the runner (ticket 09), and it writes no coverage and
+// mounts no coverage volume. A repeat run has its own network and fresh Services,
 // exactly like a first run, and it runs in the package's Working copy, one
 // after another. It counts only when it reached its end (see leftOutCause);
 // any other run is left out of every comparison.
@@ -64,13 +64,6 @@ export interface RepeatRun {
   number: number;
   /** nodeOptions is added to NODE_OPTIONS after the project's own value. */
   nodeOptions: string;
-  /**
-   * underCoverage puts the first run's c8 wrapper around the runner when the
-   * first run had one, so that the run has the first run's command. The raw
-   * coverage goes to a place of the container that nobody reads, and no
-   * coverage report is built for the run.
-   */
-  underCoverage?: boolean;
 }
 
 /**

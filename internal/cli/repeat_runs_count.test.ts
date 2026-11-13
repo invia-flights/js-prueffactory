@@ -275,9 +275,9 @@ test("a strict run that ended with a recorded failure counts even though the pro
   assert.equal(limitationOf(s, "test_results_incomplete"), undefined);
 });
 
-// The command of a run: the c8 wrapper of the first run is also the wrapper of
-// the Repeat runs of tests.flaky, so that a test that fails only under
-// coverage is not called flaky.
+// The command of a run: no run has a c8 wrapper (ticket 09), so every Repeat
+// run has the runner's own command, as the first run has it, and none of them
+// writes into the volume of the raw coverage.
 
 function suiteCreates(r: StandInRun): Map<string, string> {
   const out = new Map<string, string>();
@@ -297,10 +297,7 @@ function afterTheImage(create: string): string {
   return create.slice(i + 1).replace(/^\S+ /, "");
 }
 
-const c8Wrapper =
-  "node /toolset/node_modules/c8/bin/c8.js --config /jspf/c8.json --";
-
-test("the Repeat runs of tests.flaky have the first run's command with the c8 wrapper, and no coverage report is built for them", async (t) => {
+test("the Repeat runs of tests.flaky have the first run's command, no c8 around it and no coverage volume, and one coverage report is built", async (t) => {
   const r = await run(t, "tests.flaky,tests.coverage", {
     containers: [
       mochaManifest,
@@ -313,7 +310,11 @@ test("the Repeat runs of tests.flaky have the first run's command with the c8 wr
   const creates = suiteCreates(r);
   assert.deepEqual([...creates.keys()], ["run1", "run2", "run3"], r.stderr);
   const firstCmd = afterTheImage(creates.get("run1") ?? "");
-  assert.ok(firstCmd.startsWith(c8Wrapper), firstCmd);
+  assert.ok(!firstCmd.includes("c8.js"), firstCmd);
+  assert.ok(
+    (creates.get("run1") ?? "").includes(":/jspf-cov"),
+    "the first run writes its raw coverage into the volume",
+  );
   for (const run of ["run2", "run3"]) {
     const create = creates.get(run) ?? "";
     assert.equal(afterTheImage(create), firstCmd, `the command of ${run}`);
@@ -332,7 +333,7 @@ test("the Repeat runs of tests.flaky have the first run's command with the c8 wr
   );
 });
 
-test("without tests.coverage no run has c8, so the Repeat runs still have the first run's command", async (t) => {
+test("without tests.coverage the Repeat runs have the first run's command too", async (t) => {
   const r = await run(t, flaky, {
     containers: [
       mochaManifest,

@@ -208,7 +208,6 @@ export const runtimeUnhandledRejections: Check = {
         checkID: runtimeUnhandledRejectionsID,
         number: n,
         nodeOptions: strictRejectionsFlag,
-        underCoverage: false,
       });
       sr.readServices(runtimeUnhandledRejectionsID, p, [res]);
       suites.push(sr);
