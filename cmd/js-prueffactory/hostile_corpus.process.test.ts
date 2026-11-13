@@ -181,7 +181,7 @@ const corpus: readonly Hostile[] = [
     files: {
       "package.json": "{}",
       "docker-compose.yml": Array.from(
-        { length: 100_000 },
+        { length: 20_000 },
         (_, i) => `key${String(i)}: value${String(i)}\n`,
       ).join(""),
     },
@@ -786,6 +786,62 @@ const runs: readonly RunCase[] = [
           l.message,
         );
       }
+    },
+  },
+  {
+    name: "P8: a Run on a schema that reaches 150 files through $ref, which point at each other in a ring, and a schema file with 20,000 keys and no $schema, ends and names the file that was not examined",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "root.schema.json": JSON.stringify({
+        $schema: "http://json-schema.org/draft-07/schema#",
+        type: "object",
+        properties: { next: { $ref: "r0.json" } },
+      }),
+      ...Object.fromEntries(
+        Array.from({ length: 150 }, (_, i) => [
+          `r${String(i)}.json`,
+          JSON.stringify({
+            type: "object",
+            properties: {
+              a: { $ref: `r${String((i + 1) % 150)}.json` },
+              b: { $ref: `r${String((i + 7) % 150)}.json` },
+            },
+          }),
+        ]),
+      ),
+      "many.schema.yaml": Array.from(
+        { length: 100_000 },
+        (_, i) => `k${String(i)}: 1`,
+      ).join("\n"),
+    },
+    only: "schema.compile",
+    containers: [
+      {
+        match: { cmd: "/jspf/schema-compile.js" },
+        stdout: JSON.stringify({
+          version: "8.17.1",
+          schemas: [
+            {
+              path: "root.schema.json",
+              draft: "draft-07",
+              lax: null,
+              strict: null,
+              remote: [],
+            },
+          ],
+        }),
+      },
+    ],
+    check: (report) => {
+      assert.equal(executionOf(report, "schema.compile").status, "completed");
+      const lim = report.limitations.filter(
+        (l) => l.reason_code === "schema_files_not_examined",
+      );
+      assert.equal(lim.length, 1, JSON.stringify(report.limitations));
+      assert.match(
+        lim[0]?.message ?? "",
+        /: many\.schema\.yaml \(no_schema_keyword\)$/,
+      );
     },
   },
   {

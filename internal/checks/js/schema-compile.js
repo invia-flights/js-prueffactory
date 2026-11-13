@@ -5,9 +5,16 @@
 // parsed in the input, and a reference that points outside the given schemas is
 // answered locally.
 //
-// Input:  { modules, schemas: [{ path, draft, schema }] }
+// Input:  { modules, files, schemas: [{ path, draft, schema, references, unloaded }] }
 //   modules  folder that holds the installed npm packages
 //   draft    one of "draft-04", "draft-06", "draft-07", "2019-09", "2020-12"
+//   files    optional: { <project path>: schema }, the files that the schemas
+//            reach through $ref and that need no draft of their own
+//   references  optional: the paths in `files` that this schema may load; each
+//            is a schema of this schema's draft, whatever its own $schema says
+//   unloaded optional: paths of existing files that were not loaded (too large,
+//            or beyond the cap); a reference to one is answered with the empty
+//            schema
 // Output: { version, schemas: [{ path, draft, lax, strict, remote }] }
 //   lax      null, or { kind, message }: a failure without strict mode
 //   strict   null, or { kind, message }: a failure that only strict mode reports
@@ -30,6 +37,7 @@ const readJSON = (file) =>
   JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
 
 const input = readJSON(process.argv[2]);
+const files = input.files || {};
 const requireTool = createRequire(path.join(input.modules, "noop.js"));
 const dflt = (m) => (m && m.default) || m;
 
@@ -167,8 +175,24 @@ async function compile(target, strict) {
     refStrings(target.schema, []).filter(isAbsolute).map(canon),
   );
 
+  const referenced = new Map();
+  for (const p of target.references || []) {
+    if (Object.hasOwn(files, p)) referenced.set(canon(fileURI(p)), p);
+  }
+  const unloaded = new Set(
+    (target.unloaded || []).map((p) => canon(fileURI(p))),
+  );
+
   const loadSchema = async (uri) => {
     const found = byLocation.get(canon(uri));
+    if (!found && referenced.has(canon(uri))) {
+      const rel = referenced.get(canon(uri));
+      const copy = JSON.parse(JSON.stringify(files[rel]));
+      if (typeof copy[key] !== "string" || copy[key] === "")
+        copy[key] = fileURI(rel);
+      return copy;
+    }
+    if (!found && unloaded.has(canon(uri))) return {};
     if (found) {
       const copy = JSON.parse(JSON.stringify(found.schema));
       if (

@@ -73,6 +73,12 @@ test("schemas resolve relative references, remote ones are not fetched and Test 
     // Test data is only ever a note.
     "test/fixtures/bad.schema.json":
       '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"nonsense"}',
+    // A reference to a sibling file that has no $schema (spec 19, ticket 19):
+    // the file is loaded as a schema of the referring file's draft.
+    "schemas/ship.schema.json":
+      '{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"to":{"$ref":"address-part.json"}}}',
+    "schemas/address-part.json":
+      '{"type":"object","properties":{"street":{"type":"string"}}}',
     // File names that look like options.
     "schemas/-x.schema.json":
       '{"$schema":"http://json-schema.org/draft-07/schema#","type":"object"}',
@@ -94,6 +100,7 @@ test("schemas resolve relative references, remote ones are not fetched and Test 
     assert.ok(
       !p.startsWith("api [v1]") &&
         p !== "schemas/remote.schema.json" &&
+        p !== "schemas/ship.schema.json" &&
         p !== "schemas/-x.schema.json",
       `unexpected finding for ${p}`,
     );
