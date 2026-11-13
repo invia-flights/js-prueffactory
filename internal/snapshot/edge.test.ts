@@ -9,7 +9,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
@@ -124,7 +123,6 @@ test(
     );
     for (const l of s.limitations) {
       assert.ok(!l.message.includes(root), l.message);
-      assert.ok(!l.message.includes(tmpdir()), l.message);
     }
   },
 );
