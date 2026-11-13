@@ -38,7 +38,7 @@ function cyclesInput(): Input {
 }
 
 function entries(...files: string[]): ProductionEntries {
-  return { files, started: new Map() };
+  return { files, started: new Map(), unresolved: [] };
 }
 
 function cruise(fields: Partial<CruiseResult>): CruiseResult {
