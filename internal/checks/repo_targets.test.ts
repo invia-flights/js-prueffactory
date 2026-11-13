@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { tree } from "./checks.testutil.ts";
 import {
+  dockerfileName,
   dockerfileTargets,
   openAPITargets,
   shellTargets,
@@ -105,5 +106,98 @@ test("OpenAPI targets need a top-level openapi or swagger key", (t) => {
     "remote.json": true,
     "vt.yaml": false,
     "nel.yaml": false,
+  });
+});
+
+test("Dockerfile names: the stems with a separator and a suffix, and a .dockerfile ending", () => {
+  const accepted = [
+    "Dockerfile",
+    "Containerfile",
+    "Dockerfile.prod",
+    "Dockerfile-dev",
+    "Dockerfile_prod",
+    "Containerfile.prod",
+    "Dockerfile.prod.1",
+    "app.dockerfile",
+    "app.Dockerfile",
+    "APP.DOCKERFILE",
+    "Dockerfile-md-notes",
+  ];
+  const refused = [
+    "Dockerfile.dockerignore",
+    "Dockerfile.md",
+    "Dockerfile.MD",
+    "Dockerfile.txt",
+    "Dockerfile.bak",
+    "Dockerfile.orig",
+    "Dockerfile.tmp",
+    "Dockerfile.swp",
+    "Dockerfile.j2",
+    "Dockerfile.tmpl",
+    "Dockerfile.tpl",
+    "Dockerfile.erb",
+    "Dockerfile.in",
+    "Containerfile.bak",
+    "Dockerfile.prod.bak",
+    "Dockerfile_prod.in",
+    "Dockerfile-md",
+    "Dockerfile.",
+    "Dockerfile-",
+    "Dockerfilex",
+    "MyDockerfile",
+    "dockerfile",
+    "containerfile",
+    ".dockerfile",
+    "Dockerfile.dockerfile.bak",
+  ];
+  for (const name of accepted) {
+    assert.equal(dockerfileName(name), true, name);
+  }
+  for (const name of refused) {
+    assert.equal(dockerfileName(name), false, name);
+  }
+});
+
+test("a Dockerfile target needs FROM as its first instruction", (t) => {
+  const proj = tree(t, {
+    Dockerfile: "# syntax=docker/dockerfile:1\nARG V=1\nFROM node:${V}\n",
+    "a/Containerfile": "FROM scratch\n",
+    "b/Dockerfile": "RUN echo hi\n",
+    "c/Dockerfile.md": "FROM scratch\n",
+    "d/Dockerfile": "# FROM scratch\n",
+    "e/app.dockerfile": "FROM scratch\n",
+    "dist/Dockerfile": "FROM scratch\n",
+  });
+  assert.deepEqual(dockerfileTargets(proj), [
+    "Dockerfile",
+    "a/Containerfile",
+    "e/app.dockerfile",
+  ]);
+});
+
+test("a script named for a shell is a target unless its shebang names another interpreter", (t) => {
+  const proj = tree(t, {
+    "a.sh": "echo hi\n",
+    "z.sh": "#!/bin/zsh\necho hi\n",
+    "f.sh": "#!/usr/bin/env fish\necho hi\n",
+    "n.sh": "#!/usr/bin/env node\n",
+    "p.sh": "#!/usr/bin/python3\n",
+    "p.bash": "#!/usr/bin/python3\n",
+    "k.sh": "#!/bin/ksh\n",
+    "e.sh": "#!/usr/bin/env\n",
+    "bin/d": "#!/bin/dash\n",
+    "bin/k": "#!/usr/bin/env ksh\n",
+    "bin/z": "#!/bin/zsh\n",
+    "dist/run.sh": "echo hi\n",
+  });
+  const got = Object.fromEntries(
+    shellTargets(proj).map((s) => [s.path, s.dialect]),
+  );
+  assert.deepEqual(got, {
+    "a.sh": "sh",
+    "k.sh": "ksh",
+    "e.sh": "sh",
+    "bin/d": "dash",
+    "bin/k": "ksh",
   });
 });

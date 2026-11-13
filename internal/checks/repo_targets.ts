@@ -3,8 +3,9 @@
 // the first bytes of files, never on Docker or project code. Paths are
 // literal project-relative paths and are never expanded as globs.
 import type { File, Project } from "../discovery/discovery.ts";
-import { TestData } from "../discovery/discovery.ts";
+import { BuildOutput, TestData } from "../discovery/discovery.ts";
 import { base, ext } from "../gocompat/path.ts";
+import { toLower } from "../gocompat/strings.ts";
 import { readGuarded } from "./readcap.ts";
 import { targetIndex } from "./target_index.ts";
 
@@ -12,10 +13,14 @@ export { shebangShell } from "./shebang.ts";
 
 /**
  * candidates returns the project files a repository Check may look at: not
- * Test data and not below node_modules.
+ * Test data, not Build output (only security.secrets and quality.size examine
+ * it, see file_class_table.ts) and not below node_modules.
  */
 export function candidates(p: Project): File[] {
-  return p.files.filter((f) => f.class !== TestData && !inNodeModules(f.path));
+  return p.files.filter(
+    (f) =>
+      f.class !== TestData && f.class !== BuildOutput && !inNodeModules(f.path),
+  );
 }
 
 export function inNodeModules(rel: string): boolean {
@@ -37,19 +42,73 @@ export function readRegular(
   return r.kind === "ok" ? r.data : undefined;
 }
 
+const dockerfileNames = ["Dockerfile", "Containerfile"];
+
 /**
- * dockerfileTargets returns `Dockerfile`, `Dockerfile.*` and `*.Dockerfile`
- * files, in path order.
+ * notDockerfileSuffixes are the last parts of a name such as `Dockerfile.md`
+ * that mark another kind of file: an ignore file, prose, a backup or a
+ * template.
+ */
+const notDockerfileSuffixes = new Set([
+  "dockerignore",
+  "md",
+  "txt",
+  "bak",
+  "orig",
+  "tmp",
+  "swp",
+  "j2",
+  "tmpl",
+  "tpl",
+  "erb",
+  "in",
+]);
+
+/**
+ * dockerfileName says whether a file name can be a Dockerfile: `Dockerfile`
+ * or `Containerfile`, one of those followed by `.`, `-` or `_` and a suffix
+ * that marks no other kind of file, or a name that ends in `.dockerfile`. The
+ * first instruction of the file decides the rest (dockerfileTargets).
+ */
+export function dockerfileName(name: string): boolean {
+  if (
+    name.length > ".dockerfile".length &&
+    toLower(name).endsWith(".dockerfile")
+  ) {
+    return true;
+  }
+  for (const stem of dockerfileNames) {
+    if (name === stem) {
+      return true;
+    }
+    if (name.length <= stem.length + 1 || !name.startsWith(stem)) {
+      continue;
+    }
+    const sep = name.charAt(stem.length);
+    if (sep !== "." && sep !== "-" && sep !== "_") {
+      continue;
+    }
+    // The suffix is all that follows the separator; its last dotted part
+    // counts too, so that `Dockerfile.prod.bak` is refused like `Dockerfile.bak`.
+    const suffix = toLower(name.slice(stem.length + 1));
+    const last = suffix.slice(suffix.lastIndexOf(".") + 1);
+    return (
+      !notDockerfileSuffixes.has(suffix) && !notDockerfileSuffixes.has(last)
+    );
+  }
+  return false;
+}
+
+/**
+ * dockerfileTargets returns the files with a Dockerfile name (dockerfileName)
+ * whose first instruction is FROM (the target index asks it, reading a capped
+ * prefix of the file), in path order.
  */
 export function dockerfileTargets(p: Project): string[] {
+  const index = targetIndex(p);
   const out: string[] = [];
   for (const f of candidates(p)) {
-    const name = base(f.path);
-    if (
-      name === "Dockerfile" ||
-      name.startsWith("Dockerfile.") ||
-      name.endsWith(".Dockerfile")
-    ) {
+    if (dockerfileName(base(f.path)) && index.isDockerfile(f.path)) {
       out.push(f.path);
     }
   }
@@ -63,13 +122,17 @@ export interface ShellTarget {
 }
 
 /**
- * shellTargets returns `*.sh` and `*.bash` files and files with an sh or bash
- * shebang. The dialect comes from the shebang, then from the extension.
+ * shellTargets returns `*.sh` and `*.bash` files, unless their shebang names
+ * an interpreter ShellCheck does not read (zsh, fish, node, python ...), and
+ * every other file whose shebang names sh, bash, dash or ksh, directly or
+ * through env. The dialect comes from the shebang, then from the extension.
  */
 export function shellTargets(p: Project): ShellTarget[] {
+  const index = targetIndex(p);
   const out: ShellTarget[] = [];
   for (const f of candidates(p)) {
-    const fromShebang = targetIndex(p).shebang(f.path);
+    const interpreter = index.interpreter(f.path);
+    const fromShebang = index.shebang(f.path);
     let byExt = "";
     switch (ext(f.path)) {
       case ".sh":
@@ -79,8 +142,9 @@ export function shellTargets(p: Project): ShellTarget[] {
         byExt = "bash";
         break;
     }
-    const chosen =
-      byExt !== "" || fromShebang === "sh" || fromShebang === "bash";
+    // A script named for a shell that asks for another interpreter is no
+    // shell script; without a shebang the extension decides.
+    const chosen = fromShebang !== "" || (byExt !== "" && interpreter === "");
     if (!chosen) {
       continue;
     }
