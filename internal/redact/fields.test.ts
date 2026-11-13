@@ -167,8 +167,13 @@ describe("the string fields of the Report", () => {
     // what the native command of a test runs; spec 20, ticket 04: the advisory
     // severity and the dependency scope of a Finding, and check_id, which the
     // schema's rule "only security.dependencies has them" names by a const;
-    // check_id has the vocabulary tag as well and was never rewritten).
+    // check_id has the vocabulary tag as well and was never rewritten; spec 20,
+    // ticket 09: the areas and the two "counts as" words of the Benchmark's
+    // profile_constants).
     const added = [
+      "benchmark.profile_constants.areas.id",
+      "benchmark.profile_constants.unknown_scope_counts_as",
+      "benchmark.profile_constants.unknown_severity_counts_as",
       "findings.reproduction.test.native_command_scope",
       "findings.advisory_severity",
       "findings.dependency_scope",

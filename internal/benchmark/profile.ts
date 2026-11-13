@@ -7,9 +7,8 @@
 // Every constant of the profile is an expert prior. The profile ID says so.
 
 import {
-  AdvisorySeverityModerate,
-  DependencyScopeProd,
   type Finding,
+  type ProfileConstants,
   SeverityError,
   SeverityWarning,
 } from "../resultset/types.ts";
@@ -38,21 +37,47 @@ import {
   checkUnhandledRejections,
   measureUnhandledRejections,
 } from "./parts_unhandled_rejections.ts";
+import {
+  areaCode,
+  areaLabels,
+  areaOrder,
+  areaSecurity,
+  areaTests,
+  areaValidity,
+  areaWeights,
+  dampingRule,
+  manifestScores,
+  partScoreRule,
+  ProfileID,
+  requiredAreas,
+  scopeWeights,
+  severityWeights,
+  unknownScopeCountsAs,
+  unknownSeverityCountsAs,
+} from "./profile_constants.ts";
 
-/**
- * ProfileID is the Benchmark profile of milestone 2. Its v0 parts and
- * constants are those of milestone 1; the new parts are added by the Check
- * tickets. The ID moved from v1 to v2 with the Gate rules of execution-v2
- * (the Gates of a Run are part of the profile) and the stricter reading of
- * what api.lint calls an error, so that scores of both are never compared.
- */
-export const ProfileID = "benchmark-v2-uncalibrated";
-
-// Area IDs.
-export const areaTests = "tests";
-export const areaValidity = "validity";
-export const areaSecurity = "security";
-export const areaCode = "code_correctness";
+// The numbers of the profile are in profile_constants.ts, which the measures
+// import too; the names a caller needs are re-exported here.
+export {
+  areaCode,
+  areaLabels,
+  areaOrder,
+  areaSecurity,
+  areaTests,
+  areaValidity,
+  areaWeights,
+  dampingRule,
+  manifestScores,
+  partScoreRule,
+  ProfileID,
+  requiredAreas,
+  scopeWeights,
+  scoreMax,
+  scoreMin,
+  severityWeights,
+  unknownScopeCountsAs,
+  unknownSeverityCountsAs,
+} from "./profile_constants.ts";
 
 /**
  * Profile holds the weights and the single-score rule. The scorer takes it
@@ -67,40 +92,48 @@ export interface Profile {
    * applicable does not exist and does not block a score.
    */
   readonly required: readonly string[];
+  /** labels are the names of the areas in report.md. */
+  readonly labels: Readonly<Record<string, string>>;
 }
 
-export const v0: Profile = {
+/**
+ * benchmarkV2Profile is the profile named benchmark-v2-uncalibrated: the
+ * weights, the required areas and the labels of the four areas. The parts and
+ * the other constants are those of this module and profile_constants.ts.
+ */
+export const benchmarkV2Profile: Profile = {
   id: ProfileID,
-  weights: {
-    [areaTests]: 40,
-    [areaValidity]: 20,
-    [areaSecurity]: 25,
-    [areaCode]: 15,
-  },
-  required: [areaTests, areaValidity, areaSecurity, areaCode],
+  weights: areaWeights,
+  required: requiredAreas,
+  labels: areaLabels,
 };
 
 /**
- * unknownSeverityCountsAs is the advisory severity that the Vulnerabilities
- * part counts for the field value "unknown". An advisory whose severity the
- * data does not state or the Check does not know is neither dropped nor
- * counted as harmless: it weighs as a moderate one.
+ * profileConstants is the benchmark.profile_constants of a Report: every
+ * number of the profile that the Report does not show elsewhere (the x50 of a
+ * part is in its row of the parts table).
  */
-export const unknownSeverityCountsAs = AdvisorySeverityModerate;
-
-/**
- * unknownScopeCountsAs is the dependency scope that the Vulnerabilities part
- * counts for the field value "unknown": production, the careful side.
- */
-export const unknownScopeCountsAs = DependencyScopeProd;
-
-/** areaOrder is the order areas are reported in. */
-export const areaOrder: readonly string[] = [
-  areaTests,
-  areaValidity,
-  areaSecurity,
-  areaCode,
-];
+export function profileConstants(p: Profile): ProfileConstants {
+  return {
+    areas: areaOrder.map((id) => ({
+      id,
+      label: p.labels[id] ?? "",
+      weight: p.weights[id] ?? 0,
+      required: p.required.includes(id),
+    })),
+    severity_weights: { ...severityWeights },
+    scope_weights: { ...scopeWeights },
+    unknown_severity_counts_as: unknownSeverityCountsAs,
+    unknown_scope_counts_as: unknownScopeCountsAs,
+    manifest_scores: {
+      broken: manifestScores.broken,
+      missing_lockfile: manifestScores.missingLockfile,
+      clean: manifestScores.clean,
+    },
+    damping_rule: dampingRule,
+    part_score_rule: partScoreRule,
+  };
+}
 
 /** PartDef is one scored part of an area. */
 export interface PartDef {
@@ -204,10 +237,7 @@ export const parts: readonly PartDef[] = [
   def({ id: "secrets", label: "Secrets", area: areaSecurity, checks: [checkSecrets], unit: "secrets",
     measure: measureSecrets }),
   def({ id: "vulnerabilities", label: "Vulnerabilities", area: areaSecurity, checks: [checkDependencies], x50: 10, unit: "weighted advisories",
-    measure: measureVulnerabilities(
-      unknownSeverityCountsAs,
-      unknownScopeCountsAs,
-    ) }),
+    measure: measureVulnerabilities }),
   def({ id: "lockfile_integrity", label: "Lockfile integrity", area: areaSecurity, checks: [checkIntegrity], x50: 5, unit: "hits",
     measure: measureDampedHits(null) }),
   def({ id: "code_patterns", label: "Code patterns", area: areaSecurity, checks: [checkPatterns], x50: 5, unit: "hits",

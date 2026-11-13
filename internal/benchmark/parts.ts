@@ -18,6 +18,15 @@ import {
   SeverityError,
 } from "../resultset/types.ts";
 import { nEff } from "./formula.ts";
+import {
+  manifestScores,
+  scopeWeightOf,
+  scoreMax,
+  scoreMin,
+  severityWeightOf,
+  unknownScopeCountsAs,
+  unknownSeverityCountsAs,
+} from "./profile_constants.ts";
 
 /**
  * PartInput is what a part's measure sees: the Findings of the completed
@@ -171,7 +180,7 @@ export function measurePassRate(input: PartInput): Measurement {
   for (const c of files.values()) {
     sum += c.passed / c.found;
   }
-  const pct = (100 * sum) / files.size;
+  const pct = (scoreMax * sum) / files.size;
   return measurement({ raw: pct, score: pct });
 }
 
@@ -193,12 +202,12 @@ export function measureManifest(input: PartInput): Measurement {
     }
   }
   if (broken > 0) {
-    return measurement({ raw: broken, score: 0 });
+    return measurement({ raw: broken, score: manifestScores.broken });
   }
   if (missing > 0) {
-    return measurement({ raw: missing, score: 50 });
+    return measurement({ raw: missing, score: manifestScores.missingLockfile });
   }
-  return measurement({ score: 100 });
+  return measurement({ score: manifestScores.clean });
 }
 
 /**
@@ -208,9 +217,9 @@ export function measureManifest(input: PartInput): Measurement {
 export function measureInstall(input: PartInput): Measurement {
   const failures = input.findings.filter(isError).length;
   if (failures > 0) {
-    return measurement({ raw: failures, score: 0 });
+    return measurement({ raw: failures, score: scoreMin });
   }
-  return measurement({ score: 100 });
+  return measurement({ score: scoreMax });
 }
 
 const chartIn = "chart in ";
@@ -333,46 +342,29 @@ export function measureSecrets(input: PartInput): Measurement {
     (f) => !f.in_test_data && !f.in_test_code,
   ).length;
   if (n > 0) {
-    return measurement({ raw: n, score: 0 });
+    return measurement({ raw: n, score: scoreMin });
   }
-  return measurement({ score: 100 });
+  return measurement({ score: scoreMax });
 }
-
-// Weights of the vulnerability value V.
-const severityWeight = new Map<string, number>([
-  ["critical", 10],
-  ["high", 5],
-  ["moderate", 2],
-  ["low", 0.5],
-]);
-const scopeWeight = new Map<string, number>([
-  ["prod", 1.0],
-  ["dev", 0.25],
-]);
 
 /**
  * measureVulnerabilities is the measure of V, the sum over the merged
  * advisories of severity weight times scope weight. It reads the closed
  * fields advisory_severity and dependency_scope of each Finding, never the
- * Evidence text, which redaction may have rewritten. The value "unknown"
- * counts as the severity and the scope the profile names (unknownSeverity and
- * unknownScope, passed in by the profile module that owns them). A null field,
- * which only a hand-built set has, is unknown.
+ * Evidence text, which redaction may have rewritten. The weights, and what the
+ * value "unknown" counts as, are constants of the profile
+ * (profile_constants.ts). A null field, which only a hand-built set has, is
+ * unknown.
  */
-export function measureVulnerabilities(
-  unknownSeverity: string,
-  unknownScope: string,
-): Measure {
-  return (input) => {
-    let v = 0;
-    for (const f of input.findings) {
-      v +=
-        weightOf(severityWeight, f.advisory_severity, unknownSeverity) *
-        weightOf(scopeWeight, f.dependency_scope, unknownScope);
-    }
-    return measurement({ raw: v });
-  };
-}
+export const measureVulnerabilities: Measure = (input) => {
+  let v = 0;
+  for (const f of input.findings) {
+    v +=
+      weightOf(severityWeightOf, f.advisory_severity, unknownSeverityCountsAs) *
+      weightOf(scopeWeightOf, f.dependency_scope, unknownScopeCountsAs);
+  }
+  return measurement({ raw: v });
+};
 
 /**
  * weightOf is the weight of the field's word. A null field, the value
@@ -380,13 +372,11 @@ export function measureVulnerabilities(
  * Report) all weigh what unknownAs weighs.
  */
 function weightOf(
-  weights: ReadonlyMap<string, number>,
+  weight: (word: string) => number | undefined,
   field: string | null,
   unknownAs: string,
 ): number {
-  return (
-    weights.get(field ?? FieldUnknown) ?? weights.get(unknownAs) ?? Number.NaN
-  );
+  return weight(field ?? FieldUnknown) ?? weight(unknownAs) ?? Number.NaN;
 }
 
 // --- Code correctness ---
@@ -451,7 +441,7 @@ export function measureTypeCoverage(input: PartInput): Measurement {
       weight += p.identifiers;
     }
   }
-  let pct = 100;
+  let pct = scoreMax;
   if (weight > 0) {
     pct = sum / weight;
   } else if (n > 0) {

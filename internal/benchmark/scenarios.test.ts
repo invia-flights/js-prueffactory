@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { marshal } from "../gocompat/json.ts";
+import { marshal, type ObjectShape } from "../gocompat/json.ts";
 import {
   atPath,
   inTestData,
@@ -17,7 +17,7 @@ import {
 } from "../resultset/types.ts";
 import { newContext, newMetric } from "../resultset/zero.ts";
 import { advisory } from "./benchmark.testutil.ts";
-import { v0 } from "./profile.ts";
+import { benchmarkV2Profile } from "./profile.ts";
 import { computeWith } from "./score.ts";
 
 // go-oracle.json holds json.Marshal of the Go build's benchmark.Compute for
@@ -32,7 +32,36 @@ import { computeWith } from "./score.ts";
 // more: the Go build gave a score from three areas when Code correctness had
 // an unknown part, and spec 20 (finding S1) took that away. single_score.test.ts
 // states the new result. The generator still builds the scenario.
-const goProfile = { ...v0, id: "benchmark-v1-uncalibrated" };
+//
+// Spec 20 (finding S11) added profile_constants to the Benchmark section after
+// the Go build was frozen. The comparison stops comparing that field and every
+// scenario states its value itself (profileConstants below); the recorded
+// entries are untouched.
+const goProfile = { ...benchmarkV2Profile, id: "benchmark-v1-uncalibrated" };
+const goBenchmarkShape: ObjectShape = {
+  kind: "object",
+  fields: BenchmarkShape.fields.filter((f) => f.key !== "profile_constants"),
+};
+const profileConstants = {
+  areas: [
+    { id: "tests", label: "Tests", weight: 40, required: true },
+    { id: "validity", label: "Validity", weight: 20, required: true },
+    { id: "security", label: "Security", weight: 25, required: true },
+    {
+      id: "code_correctness",
+      label: "Code correctness",
+      weight: 15,
+      required: true,
+    },
+  ],
+  severity_weights: { critical: 10, high: 5, moderate: 2, low: 0.5 },
+  scope_weights: { prod: 1, dev: 0.25 },
+  unknown_severity_counts_as: "moderate",
+  unknown_scope_counts_as: "prod",
+  manifest_scores: { broken: 0, missing_lockfile: 50, clean: 100 },
+  damping_rule: "n_eff = sum over the rules of (1 + log2(hits of the rule))",
+  part_score_rule: "score = 100 * 2^(-x / x50)",
+};
 const oracle = JSON.parse(
   readFileSync(new URL("testdata/go-oracle.json", import.meta.url), "utf8"),
 ) as { sections: Record<string, string> };
@@ -277,10 +306,9 @@ describe("the Benchmark section equals the Go build's byte for byte", () => {
       build(p);
       const s = p.done();
       // json.Marshal: compact, with HTML escaping.
-      assert.equal(
-        marshal(computeWith(s, goProfile), BenchmarkShape),
-        oracle.sections[name],
-      );
+      const got = computeWith(s, goProfile);
+      assert.equal(marshal(got, goBenchmarkShape), oracle.sections[name]);
+      assert.deepEqual(got.profile_constants, profileConstants);
     });
   }
 });

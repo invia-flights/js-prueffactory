@@ -8,7 +8,7 @@ import {
   areaSecurity,
   areaTests,
   areaValidity,
-  v0,
+  benchmarkV2Profile,
 } from "./profile.ts";
 import { computeWith } from "./score.ts";
 
@@ -17,12 +17,12 @@ import { computeWith } from "./score.ts";
 // areas are the required areas.
 test("the profile requires the four core areas", () => {
   assert.deepEqual(
-    [...v0.required].sort(),
+    [...benchmarkV2Profile.required].sort(),
     [areaTests, areaValidity, areaSecurity, areaCode].sort(),
   );
   assert.ok(
-    !Object.keys(v0).some((k) => /percent|threshold/i.test(k)),
-    `the profile holds a threshold: ${Object.keys(v0).join(", ")}`,
+    !Object.keys(benchmarkV2Profile).some((k) => /percent|threshold/i.test(k)),
+    `the profile holds a threshold: ${Object.keys(benchmarkV2Profile).join(", ")}`,
   );
 });
 
@@ -30,6 +30,9 @@ test("the profile requires the four core areas", () => {
 test("an area of the profile's required list blocks the single score when not fully measured", () => {
   const p = scoredProject();
   p.status("lint.correctness", StatusTimedOut, "timed_out");
-  const b = computeWith(p.done(), { ...v0, required: [areaCode] });
+  const b = computeWith(p.done(), {
+    ...benchmarkV2Profile,
+    required: [areaCode],
+  });
   assert.equal(b.score, null);
 });

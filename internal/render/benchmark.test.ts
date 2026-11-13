@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { apply } from "../benchmark/score.ts";
 import { formatFloatFixed } from "../gocompat/fmt.ts";
@@ -374,4 +376,116 @@ test("the Benchmark shows a part that is unknown because files did not parse", (
   ]);
   const got = gaps(s);
   assert.ok(got.includes("could not parse 3 files"), got);
+});
+
+// Spec 20, finding S11 and S14: the profile's constants are in report.md below
+// the parts table, and every area name and the list of required areas in it
+// come from the profile's constants in the Report. A profile change cannot
+// leave an old name in a sentence.
+describe("report.md lists the constants of the profile below the parts table", () => {
+  test("every constant is a row, after the parts table and before the Gates line", () => {
+    const got = benchmarkSection(benchmarkSet(null));
+    const at = (needle: string): number => {
+      const i = got.indexOf(needle);
+      assert.ok(i >= 0, `no ${needle} in:\n${got}`);
+      return i;
+    };
+    assert.ok(at("### Parts") < at("### Profile constants"));
+    assert.ok(at("### Profile constants") < at("Gates: none"));
+    assertIncludesAll(got, [
+      "| Area weights | Tests 40, Validity 20, Security 25, Code correctness 15 |",
+      "| Areas a single score requires | Tests, Validity, Security, Code correctness |",
+      "| Severity weights of an advisory (V) | critical 10, high 5, moderate 2, low 0.5 |",
+      "| Scope weights of an advisory (V) | prod 1, dev 0.25 |",
+      "| An unknown severity or scope counts as | `moderate`, `prod` |",
+      "| Manifest scores | broken 0, missing lockfile 50, clean 100 |",
+      "| Damping of repeated hits | n_eff = sum over the rules of (1 + log2(hits of the rule)) |",
+    ]);
+  });
+
+  test("a constant of the Report changes the line, so the line is not typed in the renderer", () => {
+    const s = benchmarkSet(null);
+    const c = s.benchmark.profile_constants;
+    assert.ok(c);
+    c.severity_weights.critical = 20;
+    c.manifest_scores.missing_lockfile = 40;
+    const got = benchmarkSection(s);
+    assertIncludesAll(got, [
+      "critical 20, high 5",
+      "broken 0, missing lockfile 40, clean 100",
+    ]);
+  });
+});
+
+describe("the area names and the required areas of report.md come from the profile", () => {
+  test("a renamed area is renamed in every table and sentence", () => {
+    const s = benchmarkSet((p) => {
+      p.deselect("lint.correctness");
+    });
+    const area = s.benchmark.profile_constants?.areas.find(
+      (a) => a.id === "code_correctness",
+    );
+    assert.ok(area);
+    area.label = "Code health";
+    const got = benchmarkSection(s);
+    assertIncludesAll(got, [
+      "| Code health | 15 |",
+      "| Code health | Correctness lint |",
+      "- Code health, Correctness lint: `deselected`",
+      "Tests, Validity, Security and Code health) fully measured",
+    ]);
+    assert.ok(!got.includes("Code correctness"), got);
+  });
+
+  test("the sentence names the areas the profile requires, and only those", () => {
+    const s = benchmarkSet((p) => {
+      p.deselect("lint.correctness");
+    });
+    for (const a of s.benchmark.profile_constants?.areas ?? []) {
+      a.required = a.id === "code_correctness" || a.id === "tests";
+    }
+    const got = benchmarkSection(s);
+    assertIncludesAll(got, [
+      "it needs every required area that exists (Tests and Code correctness) fully measured",
+      "| Areas a single score requires | Tests, Code correctness |",
+    ]);
+  });
+
+  test("an area without a label in the constants shows its ID, never an empty cell", () => {
+    const s = benchmarkSet(null);
+    assert.ok(s.benchmark.profile_constants);
+    s.benchmark.profile_constants.areas = [];
+    const got = benchmarkSection(s);
+    assert.ok(!got.includes("|  | 40 |"), got);
+    assert.ok(got.includes("| tests | 40 |"), got);
+  });
+
+  test("the validator rejects a profile that names an area without a label", () => {
+    const s = benchmarkSet(null);
+    const area = s.benchmark.profile_constants?.areas[1];
+    assert.ok(area);
+    area.label = "";
+    assert.deepEqual(validateRules(s), [
+      "profile constants name the area validity without a label",
+    ]);
+  });
+
+  test("the renderer holds no area name of its own", () => {
+    const source = readFileSync(
+      fileURLToPath(new URL("./benchmark.ts", import.meta.url)),
+      "utf8",
+    );
+    for (const name of [
+      '"Tests"',
+      '"Validity"',
+      '"Security"',
+      '"Code correctness"',
+      "areaNames",
+    ]) {
+      assert.ok(
+        !source.includes(name),
+        `render/benchmark.ts holds ${name}: take it from the profile constants`,
+      );
+    }
+  });
 });

@@ -7,6 +7,7 @@ import {
   type TestCounts,
 } from "./types.ts";
 import {
+  type Benchmark,
   BenchmarkComputed,
   BenchmarkIncomplete,
   BenchmarkNotRequested,
@@ -435,6 +436,9 @@ function benchmark(v: Validator, s: Set): void {
           "benchmark is not_requested but has areas, Gates, side indicators or a fingerprint",
         );
       }
+      if (b.profile_constants !== null) {
+        v.add("benchmark is not_requested but has profile constants");
+      }
       if (s.profiles.benchmark_profile !== null) {
         v.add(
           `benchmark is not_requested but profiles.benchmark_profile is ${quote(s.profiles.benchmark_profile)}`,
@@ -581,6 +585,7 @@ function benchmarkScore(v: Validator, s: Set): void {
   if (b.fingerprint === null) {
     v.add("benchmark has no fingerprint");
   }
+  profileConstantsRules(v, b);
   let contribution = 0;
   for (const a of b.areas) {
     if (a.contribution !== null) {
@@ -599,5 +604,33 @@ function benchmarkScore(v: Validator, s: Set): void {
     v.add(
       `benchmark area contributions add up to ${formatFloatFixed(contribution, 1)}, not to the score ${formatFloatFixed(b.score, 1)}`,
     );
+  }
+}
+
+/**
+ * profileConstantsRules checks that the constants a Report states are the
+ * ones its areas were weighed with: every area of the Benchmark is in
+ * profile_constants.areas with the same weight, and none is missing a label.
+ */
+function profileConstantsRules(v: Validator, b: Benchmark): void {
+  const c = b.profile_constants;
+  if (c === null) {
+    v.add("benchmark has no profile constants");
+    return;
+  }
+  for (const a of b.areas) {
+    const listed = c.areas.find((x) => x.id === a.id);
+    if (listed === undefined) {
+      v.add(`benchmark area ${a.id} is not in the profile constants`);
+    } else if (listed.weight !== a.weight) {
+      v.add(
+        `benchmark area ${a.id} has weight ${String(a.weight)} but the profile constants say ${String(listed.weight)}`,
+      );
+    }
+  }
+  for (const a of c.areas) {
+    if (a.label === "") {
+      v.add(`profile constants name the area ${a.id} without a label`);
+    }
   }
 }
