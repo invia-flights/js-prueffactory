@@ -4,7 +4,8 @@
 // point where a Check keeps the end of the tool's stderr. Whatever the Check
 // keeps of the text, no half of the value is in any file of the report folder.
 // Ticket 07 moved the Suite, install and runtime Checks; these are the lint,
-// type, repository, API, security, quality and SBOM Checks.
+// type, repository, API, security, quality and SBOM Checks. quality.unused
+// keeps the first line of Knip's stderr, not its end: unused_knip_config.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -105,13 +106,6 @@ const cases: Case[] = [
     match: { cmd: "npm ls --all --json" },
     keeps: 400,
     reasonStart: /: /,
-  },
-  {
-    check: "quality.unused",
-    project: "typed-js-handlers",
-    match: { cmd: "knip/bin/knip.js" },
-    keeps: 800,
-    reasonStart: /^Knip exited with 2: /,
   },
   {
     check: "types.javascript",

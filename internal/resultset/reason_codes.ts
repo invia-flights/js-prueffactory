@@ -117,6 +117,7 @@ export const reasonCodes = [
   "package_json_unreadable",
   "package_manager_unsupported",
   possibleInitService,
+  "project_config_not_loaded",
   "read_failed",
   "registry_unreachable",
   "remote_ref_not_fetched",

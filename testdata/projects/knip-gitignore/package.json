@@ -1,0 +1,10 @@
+{
+  "name": "knip-gitignore",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: the ignore file of the project names src/scratch.js, which nothing imports, and knip.json ignores the folder legacy. Knip must report the unused file that the ignore file names and must not report the ignored folder, and the Report must say that Knip used the project's own configuration.",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test"
+  }
+}

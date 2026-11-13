@@ -34,12 +34,6 @@ const cases: Case[] = [
     reasonStart: /: first line/,
   },
   {
-    check: "quality.unused",
-    project: "typed-js-handlers",
-    match: { cmd: "knip/bin/knip.js" },
-    reasonStart: /^Knip exited with 2: /,
-  },
-  {
     check: "syntax.parse",
     project: "clean-mocha",
     match: { cmd: "/jspf/syntax-parse.js" },

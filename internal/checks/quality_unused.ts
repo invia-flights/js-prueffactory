@@ -14,7 +14,6 @@ import {
 import type { ContainerResult, ContainerSpec, File } from "../docker/driver.ts";
 import { clean, ext, isAbs, join } from "../gocompat/path.ts";
 import { compareBytes, toLower } from "../gocompat/strings.ts";
-import { goString } from "../gocompat/utf8.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
@@ -34,14 +33,13 @@ import {
   StatusToolError,
   StatusUnsupported,
 } from "../resultset/types.ts";
-import { newFinding, newLimitation } from "../resultset/zero.ts";
+import { newArtifact, newFinding, newLimitation } from "../resultset/zero.ts";
 import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { cutList } from "./cut_text.ts";
-import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { shownIdentifier, shownPath, shownSpecifier } from "./shown_text.ts";
@@ -52,7 +50,11 @@ import {
   workPath,
 } from "./package_install.ts";
 import {
-  hasOwnKnipConfig,
+  knipErrorText,
+  type KnipErrorText,
+} from "./quality_unused_knip_errors.ts";
+import {
+  ownKnipConfig,
   knipSecondRunConfig,
 } from "./quality_unused_knip_config.ts";
 import { correctKnip } from "./quality_unused_mocha.ts";
@@ -67,6 +69,7 @@ import {
   unreadableResult,
   tooLargeResult,
   outputCut,
+  maxRawOutputBytes,
 } from "./tool_output.ts";
 import {
   ruleUnusedFile,
@@ -250,7 +253,9 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
     throw new Error("no Docker driver is configured");
   }
   // No path of the project is an argument: Knip finds its entry files itself,
-  // from the project's manifest and configuration.
+  // from the project's manifest and configuration. Knip never applies the
+  // project's ignore file: a project could hide unused files by listing them
+  // there.
   const res: Result = {
     status: StatusCompleted,
     command: [
@@ -262,6 +267,7 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
       "--no-progress",
       "--no-config-hints",
       "--no-tag-hints",
+      knipNoIgnoreFile,
     ],
   };
   let c: ContainerResult;
@@ -273,18 +279,11 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
   } catch (err) {
     return failedToRun(res, err);
   }
-  if (c.exitCode !== 0) {
-    toolRun(res, "knip");
-    if (res.tool !== undefined && res.tool !== null) {
-      res.tool.exit_code = c.exitCode;
-    }
-    res.status = StatusToolError;
-    res.reasonCode = "knip_failed";
-    res.reason = `Knip exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr) + " " + goString(c.stdout), 800)}`;
-    if (c.oomKilled) {
-      res.reason = "Knip ran out of memory: " + res.reason;
-    }
-    return res;
+  // Knip prints its report whatever its exit code: a config file that it
+  // cannot load gives exit code 2 and a complete report. Only a run without a
+  // readable report is a failed run.
+  if (c.oomKilled || (c.exitCode !== 0 && !readableKnipRun(c))) {
+    return knipFailed(input, res, c);
   }
   const tooLarge = tooLargeResult(
     res,
@@ -299,6 +298,7 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
   }
   let stdout: Uint8Array = c.stdout;
   let stderr: Uint8Array = c.stderr;
+  let exitCode = c.exitCode;
   let command = res.command ?? [];
   const second: Limitation[] = [];
   // Files that Mocha loads are invisible to Knip. Run it again with them as
@@ -321,18 +321,27 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
     }
     // A second report that Knip printed beyond the limit is not all there:
     // like a second run that failed, it leaves the first report as it is.
-    if (c2?.exitCode === 0 && !outputCut(c2)) {
+    if (
+      c2 !== undefined &&
+      !c2.oomKilled &&
+      !outputCut(c2) &&
+      (c2.exitCode === 0 || readableKnipRun(c2))
+    ) {
       stdout = c2.stdout;
       stderr = c2.stderr;
+      exitCode = c2.exitCode;
       command = again;
     } else {
       // The first report, corrected as far as it goes, is still true.
+      const cause =
+        c2 === undefined ? "" : knipErrorText(input, c2.stderr, c2.stdout).line;
       second.push(
         newLimitation({
           reason_code: "knip_second_run_failed",
           check_id: unusedID,
           message:
-            "Knip's second run, with the files that Mocha loads as entry files, did not finish, so files that only those files import may be reported as unused.",
+            "Knip's second run, with the files that Mocha loads as entry files, did not finish, so files that only those files import may be reported as unused." +
+            (cause === "" ? "" : ` Its first error line: ${cause}.`),
         }),
       );
     }
@@ -340,7 +349,81 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
   const out = interpretKnip(input, stdout, stderr);
   out.command = command;
   out.limitations = [...(out.limitations ?? []), ...second];
+  if (out.status !== StatusToolError) {
+    noteConfigNotLoaded(input, out, stdout, stderr, exitCode);
+  }
   return out;
+}
+
+/** knipNoIgnoreFile is Knip's flag that switches off its reading of the project's ignore file; it is the one named in the help of the pinned Knip (6.43.0). */
+const knipNoIgnoreFile = "--no-git" + "ignore";
+
+/** readableKnipRun says whether a run printed the JSON report that Knip documents, whole. */
+function readableKnipRun(c: ContainerResult): boolean {
+  if (outputCut(c)) {
+    return false;
+  }
+  try {
+    requireShape("Knip", c.stdout, knipReportShape);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * knipFailed is the Result of a Knip run that ended with a failure and left no
+ * readable report: the exit code and Knip's first error line.
+ */
+function knipFailed(input: Input, res: Result, c: ContainerResult): Result {
+  toolRun(res, "knip");
+  if (res.tool !== undefined && res.tool !== null) {
+    res.tool.exit_code = c.exitCode;
+  }
+  res.status = StatusToolError;
+  res.reasonCode = "knip_failed";
+  const text = knipErrorText(input, c.stderr, c.stdout);
+  res.reason =
+    `Knip exited with ${String(c.exitCode)}` +
+    (text.line === "" ? "" : ": " + text.line);
+  if (c.oomKilled) {
+    res.reason = "Knip ran out of memory: " + res.reason;
+  }
+  return res;
+}
+
+/**
+ * noteConfigNotLoaded ends a Check partial when stderr names a config file
+ * that Knip could not load: its report is there and kept, but what that file
+ * would have added is missing. The whole of stderr is an artifact.
+ */
+function noteConfigNotLoaded(
+  input: Input,
+  out: Result,
+  stdout: Uint8Array,
+  stderr: Uint8Array,
+  exitCode: number,
+): void {
+  const text: KnipErrorText = knipErrorText(input, stderr, stdout);
+  if (text.configFile === "") {
+    return;
+  }
+  out.status = StatusPartial;
+  out.reasonCode = "project_config_not_loaded";
+  out.reason = `Knip could not load \`${text.configFile}\`, so its report may miss what that file would have added: ${text.line}`;
+  if (out.tool !== undefined && out.tool !== null) {
+    out.tool.exit_code = exitCode;
+  }
+  out.artifacts = [
+    ...(out.artifacts ?? []),
+    newArtifact({
+      id: "raw-knip-stderr",
+      path: `artifacts/${unusedID}/${input.context.id}/knip.stderr.txt`,
+      media_type: "text/plain; charset=utf-8",
+      content: stderr,
+      maxBytes: maxRawOutputBytes,
+    }),
+  ];
 }
 
 /** KnipKind describes how one issue type becomes a Finding. */
@@ -459,7 +542,17 @@ export function interpretKnip(
   // does, and the Report says what the correction cannot do.
   const mochaLoaded = new Set(loadedFiles);
   const limitations: Limitation[] = [];
-  if (loadedFiles.length > 0 && hasOwnKnipConfig(input)) {
+  const ownConfig = ownKnipConfig(input);
+  if (ownConfig !== undefined) {
+    limitations.push(
+      newLimitation({
+        reason_code: "project_knip_config_used",
+        check_id: unusedID,
+        message: `Knip used the project's own configuration \`${shownPath(join(input.context.package?.path ?? ".", ownConfig))}\`. Files, exports and dependencies that it ignores are not reported.`,
+      }),
+    );
+  }
+  if (loadedFiles.length > 0 && ownConfig !== undefined) {
     limitations.push(
       newLimitation({
         reason_code: "mocha_loaded_files_not_traced",

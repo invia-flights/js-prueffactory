@@ -33,6 +33,7 @@ import {
 import { shownPath } from "./shown_text.ts";
 import { countCommentSuppressions } from "./quality_suppressions_scan.ts";
 import { Turns } from "./turns.ts";
+import { isKnipConfigName } from "./knip_config_names.ts";
 
 export const qualitySuppressionsID = "quality.suppressions";
 
@@ -198,7 +199,7 @@ export function countSuppressions(data: Uint8Array): Map<string, number> {
 }
 
 /**
- * configRole returns the Inventory role of a test, lint, coverage or
+ * configRole returns the Inventory role of a test, lint, coverage, Knip or
  * TypeScript config file, a manifest or a lockfile, or "" for any other file.
  */
 export function configRole(rel: string): string {
@@ -217,6 +218,11 @@ export function configRole(rel: string): string {
     case "biome.json":
     case "biome.jsonc":
       return "lint_config";
+  }
+  // The config files of Knip: a config of `"ignore": ["**"]` empties
+  // quality.unused, so the hash makes an attempt that adds one visible.
+  if (isKnipConfigName(name)) {
+    return "knip_config";
   }
   const hasPrefix = (...prefixes: string[]): boolean =>
     prefixes.some((p) => name.startsWith(p));
