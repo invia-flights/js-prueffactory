@@ -1,0 +1,7 @@
+note: "{{ greeting }}"
+text: |
+  {% if production %}
+  hello
+  {% endif %}
+name: web
+  port: 80

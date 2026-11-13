@@ -1,0 +1,6 @@
+{
+  "name": "templated-yaml",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: YAML files that are Jinja or Ansible templates are warnings without a Gate, a real syntax error stays a Gate, and only the templates folder of a chart that repository.helm examines is skipped."
+}

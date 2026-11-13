@@ -52,10 +52,18 @@ export interface Node {
 // Go's; the Checks read the flag to give the error line 1.
 export class YAMLError extends Error {
   readonly onFirstLine: boolean;
-  constructor(message: string, onFirstLine = false) {
+  /**
+   * problemLine is the 1-based line of the place where the scanner or the
+   * parser stopped, or 0 when the error has no such place. The line that the
+   * message names is the line of the start of the enclosing collection for
+   * many parser errors, one line off the offending text (spec 19, P16).
+   */
+  readonly problemLine: number;
+  constructor(message: string, onFirstLine = false, problemLine = 0) {
     super(message);
     this.name = "YAMLError";
     this.onFirstLine = onFirstLine;
+    this.problemLine = problemLine;
   }
 }
 
@@ -72,8 +80,12 @@ export class YAMLTypeError extends Error {
   }
 }
 
-export function failf(message: string, onFirstLine = false): never {
-  throw new YAMLError("yaml: " + message, onFirstLine);
+export function failf(
+  message: string,
+  onFirstLine = false,
+  problemLine = 0,
+): never {
+  throw new YAMLError("yaml: " + message, onFirstLine, problemLine);
 }
 
 // shortTagOf is Node.ShortTag.

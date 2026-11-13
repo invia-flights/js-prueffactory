@@ -36,6 +36,7 @@ const selected: readonly (readonly [Use, string])[] = [
   ["rule", "flaky-test"],
   ["rule", "schema-drift.changed"],
   ["rule", "json-with-comments"],
+  ["rule", "templated-yaml"],
   ["rule", "mocha/no-exclusive-tests"],
   ["rule", "circular-import"],
   ["rule", "unused-file"],
