@@ -19,19 +19,34 @@ export const legacyModeVariable = "ESLINT_USE_FLAT_CONFIG";
 export const legacyModeSetting = `${legacyModeVariable}=false`;
 
 /**
- * maxWalkSteps is how many steps of scripts one package's walk reads at most.
- * The scripts are project text: a package.json whose scripts call each other
- * densely would otherwise cost work that grows with the number of paths. A
- * walk that runs out of steps ends with "not requested", the same answer as
- * for a script that needs a shell.
+ * maxWalkWords is how many words of steps one package's walk reads at most;
+ * a step costs its words, and at least one. The scripts are project text: a
+ * package.json whose scripts call each other densely, or whose steps are very
+ * long, would otherwise cost work that grows with the number of paths or
+ * with the size of every step. A walk that runs out of words ends with "not
+ * requested", the same answer as for a script that needs a shell.
  */
-export const maxWalkSteps = 20_000;
+export const maxWalkWords = 100_000;
+
+/**
+ * Inherited is what a script inherits of the variable: "false" (legacy mode),
+ * "other" (any other value) or undefined (not set). Nothing else about the
+ * value changes what a script finds.
+ */
+type Inherited = "false" | "other" | undefined;
+
+/** inheritedOf reduces the value a step passes on to the class that matters. */
+function inheritedOf(value: string | undefined): Inherited {
+  if (value === undefined) {
+    return undefined;
+  }
+  return value === "false" ? "false" : "other";
+}
 
 /** Visit is a script to read, with the value of the variable it inherits. */
 interface Visit {
   readonly name: string;
-  /** inherited is what the step that started the script set; undefined for nothing. */
-  readonly inherited: string | undefined;
+  readonly inherited: Inherited;
 }
 
 /**
@@ -44,10 +59,11 @@ interface Visit {
  *
  * The walk goes breadth-first from every script, follows `npm run` up to
  * MaxScriptDepth levels, reads a script with more than MaxScriptSteps steps
- * as none, and visits each (script, value of the variable) once: only the
- * value of ESLINT_USE_FLAT_CONFIG that a script inherits changes what it
- * finds. Together with maxWalkSteps this bounds the work by the size of the
- * scripts, however they call each other.
+ * as none, and visits each script at most three times, once for each class of
+ * the value of the variable it inherits (false, another value, none): only
+ * whether it is false changes what a script finds. Every step costs its words
+ * of maxWalkWords, so the work is bounded by the size of the scripts, however
+ * they call each other and however long their steps are.
  */
 export function legacyModeRequested(
   scripts: ReadonlyMap<string, string>,
@@ -64,7 +80,7 @@ export function legacyModeRequested(
     return parsed.get(name) ?? null;
   };
   const seen = new Set<string>();
-  const visit = (name: string, inherited: string | undefined): Visit | null => {
+  const visit = (name: string, inherited: Inherited): Visit | null => {
     const key = `${name}\0${inherited ?? "\0"}`;
     if (seen.has(key)) {
       return null;
@@ -79,12 +95,12 @@ export function legacyModeRequested(
       level.push(v);
     }
   }
-  let budget = maxWalkSteps;
+  let budget = maxWalkWords;
   for (let depth = 0; depth <= MaxScriptDepth && level.length > 0; depth++) {
     const next: Visit[] = [];
     for (const { name, inherited } of level) {
       for (const words of stepsOf(name) ?? []) {
-        budget--;
+        budget -= Math.max(1, words.length);
         if (budget < 0) {
           return false;
         }
@@ -103,7 +119,10 @@ export function legacyModeRequested(
         }
         const inner = initCommandOf(words.slice(start));
         if (inner?.kind === "npm-script" && scripts.has(inner.script)) {
-          const v = visit(inner.script, env.get(legacyModeVariable));
+          const v = visit(
+            inner.script,
+            inheritedOf(env.get(legacyModeVariable)),
+          );
           if (v !== null) {
             next.push(v);
           }

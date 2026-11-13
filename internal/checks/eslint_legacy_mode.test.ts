@@ -154,6 +154,45 @@ test("a package with thousands of scripts of many steps is read within a budget 
   assert.ok(performance.now() - t0 < 2000, "the walk took too long");
 });
 
+test("a package with thousands of scripts of long steps is read in well under a second", () => {
+  // 3,000 scripts of 100 steps of 200 words each: 60 million words. A step
+  // of assignments is the one that costs the most to skip.
+  const m = new Map<string, string>();
+  const step = Array.from({ length: 200 }, (_, i) => `A${String(i)}=1`).join(
+    " ",
+  );
+  const script = Array.from({ length: 100 }, () => `${step} echo`).join(" && ");
+  for (let i = 0; i < 3000; i++) {
+    m.set(`s${String(i)}`, script);
+  }
+  m.set("lint", `${v} eslint .`);
+
+  const t0 = performance.now();
+  assert.equal(legacyModeRequested(m), false);
+  const took = performance.now() - t0;
+  assert.ok(took < 1000, `the walk took ${String(took)} ms`);
+});
+
+test("only whether the inherited value is false, another value or none decides what a script finds", () => {
+  // 40 levels, every one passes a new value to the next: the number of
+  // distinct values must not multiply the work, and the result stays right.
+  const m = new Map<string, string>();
+  for (let i = 0; i < 40; i++) {
+    const next = `s${String(i + 1)}`;
+    const calls = Array.from(
+      { length: 30 },
+      (_, k) => `ESLINT_USE_FLAT_CONFIG=v${String(k)} npm run ${next}`,
+    );
+    m.set(`s${String(i)}`, calls.join(" && "));
+  }
+  m.set("s40", "eslint .");
+  assert.equal(legacyModeRequested(m), false);
+  m.set("s0", `${v} npm run s1`);
+  m.set("s1", "npm run s2");
+  m.set("s2", "eslint .");
+  assert.equal(legacyModeRequested(m), true);
+});
+
 test("a script with more than the steps a script may have is read as none", () => {
   const steps = Array.from({ length: 201 }, () => "echo hi");
   steps.push(`${v} eslint .`);
