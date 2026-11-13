@@ -1,12 +1,12 @@
 // The test Services in the Preparation phase and in the Report (Go:
 // services.go).
-import { redactedShorten } from "../checks/cut_redacted.ts";
+import { composeLimitations } from "../checks/compose_limitations.ts";
 import type { Redactor } from "../redact/redact.ts";
 import {
   initServiceNotStarted,
   shownService,
 } from "../checks/service_not_started.ts";
-import { shownCommand, shownImage, shownPath } from "../checks/shown_text.ts";
+import { shownCommand, shownImage } from "../checks/shown_text.ts";
 import {
   type InitService,
   type Project,
@@ -14,11 +14,7 @@ import {
   startable,
 } from "../discovery/discovery.ts";
 import { sortStrings } from "../gocompat/strings.ts";
-import { quote } from "../resultset/quote.ts";
-import {
-  composeFilesNotUsed,
-  possibleInitService,
-} from "../resultset/reason_codes.ts";
+import { possibleInitService } from "../resultset/reason_codes.ts";
 import { composeFiles } from "../checks/services.ts";
 import type { Limitation, Service } from "../resultset/types.ts";
 import {
@@ -158,35 +154,8 @@ export function reportServices(
       message: `The compose service ${shownService(c.name)} may prepare the Service ${c.possiblyPrepares.map(shownService).join(", ")}, but its command gives no sign that it ends by itself, so it was not treated as an Init service.`,
     });
   }
-  for (const p of proj.composeProblems) {
-    limits.push({
-      reason_code: "compose_file_unreadable",
-      check_id: null,
-      path: p.path,
-      message: `The compose file ${shownPath(p.path)} was not read: ${composeProblemText(redactor, p.reason)}. Services it declares are missing from this Run.`,
-    });
-  }
-  for (const n of proj.composeFilesNotUsed) {
-    limits.push({
-      reason_code: composeFilesNotUsed,
-      check_id: null,
-      path: n.path,
-      message: n.message,
-    });
-  }
+  appendAll(limits, composeLimitations(proj, redactor));
   return [services, limits];
-}
-
-/**
- * composeProblemText is why a compose file was not read, for a Limitation. The
- * reasons of discovery name no path of the host. What the YAML parser says
- * quotes text of the file, so it stands in a capped code span.
- */
-function composeProblemText(redactor: Redactor, reason: string): string {
-  const lead = "it is not valid YAML of the compose format: ";
-  return reason.startsWith(lead)
-    ? lead + quote(redactedShorten(redactor, reason.slice(lead.length), 200))
-    : reason;
 }
 
 /**

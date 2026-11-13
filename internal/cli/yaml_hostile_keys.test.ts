@@ -52,6 +52,6 @@ test("a Run on that project reports the compose file as not valid YAML in one sh
   assert.equal(limit.path, "docker-compose.yml");
   assert.equal(
     limit.message,
-    "The compose file docker-compose.yml was not read: it is not valid YAML of the compose format: `yaml: unmarshal errors:`. Services it declares are missing from this Run.",
+    'The compose file docker-compose.yml was not read: it is not valid YAML of the compose format: `line 2: mapping key "image" already defined at line 1`; `line 3: mapping key "image" already defined at line 1`; `line 4: mapping key "image" already defined at line 1`; and 8 more. Services it declares are missing from this Run.',
   );
 });

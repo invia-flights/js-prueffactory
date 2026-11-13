@@ -40,8 +40,9 @@ function shortens(name: string): boolean {
 
 // Exported functions of these modules shorten no text: cutList shortens a
 // list of names, which holds no tool output, and outputCut says whether a
-// container's output was cut by the driver.
-const exempt = new Set(["cutList", "outputCut"]);
+// container's output was cut by the driver, readStructuredBytes reads a file
+// and returns all its bytes or says why it did not.
+const exempt = new Set(["cutList", "outputCut", "readStructuredBytes"]);
 
 function sources(): { path: string; text: string }[] {
   const out: { path: string; text: string }[] = [];
