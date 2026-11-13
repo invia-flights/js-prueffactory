@@ -28,12 +28,13 @@ test("a dependency that the lockfile lacks is reported", () => {
       name: "z",
       section: "dependencies",
       specifier: "^9.0.0",
+      lockVersion: "",
       lockSpecifier: "",
     },
   ]);
 });
 
-test("a specifier that differs from the lockfile root is reported", () => {
+test("a locked version that does not satisfy the range is reported (spec 18, X1)", () => {
   const m = manifest(
     '{"dependencies": {"a": "^1.0.0"}, "devDependencies": {"b": "^3.0.0"}}',
   );
@@ -43,7 +44,8 @@ test("a specifier that differs from the lockfile root is reported", () => {
       name: "b",
       section: "devDependencies",
       specifier: "^3.0.0",
-      lockSpecifier: "~2.1.0",
+      lockVersion: "2.1.4",
+      lockSpecifier: "",
     },
   ]);
 });
@@ -76,6 +78,49 @@ test("mismatches come in a stable order", () => {
   assert.deepEqual(
     check(m, l).map((mm) => `${mm.section}:${mm.name}`),
     ["dependencies:b", "dependencies:z", "devDependencies:y"],
+  );
+});
+
+test("a specifier that names a place is still compared as text (ticket 02 rules on it)", () => {
+  const l = lock(
+    '{"lockfileVersion": 3, "packages": {"": {"dependencies": {"g": "github:o/g#aaa", "h": "github:o/h#bbb"}}, "node_modules/g": {"version": "1.0.0"}, "node_modules/h": {"version": "1.0.0"}}}',
+  );
+  const m = manifest(
+    '{"dependencies": {"g": "github:o/g#ccc", "h": "github:o/h#bbb"}}',
+  );
+  assert.deepEqual(check(m, l), [
+    {
+      kind: SpecifierMismatch,
+      name: "g",
+      section: "dependencies",
+      specifier: "github:o/g#ccc",
+      lockVersion: "",
+      lockSpecifier: "github:o/g#aaa",
+    },
+  ]);
+});
+
+test("a range is judged by the locked version, not by the root entry's record", () => {
+  const l = lock(
+    '{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": "^1.0.0"}}, "node_modules/a": {"version": "1.2.0"}, "node_modules/c": {"version": "3.0.0"}}}',
+  );
+  assert.deepEqual(
+    check(manifest('{"dependencies": {"a": "^1.1.0", "c": "^3.0.0"}}'), l),
+    [],
+  );
+});
+
+test("a dist-tag, a range that does not parse and a linked entry are not judged", () => {
+  const l = lock(
+    '{"lockfileVersion": 3, "packages": {"": {}, "node_modules/a": {"version": "1.2.0"}, "node_modules/l": {"resolved": "../l", "link": true}}}',
+  );
+  const m = manifest(
+    '{"dependencies": {"a": "latest", "b": ">=1 <<2", "l": "^1.0.0"}}',
+  );
+  assert.deepEqual(
+    check(m, l).map((mm) => mm.name),
+    ["b"],
+    "only b, which the lockfile does not install, is reported",
   );
 });
 
