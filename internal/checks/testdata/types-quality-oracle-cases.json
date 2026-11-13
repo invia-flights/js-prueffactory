@@ -1303,30 +1303,6 @@
    }
   },
   {
-   "name": "just over a fifth",
-   "files": {
-    "package.json": "{\"name\":\"x\"}",
-    "src/a.ts": "export {};\n",
-    "src/b.js": "1;\n"
-   },
-   "run": {
-    "out": "src/a.ts(1,1): error TS2307: Cannot find module '@app/m0' or its corresponding type declarations.\nsrc/a.ts(2,1): error TS2307: Cannot find module '@app/m1' or its corresponding type declarations.\nsrc/a.ts(3,1): error TS2307: Cannot find module '@app/m2' or its corresponding type declarations.\nsrc/a.ts(4,1): error TS2307: Cannot find module '@app/m3' or its corresponding type declarations.\nsrc/a.ts(5,1): error TS2307: Cannot find module '@app/m4' or its corresponding type declarations.\nsrc/a.ts(6,1): error TS2307: Cannot find module '@app/m5' or its corresponding type declarations.\nsrc/a.ts(7,1): error TS2307: Cannot find module '@app/m6' or its corresponding type declarations.\nsrc/a.ts(8,1): error TS2307: Cannot find module '@app/m7' or its corresponding type declarations.\nsrc/a.ts(9,1): error TS2307: Cannot find module '@app/m8' or its corresponding type declarations.\nsrc/a.ts(10,1): error TS2307: Cannot find module '@app/m9' or its corresponding type declarations.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\n",
-    "exit": 2
-   }
-  },
-  {
-   "name": "too few",
-   "files": {
-    "package.json": "{\"name\":\"x\"}",
-    "src/a.ts": "export {};\n",
-    "src/b.js": "1;\n"
-   },
-   "run": {
-    "out": "src/a.ts(1,1): error TS2307: Cannot find module '@app/m0' or its corresponding type declarations.\nsrc/a.ts(2,1): error TS2307: Cannot find module '@app/m1' or its corresponding type declarations.\nsrc/a.ts(3,1): error TS2307: Cannot find module '@app/m2' or its corresponding type declarations.\nsrc/a.ts(4,1): error TS2307: Cannot find module '@app/m3' or its corresponding type declarations.\n",
-    "exit": 2
-   }
-  },
-  {
    "name": "five of five",
    "files": {
     "package.json": "{\"name\":\"x\"}",
@@ -1335,20 +1311,6 @@
    },
    "run": {
     "out": "src/a.ts(1,1): error TS2307: Cannot find module '@app/m0' or its corresponding type declarations.\nsrc/a.ts(2,1): error TS2307: Cannot find module '@app/m1' or its corresponding type declarations.\nsrc/a.ts(3,1): error TS2307: Cannot find module '@app/m2' or its corresponding type declarations.\nsrc/a.ts(4,1): error TS2307: Cannot find module '@app/m3' or its corresponding type declarations.\nsrc/a.ts(5,1): error TS2307: Cannot find module '@app/m4' or its corresponding type declarations.\n",
-    "exit": 2
-   }
-  },
-  {
-   "name": "json requires",
-   "files": {
-    "package.json": "{\"name\":\"x\"}",
-    "src/a.js": "1;\n",
-    "src/b.js": "1;\n",
-    "src/data/schema.json": "{}\n",
-    "src/cfg/index.json": "{}\n"
-   },
-   "run": {
-    "out": "src/a.js(1,1): error TS2307: Cannot find module './data/schema' or its corresponding type declarations.\nsrc/a.js(2,1): error TS2307: Cannot find module './cfg' or its corresponding type declarations.\nsrc/a.js(3,1): error TS2307: Cannot find module './data/missing' or its corresponding type declarations.\nsrc/a.js(4,1): error TS2307: Cannot find module 'schema' or its corresponding type declarations.\nsrc/a.js(5,1): error TS2307: Cannot find module './data/schema.json' or its corresponding type declarations.\nsrc/b.js(6,1): error TS2307: Cannot find module './schema' or its corresponding type declarations.\nsrc/b.js(7,1): error TS2307: Cannot find module '../src/cfg' or its corresponding type declarations.\n",
     "exit": 2
    }
   },

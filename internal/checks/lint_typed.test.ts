@@ -525,6 +525,28 @@ test("a flood of resolution errors gets the project tsconfig limitation", (t) =>
   assert.equal(m.unit, "errors");
 });
 
+test("four unresolved modules and nothing else get the project tsconfig limitation too", (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/a.ts": "export {};\n",
+    "src/b.js": "1;\n",
+  });
+  const run = typedRun("[]");
+  run.tsc = {
+    diagnostics: parseTSC(resolutionDiagnostics(4)).diags,
+    global: [],
+    exit: 2,
+  };
+
+  const res = interpretTypedLint(input, run);
+
+  const hints = (res.limitations ?? []).filter(
+    (l) => l.reason_code === "project_tsconfig_not_used",
+  );
+  assert.equal(hints.length, 1, JSON.stringify(res.limitations));
+  assert.ok(hints[0]?.message.includes("4 of 4"));
+});
+
 test("a few resolution errors among many type errors are no flood", (t) => {
   const input = typesInput(t, {
     "package.json": '{"name":"x"}',
