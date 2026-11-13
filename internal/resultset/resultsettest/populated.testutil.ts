@@ -113,6 +113,7 @@ export function populated(): Set {
         image: "valkey",
         image_digest: "sha256:x",
         declared_image: "valkey/valkey:8",
+        compose_file: "compose.yaml",
         context_ids: ["C-0002"],
         status: "started",
       }),
