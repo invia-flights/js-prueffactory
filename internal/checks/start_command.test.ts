@@ -16,6 +16,7 @@ import {
 import { packageInput } from "./quality_unused.testutil.ts";
 import {
   maxStartNesting,
+  maxStartProcessFiles,
   maxStartWrappers,
   parseStartCommand,
   parseStartScript,
@@ -661,6 +662,74 @@ void test("a command that needs more than the step limit is cut and counts as no
     resolve: ctx.resolve,
   });
   assert.equal(got.unresolved, true);
+});
+
+/** pm2App is the app of a pm2 file in JSON that runs the given command through pm2-runtime. */
+const pm2Runs = (file: string): string =>
+  `{"script":"pm2-runtime","args":["start","${file}"]}`;
+
+void test("a pm2 file that names itself, and two that name each other, are expanded once", async (t) => {
+  const self = await entriesOf(t, {
+    scripts: { start: "pm2-runtime start a.json" },
+    files: {
+      "a.json": `{"apps": [${pm2Runs("./a.json")}, {"script": "server.js"}]}`,
+    },
+  });
+  const ring = await entriesOf(t, {
+    scripts: { start: "pm2-runtime start a.json" },
+    files: {
+      "a.json": `{"apps": [${pm2Runs("b.json")}, {"script": "server.js"}]}`,
+      "b.json": `{"apps": [${pm2Runs("a.json")}, {"script": "migrate.js"}]}`,
+    },
+  });
+
+  assert.deepEqual([self.files, self.unresolved], [["server.js"], []]);
+  assert.deepEqual(
+    [ring.files, ring.unresolved],
+    [["server.js", "migrate.js"], []],
+  );
+});
+
+void test("a pm2 file of 15,000 apps that each name the file is read once", async (t) => {
+  const apps = Array.from({ length: 15_000 }, () => pm2Runs("a.json")).join(
+    ",",
+  );
+  const started = Date.now();
+
+  const got = await entriesOf(t, {
+    scripts: { start: "pm2-runtime start a.json" },
+    files: { "a.json": `{"apps": [${apps}, {"script": "server.js"}]}` },
+  });
+
+  // Without the cap the file is read and decoded about 2,000 times, which
+  // takes minutes; read once it takes well under a second.
+  assert.ok(Date.now() - started < 20_000, "the file is read once");
+  assert.equal(
+    got.unresolved.length > 0,
+    true,
+    "the 2,000 steps are not enough for 15,000 apps",
+  );
+});
+
+void test("one start command expands at most maxStartProcessFiles different pm2 files and then counts as not resolved", async (t) => {
+  const names = Array.from(
+    { length: maxStartProcessFiles + 1 },
+    (_, i) => `p${String(i)}.json`,
+  );
+  const files: Record<string, string> = {
+    "fan.json": `{"apps": [${names.map(pm2Runs).join(",")}]}`,
+  };
+  for (const n of names) {
+    files[n] = '{"apps": [{"script": "server.js"}]}';
+  }
+
+  const got = await entriesOf(t, {
+    scripts: { start: "pm2-runtime start fan.json" },
+    files,
+  });
+
+  assert.deepEqual(got.files, ["server.js"]);
+  assert.equal(got.unresolved.length, 1, "the file over the limit is named");
 });
 
 void test("a hostile command keeps the rules of the parser: no spread of its words", () => {

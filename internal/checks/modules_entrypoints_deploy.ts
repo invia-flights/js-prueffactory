@@ -163,14 +163,23 @@ export function processFileReader(
   root: string,
   pkgPath: string,
 ): ProcessFileReader {
+  // A file is read and decoded once for every command that names it.
+  const memo = new Map<string, string[][] | null>();
   return (rel) => {
+    const key = clean(rel);
+    if (memo.has(key)) {
+      return memo.get(key) ?? null;
+    }
+    let apps: string[][] | null;
     try {
-      return pm2Processes(
+      apps = pm2Processes(
         readCapped(root, join(pkgPath, rel), maxProcessFileBytes),
       );
     } catch {
-      return null;
+      apps = null;
     }
+    memo.set(key, apps);
+    return apps;
   };
 }
 

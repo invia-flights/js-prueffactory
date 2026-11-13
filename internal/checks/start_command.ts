@@ -19,7 +19,7 @@
 // walked once with an index, nesting stops at maxStartNesting, a script is
 // followed once per command, and a command is cut after maxStartSteps steps.
 // Nothing recurses on depth the project controls.
-import { base } from "../gocompat/path.ts";
+import { base, clean } from "../gocompat/path.ts";
 import { envAssignment } from "./quality_unused_mocha.ts";
 
 /** maxStartNesting is how many `sh -c` strings may sit inside each other. */
@@ -27,6 +27,9 @@ export const maxStartNesting = 8;
 
 /** maxStartWrappers is how many wrappers (`exec`, `tini`, ...) may stand in front of each other in one step. */
 export const maxStartWrappers = 8;
+
+/** maxStartProcessFiles is how many different pm2 files one start command may expand, so that a file that names thousands of others is not read thousands of times. */
+export const maxStartProcessFiles = 16;
 
 /** maxStartSteps is how many steps of one start command the parser looks at, the steps of the scripts it follows included. */
 export const maxStartSteps = 2000;
@@ -432,6 +435,8 @@ interface State {
   sawNpm: boolean;
   /** followed are the scripts already read, so a ring and a repeated script are read once. */
   followed: Set<string>;
+  /** processFiles are the pm2 files already expanded in this command, as cleaned: a file is expanded once, so a file that names itself or a ring of files ends. */
+  processFiles: Set<string>;
   budget: number;
   queue: Job[];
 }
@@ -480,6 +485,7 @@ function run(
     failed: false,
     sawNpm: false,
     followed,
+    processFiles: new Set(),
     budget: maxStartSteps,
     queue,
   };
@@ -599,7 +605,16 @@ function readPm2(st: State, words: readonly string[], nesting: number): void {
   }
   if (/\.(?:json|ya?ml)$/.test(token)) {
     // The apps of a JSON or YAML pm2 file are commands of their own.
-    const apps = st.ctx.processFile?.(token) ?? null;
+    const key = clean(token);
+    if (st.processFiles.has(key)) {
+      // Already expanded: what it starts is counted once.
+      return;
+    }
+    const apps =
+      st.processFiles.size >= maxStartProcessFiles
+        ? null
+        : (st.ctx.processFile?.(token) ?? null);
+    st.processFiles.add(key);
     if (apps === null || nesting + 1 > maxStartNesting) {
       st.failed = true;
       return;
