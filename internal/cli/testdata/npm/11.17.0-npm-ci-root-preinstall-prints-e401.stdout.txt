@@ -1,0 +1,6 @@
+
+> capture-ci-e401@1.0.0 preinstall
+> node fail.js
+
+npm error code E401
+npm error E401 printed by the script on stdout

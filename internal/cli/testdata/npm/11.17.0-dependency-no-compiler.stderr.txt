@@ -1,0 +1,6 @@
+npm error code 127
+npm error path /work/node_modules/ccdep
+npm error command failed
+npm error command sh -c g++ -o addon addon.cc
+npm error sh: g++: command not found
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_49_17_369Z-debug-0.log

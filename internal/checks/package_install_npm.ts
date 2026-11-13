@@ -12,11 +12,12 @@ import {
   StatusCompleted,
   StatusInfrastructureError,
   StatusToolError,
+  StatusUnsupported,
 } from "../resultset/types.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { redacted, redactedLastBytes } from "./cut_redacted.ts";
 import type { Redactor } from "../redact/redact.ts";
-import { shownWord } from "./shown_text.ts";
+import { shownPackage, shownWord } from "./shown_text.ts";
 
 /**
  * InstallVerdict is what npm's result of an install means for the Report. It
@@ -44,13 +45,20 @@ export interface InstallVerdict {
    */
   script: string;
   /**
+   * dependency is the name of the dependency whose script npm says failed, as
+   * the folder name in npm's closing block gives it ("" when the failed script
+   * is not a dependency's). It is project text.
+   */
+  dependency: string;
+  /**
    * scriptOutput is the last lines the failed script wrote, without the lines
    * npm wrote. It is project text, and only a failed script has any.
    */
   scriptOutput: string;
 }
 
-const npmCodeLine = /(?:^|(?<=\n))npm (?:error|ERR!) code ([^\t\n\f\r ]+)/;
+/** npmCodeText is the text of npm's code line, after the prefix. */
+const npmCodeText = /^code ([^\t\n\f\r ]+)/;
 
 /** npmErrorLine matches a line npm prints for an error, with its prefix. */
 const npmErrorLine = /^npm (?:error|ERR!) ?([^\n]*)$/;
@@ -95,15 +103,35 @@ const projectCodes = new Set([
 ]);
 
 /**
+ * InstallOutput is the part of a container's answer that classifyInstall reads
+ * besides stderr, and what it needs to know about the container.
+ */
+export interface InstallOutput {
+  /** stdout is what npm and the scripts wrote to standard output. */
+  stdout?: string;
+  /**
+   * packageDir is the folder of the package in the container, such as /work.
+   * npm names the folder of a failed script in its closing error block. ""
+   * says that the folder is not known.
+   */
+  packageDir?: string;
+}
+
+/**
  * classifyInstall maps the result of `npm ci` or `npm install` to a verdict.
- * It reads npm's own error code, so it never accuses the project of
- * something it cannot tell: an unknown failure is a tool_error and no Gate.
+ * It reads the error code from npm's closing error block, the last block of
+ * npm error lines on stderr, which npm writes itself after every script ended.
+ * Text a script printed decides nothing: a line that looks like npm's code
+ * line before the closing block is the script's, and so is all of stdout.
+ * It never accuses the project of something it cannot tell either: an unknown
+ * failure is a tool_error and no Gate.
  */
 export function classifyInstall(
   redactor: Redactor,
   exitCode: number,
   oomKilled: boolean,
-  output: string,
+  stderr: string,
+  out: InstallOutput = {},
 ): InstallVerdict {
   const v: InstallVerdict = {
     status: StatusCompleted,
@@ -115,13 +143,15 @@ export function classifyInstall(
     evidence: "",
     npmCode: "",
     script: "",
+    dependency: "",
     scriptOutput: "",
   };
   if (exitCode === 0 && !oomKilled) {
     return v;
   }
   // Redacted whole, before npm's error lines are picked and cut.
-  output = redacted(redactor, output);
+  stderr = redacted(redactor, stderr);
+  const stdout = redacted(redactor, out.stdout ?? "");
   if (oomKilled) {
     v.status = StatusInfrastructureError;
     v.reasonCode = "install_out_of_memory";
@@ -129,8 +159,10 @@ export function classifyInstall(
       "the install container ran out of memory (limit 4 GB) and was stopped";
     return v;
   }
-  const code = npmCodeLine.exec(output)?.[1] ?? "";
-  const evidence = npmErrorSummary(output);
+  const block = closingBlock(stderr, out.packageDir ?? "");
+  const blockText = block.join("\n");
+  const code = codeOf(block);
+  const evidence = npmErrorSummary(block);
   v.npmCode = code;
   v.evidence = evidence;
   const projectFault = (rule: string, title: string): void => {
@@ -139,24 +171,42 @@ export function classifyInstall(
     v.title = title;
   };
 
-  if (
+  if (namesScriptOfFolder(block, out.packageDir ?? "")) {
+    // npm says that a command failed in the folder of the package itself: the
+    // project's own script. Whatever code npm shows, and whatever the script
+    // printed, this is the project's fault.
+    projectFault(
+      "lifecycle-script-failed",
+      "A lifecycle script failed during the install",
+    );
+  } else if (dependencyOf(block, out.packageDir ?? "") !== "") {
+    // npm says that a command failed in the folder of a dependency. What the
+    // script printed says why: a tool the Run's image lacks, a download that
+    // failed for the network, or a failure of the script itself.
+    dependencyVerdict(
+      v,
+      dependencyOf(block, out.packageDir ?? ""),
+      scriptOutputInBlock(block),
+      projectFault,
+    );
+  } else if (
     code === "E401" ||
     code === "E403" ||
-    output.includes("Failed to replace env in config")
+    blockText.includes("Failed to replace env in config")
   ) {
     v.status = StatusBlocked;
     v.reasonCode = "missing_registry_credentials";
-    v.reason = `a registry refused the install with HTTP ${httpStatusOf(code, output)}. js-prueffactory passes no credentials except those in the project's own .npmrc.`;
+    v.reason = `a registry refused the install with HTTP ${httpStatusOf(code, block)}. js-prueffactory passes no credentials except those in the project's own .npmrc.`;
   } else if (registryUnreachable.has(code) || serverError.test(code)) {
     v.status = StatusInfrastructureError;
     v.reasonCode = "registry_unreachable";
     v.reason = `npm could not reach the registry (${code}). Its lines are in the npm log of the install.`;
-  } else if (code === "EUSAGE" && lockfileProblem(output)) {
+  } else if (code === "EUSAGE" && lockfileProblem(blockText)) {
     projectFault(
       "lockfile-out-of-sync",
       "The lockfile does not match package.json",
     );
-    if (output.includes("existing package-lock.json")) {
+    if (blockText.includes("existing package-lock.json")) {
       v.rule = "lockfile-invalid";
       v.title = "The lockfile cannot be used by npm ci";
     }
@@ -190,7 +240,7 @@ export function classifyInstall(
     v.reason = `npm failed with ${shownCode(code)}. Its lines are in the Evidence of the Finding.`;
     if (v.rule === "lifecycle-script-failed") {
       v.script = scriptOf(evidence);
-      v.scriptOutput = scriptOutputOf(redactor, output);
+      v.scriptOutput = scriptOutputOf(redactor, stderr + "\n" + stdout);
     }
   }
   return v;
@@ -203,15 +253,27 @@ export function classifyInstall(
  * classifyInstall knows is the project's fault: a script failed. A code that
  * classifyInstall knows, such as a refused registry login of a script that
  * calls npm, keeps its meaning. The out-of-memory stop is the Run's.
+ *
+ * `npm run` writes no error block of its own when a script of the root package
+ * fails: all that is on stderr is what the script printed, which may look like
+ * anything. The command of the step prints rootScriptFailedMarker and the name
+ * of the event after such a failure, and that line, which only the shell of the
+ * step writes after the script ended, makes the failure the project's whatever
+ * the script printed.
  */
 export function classifyLifecycleScripts(
   redactor: Redactor,
   exitCode: number,
   oomKilled: boolean,
-  output: string,
+  stderr: string,
+  out: InstallOutput = {},
 ): InstallVerdict {
-  const v = classifyInstall(redactor, exitCode, oomKilled, output);
-  if (v.status !== StatusToolError) {
+  const event = exitCode !== 0 && !oomKilled ? failedRootEvent(stderr) : "";
+  const v =
+    event === ""
+      ? classifyInstall(redactor, exitCode, oomKilled, stderr, out)
+      : rootScriptVerdict();
+  if (event === "" && v.status !== StatusToolError) {
     return v;
   }
   v.status = StatusCompleted;
@@ -219,16 +281,330 @@ export function classifyLifecycleScripts(
   v.projectFault = true;
   v.rule = "lifecycle-script-failed";
   v.title = "A lifecycle script failed during the install";
-  output = redacted(redactor, output);
+  // The marker is the tool's line, not the script's.
+  const output = redacted(
+    redactor,
+    withoutMarker(stderr) + "\n" + (out.stdout ?? ""),
+  );
   if (v.evidence === "") {
     v.evidence = outputTail(redactor, output);
   }
   v.reason = `a lifecycle script failed with exit code ${String(exitCode)}. Its lines are in the Evidence of the Finding.`;
   // classifyInstall fills the script and its output only for the codes it
   // calls a lifecycle failure; this verdict was rebranded from another one.
-  v.script = scriptOf(v.evidence);
+  // The script of a failed root event is the event.
+  v.script = event !== "" ? event : scriptOf(v.evidence);
   v.scriptOutput = scriptOutputOf(redactor, output);
   return v;
+}
+
+/**
+ * rootInstallEvents are the scripts of the root package that `npm install` and
+ * `npm ci` run after the dependencies are in place, in npm's order.
+ */
+export const rootInstallEvents = [
+  "preinstall",
+  "install",
+  "postinstall",
+  "prepublish",
+  "preprepare",
+  "prepare",
+  "postprepare",
+];
+
+/**
+ * rootScriptFailedMarker starts the line that the command of the lifecycle
+ * step writes to stderr when a script of the root package failed. The name of
+ * the event follows after one space.
+ */
+export const rootScriptFailedMarker = "@@JSPF-ROOT-SCRIPT-FAILED@@";
+
+/** failedRootEvent is the event the marker line of stderr names, or "". */
+function failedRootEvent(stderr: string): string {
+  let event = "";
+  for (const line of stderr.split("\n")) {
+    const l = trimRight(line, "\r");
+    if (l.startsWith(rootScriptFailedMarker + " ")) {
+      const e = l.slice(rootScriptFailedMarker.length + 1);
+      if (rootInstallEvents.includes(e)) {
+        event = e;
+      }
+    }
+  }
+  return event;
+}
+
+/** withoutMarker is stderr without the marker lines. */
+function withoutMarker(stderr: string): string {
+  return stderr
+    .split("\n")
+    .filter((l) => !l.startsWith(rootScriptFailedMarker + " "))
+    .join("\n");
+}
+
+/** rootScriptVerdict is the verdict of a failed script of the root package. */
+function rootScriptVerdict(): InstallVerdict {
+  return {
+    status: StatusCompleted,
+    reasonCode: "",
+    reason: "",
+    projectFault: true,
+    rule: "lifecycle-script-failed",
+    title: "A lifecycle script failed during the install",
+    evidence: "",
+    npmCode: "",
+    script: "",
+    dependency: "",
+    scriptOutput: "",
+  };
+}
+
+/**
+ * closingBlock is the text of the lines of npm's closing error block: the last
+ * run of lines of the form "npm error ..." in what npm wrote to stderr, from
+ * its last code line on. npm writes the block itself after every script ended,
+ * and a script that wrote such lines wrote them before it. The lines are
+ * without their prefix.
+ *
+ * A failed script of a dependency is the exception: `npm rebuild` writes the
+ * script's output into the block, after npm's own lines for the failure (the
+ * code, the folder, "command failed" and the command), so a code line the
+ * script printed would be the last one. When packageDir is given and the run
+ * holds npm's lines for a command that failed in a folder below
+ * packageDir/node_modules, the block starts at the code line of the first such
+ * group.
+ */
+export function closingBlock(stderr: string, packageDir = ""): string[] {
+  let run: string[] = [];
+  let last: string[] = [];
+  for (const line of stderr.split("\n")) {
+    const m = npmErrorLine.exec(trimRight(line, "\r"));
+    if (m === null) {
+      if (run.length > 0) {
+        last = run;
+        run = [];
+      }
+      continue;
+    }
+    run.push(m[1] ?? "");
+  }
+  if (run.length > 0) {
+    last = run;
+  }
+  const dependencyStart = dependencyGroupStart(last, packageDir);
+  if (dependencyStart >= 0) {
+    return last.slice(dependencyStart);
+  }
+  let start = 0;
+  last.forEach((l, i) => {
+    if (npmCodeText.test(l)) {
+      start = i;
+    }
+  });
+  return last.slice(start);
+}
+
+/**
+ * dependencyGroupStart is the index of the first code line of the run that
+ * npm's lines for a failed command of a dependency follow: a path below
+ * packageDir/node_modules and "command failed" within the next four lines. It
+ * is -1 when there is none.
+ */
+function dependencyGroupStart(run: readonly string[], dir: string): number {
+  if (dir === "") {
+    return -1;
+  }
+  for (let i = 0; i < run.length; i++) {
+    if (!npmCodeText.test(run[i] ?? "")) {
+      continue;
+    }
+    const group = run.slice(i + 1, i + 5);
+    if (
+      group.some((l) => trimSpace(l) === "command failed") &&
+      group.some((l) => dependencyOfPath(l, dir) !== "")
+    ) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/** codeOf is the error code in the code line of the closing block, or "". */
+function codeOf(block: readonly string[]): string {
+  for (const l of block) {
+    const m = npmCodeText.exec(l);
+    if (m?.[1] !== undefined) {
+      return m[1];
+    }
+  }
+  return "";
+}
+
+/**
+ * firstPath is the folder of the first "path" line of the closing block, or
+ * "". The first one is npm's own: what a script printed comes after it.
+ */
+function firstPath(block: readonly string[]): string {
+  for (const l of block) {
+    if (l.startsWith("path ")) {
+      return trimSpace(l.slice(5));
+    }
+  }
+  return "";
+}
+
+/**
+ * namesScriptOfFolder says whether the closing block names a command that
+ * failed in the folder dir: the lines "path <dir>" and "command failed" are
+ * npm's, and npm writes them for a failed lifecycle script.
+ */
+function namesScriptOfFolder(block: readonly string[], dir: string): boolean {
+  return (
+    dir !== "" &&
+    block.some((l) => trimSpace(l) === "command failed") &&
+    firstPath(block) === dir
+  );
+}
+
+/**
+ * dependencyOfPath is the name of the dependency whose folder a "path" line
+ * of npm's names below dir/node_modules, or "": the name after the last
+ * node_modules folder, with its scope.
+ */
+function dependencyOfPath(line: string, dir: string): string {
+  if (!line.startsWith("path ")) {
+    return "";
+  }
+  const prefix = dir + "/node_modules/";
+  const path = trimSpace(line.slice(5));
+  if (!path.startsWith(prefix)) {
+    return "";
+  }
+  const segments = path.slice(prefix.length).split("/node_modules/");
+  return segments[segments.length - 1] ?? "";
+}
+
+/**
+ * dependencyOf is the name of the dependency whose script npm says failed:
+ * the block holds "command failed" and its first path line is a folder below
+ * dir/node_modules. It is "" when the block says something else.
+ */
+function dependencyOf(block: readonly string[], dir: string): string {
+  if (dir === "" || !block.some((l) => trimSpace(l) === "command failed")) {
+    return "";
+  }
+  const first = block.find((l) => l.startsWith("path "));
+  return first === undefined ? "" : dependencyOfPath(first, dir);
+}
+
+/**
+ * scriptOutputInBlock is the lines npm's closing block holds after its
+ * "command" line: what the failed script wrote. It is project text.
+ */
+function scriptOutputInBlock(block: readonly string[]): string[] {
+  const i = block.findIndex(
+    (l) => l.startsWith("command ") && l !== "command failed",
+  );
+  return i < 0 ? [] : block.slice(i + 1);
+}
+
+/**
+ * missingBuildTools are the messages of a native build that cannot start, from
+ * a closed list, in the order node-gyp needs the tools: Python for the
+ * configure step, make for the build, then a compiler. tool is what the
+ * reason says the Run's image has none of.
+ */
+const missingBuildTools: readonly { tool: string; messages: RegExp[] }[] = [
+  {
+    tool: "Python",
+    messages: [
+      /Could not find any Python installation to use/,
+      /Can't find Python executable/,
+    ],
+  },
+  {
+    tool: "make",
+    messages: [
+      /\bnot found: make$/,
+      /\bmake: (?:command )?not found/i,
+      /\bspawn make ENOENT/,
+    ],
+  },
+  {
+    tool: "C or C++ compiler",
+    messages: [
+      /\b(?:g\+\+|gcc|cc|c\+\+|clang\+\+|clang): (?:command )?not found/i,
+      /\bmake: (?:g\+\+|gcc|cc|c\+\+|clang\+\+|clang): No such file or directory/,
+      /\bnot found: (?:g\+\+|gcc|cc|c\+\+)$/,
+      /gyp: No Xcode or CLT version detected/,
+    ],
+  },
+];
+
+/** connectionCodes are the error codes of a failed connection or download. */
+const connectionCodes = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ESOCKETTIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ECONNABORTED",
+  "ERR_SOCKET_TIMEOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+
+const wordInText = /[A-Za-z0-9_]+/g;
+
+/** connectionCodeIn is the first connection error code a line holds, or "". */
+function connectionCodeIn(lines: readonly string[]): string {
+  for (const l of lines) {
+    for (const w of l.match(wordInText) ?? []) {
+      if (connectionCodes.has(w)) {
+        return w;
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * dependencyVerdict fills v for a failed script of the dependency name, which
+ * printed output. A missing build tool is a limit of the Run's image
+ * (unsupported), a failed connection is the Run's network (infrastructure
+ * error), and any other failure of the script is the project's: its
+ * dependency is broken, or is not meant for the image.
+ */
+function dependencyVerdict(
+  v: InstallVerdict,
+  name: string,
+  output: readonly string[],
+  projectFault: (rule: string, title: string) => void,
+): void {
+  v.dependency = name;
+  const shown = shownPackage(name);
+  for (const { tool, messages } of missingBuildTools) {
+    if (output.some((l) => messages.some((m) => m.test(trimSpace(l))))) {
+      v.status = StatusUnsupported;
+      v.reasonCode = "native_build_tools_missing";
+      v.reason = `the dependency ${shown} builds native code during the install, and the Run's image has no ${tool}`;
+      return;
+    }
+  }
+  const connection = connectionCodeIn(output);
+  if (connection !== "") {
+    v.status = StatusInfrastructureError;
+    v.reasonCode = "dependency_download_failed";
+    v.reason = `the dependency ${shown} could not download what its install script needs (${connection}). Its lines are in the npm log of the install.`;
+    return;
+  }
+  projectFault(
+    "lifecycle-script-failed",
+    "A lifecycle script failed during the install",
+  );
 }
 
 /** outputTail is the last lines of a script's output, without empty ones. */
@@ -306,12 +682,14 @@ function lockfileProblem(output: string): boolean {
   );
 }
 
-const httpStatus = /(?:^|(?<=\n))npm (?:error|ERR!) (40[13]) /;
+const httpStatus = /^(40[13]) /;
 
-function httpStatusOf(code: string, output: string): string {
-  const m = httpStatus.exec(output);
-  if (m?.[1] !== undefined) {
-    return m[1];
+function httpStatusOf(code: string, block: readonly string[]): string {
+  for (const l of block) {
+    const m = httpStatus.exec(l);
+    if (m?.[1] !== undefined) {
+      return m[1];
+    }
   }
   if (code.length === 4 && code.startsWith("E4")) {
     return code.slice(1);
@@ -320,17 +698,13 @@ function httpStatusOf(code: string, output: string): string {
 }
 
 /**
- * npmErrorSummary keeps the lines npm printed as errors, without the empty
- * ones and without the usage text that follows an EUSAGE message.
+ * npmErrorSummary keeps the lines of npm's closing error block, without the
+ * empty ones and without the usage text that follows an EUSAGE message.
  */
-function npmErrorSummary(output: string): string {
+function npmErrorSummary(block: readonly string[]): string {
   const lines: string[] = [];
-  for (const line of output.split("\n")) {
-    const m = npmErrorLine.exec(trimRight(line, "\r"));
-    if (m === null) {
-      continue;
-    }
-    const text = trimSpace(m[1] ?? "");
+  for (const l of block) {
+    const text = trimSpace(l);
     if (text === "Clean install a project" || text === "Usage:") {
       break;
     }

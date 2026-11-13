@@ -1,0 +1,3 @@
+npm error code E401
+npm error E401 this line was printed by the script of the project
+@@JSPF-ROOT-SCRIPT-FAILED@@ preinstall

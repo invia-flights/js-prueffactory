@@ -1,0 +1,6 @@
+npm error code 2
+npm error path /work/node_modules/baddep
+npm error command failed
+npm error command sh -c node boom.js
+npm error boom
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_36_45_210Z-debug-0.log

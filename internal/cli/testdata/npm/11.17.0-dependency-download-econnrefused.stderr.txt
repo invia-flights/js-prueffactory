@@ -1,0 +1,20 @@
+npm error code 1
+npm error path /work/node_modules/fetchdep
+npm error command failed
+npm error command sh -c node download.js
+npm error downloading http://127.0.0.1:9/addon-linux-x64.tar.gz
+npm error /work/node_modules/fetchdep/download.js:2
+npm error require("node:http").get("http://127.0.0.1:9/addon-linux-x64.tar.gz").on("error", (e) => { throw e; });
+npm error                                                                                            ^
+npm error
+npm error Error: connect ECONNREFUSED 127.0.0.1:9
+npm error     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1864:16) {
+npm error   errno: -61,
+npm error   code: 'ECONNREFUSED',
+npm error   syscall: 'connect',
+npm error   address: '127.0.0.1',
+npm error   port: 9
+npm error }
+npm error
+npm error Node.js v26.5.0
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_49_20_077Z-debug-0.log

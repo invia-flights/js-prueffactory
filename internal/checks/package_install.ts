@@ -33,8 +33,11 @@ import {
   classifyLifecycleScripts,
   detailLines,
   type InstallVerdict,
+  rootInstallEvents,
+  rootScriptFailedMarker,
   shownCode,
 } from "./package_install_npm.ts";
+import { shownPackage } from "./shown_text.ts";
 import {
   addTestFileProbe,
   hasTestFileProbe,
@@ -55,20 +58,6 @@ const npmCacheKind = "npm";
  */
 const maxInstallLog = 4 << 20;
 const scriptsLogName = "npm-install-scripts.log";
-
-/**
- * rootInstallEvents are the scripts of the root package that `npm install` and
- * `npm ci` run after the dependencies are in place, in npm's order.
- */
-const rootInstallEvents = [
-  "preinstall",
-  "install",
-  "postinstall",
-  "prepublish",
-  "preprepare",
-  "prepare",
-  "postprepare",
-];
 
 /**
  * stripRootScripts is a Node program that takes the scripts out of the root
@@ -103,7 +92,8 @@ export const lifecycleScriptsCommand = [
     "trap - EXIT",
     '[ "$rc" -eq 0 ] || exit "$rc"',
     `for e in ${rootInstallEvents.join(" ")}; do`,
-    '  npm run "$e" --ignore-scripts --if-present || exit $?',
+    '  npm run "$e" --ignore-scripts --if-present || { rc=$?; ' +
+      `echo "${rootScriptFailedMarker} $e" >&2; exit "$rc"; }`,
     "done",
   ].join("\n"),
 ];
@@ -313,7 +303,8 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
     input.redactor,
     c.exitCode,
     c.oomKilled,
-    goString(c.stderr) + "\n" + goString(c.stdout),
+    goString(c.stderr),
+    { stdout: goString(c.stdout), packageDir: workPath(pkg) },
   );
   res.status = verdict.status;
   res.reasonCode = verdict.reasonCode;
@@ -358,7 +349,8 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
     input.redactor,
     scripts.exitCode,
     scripts.oomKilled,
-    goString(scripts.stderr) + "\n" + goString(scripts.stdout),
+    goString(scripts.stderr),
+    { stdout: goString(scripts.stdout), packageDir: workPath(pkg) },
   );
   if (
     scriptsVerdict.status !== StatusCompleted ||
@@ -520,11 +512,22 @@ function installFinding(
   // script as a code span of at most maxScriptBytes. npm's lines and the
   // script's output are project text: they are Evidence.
   const evidence = [untrusted("tool_output", v.evidence, "npm")];
-  let message = `${subject} failed with the npm error ${shownCode(v.npmCode)}.`;
+  let message =
+    v.npmCode === ""
+      ? `${subject} failed.`
+      : `${subject} failed with the npm error ${shownCode(v.npmCode)}.`;
+  // A script of a dependency is named with the dependency; the project's own
+  // is named alone.
+  const owner =
+    v.dependency === ""
+      ? ""
+      : ` of the dependency ${shownPackage(v.dependency)}`;
   if (v.script !== "") {
     const cut = utf8Length(v.script) > maxScriptBytes;
-    message += ` The script ${quote(redactedCutBytes(input.redactor, v.script, maxScriptBytes))}${cut ? " (cut)" : ""} failed.`;
+    message += ` The script ${quote(redactedCutBytes(input.redactor, v.script, maxScriptBytes))}${cut ? " (cut)" : ""}${owner} failed.`;
     evidence.push(untrusted("script", v.script, "npm"));
+  } else if (owner !== "") {
+    message += ` A script${owner} failed.`;
   }
   if (v.scriptOutput !== "") {
     evidence.push(untrusted("script_output", v.scriptOutput, "npm"));
