@@ -157,6 +157,12 @@ export class SuiteEvents {
   resources: string[] = [];
   resourcesKnown = false;
   /**
+   * aliveFiles are the test files whose process was still running when the
+   * runner's reporter ended the run itself, as the end event listed them
+   * (node:test only). It is empty when the run ended by itself.
+   */
+  aliveFiles: string[] = [];
+  /**
    * forcedExit is true when the reporter ended the process itself because it
    * did not exit after its end event (event forced_exit, Mocha only). The
    * resources of that event, when it lists them, replace the ones of the end
@@ -269,6 +275,7 @@ export interface EventLine {
   reason: string;
   text: string;
   resources: string[] | null;
+  alive: string[] | null;
 }
 
 const strings: Schema = {
@@ -311,6 +318,7 @@ const eventLineSchema: Schema = {
     { name: "reason", schema: { kind: "string" } },
     { name: "text", schema: { kind: "string" } },
     { name: "resources", schema: { kind: "pointer", elem: strings } },
+    { name: "alive", schema: { kind: "pointer", elem: strings } },
   ],
 };
 
@@ -344,6 +352,7 @@ function decodeLine(line: Uint8Array): EventLine | null {
     reason: v.reason as string,
     text: v.text as string,
     resources: v.resources === null ? null : items(v.resources),
+    alive: v.alive === null ? null : items(v.alive),
   };
 }
 
@@ -586,6 +595,9 @@ export class EventReader {
         if (l.resources !== null) {
           ev.resources = l.resources;
           ev.resourcesKnown = true;
+        }
+        if (l.alive !== null) {
+          ev.aliveFiles = l.alive;
         }
         break;
       case "forced_exit":
