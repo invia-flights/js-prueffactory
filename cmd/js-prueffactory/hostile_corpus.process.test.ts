@@ -443,19 +443,19 @@ const runs: readonly RunCase[] = [
     },
   },
   {
-    name: "S8: a Run on a project with 250 env files, one of 2 MiB and a .npmrc of 20 MiB ends with the Limitation env_files_not_read",
+    name: "S8: a Run on a project with 205 env files, one of 1.5 MiB and a .npmrc of 17 MiB ends with the Limitations env_files_not_read and npmrc_not_fully_read",
     files: {
       "package.json": JSON.stringify({ name: "demo" }),
       ...Object.fromEntries(
-        Array.from({ length: 250 }, (_, i) => [
+        Array.from({ length: 205 }, (_, i) => [
           `env/.env.f${String(i).padStart(3, "0")}`,
           `API_TOKEN_${String(i)}=sk_prod_a1b2c3d4e5f6g7h8${String(i)}\n`,
         ]),
       ),
-      "big.env": "A_TOKEN=sk_prod_9z8y7x6w5v4u3t2s\n" + "#".repeat(2 << 20),
+      "big.env": "A_TOKEN=sk_prod_9z8y7x6w5v4u3t2s\n" + "#".repeat(3 << 19),
       ".npmrc":
         "//registry.example.test/:_authToken=sk_prod_q1w2e3r4t5y6\n" +
-        "#".repeat(20 << 20),
+        "#".repeat(17 << 20),
     },
     only: "repository.gitlab-ci",
     check: (report) => {
@@ -463,10 +463,15 @@ const runs: readonly RunCase[] = [
         (l) => l.reason_code === "env_files_not_read",
       );
       assert.equal(limits.length, 1, JSON.stringify(report.limitations));
-      // 251 env files, the first 200 in order of their path are read: the 2
-      // MiB file (big.env sorts first) is over the size cap, and 50 are
+      // 206 env files, the first 200 in order of their path are read: the
+      // 1.5 MiB file (big.env sorts first) is over the size cap, and 5 are
       // beyond the file cap.
-      assert.match(limits[0]?.message ?? "", /^51 env files were not read/);
+      assert.match(limits[0]?.message ?? "", /^6 env files were not read/);
+      // The .npmrc is over its cap of 16 MiB: the Report says that too.
+      const npmrc = report.limitations.filter(
+        (l) => l.reason_code === "npmrc_not_fully_read",
+      );
+      assert.equal(npmrc.length, 1, JSON.stringify(report.limitations));
     },
   },
   {
