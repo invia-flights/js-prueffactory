@@ -21,6 +21,7 @@ import {
   type Suite,
   type TestSetup,
 } from "./testcommand.ts";
+import { readManifest, unreadableManifest } from "./manifest.ts";
 import { readRegular } from "./tsemit.ts";
 import { appendAll } from "../gocompat/append.ts";
 
@@ -95,6 +96,15 @@ function testCommandOf(
   pkg: Package,
   keys: ManifestKeys,
 ): TestSetup | null {
+  if (pkg.manifestCause !== null) {
+    // An unreadable manifest is not "no test script": the package says why.
+    return {
+      suites: [],
+      script: "",
+      unsupported: unreadableManifest(pkg.path, pkg.manifestCause).unsupported,
+      leftOut: [],
+    };
+  }
   const scripts = readScripts(root, dir);
   const script = trimSpace(scripts.get("test") ?? "");
   if (script !== "" && !placeholderTest.test(script)) {
@@ -129,12 +139,11 @@ function testCommandOf(
   };
 }
 
-// readManifest reads the package's package.json, or null when it is
-// missing, not a regular file below root, or larger than the config cap. Go
-// reads it with a plain os.ReadFile (testfiles.go:77,99); the port reads it
-// as the build step rules do (hardening beyond Go).
-function readManifest(root: string, dir: string): Uint8Array | null {
-  return readRegular(root, joinPath(dir, "package.json"));
+// manifestBytes is the package's package.json as readManifest reads it, or
+// null when it cannot be read (the package's Limitation says why).
+function manifestBytes(root: string, dir: string): Uint8Array | null {
+  const read = readManifest(root, dir);
+  return read.kind === "ok" ? read.data : null;
 }
 
 const scriptsSchema: json.Schema = {
@@ -156,7 +165,7 @@ const scriptsSchema: json.Schema = {
 // manifest that is missing or not JSON has none.
 export function readScripts(root: string, dir: string): Map<string, string> {
   const scripts = new Map<string, string>();
-  const data = readManifest(root, dir);
+  const data = manifestBytes(root, dir);
   if (data === null) return scripts;
   let m: { scripts: Map<string, json.AnyValue> | null };
   try {
@@ -192,7 +201,7 @@ interface ManifestKeys {
 // manifest. A manifest that is missing or not JSON has neither.
 function readManifestKeys(root: string, dir: string): ManifestKeys {
   const none = { jest: false, mocha: null };
-  const data = readManifest(root, dir);
+  const data = manifestBytes(root, dir);
   if (data === null) return none;
   try {
     const m = json.unmarshal(data, keysSchema) as {
@@ -217,7 +226,7 @@ const mainSchema: json.Schema = {
 // readMain reads the `main` field of the package's manifest. A manifest that
 // is missing, not JSON or without a string `main` has none ("").
 export function readMain(root: string, dir: string): string {
-  const data = readManifest(root, dir);
+  const data = manifestBytes(root, dir);
   if (data === null) return "";
   try {
     return (json.unmarshal(data, mainSchema) as { main: string }).main;
@@ -245,7 +254,7 @@ const dependenciesSchema: json.Schema = {
 // under `dependencies` or `devDependencies`. A manifest that is missing or
 // not JSON counts as no.
 function readMochaDependency(root: string, dir: string): boolean {
-  const data = readManifest(root, dir);
+  const data = manifestBytes(root, dir);
   if (data === null) return false;
   try {
     const m = json.unmarshal(data, dependenciesSchema) as {

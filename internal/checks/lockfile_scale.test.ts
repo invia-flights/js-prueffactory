@@ -84,6 +84,51 @@ test("16,000 warned entries are located in seconds by security.integrity, and se
   assert.ok(took < 60_000, `took ${String(Math.round(took))} ms`);
 });
 
+test("20,000 local file: dependencies get their line of package.json in a time that is linear in the dependencies", async (t) => {
+  const n = 20_000;
+  const dependencies: Record<string, string> = {};
+  const packages: Record<string, unknown> = { "": { name: "big" } };
+  for (let i = 0; i < n; i++) {
+    const name = `dep-${String(i).padStart(5, "0")}`;
+    dependencies[name] = `file:libs/${name}`;
+    packages[`libs/${name}`] = { version: "1.0.0", license: "MIT" };
+    packages[`node_modules/${name}`] = { resolved: `libs/${name}`, link: true };
+  }
+  const dir = writeTree(t, {
+    "package.json": JSON.stringify({ name: "big", dependencies }, null, 2),
+    "package-lock.json": JSON.stringify(
+      { lockfileVersion: 3, packages },
+      null,
+      2,
+    ),
+  });
+
+  const start = performance.now();
+  const integrity = await impl("security.integrity").run(
+    new AbortController().signal,
+    inputIn(dir),
+  );
+  const licenses = await impl("security.licenses").run(
+    new AbortController().signal,
+    inputIn(dir),
+  );
+  const took = performance.now() - start;
+
+  const findings = integrity.findings ?? [];
+  assert.equal(findings.length, n);
+  // Line 1 is "{", then the name, then "dependencies": {; dependency i is on
+  // line 4 + i.
+  assert.equal(findings[0]?.locations[0]?.start?.line, 4);
+  assert.equal(findings[n - 1]?.locations[0]?.start?.line, 3 + n);
+  assert.deepEqual(
+    licenses.metrics?.map((m) => [m.name, m.value]),
+    [["local_packages", n]],
+  );
+  // Measured at 3.6 s on a busy machine (1.7 s for 10,000 dependencies); the
+  // bound is over 15 times that.
+  assert.ok(took < 60_000, `took ${String(Math.round(took))} ms`);
+});
+
 test("a Finding points at the line of its entry, also for entries with nested node_modules keys", async (t) => {
   const entry = (resolved: string): Record<string, unknown> => ({
     version: "1.0.0",
