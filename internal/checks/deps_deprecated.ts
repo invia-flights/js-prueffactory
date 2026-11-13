@@ -95,7 +95,8 @@ export function deprecatedVersions(
   const texts: string[] = [];
   for (const v of versions) {
     const a = answers.byName.get(v.name);
-    if (a === undefined || !answered(a)) {
+    // An answer counts for the locked package only.
+    if (a === undefined || !answered(a) || a.notLocked.has(v.version)) {
       continue;
     }
     const text = trimSpace(a.versions.get(v.version)?.deprecated ?? "");

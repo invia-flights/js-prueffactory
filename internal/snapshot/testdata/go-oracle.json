@@ -392,16 +392,6 @@
    "limitations": []
   },
   {
-   "name": "testdata/projects/registry-data",
-   "hash": "f35a3077aa51ae9f133ce50445029d5343787815e5df18613b41a528512720e7",
-   "fileCount": 4,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
    "name": "testdata/projects/schema-drift",
    "hash": "3c1a3c3fdc1593b600c7839c3ec7848bf7f41531757071cebe3386dd449657cf",
    "fileCount": 9,

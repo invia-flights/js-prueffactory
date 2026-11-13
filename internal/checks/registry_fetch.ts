@@ -61,7 +61,15 @@ import {
   rejectedDirectVersions,
   rejectedVersions,
 } from "./registry_data.ts";
-import { readRegistryAnswers, RegistryAnswers } from "./registry_answers.ts";
+import {
+  causeNoAnswer,
+  causeNotTheLockedPackage,
+  causeRegistryUrlInvalid,
+  readRegistryAnswers,
+  RegistryAnswers,
+  type UnknownCause,
+  unknownCauses,
+} from "./registry_answers.ts";
 import { unsupportedLockfileReason } from "./lockfile_support.ts";
 import { dependencyLockfile } from "./security_dependencies.ts";
 import {
@@ -278,10 +286,38 @@ export class RegistryData {
     return m;
   }
 
-  /** unknownLimitations is the Gaps entry for the unknown packages, or none. */
+  /**
+   * unknownLimitations are the Gaps entries for the unknown packages, one
+   * per cause, or none.
+   */
   unknownLimitations(checkID: string): Limitation[] {
-    const [names] = this.unknownNamed();
-    return this.unknownLimitationsOf(checkID, names, unknownCause);
+    const groups = this.answers.unknownByCause(this.asked);
+    // A lockfile entry with an invalid name or version was never asked about.
+    groups.set(causeNoAnswer, [
+      ...(groups.get(causeNoAnswer) ?? []),
+      ...this.rejected,
+    ]);
+    return this.unknownLimitationsByCause(checkID, groups, unknownCause);
+  }
+
+  /**
+   * unknownLimitationsByCause is unknownLimitationsOf for the packages of
+   * each cause. noAnswer is the sentence of the cause "no_answer", which
+   * the Checks word for themselves; the other causes have one sentence each
+   * (causeSentences).
+   */
+  unknownLimitationsByCause(
+    checkID: string,
+    groups: ReadonlyMap<UnknownCause, string[]>,
+    noAnswer: string,
+  ): Limitation[] {
+    return unknownCauses.flatMap((cause) =>
+      this.unknownLimitationsOf(
+        checkID,
+        groups.get(cause) ?? [],
+        cause === causeNoAnswer ? noAnswer : causeSentences[cause],
+      ),
+    );
   }
 
   /**
@@ -308,6 +344,18 @@ export class RegistryData {
     ];
   }
 }
+
+/**
+ * causeSentences finishes "N packages of the lockfile ..." for the causes
+ * that name the lockfile or the .npmrc and not a failed request. They are
+ * fixed words: nothing of the registry's answer is in them.
+ */
+const causeSentences = {
+  [causeNotTheLockedPackage]:
+    "with no listing of the locked version and integrity hash at the registry that was asked",
+  [causeRegistryUrlInvalid]:
+    "with a registry setting in the project's .npmrc that is no http or https URL",
+} as const;
 
 /**
  * unknownCause is why the packages of the Gaps entry are unknown, as the
@@ -501,6 +549,7 @@ const registryAnswersShape = shape.object({
           error: shape.string,
           latest: shape.string,
           latest_deprecated: shape.string,
+          not_locked: shape.nullable(shape.array(shape.string)),
           versions: shape.nullable(
             shape.mapOf(
               shape.object(
@@ -526,6 +575,18 @@ const scriptInputShape = gojson.object([
           ["name", gojson.string],
           ["versions", gojson.nullable(gojson.array(gojson.string))],
           ["direct", gojson.bool],
+          [
+            "locked",
+            gojson.nullable(
+              gojson.array(
+                gojson.object([
+                  ["version", gojson.string],
+                  ["integrity", gojson.string],
+                  ["resolved_host", gojson.string],
+                ]),
+              ),
+            ),
+          ],
         ]),
       ),
     ),

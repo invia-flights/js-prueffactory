@@ -58,6 +58,14 @@ test("deprecated locked versions are warnings with their text, scope and directn
         "3.4.0",
         "13.0.0",
       ),
+      // Locked from the private host npm.acme-private.example, but this
+      // registry lists the same integrity hash: the host does not matter,
+      // so the answer counts.
+      "mirrored-lib": deprecatedPackument(
+        "1.0.0",
+        { "1.0.0": "moved to a scoped name" },
+        "1.0.0",
+      ),
       // Everything else of the lockfile is not deprecated.
       "balanced-match": deprecatedPackument("1.0.2", null, "1.0.2"),
       "brace-expansion": deprecatedPackument("1.1.21", null, "1.1.21"),
@@ -93,6 +101,7 @@ test("deprecated locked versions are warnings with their text, scope and directn
     "glob 7.2.3",
     "inflight 1.0.6",
     "left-pad 1.3.0",
+    "mirrored-lib 1.0.0",
     "rimraf 3.0.2",
     "uuid 3.4.0",
   ]);
@@ -101,6 +110,7 @@ test("deprecated locked versions are warnings with their text, scope and directn
     ["rimraf 3.0.2", ["direct", "prod"]],
     ["glob 7.2.3", ["transitive", "prod"]],
     ["inflight 1.0.6", ["transitive", "prod"]],
+    ["mirrored-lib 1.0.0", ["transitive", "prod"]],
     ["uuid 3.4.0", ["direct", "dev"]],
   ] as const) {
     const f = found.get(actual);
@@ -137,7 +147,7 @@ test("deprecated locked versions are warnings with their text, scope and directn
       .map((m) => [m.name, m]),
   );
   for (const [name, want] of [
-    ["deprecated_prod", 4],
+    ["deprecated_prod", 5],
     ["deprecated_dev", 1],
     ["registry_unknown", 1],
   ] as const) {
