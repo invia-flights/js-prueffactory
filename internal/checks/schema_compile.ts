@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 
 import type { FileClass, Project } from "../discovery/discovery.ts";
-import { TestData } from "../discovery/discovery.ts";
+import { BuildOutput, TestData } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { ext } from "../gocompat/path.ts";
@@ -138,6 +138,7 @@ export function schemaTargets(
     const e = ext(f.path);
     if (
       (e !== ".json" && e !== ".yaml" && e !== ".yml") ||
+      f.class === BuildOutput ||
       inNodeModules(f.path)
     ) {
       continue;

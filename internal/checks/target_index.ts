@@ -17,8 +17,10 @@
 // add up to gigabytes. For a file beyond the budget the question that needs
 // the large part reads and parses the file again.
 //
-// The index also keeps the shell that the shebang of a file names, for
-// repository.shell, which asks it of every file of the project.
+// The index also keeps the interpreter that the shebang of a file names, for
+// repository.shell, which asks it of every file of the project, and whether
+// a file is a Dockerfile by its first instruction, for repository.dockerfile,
+// which asks it of the files that have a Dockerfile name.
 //
 // The applicability functions of the Checks are synchronous and ask the index
 // at once. scanTargets (target_scan.ts) asks it for every file first, in
@@ -49,8 +51,9 @@ import {
   maxProjectFileBytes,
   readCapped,
 } from "./readcap.ts";
+import { startsWithFrom } from "./dockerfile_head.ts";
 import { draftOf, maxSchemaBytes } from "./schema_drafts.ts";
-import { shebangShell } from "./shebang.ts";
+import { shebangInterpreter, shellOf } from "./shebang.ts";
 import {
   decodeYAMLDocuments,
   type ParseError,
@@ -168,7 +171,8 @@ export class TargetIndex {
   readonly root: string;
   readonly #files = new Map<string, FileFacts>();
   readonly #heavy = new Map<string, Heavy>();
-  readonly #shebangs = new Map<string, string>();
+  readonly #interpreters = new Map<string, string>();
+  readonly #dockerfiles = new Map<string, boolean>();
   readonly #budget: number;
   #retained = 0;
 
@@ -202,17 +206,39 @@ export class TargetIndex {
   }
 
   /**
+   * interpreter returns the interpreter the shebang of a file of the project
+   * names, or "" (see shebangInterpreter), reading the first bytes of the file
+   * at the first call. It is not limited to YAML and JSON files.
+   */
+  interpreter(rel: string): string {
+    let name = this.#interpreters.get(rel);
+    if (name === undefined) {
+      name = shebangInterpreter(this.root, rel);
+      this.#interpreters.set(rel, name);
+    }
+    return name;
+  }
+
+  /**
    * shebang returns the shell the shebang of a file of the project names, or
-   * "" (see shebangShell), reading the first bytes of the file at the first
-   * call. It is not limited to YAML and JSON files.
+   * "" when it names none that ShellCheck reads (see shellOf).
    */
   shebang(rel: string): string {
-    let shell = this.#shebangs.get(rel);
-    if (shell === undefined) {
-      shell = shebangShell(this.root, rel);
-      this.#shebangs.set(rel, shell);
+    return shellOf(this.interpreter(rel));
+  }
+
+  /**
+   * isDockerfile says whether the first instruction of a file of the project,
+   * after comments, parser directives and ARG lines, is FROM (see
+   * startsWithFrom), reading the first bytes of the file at the first call.
+   */
+  isDockerfile(rel: string): boolean {
+    let is = this.#dockerfiles.get(rel);
+    if (is === undefined) {
+      is = startsWithFrom(this.root, rel);
+      this.#dockerfiles.set(rel, is);
     }
-    return shell;
+    return is;
   }
 
   /** manifestDocs returns the documents of a file whose facts say manifest. */
@@ -240,7 +266,8 @@ export class TargetIndex {
     held -= this.#files.size;
     this.#files.clear();
     this.#heavy.clear();
-    this.#shebangs.clear();
+    this.#interpreters.clear();
+    this.#dockerfiles.clear();
     this.#retained = 0;
   }
 
