@@ -3,9 +3,18 @@
 // js-prueffactory's Mocha reporter. Mocha loads it with --reporter, and it
 // learns where to write from the JSPF_EVENTS environment variable, because a
 // reporter option from the project's config file can beat the command line.
+// It reads JSPF_EVENTS and JSPF_END_MARKER once, when it loads, and never
+// again: a project's hook can replace process.env.
 //
 // It appends one JSON event per line and writes each line before it returns,
-// so the results survive a crash or a timeout. The format is internal; the Go
+// so the results survive a crash or a timeout. A write that fails, as it does
+// while the project's hooks mock the file system, does not lose the event: the
+// line waits in a queue in memory (at most 16 MiB; an event that would grow it
+// further is dropped), and the queue is written, in order, before every later
+// event, before the end event and when the process exits. An event that cannot
+// be turned into a line, because its error or its test cannot be read, is
+// replaced by a minimal event with the test's ID, its outcome and the note
+// that its details were lost. The format is internal; the Go
 // side (test_events.go) is its only reader. Events:
 //
 //   config     what the project's own configuration says about bail, which
@@ -31,20 +40,113 @@ const util = require("util");
 
 const MAX_TEXT = 16384;
 
+const MAX_QUEUE = 16 * 1024 * 1024;
+
+// The settings of the run, read once. A hook that assigns a new object to
+// process.env must not hide the end of the run.
+const eventsPath = process.env.JSPF_EVENTS || "";
+const endMarker = process.env.JSPF_END_MARKER || "";
+
 let fd = -1;
-try {
-  if (process.env.JSPF_EVENTS) fd = fs.openSync(process.env.JSPF_EVENTS, "a");
-} catch {
-  fd = -1;
+function openEvents() {
+  if (fd >= 0 || eventsPath === "") return;
+  try {
+    fd = fs.openSync(eventsPath, "a");
+  } catch {
+    fd = -1;
+  }
+}
+openEvents();
+
+// The lines that could not be written yet, in order, and their size in bytes.
+let queue = [];
+let queuedBytes = 0;
+
+// flush writes the queue, in order, up to the first write that fails. It says
+// whether the queue is empty now.
+function flush() {
+  openEvents();
+  if (fd < 0) return queue.length === 0;
+  let written = 0;
+  try {
+    while (written < queue.length) {
+      fs.writeSync(fd, queue[written]);
+      queuedBytes -= Buffer.byteLength(queue[written]);
+      written++;
+    }
+  } catch {
+    // The file system may be mocked at this moment; the next event tries again.
+  }
+  queue = queue.slice(written);
+  return queue.length === 0;
 }
 
-function emit(event) {
-  if (fd < 0) return;
-  try {
-    fs.writeSync(fd, JSON.stringify(event) + "\n");
-  } catch {
-    // A full disk must not turn into a test failure.
+// write puts one line into the file after everything that came before it. When
+// that fails the line joins the queue, unless the queue is full: only the end
+// event, which is small and which tells the reader that the run finished,
+// is always kept.
+function write(line, essential) {
+  if (flush() && fd >= 0) {
+    try {
+      fs.writeSync(fd, line);
+      return;
+    } catch {
+      // A full disk or a mock must not turn into a test failure.
+    }
   }
+  const bytes = Buffer.byteLength(line);
+  if (!essential && queuedBytes + bytes > MAX_QUEUE) return;
+  queue.push(line);
+  queuedBytes += bytes;
+}
+
+// emit writes the event that build returns. When build or JSON.stringify
+// throws, because a test or an error is not what Mocha promises, the event
+// that lost returns is written instead, and none when that fails too.
+function emit(build, lost, essential) {
+  if (eventsPath === "") return;
+  let line;
+  try {
+    line = JSON.stringify(build()) + "\n";
+  } catch {
+    try {
+      if (lost) line = JSON.stringify(lost()) + "\n";
+    } catch {
+      line = undefined;
+    }
+  }
+  if (line !== undefined) write(line, essential);
+}
+
+if (eventsPath !== "") {
+  process.on("exit", () => {
+    try {
+      flush();
+    } catch {
+      // Nothing is left to report to at this point.
+    }
+  });
+}
+
+// safe is what fn returns, or fallback when fn throws.
+function safe(fn, fallback) {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+}
+
+// lostError is the error of an event whose details could not be read.
+function lostError(what) {
+  return {
+    name: "Error",
+    message:
+      "The details of this " +
+      what +
+      " were lost: the reporter could not read them.",
+    stack: "",
+  };
 }
 
 // cap cuts a text to MAX_TEXT UTF-16 code units, the limit of one test title,
@@ -194,11 +296,16 @@ function openResources() {
 // after it saw this line. The line is a token that only this run knows, so that
 // the project's own output cannot end the run early.
 function announceEnd() {
+  if (endMarker === "") return;
   try {
-    if (process.env.JSPF_END_MARKER)
-      fs.writeSync(2, process.env.JSPF_END_MARKER + "\n");
+    fs.writeSync(2, endMarker + "\n");
   } catch {
-    // The grace period is a safeguard and must not turn into a test failure.
+    try {
+      // A mocked file system refuses the write above; the stream may not.
+      process.stderr.write(endMarker + "\n");
+    } catch {
+      // The grace period is a safeguard and must not turn into a test failure.
+    }
   }
 }
 
@@ -237,20 +344,49 @@ function JspfReporter(runner) {
       : undefined;
   }
 
+  // What stays of a test whose details cannot be read: its ID, its outcome and
+  // whatever of its names can still be read.
+  function lostTest(ev, test, outcome) {
+    const minimal = {
+      ev,
+      id: safe(() => idOf(test), undefined),
+      duration: 0,
+      file: safe(() => fileOf(test), ""),
+      title: safe(() => cap(test.title), ""),
+      fullTitle: safe(() => cap(fullTitleOf(test)), ""),
+      suitePath: [],
+    };
+    if (outcome !== undefined) minimal.outcome = outcome;
+    minimal.err =
+      outcome === "failed" || ev === "retry" ? lostError("failure") : null;
+    return minimal;
+  }
+
   const bail = projectBail();
-  if (bail !== undefined) emit({ ev: "config", bail });
-  if (isParallel(runner)) emit({ ev: "partial", reason: "parallel" });
+  if (bail !== undefined) emit(() => ({ ev: "config", bail }));
+  if (isParallel(runner)) emit(() => ({ ev: "partial", reason: "parallel" }));
 
   // Mocha builds this reporter after it loaded the test files and before it
   // drops the tests a .only excludes, so the tree still holds every test.
   (function announce(suite) {
     (suite.tests || []).forEach((test) => {
-      ids.set(test, ++seq);
+      const id = ++seq;
+      ids.set(test, id);
       emit(
-        Object.assign(
-          { ev: "found", id: seq, focused: isFocused(test) },
-          describe(test),
-        ),
+        () =>
+          Object.assign(
+            { ev: "found", id, focused: isFocused(test) },
+            describe(test),
+          ),
+        () => ({
+          ev: "found",
+          id,
+          focused: false,
+          file: safe(() => fileOf(test), ""),
+          title: safe(() => cap(test.title), ""),
+          fullTitle: "",
+          suitePath: [],
+        }),
       );
     });
     (suite.suites || []).forEach(announce);
@@ -258,58 +394,104 @@ function JspfReporter(runner) {
 
   function result(outcome, test, err) {
     emit(
-      Object.assign(
-        {
-          ev: "result",
-          id: idOf(test),
-          outcome,
-          duration: Math.round(test.duration || 0),
-          err: serializeError(err),
-        },
-        describe(test),
-      ),
+      () =>
+        Object.assign(
+          {
+            ev: "result",
+            id: idOf(test),
+            outcome,
+            duration: Math.round(test.duration || 0),
+            err: serializeError(err),
+          },
+          describe(test),
+        ),
+      () => lostTest("result", test, outcome),
     );
   }
 
-  runner.on("pass", (test) => result("passed", test));
-  runner.on("pending", (test) => result("skipped", test));
-  runner.on("retry", (test, err) => {
-    emit(
-      Object.assign(
-        {
-          ev: "retry",
-          id: idOf(test),
-          duration: Math.round(test.duration || 0),
-          err: serializeError(err),
-        },
-        describe(test),
-      ),
-    );
-  });
-  runner.on("fail", (runnable, err) => {
-    if (runnable.type === "hook") {
-      const parent = runnable.parent;
-      emit({
-        ev: "hook_fail",
-        title: cap(runnable.title),
-        hookType: cap(hookTypeOf(runnable.originalTitle || runnable.title)),
-        scope: cap(
-          parent && parent.root ? "{root}" : parent ? parent.fullTitle() : "",
-        ),
-        scopePath: titlesOf(parent).map(cap),
-        file: fileOf(runnable),
-        err: serializeError(err),
-      });
-      return;
-    }
-    result("failed", runnable, err);
-  });
+  // A handler that throws would take Mocha's runner with it, so none does.
+  function guarded(handler) {
+    return (first, second) => {
+      try {
+        handler(first, second);
+      } catch {
+        // The event is lost; the reader finds the gap.
+      }
+    };
+  }
+
+  runner.on(
+    "pass",
+    guarded((test) => result("passed", test)),
+  );
+  runner.on(
+    "pending",
+    guarded((test) => result("skipped", test)),
+  );
+  runner.on(
+    "retry",
+    guarded((test, err) => {
+      emit(
+        () =>
+          Object.assign(
+            {
+              ev: "retry",
+              id: idOf(test),
+              duration: Math.round(test.duration || 0),
+              err: serializeError(err),
+            },
+            describe(test),
+          ),
+        () => lostTest("retry", test, undefined),
+      );
+    }),
+  );
+  runner.on(
+    "fail",
+    guarded((runnable, err) => {
+      if (runnable.type === "hook") {
+        const parent = runnable.parent;
+        emit(
+          () => ({
+            ev: "hook_fail",
+            title: cap(runnable.title),
+            hookType: cap(hookTypeOf(runnable.originalTitle || runnable.title)),
+            scope: cap(
+              parent && parent.root
+                ? "{root}"
+                : parent
+                  ? parent.fullTitle()
+                  : "",
+            ),
+            scopePath: titlesOf(parent).map(cap),
+            file: fileOf(runnable),
+            err: serializeError(err),
+          }),
+          () => ({
+            ev: "hook_fail",
+            title: safe(() => cap(runnable.title), ""),
+            hookType: "",
+            scope: "",
+            scopePath: [],
+            file: safe(() => fileOf(runnable), ""),
+            err: lostError("hook failure"),
+          }),
+        );
+        return;
+      }
+      result("failed", runnable, err);
+    }),
+  );
   // The resources are listed here, before Mocha's own exit, which would take
   // them with it. Then the Go side is told that all results are written: from
   // now on the process has a grace period to exit.
   runner.once("end", () => {
     const resources = openResources();
-    emit(resources ? { ev: "end", resources } : { ev: "end" });
+    emit(
+      () => (resources ? { ev: "end", resources } : { ev: "end" }),
+      () => ({ ev: "end" }),
+      true,
+    );
     announceEnd();
   });
 }
