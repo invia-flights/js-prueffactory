@@ -2,8 +2,10 @@
 // names of `list-checks --format json`, as the result set's are report.json's.
 import {
   type InitCriterion,
+  type InitEvidence,
   type Project,
   startable,
+  type ServiceClass,
   type TestSetup,
 } from "../discovery/discovery.ts";
 import {
@@ -74,6 +76,18 @@ export interface ListedService {
    * service_environment_invalid ...), or "" when the Run starts it.
    */
   reason_code: string;
+  /**
+   * class is how the command of a service the Run does not start was
+   * classified: application, test_runner, not_classified, init_service,
+   * no_preparation or no_evidence. It is "" for a service the Run starts.
+   */
+  class: ServiceClass | "";
+  /**
+   * evidence is why the command ends by itself (completed_successfully,
+   * script_name, file_name, migration_tool), empty when there is none and
+   * for the excluded classes.
+   */
+  evidence: InitEvidence[];
   /** init_service is set when the service is an Init service. */
   init_service: ListedInitService | null;
 }
@@ -317,6 +331,8 @@ export const ListingShape: ObjectShape = object<Listing>([
         ["started", bool],
         ["reason", string],
         ["reason_code", string],
+        ["class", string],
+        ["evidence", strings],
         [
           "init_service",
           nullable(
@@ -422,8 +438,10 @@ export function list(
 
 function listedServices(proj: Project): ListedService[] {
   const init = new Map(proj.initServices.map((s) => [s.name, s]));
+  const classes = new Map(proj.serviceClasses.map((c) => [c.name, c]));
   return proj.services.map((s) => {
     const i = init.get(s.name);
+    const c = classes.get(s.name);
     return {
       name: s.name,
       file: s.definedIn,
@@ -431,6 +449,8 @@ function listedServices(proj: Project): ListedService[] {
       started: startable(s),
       reason: s.notStarted?.reason ?? "",
       reason_code: s.notStarted?.code ?? "",
+      class: c?.class ?? "",
+      evidence: [...(c?.evidence ?? [])],
       init_service:
         i === undefined
           ? null

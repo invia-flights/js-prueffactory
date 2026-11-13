@@ -41,7 +41,7 @@ The code, the Report and this README use a fixed vocabulary.
 | Limitation | Something that was not checked or cannot be known, always with a reason code. |
 | Budget | The maximum wall-clock time of a whole Run, Preparation included. |
 | Service | A container the Run starts for the tests, such as Valkey or Postgres. |
-| Init service | A compose service the Run does not start that prepares a Service the Run does start, for example by migrating its schema, and whose image is the project's own. While the Run does not start it, the Suites that may use that Service are marked `init_service_not_started` and their failed tests are not Gates. _Avoid_: init container, migration container. |
+| Init service | A compose service the Run does not start that prepares a Service the Run does start, for example by migrating its schema, whose image is the project's own and whose command ends by itself: the tool needs evidence for that, and a service whose command is classed `application`, `test_runner` or `not_classified` is never an Init service. While the Run does not start it, the Suites that may use that Service are marked `init_service_not_started` and their failed tests are not Gates. _Avoid_: init container, migration container. |
 
 ## Requirements
 
@@ -199,7 +199,7 @@ js-prueffactory targets Node.js backend services that use npm and Mocha or `node
 | Supported | Reported as `unsupported` |
 |---|---|
 | Node 22, 24 and 26 | other Node majors |
-| npm with `package-lock.json` v2 or v3, or `npm-shrinkwrap.json` | pnpm, Yarn, Bun, Deno, npm workspaces |
+| npm with `package-lock.json` v2 or v3, or `npm-shrinkwrap.json` | pnpm, Yarn, Bun, Deno, and every member of an npm, Yarn or pnpm workspace |
 | Mocha 9 to 12, `node:test`, test scripts that chain them with `&&` | Jest, Vitest, other runners, test scripts that are shell commands |
 | plain JavaScript, CommonJS and ESM | packages that need a build step: Babel, a bundler, or `tsc` that emits output |
 | TypeScript files inside a JavaScript package | TypeScript projects and frontends that need a build |
@@ -209,7 +209,7 @@ Also not supported: more than one Node version per package, registry credentials
 
 ### Packages and Node versions
 
-Every `package.json` outside `node_modules`, Test data and Build output is a package with its own install, Context and Suites. Its package manager comes from its lockfiles and its `packageManager` field.
+Every `package.json` outside `node_modules`, Test data and Build output is a package with its own install, Context and Suites. Its package manager comes from its lockfiles and its `packageManager` field. A member of a workspace is `unsupported` and the reason names the workspace's package manager ("member of the Yarn workspace of …"). A package is a member of a pnpm workspace when the `pnpm-workspace.yaml` of an enclosing folder names it in `packages`, or when its `package.json` has a `workspace:` dependency; one of an npm or Yarn workspace when the `workspaces` field of an enclosing package names it. A `pnpm-workspace.yaml` that is not valid YAML or has no list of globs in `packages` names nothing. A package outside the globs, with its own npm lockfile, stays an npm package.
 
 The first source that answers decides a package's Node version:
 
@@ -243,7 +243,25 @@ A name or a value in a Service's `environment` that holds a NUL byte cannot be h
 
 Other compose services are not started. When a Suite seems to need one, because env files or Test code name it as a host or a test fails with a lookup or connection error for it, the Report adds the Limitation `service_not_started`. That Suite's test failures are then not Gates, `tests.existing` is `partial`, and the exit code is 2 unless another Gate fires.
 
-An **Init service** is a compose service that prepares a Service the Run does start, for example by creating its schema with the project's own image before the tests. The Run does not start it, so tests that need what it prepares fail for a reason of the Run and not of the project. `list-checks` shows which compose services the Run starts and which it does not, and marks the Init services among the latter with the Service each prepares. A compose service is an Init service when the Run does not start it, it `depends_on` a Service the Run does start, and its image is the project's own: the service has a `build:` section, or it names the image of a service that has one or of the service that runs a package's start command, or its command is `npm run <script>`, `npm start` or `node <file>` of a package of the project. The service that runs the start command itself (`npm start`, a `start`, `serve` or `dev` script, the package's main file, or a `build:` service without a command) is the application and never an Init service.
+An **Init service** is a compose service that prepares a Service the Run does start, for example by creating its schema with the project's own image before the tests. The Run does not start it, so tests that need what it prepares fail for a reason of the Run and not of the project. `list-checks` shows which compose services the Run starts and which it does not. For every service the Run does not start it shows the class of its command, and for an Init service the Service it prepares and the evidence, in the table and in the JSON form (`class` and `evidence`).
+
+A compose service is an Init service when all of this holds:
+
+1. The Run does not start it, it `depends_on` a Service the Run does start, and its image is the project's own: the service has a `build:` section, or it names the image of a service that has one or of the service that runs the application, or its command is `npm run <script>` or `node <file>` of a package of the project.
+2. Its command is none of the three excluded classes. An excluded class wins over any evidence.
+3. There is evidence that its command ends by itself, at least one of:
+   - `completed_successfully`: another compose service waits for it with the `depends_on` condition `service_completed_successfully`;
+   - `script_name`: its command is `npm run <script>` and a segment of the script name, split at `:`, `-` and `_`, is `migrate`, `migration`, `migrations`, `seed`, `seeds`, `setup`, `init`, `bootstrap`, `provision`, `fixtures` or `schema`, or the first segment is `db`;
+   - `file_name`: its command is `node <file>` and the file's base name or one of its folders has such a segment;
+   - `migration_tool`: the text of the npm script starts the command line program of knex, Sequelize, Prisma, TypeORM, node-pg-migrate, db-migrate or migrate-mongo.
+
+The excluded classes, with the words `list-checks` shows:
+
+- `application`: `npm start` whether or not the package has a start script, an npm script whose first segment is `start`, `serve`, `dev`, `watch` or `worker` (`start:prod` and `worker-email` too), `node .`, `node <folder>`, `node <file without extension>`, `node --watch`, the package's main file or the file its start script runs, and a service with a `build:` section and no command.
+- `test_runner`: `npm test`, `npm run test` and an npm script whose first segment is `test`.
+- `not_classified`: every command the tool does not read as `npm run <script>` or `node <file>`, among them `sh -c` lines, shell scripts, entrypoint scripts, wait wrappers, `nodemon`, `pm2`, `yarn`, `pnpm` and a service without a command that only names the image of another service. The most common compose shape, `app` with `build: .`, a `nodemon` command and `depends_on: [db]`, is therefore no Init service.
+
+Two more classes appear in the listing: `no_evidence` for a readable command with no evidence that it ends by itself (for example `npm run prepare-data`), and `no_preparation` for a command with evidence of a service that prepares no started Service or whose image is not the project's own. Neither marks anything: failing tests stay Gates. A real Init service with another name is missed this way, and its tests fail as Gates; the evidence lists are closed on purpose, so that a server is never taken for a preparation step.
 
 When the Run does not start an Init service, the Suites that may use the Service it prepares are marked, and they behave like Suites marked `service_not_started`. These are the Suites of every package whose env files or Test code name the prepared Service as a host (the same search as for `service_not_started`, which also reads a host behind credentials such as `postgres://user:secret@postgres:5432/db`), or, when no package does, every Suite of every package, since every Suite gets every Service the Run starts. In a marked Suite:
 
@@ -572,6 +590,7 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 | Size of the project that a Run copies (Snapshot), `node_modules` and `.git` not counted | 4 GiB |
 | Lockfile and `package.json` read on the host | 16 MiB each |
 | YAML or JSON file read to find targets | 16 MiB |
+| `pnpm-workspace.yaml` read to find the members of a pnpm workspace (a package below a larger one gets the Limitation `files_too_large_to_read`) | 1 MiB |
 | Output of one container, per stream (stdout and stderr) | 32 MiB |
 | Nesting of a YAML or JSON file that a Check converts or walks | 1,000 levels |
 | Test event file of a Suite run, read by `tests.existing` and the repeat runs | 256 MiB |
