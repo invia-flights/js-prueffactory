@@ -4541,26 +4541,6 @@
       "stderr": "reportcheck: /report_completeness/redaction/count: minimum: got -∞, want 0\n"
     },
     {
-      "name": "benchmark-pass benchmark.score = 1.0",
-      "base": "benchmark-pass",
-      "jsonOnly": false,
-      "ops": [
-        {
-          "op": "splice",
-          "file": "report.json",
-          "start": 4141,
-          "end": 4145,
-          "new": "1.0"
-        }
-      ],
-      "problems": [
-        "benchmark area contributions add up to 80.6, not to the score 1.0"
-      ],
-      "exitCode": 1,
-      "stdout": "",
-      "stderr": "reportcheck: benchmark area contributions add up to 80.6, not to the score 1.0\n"
-    },
-    {
       "name": "benchmark-pass benchmark.score = 1e400",
       "base": "benchmark-pass",
       "jsonOnly": false,
@@ -4659,26 +4639,6 @@
       "exitCode": 1,
       "stdout": "",
       "stderr": "reportcheck: /benchmark/range/low: minimum: got -∞, want 0\nreportcheck: /benchmark/range: got object, want null\n"
-    },
-    {
-      "name": "benchmark-pass benchmark.range.high = 1.0",
-      "base": "benchmark-pass",
-      "jsonOnly": false,
-      "ops": [
-        {
-          "op": "splice",
-          "file": "report.json",
-          "start": 4195,
-          "end": 4199,
-          "new": "1.0"
-        }
-      ],
-      "problems": [
-        "benchmark range 80.6 to 1 is not inside 0 to 100 or is upside down"
-      ],
-      "exitCode": 1,
-      "stdout": "",
-      "stderr": "reportcheck: benchmark range 80.6 to 1 is not inside 0 to 100 or is upside down\n"
     },
     {
       "name": "benchmark-pass benchmark.range.high = 1e400",
@@ -4783,24 +4743,6 @@
       "stderr": "reportcheck: /benchmark/areas/0/weight: minimum: got -∞, want 0\n"
     },
     {
-      "name": "benchmark-pass benchmark.areas.score = 1.0",
-      "base": "benchmark-pass",
-      "jsonOnly": false,
-      "ops": [
-        {
-          "op": "splice",
-          "file": "report.json",
-          "start": 4339,
-          "end": 4343,
-          "new": "1.0"
-        }
-      ],
-      "problems": null,
-      "exitCode": 0,
-      "stdout": "",
-      "stderr": ""
-    },
-    {
       "name": "benchmark-pass benchmark.areas.score = 1e400",
       "base": "benchmark-pass",
       "jsonOnly": false,
@@ -4899,24 +4841,6 @@
       "exitCode": 1,
       "stdout": "",
       "stderr": "reportcheck: /benchmark/areas/0/range/low: minimum: got -∞, want 0\nreportcheck: /benchmark/areas/0/range: got object, want null\n"
-    },
-    {
-      "name": "benchmark-pass benchmark.areas.range.high = 1.0",
-      "base": "benchmark-pass",
-      "jsonOnly": false,
-      "ops": [
-        {
-          "op": "splice",
-          "file": "report.json",
-          "start": 4405,
-          "end": 4409,
-          "new": "1.0"
-        }
-      ],
-      "problems": null,
-      "exitCode": 0,
-      "stdout": "",
-      "stderr": ""
     },
     {
       "name": "benchmark-pass benchmark.areas.range.high = 1e400",

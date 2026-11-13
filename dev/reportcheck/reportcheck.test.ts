@@ -109,6 +109,78 @@ describe("the file hash of a location", () => {
   }
 });
 
+// Spec 20 (finding S1): the checker rejects a score, or the score of an area,
+// that lies outside its range. The Go build accepted a changed score of an
+// area and rejected a changed score or range only for other reasons, so the
+// four oracle cases of this kind were dropped from the oracle and are stated
+// here with the messages of this build.
+describe("a score outside its range is rejected", () => {
+  function changed(
+    t: TestContext,
+    change: (b: BenchmarkDoc) => void,
+  ): string[] {
+    const dir = join(tempDir(t), "run");
+    cpSync(join(golden, "benchmark-pass"), dir, { recursive: true });
+    const file = join(dir, "report.json");
+    const doc = JSON.parse(readFileSync(file, "utf8")) as {
+      benchmark: BenchmarkDoc;
+    };
+    change(doc.benchmark);
+    writeFileSync(file, JSON.stringify(doc, null, 2));
+    return check(dir);
+  }
+  interface BenchmarkDoc {
+    score: number;
+    range: { low: number; high: number };
+    areas: { score: number; range: { low: number; high: number } }[];
+  }
+
+  test("the golden Report is accepted", (t) => {
+    assert.deepEqual(
+      changed(t, () => undefined),
+      [],
+    );
+  });
+  test("a changed score", (t) => {
+    const problems = changed(t, (b) => {
+      b.score = 1;
+    });
+    assert.deepEqual(problems, [
+      "benchmark score 1.0 is outside its range 80.6 to 80.6",
+      "benchmark area contributions add up to 80.6, not to the score 1.0",
+    ]);
+  });
+  test("a changed end of the range", (t) => {
+    const problems = changed(t, (b) => {
+      b.range.high = 1;
+    });
+    assert.deepEqual(problems, [
+      "benchmark range 80.6 to 1 is not inside 0 to 100 or is upside down",
+      "benchmark score 80.6 is outside its range 80.6 to 1.0",
+    ]);
+  });
+  test("a changed score of an area", (t) => {
+    const problems = changed(t, (b) => {
+      const a = b.areas[0];
+      assert.ok(a);
+      a.score = 1;
+    });
+    assert.deepEqual(problems, [
+      "benchmark area tests score 1.0 is outside its range 87.5 to 87.5",
+    ]);
+  });
+  test("a changed end of the range of an area", (t) => {
+    const problems = changed(t, (b) => {
+      const a = b.areas[0];
+      assert.ok(a);
+      a.range.high = 1;
+    });
+    assert.deepEqual(problems, [
+      "benchmark area tests score 87.5 is outside its range 87.5 to 1.0",
+    ]);
+  });
+});
+
 class Capture extends Writable {
   text = "";
   override _write(
