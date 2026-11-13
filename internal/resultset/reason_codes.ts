@@ -89,6 +89,7 @@ export const reasonCodes = [
   "no_lockfile",
   "no_snapshot",
   "no_tests",
+  "node_version_not_understood",
   "node_version_unsupported",
   "npm_failed",
   "npm_ls_failed",
