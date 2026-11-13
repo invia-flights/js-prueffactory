@@ -1,0 +1,6 @@
+name: web
+{% if production %}
+replicas: 3
+{% else %}
+replicas: 1
+{% endif %}

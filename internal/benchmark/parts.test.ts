@@ -169,6 +169,22 @@ describe("count-based parts score from their own x50", () => {
       want: 100,
     },
     {
+      // Spec 19, P16: a YAML file that fails at a template marker is a doubt.
+      name: "structured files: a templated-yaml warning does not count",
+      part: "structured_files",
+      build: (p) => {
+        p.add(
+          "artifacts.structured",
+          "templated-yaml",
+          false,
+          atPath("deploy/app.yaml"),
+        );
+      },
+      raw: 0,
+      nEff: 0,
+      want: 100,
+    },
+    {
       name: "openapi: two structural errors of one rule, style hits ignored",
       part: "openapi",
       build: (p) => {

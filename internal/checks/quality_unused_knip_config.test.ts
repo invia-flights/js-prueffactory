@@ -5,6 +5,7 @@ import {
   hasOwnKnipConfig,
   knipConfigWithEntries,
   knipSecondRunConfig,
+  ownKnipConfig,
 } from "./quality_unused_knip_config.ts";
 import { interpretKnip } from "./quality_unused.ts";
 import {
@@ -133,4 +134,37 @@ void test("with the project's own Knip config unused-file findings of Mocha-load
 void test("without a Knip config there is no Limitation about Mocha-loaded files", (t) => {
   const res = interpretKnip(mochaKnipInput(t), Buffer.from(knipMochaOutput));
   assert.deepEqual(res.limitations ?? [], []);
+});
+
+void test("the file that holds the Knip config is the one Knip tries first, or package.json", (t) => {
+  const first = mochaKnipInput(t, (dir) => {
+    writeFile(dir, "knip.config.js", "module.exports = {};");
+    writeFile(dir, ".knip.json", "{}");
+    writeFile(dir, "package.json", `{"name":"x","knip":{}}`);
+  });
+  assert.equal(ownKnipConfig(first), ".knip.json");
+  const keyed = mochaKnipInput(t, (dir) => {
+    writeFile(dir, "package.json", `{"name":"x","knip":{"entry":["a.js"]}}`);
+  });
+  assert.equal(ownKnipConfig(keyed), "package.json");
+  assert.equal(ownKnipConfig(mochaKnipInput(t)), undefined);
+});
+
+void test("the Limitation project_knip_config_used names the config file with the fixed text", (t) => {
+  const res = interpretKnip(
+    mochaKnipInput(t, (dir) => {
+      writeFile(dir, "knip.jsonc", "{}");
+    }),
+    Buffer.from(`{"issues":[]}`),
+  );
+  assert.deepEqual(
+    (res.limitations ?? []).map((l) => [l.reason_code, l.check_id, l.message]),
+    [
+      [
+        "project_knip_config_used",
+        "quality.unused",
+        "Knip used the project's own configuration `knip.jsonc`. Files, exports and dependencies that it ignores are not reported.",
+      ],
+    ],
+  );
 });
