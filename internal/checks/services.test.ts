@@ -37,6 +37,7 @@ function service(fields: Partial<ComposeService>): ComposeService {
     command: null,
     entrypoint: null,
     dependsOn: [],
+    waitsForCompletion: [],
     ...fields,
   };
 }

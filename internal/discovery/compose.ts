@@ -66,6 +66,11 @@ export interface ComposeService {
   // dependsOn names the services this one waits for (`depends_on`, in list
   // or map form, merged over the files), sorted.
   dependsOn: string[];
+  // waitsForCompletion names the services this one waits for until they have
+  // ended with exit code 0 (`depends_on` with the condition
+  // `service_completed_successfully`, map form only), sorted. They are among
+  // dependsOn.
+  waitsForCompletion: string[];
 }
 
 // ComposeCommand is a `command` or `entrypoint` of a compose service. text is
@@ -217,6 +222,7 @@ export function readCompose(
           command: null,
           entrypoint: null,
           dependsOn: new Set(),
+          waitsForCompletion: new Set(),
           env: new Map(),
         };
         merged.set(svc, m);
@@ -230,6 +236,9 @@ export function readCompose(
       m.command = composeCommand(def.command) ?? m.command;
       m.entrypoint = composeCommand(def.entrypoint) ?? m.entrypoint;
       for (const d of dependencyNames(def.depends_on)) m.dependsOn.add(d);
+      for (const d of completionDependencies(def.depends_on)) {
+        m.waitsForCompletion.add(d);
+      }
       mergeEnvironment(m.env, def.environment);
     }
   }
@@ -295,6 +304,7 @@ interface RawService {
   command: ComposeCommand | null;
   entrypoint: ComposeCommand | null;
   dependsOn: Set<string>;
+  waitsForCompletion: Set<string>;
   env: Map<string, EnvValue>;
 }
 
@@ -333,6 +343,23 @@ function dependencyNames(section: unknown): string[] {
     return [...(section as Map<string, unknown>).keys()];
   }
   return [];
+}
+
+const completed = "service_completed_successfully";
+
+// completionDependencies lists the services a `depends_on` section waits for
+// with the condition `service_completed_successfully`. Only the map form has
+// conditions.
+function completionDependencies(section: unknown): string[] {
+  if (!(section instanceof Map) || section instanceof yaml.AnyMap) return [];
+  const out: string[] = [];
+  for (const [name, value] of section as Map<string, unknown>) {
+    if (!(value instanceof Map) || value instanceof yaml.AnyMap) continue;
+    if ((value as Map<string, unknown>).get("condition") === completed) {
+      out.push(name);
+    }
+  }
+  return out;
 }
 
 // mergeEnvironment adds the entries of an `environment` section, in map or
@@ -408,6 +435,7 @@ function resolveService(
     command: m.command,
     entrypoint: m.entrypoint,
     dependsOn: sortStrings([...m.dependsOn]),
+    waitsForCompletion: sortStrings([...m.waitsForCompletion]),
   };
   const notStarted = (code: string, reason: string): ComposeService => {
     s.notStarted = { code, reason };

@@ -1,0 +1,13 @@
+{
+  "name": "mocked-file-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: its hooks mock the file system the way mock-fs does, and one test fails while the mock is active, so tests.existing reports one Gate Finding.",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "mocha"
+  },
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}

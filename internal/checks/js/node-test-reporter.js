@@ -2,10 +2,18 @@
 
 // js-prueffactory's node:test reporter. `node --test` loads it with
 // --test-reporter, and it learns where to write from the JSPF_EVENTS
-// environment variable, the same one the Mocha reporter reads.
+// environment variable, the same one the Mocha reporter reads. It reads
+// JSPF_EVENTS and JSPF_END_MARKER once, when it loads, and never again.
 //
 // It appends one JSON event per line and writes each line before it returns,
-// so the results survive a crash or a timeout. The format is internal; the Go
+// so the results survive a crash or a timeout. A write that fails, as it does
+// while the project's hooks mock the file system, does not lose the event: the
+// line waits in a queue in memory (at most 16 MiB; an event that would grow it
+// further is dropped), and the queue is written, in order, before every later
+// event, before the end event and when the process exits. An event that cannot
+// be turned into a line, because its error cannot be read, is replaced by a
+// minimal event with the test's outcome and the note that its details were
+// lost. The format is internal; the Go
 // side (test_events.go) is its only reader, and it is the format of the Mocha
 // reporter (mocha-reporter.js). Events:
 //
@@ -35,20 +43,114 @@ const util = require("util");
 
 const MAX_TEXT = 16384;
 
+const MAX_QUEUE = 16 * 1024 * 1024;
+
+// The settings of the run, read once. A project that runs in this process
+// (node --test-isolation=none) can assign a new object to process.env, and
+// that must not hide the end of the run.
+const eventsPath = process.env.JSPF_EVENTS || "";
+const endMarker = process.env.JSPF_END_MARKER || "";
+
 let fd = -1;
-try {
-  if (process.env.JSPF_EVENTS) fd = fs.openSync(process.env.JSPF_EVENTS, "a");
-} catch {
-  fd = -1;
+function openEvents() {
+  if (fd >= 0 || eventsPath === "") return;
+  try {
+    fd = fs.openSync(eventsPath, "a");
+  } catch {
+    fd = -1;
+  }
+}
+openEvents();
+
+// The lines that could not be written yet, in order, and their size in bytes.
+let queue = [];
+let queuedBytes = 0;
+
+// flush writes the queue, in order, up to the first write that fails. It says
+// whether the queue is empty now.
+function flush() {
+  openEvents();
+  if (fd < 0) return queue.length === 0;
+  let written = 0;
+  try {
+    while (written < queue.length) {
+      fs.writeSync(fd, queue[written]);
+      queuedBytes -= Buffer.byteLength(queue[written]);
+      written++;
+    }
+  } catch {
+    // The file system may be mocked at this moment; the next event tries again.
+  }
+  queue = queue.slice(written);
+  return queue.length === 0;
 }
 
-function emit(event) {
-  if (fd < 0) return;
-  try {
-    fs.writeSync(fd, JSON.stringify(event) + "\n");
-  } catch {
-    // A full disk must not turn into a test failure.
+// write puts one line into the file after everything that came before it. When
+// that fails the line joins the queue, unless the queue is full: only the end
+// event, which is small and which tells the reader that the run finished,
+// is always kept.
+function write(line, essential) {
+  if (flush() && fd >= 0) {
+    try {
+      fs.writeSync(fd, line);
+      return;
+    } catch {
+      // A full disk or a mock must not turn into a test failure.
+    }
   }
+  const bytes = Buffer.byteLength(line);
+  if (!essential && queuedBytes + bytes > MAX_QUEUE) return;
+  queue.push(line);
+  queuedBytes += bytes;
+}
+
+// emit writes the event that build returns. When build or JSON.stringify
+// throws, because an error is not what node promises, the event that lost
+// returns is written instead, and none when that fails too.
+function emit(build, lost, essential) {
+  if (eventsPath === "") return;
+  let line;
+  try {
+    line = JSON.stringify(build()) + "\n";
+  } catch {
+    try {
+      if (lost) line = JSON.stringify(lost()) + "\n";
+    } catch {
+      line = undefined;
+    }
+  }
+  if (line !== undefined) write(line, essential);
+}
+
+if (eventsPath !== "") {
+  process.on("exit", () => {
+    try {
+      flush();
+    } catch {
+      // Nothing is left to report to at this point.
+    }
+  });
+}
+
+// safe is what fn returns, or fallback when fn throws.
+function safe(fn, fallback) {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+}
+
+// lostError is the error of an event whose details could not be read.
+function lostError(what) {
+  return {
+    name: "Error",
+    message:
+      "The details of this " +
+      what +
+      " were lost: the reporter could not read them.",
+    stack: "",
+  };
 }
 
 // cap cuts a text to MAX_TEXT UTF-16 code units, the limit of one test title,
@@ -177,32 +279,60 @@ async function* JspfReporter(source) {
     stack.length = data.nesting || 0;
     stack[data.nesting || 0] = data.name;
     if (kinds.get(keyOf(data)) === "suite") return;
-    emit(Object.assign({ ev: "found" }, describe(data)));
+    emit(
+      () => Object.assign({ ev: "found" }, describe(data)),
+      () => ({
+        ev: "found",
+        file: safe(() => absolute(data.file), ""),
+        title: safe(() => cap(data.name), ""),
+        fullTitle: "",
+        suitePath: [],
+      }),
+    );
   }
 
   function fileResult(data, details) {
     const failure = details.error;
     // The tests of the file carry their own failures.
     if (!failure || failure.failureType === "subtestsFailed") return;
-    emit({
-      ev: "file_fail",
-      file: absolute(data.file),
-      err: serializeError(failure),
-      text: cap(stderrOf.get(absolute(data.file)) || ""),
-    });
+    emit(
+      () => ({
+        ev: "file_fail",
+        file: absolute(data.file),
+        err: serializeError(failure),
+        text: cap(stderrOf.get(absolute(data.file)) || ""),
+      }),
+      () => ({
+        ev: "file_fail",
+        file: safe(() => absolute(data.file), ""),
+        err: lostError("failure"),
+        text: "",
+      }),
+    );
   }
 
   function hookFailure(data, failure, scopePath) {
-    const type = hookTypeOf(failure.message);
-    emit({
-      ev: "hook_fail",
-      title: type ? `"${type}" hook` : "hook",
-      hookType: type,
-      scope: scopePath.length ? cap(scopePath.join(" ")) : "{root}",
-      scopePath: scopePath.map(cap),
-      file: absolute(data.file),
-      err: serializeError(failure),
-    });
+    const type = safe(() => hookTypeOf(failure.message), "");
+    emit(
+      () => ({
+        ev: "hook_fail",
+        title: type ? `"${type}" hook` : "hook",
+        hookType: type,
+        scope: scopePath.length ? cap(scopePath.join(" ")) : "{root}",
+        scopePath: scopePath.map(cap),
+        file: absolute(data.file),
+        err: serializeError(failure),
+      }),
+      () => ({
+        ev: "hook_fail",
+        title: type ? `"${type}" hook` : "hook",
+        hookType: type,
+        scope: "",
+        scopePath: [],
+        file: safe(() => absolute(data.file), ""),
+        err: lostError("hook failure"),
+      }),
+    );
     return type;
   }
 
@@ -220,17 +350,27 @@ async function* JspfReporter(source) {
       return;
     }
     const info = describe(data);
-    const result = (outcome, err) =>
+    // The error is read inside the event, so that one that cannot be read
+    // costs the details of one test and no more.
+    const result = (outcome, errorOf) =>
       emit(
-        Object.assign(
-          {
+        () =>
+          Object.assign(
+            {
+              ev: "result",
+              outcome,
+              duration: Math.round(details.duration_ms || 0),
+              err: errorOf ? serializeError(errorOf) : null,
+            },
+            info,
+          ),
+        () =>
+          Object.assign({}, info, {
             ev: "result",
             outcome,
-            duration: Math.round(details.duration_ms || 0),
-            err,
-          },
-          info,
-        ),
+            duration: 0,
+            err: errorOf ? lostError("failure") : null,
+          }),
       );
     if (passed) {
       result(data.skip ? "skipped" : data.todo ? "todo" : "passed", null);
@@ -244,15 +384,11 @@ async function* JspfReporter(source) {
         const type = hookFailure(data, failure, info.suitePath);
         // A test whose beforeEach failed never ran. One whose afterEach
         // failed did run, and node counts it as failed.
-        if (type === "afterEach" || type === "after")
-          result("failed", serializeError(failure));
+        if (type === "afterEach" || type === "after") result("failed", failure);
         return;
       }
       default:
-        result(
-          data.skip ? "skipped" : data.todo ? "todo" : "failed",
-          serializeError(failure),
-        );
+        result(data.skip ? "skipped" : data.todo ? "todo" : "failed", failure);
     }
   }
 
@@ -294,14 +430,20 @@ async function* JspfReporter(source) {
   } finally {
     // No list of open resources: every test file runs in its own process, and
     // this one is only the parent.
-    emit({ ev: "end" });
-    try {
+    emit(() => ({ ev: "end" }), undefined, true);
+    if (endMarker !== "") {
       // Tells the Go side that all results are written: from now on the
       // process has a grace period to exit.
-      if (process.env.JSPF_END_MARKER)
-        fs.writeSync(2, process.env.JSPF_END_MARKER + "\n");
-    } catch {
-      // The grace period is a safeguard and must not turn into a failure.
+      try {
+        fs.writeSync(2, endMarker + "\n");
+      } catch {
+        try {
+          // A mocked file system refuses the write above; the stream may not.
+          process.stderr.write(endMarker + "\n");
+        } catch {
+          // The grace period is a safeguard and must not turn into a failure.
+        }
+      }
     }
   }
 }
