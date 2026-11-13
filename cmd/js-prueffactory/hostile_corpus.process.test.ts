@@ -23,7 +23,10 @@ import {
   rowOf,
 } from "../../internal/cli/listchecks.testutil.ts";
 import { standInEnv } from "../../internal/cli/standin_run.testutil.ts";
-import { standInDocker } from "../../internal/testkit/docker.testutil.ts";
+import {
+  type ContainerAnswer,
+  standInDocker,
+} from "../../internal/testkit/docker.testutil.ts";
 import { startProgram } from "../../internal/testkit/process.testutil.ts";
 import { assertNoTrustedTextRepair } from "../../internal/testkit/trusted_text.testutil.ts";
 import {
@@ -464,12 +467,65 @@ interface RunCase {
   readonly folder?: string;
   /** only is the Selection of the Run. */
   readonly only: string;
+  /** containers are the answers of the stand-in docker for a Check that runs a tool. */
+  readonly containers?: readonly ContainerAnswer[];
   /** check asserts the Limitations of the Report and the run ID. */
-  readonly check: (report: {
-    run: { id: string };
-    limitations: { reason_code: string; path: string; message: string }[];
-  }) => void;
+  readonly check: (report: RunReport) => void;
 }
+
+/** RunReport is what a RunCase reads of the Report. */
+interface RunReport {
+  run: { id: string };
+  limitations: { reason_code: string; path: string; message: string }[];
+  checks: {
+    check_id: string;
+    status: string;
+    reason_code: string | null;
+    gate: number;
+  }[];
+  findings: { rule_id: string | null; check_id: string }[];
+}
+
+/** executionOf is the one execution of the Check in the Report. */
+function executionOf(
+  report: RunReport,
+  id: string,
+): RunReport["checks"][number] {
+  const found = report.checks.filter((c) => c.check_id === id);
+  assert.equal(found.length, 1, JSON.stringify(report.checks));
+  const [only] = found;
+  assert.ok(only);
+  return only;
+}
+
+/** eslintAnswering are the containers of lint.existing for ESLint 9 that lints and finds nothing. */
+const eslintAnswering: readonly ContainerAnswer[] = [
+  {
+    match: { cmd: "node_modules/eslint/package.json" },
+    stdout: "9.39.5\n",
+  },
+  { match: { cmd: "eslint.js --format json" }, exit: 0 },
+  {
+    match: { mount: "/jspf-lint:ro" },
+    files: { "/jspf-lint/eslint.json": "[]" },
+  },
+];
+
+/** callingEachOther is n scripts, each of which runs the next `calls` scripts. */
+function callingEachOther(n: number, calls: number): Record<string, string> {
+  const scripts: Record<string, string> = {};
+  for (let i = 0; i < n; i++) {
+    scripts[`s${String(i)}`] = Array.from(
+      { length: calls },
+      (_, k) => `npm run s${String((i + k + 1) % n)}`,
+    ).join(" && ");
+  }
+  return scripts;
+}
+
+/** jsonFileOf is a JSON file of about the given size made of `piece` over and over. */
+const repeated = (piece: string, bytes: number): string =>
+  piece.repeat(Math.ceil(bytes / piece.length));
 
 const runs: readonly RunCase[] = [
   {
@@ -527,6 +583,153 @@ const runs: readonly RunCase[] = [
     },
   },
   {
+    name: "L3: a Run on a package of 3,000 scripts that call each other densely reads them within a budget and says when it did not decide",
+    files: {
+      "package.json": JSON.stringify({
+        name: "demo",
+        version: "1.0.0",
+        scripts: callingEachOther(3000, 12),
+        devDependencies: { eslint: "^9.39.0" },
+      }),
+      ".eslintrc.json": "{}\n",
+    },
+    only: "lint.existing",
+    containers: eslintAnswering,
+    check: (report) => {
+      assert.equal(executionOf(report, "lint.existing").status, "completed");
+      assert.deepEqual(
+        report.limitations.map((l) => l.reason_code),
+        ["eslint_legacy_mode_not_decided"],
+      );
+    },
+  },
+  {
+    name: "P2: a 15 MiB .mocharc.json of comment lines is read as JSON with comments",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      ".mocharc.json": `{\n${repeated('// "x" /* \n', 15 << 20)}"spec": "t"}\n`,
+    },
+    only: "artifacts.structured",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "artifacts.structured").status,
+        "completed",
+      );
+      assert.deepEqual(report.findings, []);
+    },
+  },
+  {
+    name: "P2: a 15 MiB .mocharc.json of comment openers that are never closed names its parse error and stops",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "docs/.mocharc.json": `{"a": 1}\n${repeated("/* /* /* ", 15 << 20)}`,
+    },
+    only: "artifacts.structured",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "artifacts.structured").status,
+        "completed",
+      );
+      assert.equal(report.findings.length, 1, JSON.stringify(report.findings));
+    },
+  },
+  {
+    name: "P2: a .mocharc.json that nests 5,000 levels around comments and strings full of comment openers",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "docs/.mocharc.json": `${'[/* "x" */ "/*", // ]\n'.repeat(5000)}0${"]".repeat(5000)}`,
+    },
+    only: "artifacts.structured",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "artifacts.structured").status,
+        "completed",
+      );
+    },
+  },
+  {
+    name: "P2: a 15 MiB shared tsconfig base whose strings are full of comment openers is read for its compilerOptions",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      // The leading comment makes it more than strict JSON, so the Check reads
+      // its content for a top-level compilerOptions.
+      "tools/base.json": `// shared\n{"compilerOptions": {}, "x": "${repeated('/* // \\"', 15 << 20)}"}\n`,
+    },
+    only: "artifacts.structured",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "artifacts.structured").status,
+        "completed",
+      );
+      assert.deepEqual(report.findings, []);
+    },
+  },
+  {
+    name: "P2: a shared tsconfig base nested 5,000 levels around comments is read for its compilerOptions",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "tools/base.json": `// shared\n{"compilerOptions": {}, "x": ${'[/* "x" */ "/*", // ]\n'.repeat(5000)}0${"]".repeat(5000)}}\n`,
+    },
+    only: "artifacts.structured",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "artifacts.structured").status,
+        "completed",
+      );
+    },
+  },
+  {
+    name: "P4: a .gitlab-ci.yml of 20,000 documents reads two at most and counts the rest",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      ".gitlab-ci.yml": `build:\n  script: make\n${"---\nb: 1\n".repeat(20_000)}`,
+    },
+    only: "repository.gitlab-ci",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "repository.gitlab-ci").status,
+        "completed",
+      );
+      const l = report.limitations.filter(
+        (x) => x.reason_code === "gitlab_ci_documents_ignored",
+      );
+      assert.equal(l.length, 1, JSON.stringify(report.limitations));
+      assert.ok(
+        l[0]?.message.startsWith("20000 YAML documents"),
+        l[0]?.message,
+      );
+    },
+  },
+  {
+    name: "P4: a .gitlab-ci.yml whose aliases expand without end is named in a Finding and read no further",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      ".gitlab-ci.yml": aliasBomb().replace(
+        "services:\n  web:\n    image: redis:7\n    command: *a9\n",
+        "build:\n  script: *a9\n",
+      ),
+    },
+    only: "repository.gitlab-ci",
+    check: (report) => {
+      assert.equal(
+        executionOf(report, "repository.gitlab-ci").status,
+        "completed",
+      );
+      assert.equal(report.findings.length, 1, JSON.stringify(report.findings));
+    },
+  },
+  {
+    name: "P4: a .gitlab-ci.yml whose one document is nested 5,000 levels",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      ".gitlab-ci.yml": `build:\n  script: make\n  variables: ${brackets(5000)}\n`,
+    },
+    only: "repository.gitlab-ci",
+    check: (report) => {
+      assert.ok(executionOf(report, "repository.gitlab-ci").status.length > 0);
+    },
+  },
+  {
     name: "C6: a Run on a project in a folder with a 240-letter name has a run ID of at most 62 characters",
     files: { "package.json": JSON.stringify({ name: "demo" }) },
     folder: "p".repeat(240),
@@ -544,7 +747,7 @@ describe(
     for (const h of runs) {
       test(h.name, async (t) => {
         const dir = writeProject(t, h);
-        const docker = standInDocker(t, {});
+        const docker = standInDocker(t, { containers: h.containers ?? [] });
         const program = startProgram(t, {
           args: ["test", dir, "--only", h.only],
           env: standInEnv(t, docker, tempDir(t)),
@@ -560,7 +763,20 @@ describe(
         assert.deepEqual(check(reportDir), []);
         const report = JSON.parse(
           readFileSync(join(reportDir, "report.json"), "utf8"),
-        ) as Parameters<RunCase["check"]>[0];
+        ) as RunReport;
+        console.log(
+          h.name,
+          JSON.stringify({
+            f: report.findings.map((x) => [x.rule_id]),
+            l: report.limitations.map((x) => [
+              x.reason_code,
+              x.message.slice(0, 160),
+            ]),
+            c: report.checks
+              .filter((c) => c.check_id === h.only.split(",")[0])
+              .map((c) => [c.status, c.reason_code]),
+          }),
+        );
         assertNoTrustedTextRepair(report, r.stderr);
         h.check(report);
       });
