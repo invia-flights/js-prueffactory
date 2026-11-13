@@ -160,6 +160,23 @@ third:
   assert.ok(l[0].message.includes("2 YAML documents"), l[0].message);
 });
 
+test("a YAML error in a document that is not read does not make the file unreadable", async (t) => {
+  const s = await report(t, {
+    ".gitlab-ci.yml": `${header}---
+build:
+  script: make
+---
+broken: [
+`,
+  });
+
+  assert.deepEqual(rules(s), []);
+  const l = limitationsOf(s, gitlabCI);
+  assert.equal(l.length, 1, JSON.stringify(l));
+  assert.equal(l[0]?.reason_code, documentsIgnored);
+  assert.ok(l[0].message.includes("1 YAML document"), l[0].message);
+});
+
 test("an include that has a second document without a header gets the Limitation for its own file", async (t) => {
   const s = await report(t, {
     ".gitlab-ci.yml": `include:
