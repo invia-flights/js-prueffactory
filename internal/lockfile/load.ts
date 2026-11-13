@@ -65,6 +65,19 @@ export function lockfileNotRegular(name: string): Unsupported {
   };
 }
 
+// lockfileVersionUnsupported is what a Check says about a lockfile of a
+// version other than 2 or 3. Discovery and the Checks use the same words, so
+// list-checks shows what the Run gives.
+export function lockfileVersionUnsupported(
+  name: string,
+  err: UnsupportedVersionError,
+): Unsupported {
+  return {
+    code: "lockfile_version_unsupported",
+    reason: `${name}: ${err.message}`,
+  };
+}
+
 // load reads the package.json and the npm lockfile of the package at
 // packagePath (relative to root, the Snapshot; the root itself by default).
 // Both reads go through the guarded reader of root.
@@ -106,10 +119,7 @@ export function load(root: string, packagePath = "."): Loaded {
     } else if (err === errNotRegular) {
       l.unsupported ??= lockfileNotRegular(l.npmLockfile);
     } else if (err instanceof UnsupportedVersionError) {
-      l.unsupported ??= {
-        code: "lockfile_version_unsupported",
-        reason: `${l.npmLockfile}: ${err.message}`,
-      };
+      l.unsupported ??= lockfileVersionUnsupported(l.npmLockfile, err);
     } else {
       l.lockErr = asError(err);
       l.unsupported ??= {
