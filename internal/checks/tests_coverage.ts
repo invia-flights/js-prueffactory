@@ -33,6 +33,7 @@ import {
   coverageFilesFile,
   coverageMount,
   coverageSummaryFile,
+  repeatCoverageConfig,
   suiteCoverageConfig,
   wrapWithC8,
 } from "./tests_coverage_config.ts";
@@ -212,6 +213,9 @@ export function addCoverage(
   input: Input,
   spec: ContainerSpec,
 ): [ContainerSpec, CoverageRun | null] {
+  if (input.repeat !== null) {
+    return [addRepeatC8(input, spec), null];
+  }
   if (!wantsCoverage(input)) {
     return [spec, null];
   }
@@ -256,6 +260,39 @@ export function addCoverage(
     },
     { unavailable: "", unavailableCode: "", summary: null, perFile: null },
   ];
+}
+
+/**
+ * addRepeatC8 gives a Repeat run the first run's wrapper, without the report
+ * step: the same c8 around the same command, with its raw coverage left in
+ * the container. When the first run could not have c8 (no toolset volume, no
+ * package), the Repeat run has none either.
+ */
+function addRepeatC8(input: Input, spec: ContainerSpec): ContainerSpec {
+  const pkg = input.context.package;
+  if (
+    input.repeat?.underCoverage !== true ||
+    input.toolsetVolume === "" ||
+    pkg === null
+  ) {
+    return spec;
+  }
+  return {
+    ...spec,
+    cmd: wrapWithC8(spec.cmd ?? []),
+    mounts: [
+      ...(spec.mounts ?? []),
+      { volume: input.toolsetVolume, path: MountPath, readOnly: true },
+    ],
+    files: [
+      ...(spec.files ?? []),
+      {
+        path: c8ConfigPath,
+        mode: 0o644,
+        content: repeatCoverageConfig(input.project, pkg),
+      },
+    ],
+  };
 }
 
 /**

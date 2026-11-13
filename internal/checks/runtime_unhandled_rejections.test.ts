@@ -181,7 +181,7 @@ test("a test that passed normally and fails in the strict run is one likely warn
   );
   assert.equal(
     f.message,
-    "The test `add adds` passed in the normal run and failed with --unhandled-rejections=strict. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. Await the promise, return it or give it a catch handler, then run the test again.",
+    "The test `add adds` passed in the normal run and failed with --unhandled-rejections=strict. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. The strict run is a run of this Check with that flag of its own: it has no c8 wrapper and none of the warning flags of runtime.warnings. Await the promise, return it or give it a catch handler, then run the test again.",
   );
   assert.equal(f.evidence.length, 2);
   assert.equal(f.evidence[0]?.text, "connection refused");
@@ -520,7 +520,7 @@ test("a crash that the first run had too is not blamed on the flag", async (t) =
 
 // --- limits and failures ---
 
-test("a strict run that times out makes the execution partial and keeps the Findings it has", async (t) => {
+test("a strict run that times out is left out and makes the execution partial, with no Finding from it", async (t) => {
   const input = rejectionsInput(t);
   input.limits = limitsOf({ suiteRunMs: 20 });
   input.selection = selectionWithout(testsFlakyID);
@@ -536,15 +536,17 @@ test("a strict run that times out makes the execution partial and keeps the Find
   const res = await run(input);
 
   assert.equal(res.status, StatusPartial);
-  assert.equal(res.reasonCode, "repeat_run_timed_out");
+  assert.equal(res.reasonCode, "repeat_run_incomplete");
   assert.equal(res.keepsStatus, true);
-  const fs = rejectionFindingsOf(res);
-  assert.equal(
-    fs.length,
-    1,
-    `the test that failed before the limit is kept, the one never reached is not: ${JSON.stringify(res.findings)}`,
+  assert.match(
+    res.reason ?? "",
+    /^Run 2 of the suite `scripts\.test` is left out: it ran into its time limit of 20ms\./,
   );
-  assert.ok(fs[0]?.title.includes("add adds"), fs[0]?.title);
+  assert.deepEqual(
+    rejectionFindingsOf(res),
+    [],
+    "the test that failed before the limit is not reported: the run did not reach its end",
+  );
 });
 
 test("a cancelled strict run leaves the status to the engine", async (t) => {

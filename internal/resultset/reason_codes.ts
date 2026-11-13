@@ -72,7 +72,7 @@ export const reasonCodes = [
   "registry_unreachable",
   "remote_ref_not_fetched",
   "repeat_run_failed",
-  "repeat_run_timed_out",
+  "repeat_run_incomplete",
   "report_unreadable",
   "scanner_package_mismatch",
   "scanner_saw_no_packages",

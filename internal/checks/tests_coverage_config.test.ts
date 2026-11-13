@@ -18,7 +18,9 @@ import {
 import {
   coverageConfig,
   coverageDir,
+  coverageMount,
   coverageTmp,
+  repeatCoverageConfig,
   suiteCoverageConfig,
   wrapWithC8,
 } from "./tests_coverage_config.ts";
@@ -195,6 +197,28 @@ test("the c8 of a suite only collects into the shared temp directory and keeps w
   assert.deepEqual(doc.exclude, c8DocOf(proj, pkg).exclude);
 });
 
+// Spec 17, ticket 07 (T13): a Repeat run of tests.flaky has the first run's
+// c8 wrapper. Its raw coverage stays in the container, so the Coverage of the
+// package is the first run's alone.
+test("the c8 of a Repeat run collects like the first run's, but writes nothing into the volume of the raw coverage", () => {
+  const pkg = new Package(".");
+  const proj = projectOf(pkg);
+  const doc = JSON.parse(
+    repeatCoverageConfig(proj, pkg).toString("utf8"),
+  ) as C8Doc;
+  const suite = JSON.parse(
+    suiteCoverageConfig(proj, pkg).toString("utf8"),
+  ) as C8Doc;
+
+  assert.ok(!doc.tempDirectory.startsWith(coverageMount), doc.tempDirectory);
+  assert.ok(!doc.reportsDir.startsWith(coverageMount), doc.reportsDir);
+  assert.deepEqual(
+    { ...doc, tempDirectory: "", reportsDir: "" },
+    { ...suite, tempDirectory: "", reportsDir: "" },
+    "the same exclusions, the same collecting",
+  );
+});
+
 test("the config document is Go's: keys in sorted order, one line", () => {
   const pkg = new Package(".");
   const text = coverageConfig(projectOf(pkg), pkg).toString("utf8");
@@ -220,6 +244,7 @@ test("neither c8 configuration sets a coverage check or a threshold", () => {
   for (const [name, buffer] of [
     ["the report", coverageConfig(proj, pkg)],
     ["the suite", suiteCoverageConfig(proj, pkg)],
+    ["the Repeat run", repeatCoverageConfig(proj, pkg)],
   ] as const) {
     const doc = JSON.parse(buffer.toString("utf8")) as Record<string, unknown>;
     for (const key of [

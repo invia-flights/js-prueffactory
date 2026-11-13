@@ -330,7 +330,7 @@ test("notes for tests found in only some runs are capped and the cut is a Limita
   assert.equal(l.path, "package.json");
 });
 
-test("a repeat run that times out makes the execution partial and keeps the finished comparisons", async (t) => {
+test("a repeat run that times out is left out, even the test it had finished, and makes the execution partial", async (t) => {
   const input = flakyInput(t);
   input.limits = limitsOf({ suiteRunMs: 20 });
   stubRuns(t, async (i, n, signal) => {
@@ -350,26 +350,19 @@ test("a repeat run that times out makes the execution partial and keeps the fini
   const res = await runCheck(testsFlakyID, input);
 
   assert.equal(res.status, StatusPartial);
-  assert.equal(res.reasonCode, "repeat_run_timed_out");
+  assert.equal(res.reasonCode, "repeat_run_incomplete");
   assert.equal(res.keepsStatus, true);
   assert.ok(
     res.reason?.startsWith(
-      "Run 2 of the suite `scripts.test` ran into its time limit of 20ms.",
+      "Run 2 of the suite `scripts.test` is left out: it ran into its time limit of 20ms.",
     ),
     res.reason,
   );
-  const fs = flakyFindings(res);
-  assert.equal(fs.length, 1, JSON.stringify(res.findings));
-  const f = fs[0];
-  assert.ok(f);
-  assert.ok(f.title.includes("add adds"), f.title);
-  assert.ok(f.title.includes("(runs: passed, failed, passed)"), f.title);
-  for (const f of res.findings ?? []) {
-    assert.ok(
-      !f.title.includes("add subtracts"),
-      `a test the cut run never reached is not compared: ${f.title}`,
-    );
-  }
+  assert.deepEqual(
+    flakyFindings(res),
+    [],
+    "no outcome of a run that did not reach its end is compared",
+  );
 });
 
 test("the Budget ending during a repeat run makes the execution partial and stops the later runs", async (t) => {
@@ -421,11 +414,11 @@ test("a Suite whose first run timed out is not repeated, and the reason names it
   const res = await runCheck(testsFlakyID, input);
 
   assert.equal(res.status, StatusPartial);
-  assert.equal(res.reasonCode, "repeat_run_timed_out");
+  assert.equal(res.reasonCode, "repeat_run_incomplete");
   assert.equal(res.keepsStatus, true);
   assert.ok(
     res.reason?.startsWith(
-      "Run 2 of the suite `test:api` ran into its time limit of 50ms.",
+      "Run 2 of the suite `test:api` is left out: it ran into its time limit of 50ms.",
     ),
     res.reason,
   );
