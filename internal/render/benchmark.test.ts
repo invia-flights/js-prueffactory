@@ -6,7 +6,7 @@ import { formatFloatFixed } from "../gocompat/fmt.ts";
 import { goldenScored } from "../resultset/helpers.testutil.ts";
 import { minimal } from "../resultset/resultsettest/sample.testutil.ts";
 import {
-  evidence,
+  advisoryMods,
   type Project,
   scoredProject,
 } from "../resultset/resultsettest/scored.testutil.ts";
@@ -177,8 +177,7 @@ test("the Markdown shows score, Verdict, areas, parts and fingerprint", () => {
       "security.dependencies",
       "GHSA-mod",
       false,
-      evidence("advisory_severity", "moderate"),
-      evidence("dependency_scope", "prod"),
+      ...advisoryMods("moderate", "prod"),
     );
     for (let i = 0; i < 4; i++) {
       p.add("lint.correctness", "no-undef", false);

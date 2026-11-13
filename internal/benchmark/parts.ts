@@ -1,6 +1,4 @@
 import {
-  evidenceAdvisorySeverity,
-  evidenceDependencyScope,
   metricTypeCoverageIdentifiers,
   metricTypeCoveragePercent,
   ruleGitlabSchema,
@@ -16,6 +14,7 @@ import {
   type Finding,
   type Metric,
   type Set,
+  FieldUnknown,
   SeverityError,
 } from "../resultset/types.ts";
 import { nEff } from "./formula.ts";
@@ -352,26 +351,42 @@ const scopeWeight = new Map<string, number>([
 ]);
 
 /**
- * measureVulnerabilities is V, the sum over the merged advisories of severity
- * weight times scope weight. An advisory that states no severity counts as
- * moderate and one without a scope as production, the way the Check reports
- * them.
+ * measureVulnerabilities is the measure of V, the sum over the merged
+ * advisories of severity weight times scope weight. It reads the closed
+ * fields advisory_severity and dependency_scope of each Finding, never the
+ * Evidence text, which redaction may have rewritten. The value "unknown"
+ * counts as the severity and the scope the profile names (unknownSeverity and
+ * unknownScope, passed in by the profile module that owns them). A null field,
+ * which only a hand-built set has, is unknown.
  */
-export function measureVulnerabilities(input: PartInput): Measurement {
-  let v = 0;
-  for (const f of input.findings) {
-    let sev = 2;
-    let scope = 1;
-    for (const ev of f.evidence) {
-      if (ev.kind === evidenceAdvisorySeverity) {
-        sev = severityWeight.get(ev.text) ?? sev;
-      } else if (ev.kind === evidenceDependencyScope) {
-        scope = scopeWeight.get(ev.text) ?? scope;
-      }
+export function measureVulnerabilities(
+  unknownSeverity: string,
+  unknownScope: string,
+): Measure {
+  return (input) => {
+    let v = 0;
+    for (const f of input.findings) {
+      v +=
+        weightOf(severityWeight, f.advisory_severity, unknownSeverity) *
+        weightOf(scopeWeight, f.dependency_scope, unknownScope);
     }
-    v += sev * scope;
-  }
-  return measurement({ raw: v });
+    return measurement({ raw: v });
+  };
+}
+
+/**
+ * weightOf is the weight of the field's word. A null field, the value
+ * "unknown" and a word the table does not hold (which the schema rejects in a
+ * Report) all weigh what unknownAs weighs.
+ */
+function weightOf(
+  weights: ReadonlyMap<string, number>,
+  field: string | null,
+  unknownAs: string,
+): number {
+  return (
+    weights.get(field ?? FieldUnknown) ?? weights.get(unknownAs) ?? Number.NaN
+  );
 }
 
 // --- Code correctness ---

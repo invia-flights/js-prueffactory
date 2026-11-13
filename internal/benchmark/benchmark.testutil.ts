@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  evidence,
+  advisoryMods,
   type FindingMod,
   type Project,
   scoredProject,
@@ -96,10 +96,7 @@ export function fingerprintOf(p: Project): BenchmarkFingerprint {
 }
 
 export function advisory(severity: string, scope: string): FindingMod[] {
-  return [
-    evidence("advisory_severity", severity),
-    evidence("dependency_scope", scope),
-  ];
+  return advisoryMods(severity, scope);
 }
 
 export function fileCount(

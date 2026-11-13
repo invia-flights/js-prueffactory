@@ -46,6 +46,10 @@ function advisory(severity: string, scope: string): Finding {
     rule_id: "advisory",
     title: "an advisory",
     message: `a ${scope} dependency is affected (advisory severity ${severity})`,
+    // The closed fields the Check sets (spec 20, ticket 04); the Evidence
+    // items below are for readers, and redaction may replace them.
+    advisory_severity: severity,
+    dependency_scope: scope,
     evidence: [
       newEvidence({ kind: evidenceAdvisorySeverity, text: severity }),
       newEvidence({ kind: evidenceDependencyScope, text: scope }),
