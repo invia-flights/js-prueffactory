@@ -152,6 +152,13 @@ export class SuiteEvents {
   resources: string[] = [];
   resourcesKnown = false;
   /**
+   * forcedExit is true when the reporter ended the process itself because it
+   * did not exit after its end event (event forced_exit, Mocha only). The
+   * resources of that event, when it lists them, replace the ones of the end
+   * event: they are what kept the process alive until then.
+   */
+  forcedExit = false;
+  /**
    * raw is the start of the event file as it was (the first 1 MiB), kept
    * only when it holds no event line at all (started is false): the content
    * a reader needs to see why, such as plain text or one line that was cut
@@ -567,6 +574,13 @@ export class EventReader {
         break;
       case "end":
         ev.ended = true;
+        if (l.resources !== null) {
+          ev.resources = l.resources;
+          ev.resourcesKnown = true;
+        }
+        break;
+      case "forced_exit":
+        ev.forcedExit = true;
         if (l.resources !== null) {
           ev.resources = l.resources;
           ev.resourcesKnown = true;

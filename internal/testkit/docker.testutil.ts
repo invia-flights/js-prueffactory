@@ -47,6 +47,13 @@ export interface Answer {
    */
   readonly hang?: boolean;
   /**
+   * announcesEnd, for a hanging container, makes it write the end marker that
+   * the Run put into its environment (JSPF_END_MARKER) to stderr after its
+   * output, as the test reporters do when the tests are done, so that the Run
+   * stops it when its grace period ends.
+   */
+  readonly announcesEnd?: boolean;
+  /**
    * lostAttach makes the attach of `docker start --attach` end early, as on a
    * lost connection to a remote daemon: the CLI prints the stdout and stderr
    * of the answer (the part of the output that got through), then fails with
@@ -266,6 +273,9 @@ function writeAnswer(dir: string, a: Answer, pattern: string): void {
   }
   if (a.hang === true) {
     writeFileSync(join(dir, "hang"), "");
+  }
+  if (a.announcesEnd === true) {
+    writeFileSync(join(dir, "announces-end"), "");
   }
   if (a.lostAttach !== undefined) {
     writeFileSync(join(dir, "lost"), String(a.lostAttach.stillRunning) + "\n");

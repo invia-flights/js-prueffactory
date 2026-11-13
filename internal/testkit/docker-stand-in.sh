@@ -398,6 +398,7 @@ create)
   net=
   labels=
   mounts=
+  marker=
   while [ $# -gt 0 ]; do
     case "$1" in
     --name)
@@ -416,7 +417,13 @@ create)
       net=$2
       shift 2
       ;;
-    --pull | --security-opt | --pids-limit | --cap-drop | --cap-add | --network-alias | --dns-opt | --cpus | --memory | --memory-swap | --log-driver | --log-opt | --workdir | --env | --entrypoint) shift 2 ;;
+    --env)
+      # The end marker of a test run is new for every run, so an answer that
+      # announces the end must read it from the container's environment.
+      case "$2" in JSPF_END_MARKER=*) marker=${2#JSPF_END_MARKER=} ;; esac
+      shift 2
+      ;;
+    --pull | --security-opt | --pids-limit | --cap-drop | --cap-add | --network-alias | --dns-opt | --cpus | --memory | --memory-swap | --log-driver | --log-opt | --workdir | --entrypoint) shift 2 ;;
     -*) uncovered ;;
     *) break ;;
     esac
@@ -452,6 +459,7 @@ create)
   printf '%s' "$labels" >"$mk/labels"
   printf '%s' "$mounts" >"$mk/mounts"
   echo "$net" >"$mk/net"
+  printf '%s' "$marker" >"$mk/marker"
   echo "$ans" >"$mk/answer"
   # A name is taken in one step, as in a daemon: of two creates of one name at
   # the same time exactly one succeeds. The folder is the mutex of the name for
@@ -516,6 +524,12 @@ start)
     # What the container wrote before it hung reaches the attached CLI.
     if [ -f "$ans/stdout" ]; then cat "$ans/stdout"; fi
     if [ -f "$ans/stderr" ]; then cat "$ans/stderr" >&2; fi
+    # A test run that announces its end, as the reporters do, and then does not
+    # exit.
+    if [ -f "$ans/announces-end" ]; then
+      read -r _m <"$d/marker"
+      echo "$_m" >&2
+    fi
     # Ends when stop or rm takes the marker away.
     while [ -f "$d/running" ]; do sleep 0.05; done
     exit 137

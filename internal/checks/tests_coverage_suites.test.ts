@@ -9,6 +9,7 @@ import { background } from "../gocompat/context.ts";
 import {
   StatusCompleted,
   StatusInfrastructureError,
+  StatusPartial,
 } from "../resultset/types.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -208,4 +209,45 @@ test("addCoverage says why c8 cannot wrap the run", (t) => {
     unavailable: "there is no volume for the raw coverage",
     unavailableCode: "coverage_location_unavailable",
   });
+});
+
+test("a package with a suite whose process ended from outside has no percentages, names that suite, and builds no report", async (t) => {
+  const input = twoSuiteInput(t);
+  stubSuites(t, (i) => ({
+    status: StatusCompleted,
+    coverage: {
+      ...measured,
+      ...(i.suite()?.origin === "test:api" ? { endedFromOutside: true } : {}),
+    },
+  }));
+  const n = stubCoverageStore(t, summaryTwoFiles);
+
+  const res = await runTestsCoverage(input);
+
+  assert.equal(res.status, StatusPartial);
+  assert.equal(res.reasonCode, "coverage_not_written");
+  assert.equal(
+    res.reason,
+    "the test process of Suite test:api was stopped from outside, and Node writes coverage data only when a process ends by itself",
+  );
+  allNullWithReason(res.metrics, "Suite test:api was stopped from outside");
+  assert.equal(res.artifacts, undefined, "no list of files");
+  assert.equal(n.reports, 0, "a report would list the files with 0 hits");
+});
+
+test("two suites whose processes ended from outside are both named", async (t) => {
+  const input = twoSuiteInput(t);
+  stubSuites(t, () => ({
+    status: StatusCompleted,
+    coverage: { ...measured, endedFromOutside: true },
+  }));
+  stubCoverageStore(t, summaryTwoFiles);
+
+  const res = await runTestsCoverage(input);
+
+  assert.equal(res.status, StatusPartial);
+  assert.equal(
+    res.reason,
+    "the test processes of Suites test:unit, test:api were stopped from outside, and Node writes coverage data only when a process ends by itself",
+  );
 });

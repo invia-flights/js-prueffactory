@@ -26,7 +26,13 @@ export interface Limits {
   reserveMs: number;
   /** minimumWorkMs is the work time that the smallest Budget has beyond the reserve. */
   minimumWorkMs: number;
-  /** exitGraceMs is how long a test process gets to exit after its reporter finished. */
+  /**
+   * exitGraceMs is how long a test process gets to exit after its reporter
+   * wrote the end marker, before the host stops its container. The Mocha
+   * reporter ends a process that is still alive 30 seconds after the marker
+   * (so that Node writes its coverage data); the host's stop is the backstop
+   * 10 seconds later.
+   */
   exitGraceMs: number;
   /** hardStopGraceMs is how long a Run stopped by a second interrupt waits for its work before it cleans up a last time. */
   hardStopGraceMs: number;
@@ -73,7 +79,7 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   oldToolsetCleanupMs: minute,
   reserveMs: minute,
   minimumWorkMs: minute,
-  exitGraceMs: 30_000,
+  exitGraceMs: 40_000,
   hardStopGraceMs: 10_000,
   cleanupLockWaitMs: 5_000,
   daemonLockPollMs: 2_000,
