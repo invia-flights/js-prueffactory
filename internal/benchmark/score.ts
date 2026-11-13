@@ -268,7 +268,7 @@ function scorePart(idx: Index, d: PartDef): PartResult {
     m: null,
     score: scoreMin,
   };
-  const measured: Execution[] = [];
+  const measuredExecs: Execution[] = [];
   const unknown: Execution[] = [];
   let faultCount = 0;
   let applicable = 0;
@@ -280,7 +280,7 @@ function scorePart(idx: Index, d: PartDef): PartResult {
       applicable++;
       const c = classify(e);
       if (c === classMeasured) {
-        measured.push(e);
+        measuredExecs.push(e);
       } else if (c === classFault) {
         faultCount++;
       } else {
@@ -310,9 +310,9 @@ function scorePart(idx: Index, d: PartDef): PartResult {
 
   const m = d.measure({
     set: idx.set,
-    findings: measured.flatMap((e) => findingsOf(idx, e.id)),
-    contexts: new globalThis.Set(measured.map((e) => e.context_id)),
-    metrics: metricsOf(idx, measured),
+    findings: measuredExecs.flatMap((e) => findingsOf(idx, e.id)),
+    contexts: new globalThis.Set(measuredExecs.map((e) => e.context_id)),
+    metrics: metricsOf(idx, measuredExecs),
   });
   pr.m = m;
   if (m.fault !== "") {

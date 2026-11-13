@@ -17,6 +17,7 @@ import {
   type Completeness,
   type Context,
   type Execution,
+  ContextProject,
   type Finding,
   KindHint,
   KindSuspicion,
@@ -36,7 +37,10 @@ import {
   StatusToolError,
   StatusUnsupported,
 } from "../resultset/types.ts";
+import { findingsCut } from "../resultset/reason_codes.ts";
 import {
+  hasIncompleteCheck,
+  isIncompleteCheck,
   noPackageFound,
   nothingExamined,
 } from "../resultset/run_limitations.ts";
@@ -245,7 +249,7 @@ export class Md {
     if (c === undefined) {
       return id;
     }
-    if (c.kind === "project") {
+    if (c.kind === ContextProject) {
       return id + " (project)";
     }
     return id + " (package " + code(c.path) + ")";
@@ -281,25 +285,20 @@ export class Md {
     const sc = s.summary.scope_completeness;
     // A Run that examined nothing, or no package, says so in its result
     // line: "0 of 0" alone reads like a pass.
-    const said = [nothingExamined, noPackageFound]
+    const runLimitationText = [nothingExamined, noPackageFound]
       .map((c) => s.limitations.find((l) => l.reason_code === c))
       .filter((l) => l !== undefined)
       .map((l) => ` ${text(l.message)}`)
       .join("");
-    const checkIncomplete = s.checks.some(
-      (e) =>
-        e.selected &&
-        e.applicability !== NotApplicable &&
-        e.status !== StatusCompleted,
-    );
+    const checkIncomplete = hasIncompleteCheck(s);
     const meaning =
-      s.run.exit_code === 2 && !checkIncomplete && said !== ""
+      s.run.exit_code === 2 && !checkIncomplete && runLimitationText !== ""
         ? "no Gate fired, but the Run is incomplete"
         : (exitMeaning[s.run.exit_code] ?? "");
     const st = s.summary.standard_completeness;
     const planned = s.summary.planned_catalog_entries;
     this.line(
-      `**Result:** exit code ${String(s.run.exit_code)} (${meaning}).${said} Gates: ${String(s.summary.gates)}. ` +
+      `**Result:** exit code ${String(s.run.exit_code)} (${meaning}).${runLimitationText} Gates: ${String(s.summary.gates)}. ` +
         `Scope completeness: ${String(sc.completed)} of ${String(sc.required)} (${percent(sc)}). ` +
         `Standard completeness: ${String(st.completed)} of ${String(st.required)} (${percent(st)}) over the implemented Checks, ${planned === 0 ? "none" : `${String(planned)} more`} planned. ` +
         `Original unchanged since the Snapshot: ${yesNo(s.source.original_unchanged)}.`,
@@ -319,11 +318,7 @@ export class Md {
         items.push(
           `- ${code(e.check_id)} in ${this.ctxLabel(e.context_id)}: **deselected**`,
         );
-      } else if (
-        e.selected &&
-        e.applicability !== NotApplicable &&
-        e.status !== StatusCompleted
-      ) {
+      } else if (isIncompleteCheck(e)) {
         items.push(
           `- ${code(e.check_id)} in ${this.ctxLabel(e.context_id)}: **${e.status}**${reasonSuffix(e)}`,
         );
@@ -403,7 +398,7 @@ export class Md {
       const cutters = [
         ...new Set(
           s.limitations
-            .filter((l) => l.reason_code === "findings_cut")
+            .filter((l) => l.reason_code === findingsCut)
             .flatMap((l) => (l.check_id === null ? [] : [l.check_id])),
         ),
       ].sort(compareBytes);

@@ -211,3 +211,10 @@ test("the validator rejects a Report with no package Context and no Limitation n
     /limitations: no Context is a package, but the Report has no Limitation no_package_found/,
   );
 });
+
+test("a code that is no Limitation of the Run is an internal error", () => {
+  assert.throws(
+    () => runLimitation("findings_cut"),
+    /internal error: findings_cut is no Limitation of the Run/,
+  );
+});

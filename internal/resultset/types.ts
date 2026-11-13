@@ -316,10 +316,14 @@ export interface Selection {
   fast: boolean;
 }
 
+/** ContextProject and ContextPackage are the two kinds of a Context. */
+export const ContextProject = "project";
+export const ContextPackage = "package";
+
 /** Context is one concrete combination of runtime, tools and configuration. */
 export interface Context {
   id: string;
-  /** kind is "project" or "package". */
+  /** kind is ContextProject or ContextPackage. */
   kind: string;
   path: string;
   node: NodeRuntime | null;

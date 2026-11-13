@@ -35,6 +35,12 @@ export const suiteNotRepeated = "suite_not_repeated";
 export const testResultsIncomplete = "test_results_incomplete";
 export const coverageNotWritten = "coverage_not_written";
 
+/**
+ * findingsCut is the code of the Limitation of a Check that cut its Findings
+ * at its cap, so that the Report does not hold every Finding the Run found.
+ */
+export const findingsCut = "findings_cut";
+
 /** reasonCodes lists every reason code of an execution, in alphabetical order. */
 export const reasonCodes = [
   "advisory_database_unavailable",

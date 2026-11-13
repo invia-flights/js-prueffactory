@@ -371,12 +371,20 @@ export const measureVulnerabilities: Measure = (input) => {
  * "unknown" and a word the table does not hold (which the schema rejects in a
  * Report) all weigh what unknownAs weighs.
  */
-function weightOf(
+export function weightOf(
   weight: (word: string) => number | undefined,
   field: string | null,
   unknownAs: string,
 ): number {
-  return weight(field ?? FieldUnknown) ?? weight(unknownAs) ?? Number.NaN;
+  const fallback = weight(unknownAs);
+  if (fallback === undefined) {
+    // The profile's constants name a word of the table; a build that does not
+    // is wrong, and a NaN would move every score silently.
+    throw new Error(
+      `internal error: the profile counts an unknown word as ${unknownAs}, which has no weight`,
+    );
+  }
+  return weight(field ?? FieldUnknown) ?? fallback;
 }
 
 // --- Code correctness ---

@@ -1,8 +1,11 @@
 import {
+  ContextPackage,
+  type Execution,
   type Limitation,
   NotApplicable,
   RunCancelled,
   type Set,
+  StatusCompleted,
 } from "./types.ts";
 
 // Two Limitations belong to the whole Run, not to a Check: the Run examined
@@ -20,15 +23,19 @@ export const noPackageFound = "no_package_found";
 export const noPackageFoundMessage =
   "The project has no package.json, so the Run examined no package.";
 
+/** runLimitationMessages holds the fixed sentence of each Limitation of the Run. */
+const runLimitationMessages: Readonly<Record<string, string>> = {
+  [nothingExamined]: nothingExaminedMessage,
+  [noPackageFound]: noPackageFoundMessage,
+};
+
 /** runLimitation builds the Limitation of the Run for one of the two codes. */
 export function runLimitation(code: string): Limitation {
-  return {
-    reason_code: code,
-    message:
-      code === nothingExamined ? nothingExaminedMessage : noPackageFoundMessage,
-    check_id: null,
-    path: null,
-  };
+  const message = runLimitationMessages[code];
+  if (message === undefined) {
+    throw new Error(`internal error: ${code} is no Limitation of the Run`);
+  }
+  return { reason_code: code, message, check_id: null, path: null };
 }
 
 /** hasLimitation says whether the set has a Limitation with that reason code. */
@@ -45,9 +52,26 @@ export function examinedNothing(s: Set): boolean {
   return !s.checks.some((e) => e.selected && e.applicability !== NotApplicable);
 }
 
+/**
+ * hasIncompleteCheck says that a selected Check that applies did not
+ * complete. Together with the Limitations of the Run it decides run.status.
+ */
+export function hasIncompleteCheck(s: Set): boolean {
+  return s.checks.some(isIncompleteCheck);
+}
+
+/** isIncompleteCheck says that a selected execution applies and did not complete. */
+export function isIncompleteCheck(e: Execution): boolean {
+  return (
+    e.selected &&
+    e.applicability !== NotApplicable &&
+    e.status !== StatusCompleted
+  );
+}
+
 /** hasPackage says whether Discovery found a package.json. */
 export function hasPackage(s: Set): boolean {
-  return s.contexts.some((c) => c.kind === "package");
+  return s.contexts.some((c) => c.kind === ContextPackage);
 }
 
 /**

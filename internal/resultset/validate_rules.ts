@@ -11,12 +11,10 @@ import {
   type Execution,
   MaxEvidenceBytes,
   MaxStackFrames,
-  NotApplicable,
   ReasonDeselectedByFast,
   RunCancelled,
   RunIncomplete,
   type Set,
-  StatusCompleted,
   TestFailed,
   TestNeverRun,
   TestPassed,
@@ -25,6 +23,7 @@ import {
 } from "./types.ts";
 import {
   examinedNothing,
+  hasIncompleteCheck,
   hasLimitation,
   hasPackage,
   incompleteByLimitation,
@@ -275,12 +274,7 @@ export function consistency(v: Validator, s: Set): void {
     // A selected Check that applies and did not complete makes the Run
     // incomplete, and so does a Limitation of the Run itself (nothing was
     // examined, or no package).
-    const byChecks = s.checks.some(
-      (e) =>
-        e.selected &&
-        e.applicability !== NotApplicable &&
-        e.status !== StatusCompleted,
-    );
+    const byChecks = hasIncompleteCheck(s);
     const incomplete = byChecks || incompleteByLimitation(s);
     if (incomplete !== (s.run.status === RunIncomplete)) {
       v.add(
