@@ -16,7 +16,7 @@ import {
   StatusPartial,
   StatusToolError,
 } from "../resultset/types.ts";
-import { biomeFindings } from "./lint_existing_parse.ts";
+import { biomeFindings, biomeReport } from "./lint_existing_parse.ts";
 import {
   cr,
   isVersionQuery,
@@ -495,34 +495,54 @@ test("ESLint output that cannot be read is a tool problem with the raw output ke
 // them, they are the other ways a document can fail to be the report that
 // Biome documents, one for each check of the reader.
 
-test("a diagnostic about a whole file has no place in Biome 2.1's report: it is a Finding of its rule at the file, without a line (an error in Source code is a Gate)", (t) => {
+test("a warning about a whole file has no place in Biome 2.1's report: it is a Finding of its rule at the file, without a line, and an error of the internal error category is a crash of Biome, no Finding", (t) => {
   const input = lintTree(t, biomeFiles);
 
-  const findings = biomeFindings(
+  const report = biomeReport(
     input,
     recorded("2.1.2-report-unreadable-file.json"),
   );
 
-  assert.deepEqual(findings.map(where), [
+  assert.deepEqual(report.findings.map(where), [
     ["internalError/fs", "src/dangling.js", null, null, "warning", false],
     ["lint/suspicious/noDebugger", "src/index.js", 2, 3, "error", true],
-    ["internalError/io", "src/unreadable.js", null, null, "error", true],
   ]);
+  // The file that Biome cannot read is a failure of Biome or of the Run, also
+  // when the file is Source code: it was a Gate before spec 18 (finding L5).
+  assert.equal(report.crashes, 1);
 });
 
-test("the same diagnostics in Biome 2.6's report, with the position 0:0, are Findings at their files", (t) => {
+test("the same diagnostics in Biome 2.6's report, with the position 0:0, are read the same way", (t) => {
   const input = lintTree(t, biomeFiles);
 
-  const findings = biomeFindings(
+  const report = biomeReport(
     input,
     recorded("2.6.4-report-unreadable-file.json"),
   );
 
-  assert.deepEqual(findings.map(where), [
+  assert.deepEqual(report.findings.map(where), [
     ["internalError/fs", "src/dangling.js", null, null, "warning", false],
     ["lint/suspicious/noDebugger", "src/index.js", 2, 3, "error", true],
-    ["internalError/io", "src/unreadable.js", null, null, "error", true],
   ]);
+  assert.equal(report.crashes, 1);
+});
+
+test("an error of the internal error category without a location is a crash and no Finding, whatever its severity word", (t) => {
+  const input = lintTree(t, biomeFiles);
+  const report = JSON.stringify({
+    diagnostics: [
+      { severity: "error", category: "internalError/io", message: "a" },
+      { severity: "fatal", category: "internalError/panic", message: "b" },
+      { severity: "warning", category: "internalError/fs", message: "c" },
+    ],
+  });
+
+  const got = biomeReport(input, Buffer.from(report));
+
+  assert.deepEqual(got.findings.map(where), [
+    ["internalError/fs", "package.json", null, null, "warning", false],
+  ]);
+  assert.equal(got.crashes, 2);
 });
 
 test("a diagnostic of Biome 2.4 and later with a path and no start is a Finding at its file, without a line", (t) => {

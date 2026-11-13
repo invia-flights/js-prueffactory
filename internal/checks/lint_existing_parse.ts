@@ -219,10 +219,11 @@ function biomeShapeError(what: string): UnreadableOutput {
 }
 
 /**
- * BiomeReport is what is read of the stdout of `biome lint --reporter=json`:
- * the diagnostics it printed and the count of those it did not print.
+ * BiomeDiagnosticList is what is read of the stdout of `biome lint
+ * --reporter=json`: the diagnostics it printed and the count of those it did
+ * not print.
  */
-interface BiomeReport {
+interface BiomeDiagnosticList {
   diagnostics: BiomeDiagnostic[];
   /**
    * notPrinted is summary.diagnosticsNotPrinted, the diagnostics that Biome
@@ -238,7 +239,7 @@ interface BiomeReport {
  * diagnostics in one of the two shapes above, or when its count of diagnostics
  * not printed is not a whole number of 0 or more.
  */
-function readBiomeDiagnostics(stdout: Uint8Array): BiomeReport {
+function readBiomeDiagnostics(stdout: Uint8Array): BiomeDiagnosticList {
   const text = Buffer.from(stdout).toString("utf8");
   if (trimSpace(text) === "") {
     throw new UnreadableOutput(
@@ -412,30 +413,59 @@ function isBiomeConfigCategory(category: string): boolean {
 }
 
 /**
- * biomeFindings reads the stdout of `biome lint --reporter=json`, in either
- * shape. A diagnostic of error level in one of Biome's own configuration
- * categories is the project's configuration error; every other diagnostic is
- * a Finding of its rule. Output that is no such report throws
- * UnreadableOutput: it says nothing about the code, and the caller records it
- * as unreadable instead of making a Finding of it.
+ * isBiomeCrash says whether a diagnostic is Biome's own report that it
+ * failed: an error of the internal error category (`internalError/io`,
+ * `internalError/panic`, ...), whether or not it names a file. It says
+ * nothing about the project's code or configuration, so it is never a
+ * Finding. A warning of that category, such as the note about a dereferenced
+ * symbolic link, is not a failure of Biome.
+ */
+function isBiomeCrash(d: BiomeDiagnostic): boolean {
+  return (
+    d.category.startsWith("internalError/") &&
+    biomeLevel(d.severity) === "error"
+  );
+}
+
+/** BiomeReport is what biomeReport made of Biome's JSON report. */
+export interface BiomeReport {
+  findings: Finding[];
+  /** crashes is how many diagnostics were Biome's own report that it failed. */
+  crashes: number;
+  /**
+   * notPrinted is summary.diagnosticsNotPrinted: a list that Biome cut is no
+   * complete answer, and the caller says so when the count is above 0.
+   */
+  notPrinted: number;
+}
+
+/**
+ * biomeFindings is the Findings of biomeReport, for a caller that does not
+ * care whether Biome crashed.
  */
 export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
   return biomeReport(input, stdout).findings;
 }
 
 /**
- * biomeReport is biomeFindings with the count of diagnostics that Biome did
- * not print: a list that Biome cut is no complete answer, and the caller says
- * so when the count is above 0.
+ * biomeReport reads the stdout of `biome lint --reporter=json`, in either
+ * shape. A diagnostic of error level in one of Biome's own configuration
+ * categories is the project's configuration error; an error of the internal
+ * error category is a crash of Biome, counted in crashes and no Finding; every
+ * other diagnostic is a Finding of its rule. Output that is no such report
+ * throws UnreadableOutput: it says nothing about the code, and the caller
+ * records it as unreadable instead of making a Finding of it.
  */
-export function biomeReport(
-  input: Input,
-  stdout: Uint8Array,
-): { findings: Finding[]; notPrinted: number } {
+export function biomeReport(input: Input, stdout: Uint8Array): BiomeReport {
   const { diagnostics, notPrinted } = readBiomeDiagnostics(stdout);
   const isSource = sourceFiles(input);
   const out: Finding[] = [];
+  let crashes = 0;
   for (const d of diagnostics) {
+    if (isBiomeCrash(d)) {
+      crashes++;
+      continue;
+    }
     const file =
       d.file === "" ? "" : `"file":${quoteJSONString(d.file, true)},`;
     // Go's json.Marshal of a map: the keys come out sorted.
@@ -473,7 +503,7 @@ export function biomeReport(
       }),
     );
   }
-  return { findings: out, notPrinted };
+  return { findings: out, crashes, notPrinted };
 }
 
 /**

@@ -776,6 +776,37 @@ test("when one of two linters cannot run the other one's findings are kept and t
   assert.equal(res.reasonCode, "linter_could_not_run");
 });
 
+test("a Biome that crashed next to an ESLint that read cleanly is a partial result with linter_crashed and Biome's raw output, and no Finding", async (t) => {
+  const input = lintTree(t, {
+    "package.json":
+      '{"devDependencies":{"eslint":"^9","@biomejs/biome":"2.1.2"}}',
+    "eslint.config.js": "export default [];\n",
+  });
+  const crash =
+    '{"diagnostics":[{"severity":"error","category":"internalError/panic","description":"x"}]}';
+  withFakeLinters(t, (cmd) => {
+    if (isVersionQuery(cmd)) {
+      return ok("1.0.0\n");
+    }
+    if (cmd.join(" ").includes("eslint.js")) {
+      return ok("[]");
+    }
+    return cr({ exitCode: 1, stdout: Buffer.from(crash) });
+  });
+
+  const res = await lint(input);
+
+  assert.deepEqual(
+    [res.status, res.reasonCode, res.findings ?? []],
+    [StatusPartial, "linter_crashed", []],
+    res.reason ?? "",
+  );
+  assert.deepEqual(
+    (res.artifacts ?? []).map((a) => a.path.split("/").at(-1)),
+    ["linters.json", "lint-biome.stdout.txt", "lint-biome.stderr.txt"],
+  );
+});
+
 test("a package whose install is unsupported is unsupported", async (t) => {
   const input = lintTree(t, {
     "package.json": eslint9,
