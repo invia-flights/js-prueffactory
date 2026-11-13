@@ -192,11 +192,16 @@ export const typesConfigPath = "/jspf/tsconfig.json";
  */
 export const typesMaxFindings = 2000;
 
-// A Limitation says the Check ran without the project's tsconfig when at least
-// typesFloodMin Findings are resolution errors and they are more than 1 in
-// typesFloodShare of all Findings.
-const typesFloodMin = 5;
-const typesFloodShare = 5;
+// The rule of the Limitation project_tsconfig_not_used, for types.javascript,
+// types.strictness and lint.typed alike (projectTsconfigNotUsed): the Check
+// most likely ran without the project's tsconfig when at least
+// tsconfigHintMin errors are resolution errors and they are at least 1 in
+// tsconfigHintShare of all type errors, or when at least tsconfigHintFlood of
+// them are resolution errors whatever their share. The README states the rule
+// with these numbers.
+export const tsconfigHintMin = 3;
+export const tsconfigHintShare = 2;
+export const tsconfigHintFlood = 20;
 
 /**
  * typesResolutionCodes are the TS codes of errors that a missing project
@@ -555,7 +560,8 @@ export function typesNodeLoadsJSON(
 
 /**
  * projectTsconfigNotUsed is the Limitation project_tsconfig_not_used, or none:
- * when resolution errors are a flood among the total type errors, the Check
+ * when resolution errors are at least tsconfigHintMin and at least half of the
+ * total type errors, or at least tsconfigHintFlood, the Check
  * most likely ran without the project's own tsconfig. consequence ends the
  * message with what the cause means for the Check's results.
  */
@@ -565,7 +571,9 @@ export function projectTsconfigNotUsed(
   total: number,
   consequence: string,
 ): Limitation[] {
-  if (resolution < typesFloodMin || resolution * typesFloodShare <= total) {
+  const mostOfThem =
+    resolution >= tsconfigHintMin && resolution * tsconfigHintShare >= total;
+  if (!mostOfThem && resolution < tsconfigHintFlood) {
     return [];
   }
   return [
