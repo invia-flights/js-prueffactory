@@ -1,4 +1,5 @@
 import { base } from "../gocompat/path.ts";
+import { cut } from "./nodetestargs.ts";
 import type { LeftOutStep } from "./testchain.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
@@ -105,6 +106,170 @@ export function isMochaWord(word: string): boolean {
   return b === "mocha" || b === "_mocha";
 }
 
-export function isRunnerWord(word: string): boolean {
-  return isMochaWord(word) || word === "node";
+// nodeOptionsWithValue are node options that take their value as the next
+// word, so that the word is not read as the start of the program.
+const nodeOptionsWithValue = new Set([
+  "-r",
+  "--require",
+  "--import",
+  "--loader",
+  "--experimental-loader",
+  "-C",
+  "--conditions",
+  "--input-type",
+  "--env-file",
+]);
+
+// isNodeTest says whether the words after `node` run Node's test runner:
+// `--test` stands before the first word that is not an option. After a word
+// that is not an option, `--test` is an argument of that program.
+export function isNodeTest(rest: readonly string[]): boolean {
+  for (let i = 0; i < rest.length; i++) {
+    const w = rest[i] ?? "";
+    if (w === "--test" || w.startsWith("--test=")) return true;
+    if (!w.startsWith("-")) return false;
+    if (nodeOptionsWithValue.has(w)) i++;
+  }
+  return false;
+}
+
+// WrapperOptions are the options of a coverage wrapper that the tool skips:
+// flags stand alone (a flag may be joined with `=value`, and `--no-<flag>`
+// negates it), values take the next word unless joined with `=`.
+interface WrapperOptions {
+  readonly flags: ReadonlySet<string>;
+  readonly values: ReadonlySet<string>;
+}
+
+// wrapperOptions is the closed table of options per wrapper. An option that
+// is not in it makes the step unsupported: the tool cannot tell whether it
+// takes a value, so it cannot tell where the runner starts.
+const wrapperOptions = new Map<string, WrapperOptions>([
+  [
+    "c8",
+    {
+      flags: new Set([
+        "-a",
+        "--all",
+        "--allowExternal",
+        "--allow-external",
+        "--skipFull",
+        "--skip-full",
+        "--exclude-node-modules",
+        "--excludeNodeModules",
+        "--exclude-after-remap",
+        "--excludeAfterRemap",
+        "--clean",
+        "--per-file",
+        "--perFile",
+        "--check-coverage",
+        "--checkCoverage",
+        "--100",
+        "--merge-async",
+        "--mergeAsync",
+        "--experimental-monocart",
+      ]),
+      values: new Set([
+        "-r",
+        "--reporter",
+        "-o",
+        "--reports-dir",
+        "--reportsDir",
+        "--src",
+        "-n",
+        "--include",
+        "-x",
+        "--exclude",
+        "-e",
+        "--extension",
+        "-c",
+        "--config",
+        "--temp-directory",
+        "--tempDirectory",
+        "--lines",
+        "--functions",
+        "--branches",
+        "--statements",
+      ]),
+    },
+  ],
+  [
+    "nyc",
+    {
+      flags: new Set([
+        "-a",
+        "--all",
+        "-s",
+        "--silent",
+        "--cache",
+        "--clean",
+        "--check-coverage",
+        "--per-file",
+        "--exclude-node-modules",
+        "--skip-full",
+        "--es-modules",
+        "--instrument",
+        "--source-map",
+        "--produce-source-map",
+        "--compact",
+        "--eager",
+        "--show-process-tree",
+        "--hook-require",
+        "--hook-run-in-context",
+        "--hook-run-in-this-context",
+        "--use-spawn-wrap",
+      ]),
+      values: new Set([
+        "-r",
+        "--reporter",
+        "--report-dir",
+        "-t",
+        "--temp-dir",
+        "--temp-directory",
+        "-n",
+        "--include",
+        "-x",
+        "--exclude",
+        "-e",
+        "--extension",
+        "-i",
+        "--require",
+        "--lines",
+        "--functions",
+        "--branches",
+        "--statements",
+        "--cwd",
+        "--nycrc-path",
+        "--ignore-class-method",
+      ]),
+    },
+  ],
+]);
+
+// skipWrapperOptions skips the options of the wrapper at words[i - 1] from
+// words[i] on. It returns the index of the first word after them, or the
+// option that is not in the table of the wrapper. A lone `--` ends them.
+export function skipWrapperOptions(
+  wrapper: string,
+  words: readonly string[],
+  start: number,
+): { next: number } | { unknown: string } {
+  const table = wrapperOptions.get(base(wrapper));
+  let i = start;
+  for (;;) {
+    const w = words[i] ?? "";
+    if (i >= words.length || !w.startsWith("-")) return { next: i };
+    if (w === "--") return { next: i + 1 };
+    const [name, , joined] = cut(w, "=");
+    if (table?.values.has(name) === true) {
+      i += joined ? 1 : 2;
+      continue;
+    }
+    const negated = name.startsWith("--no-") ? "--" + name.slice(5) : name;
+    if (table?.flags.has(name) === true || table?.flags.has(negated) === true) {
+      i++;
+      continue;
+    }
+    return { unknown: w };
+  }
 }

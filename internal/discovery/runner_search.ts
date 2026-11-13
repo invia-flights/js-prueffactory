@@ -8,6 +8,7 @@ import {
   assignment,
   CodeTestRunnerUnsupported,
   isMochaWord,
+  isNodeTest,
   isWrapper,
   namedRunners,
   type Unsupported,
@@ -44,32 +45,6 @@ const configFiles: readonly [RegExp, string][] = [
   [/^jasmine\.json$/, "jasmine"],
   [/^\.taprc$/, "tap"],
 ];
-
-// nodeOptionsWithValue are node options that take their value as the next
-// word, so that the word is not read as the start of the program.
-const nodeOptionsWithValue = new Set([
-  "-r",
-  "--require",
-  "--import",
-  "--loader",
-  "--experimental-loader",
-  "-C",
-  "--conditions",
-  "--input-type",
-  "--env-file",
-]);
-
-// isNodeTest says whether the words after `node` run Node's test runner:
-// `--test` stands before the first word that is not an option.
-function isNodeTest(rest: readonly string[]): boolean {
-  for (let i = 0; i < rest.length; i++) {
-    const w = rest[i] ?? "";
-    if (w === "--test" || w.startsWith("--test=")) return true;
-    if (!w.startsWith("-")) return false;
-    if (nodeOptionsWithValue.has(w)) i++;
-  }
-  return false;
-}
 
 // runnerAt names the runner that the word at words[i] starts, or null.
 function runnerAt(words: readonly string[], i: number): FoundRunnerName | null {
