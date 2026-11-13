@@ -3067,10 +3067,17 @@
     "size": [],
     "moved_test_files": []
   },
-  "limitations": [],
+  "limitations": [
+    {
+      "reason_code": "findings_cut",
+      "message": "The Report keeps the first 53 Findings of this Check; 40 more were found and are left out.",
+      "check_id": "syntax.parse",
+      "path": null
+    }
+  ],
   "artifacts": [],
   "report_completeness": {
-    "all_findings_included": true,
+    "all_findings_included": false,
     "truncated_evidence_items": 0,
     "missing_artifacts": [],
     "redaction": {

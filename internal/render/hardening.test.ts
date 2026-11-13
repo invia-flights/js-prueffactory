@@ -11,7 +11,12 @@ import {
   StatusCompleted,
   TrustUntrusted,
 } from "../resultset/types.ts";
-import { newEvidence, newExecution, newMetric } from "../resultset/zero.ts";
+import {
+  newEvidence,
+  newExecution,
+  newLimitation,
+  newMetric,
+} from "../resultset/zero.ts";
 import { validate as validateRules } from "../resultset/validate.ts";
 import { json } from "./json.ts";
 import {
@@ -438,6 +443,36 @@ test("report.md prints the number of redactions in its completeness lines", () =
   assert.ok(md(s).includes("Report completeness: redactions made: 17"));
   s.report_completeness.redaction.count = 0;
   assert.ok(md(s).includes("Report completeness: redactions made: 0"));
+});
+
+test("report.md says that Findings were cut and names each Check that cut", () => {
+  const s = minimal();
+  finalize(s);
+  assert.ok(!md(s).includes("Findings were cut"));
+  s.report_completeness.all_findings_included = false;
+  for (const id of ["lint.typed", "lint.correctness", "lint.typed"]) {
+    s.limitations.push(
+      newLimitation({
+        reason_code: "findings_cut",
+        check_id: id,
+        message: "The Report keeps the first 10 hits; 5 more were found.",
+      }),
+    );
+  }
+  s.limitations.push(
+    newLimitation({
+      reason_code: "files_not_checked",
+      check_id: "syntax.parse",
+      message: "Some files were not checked.",
+    }),
+  );
+  const line = md(s)
+    .split("\n")
+    .find((l) => l.includes("Findings were cut"));
+  assert.equal(
+    line,
+    "- Report completeness: Findings were cut, so the Report does not hold every Finding the Run found. Checks that cut theirs: `lint.correctness` and `lint.typed`.",
+  );
 });
 
 // Go: TestJSONAndMarkdownAgreeOnIDsCountsAndStatuses.

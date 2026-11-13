@@ -10,7 +10,12 @@ import {
   TestPassed,
   TrustUntrusted,
 } from "../types.ts";
-import { newExecution, newMetric, newTestCase } from "../zero.ts";
+import {
+  newExecution,
+  newLimitation,
+  newMetric,
+  newTestCase,
+} from "../zero.ts";
 import { finding } from "./findings.testutil.ts";
 import { minimal } from "./sample.testutil.ts";
 import {
@@ -228,7 +233,11 @@ export function hostile(): Set {
   return s;
 }
 
-/** large has more Findings of one Check than report.md shows in full. */
+/**
+ * large has more Findings of one Check than report.md shows in full, and the
+ * Check cut its Findings at its cap: the Limitation findings_cut is in the
+ * set and all_findings_included is false (spec 20, finding M2).
+ */
 export function large(): Set {
   const s = minimal();
   for (let i = 0; i < 53; i++) {
@@ -240,6 +249,15 @@ export function large(): Set {
       ),
     );
   }
+  s.limitations.push(
+    newLimitation({
+      reason_code: "findings_cut",
+      check_id: "syntax.parse",
+      message:
+        "The Report keeps the first 53 Findings of this Check; 40 more were found and are left out.",
+    }),
+  );
+  s.report_completeness.all_findings_included = false;
   finalize(s);
   return s;
 }

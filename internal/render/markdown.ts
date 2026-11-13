@@ -379,8 +379,18 @@ export class Md {
       );
     }
     if (!rc.all_findings_included) {
+      const cutters = [
+        ...new Set(
+          s.limitations
+            .filter((l) => l.reason_code === "findings_cut")
+            .flatMap((l) => (l.check_id === null ? [] : [l.check_id])),
+        ),
+      ].sort(compareBytes);
       items.push(
-        "- Report completeness: not every Finding is included in report.json.",
+        "- Report completeness: Findings were cut, so the Report does not hold every Finding the Run found." +
+          (cutters.length > 0
+            ? " Checks that cut theirs: " + joinCodeAnd(cutters) + "."
+            : ""),
       );
     }
     items.push("- Network isolation: " + code(s.summary.network_isolation));

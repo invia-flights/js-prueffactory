@@ -149,7 +149,6 @@ export async function assemble(
     (e) => e.status === Planned,
   ).length;
   s.benchmark.status = BenchmarkNotRequested;
-  s.report_completeness.all_findings_included = true;
   if (cfg.dockerInfo !== null) {
     s.run.docker = {
       server_version: cfg.dockerInfo.serverVersion,
@@ -190,6 +189,11 @@ export async function assemble(
       appendAll(s.inventory.moved_test_files, inv.moved_test_files);
     }
   }
+  // A Check that cut its Findings at its cap says so with the Limitation
+  // findings_cut, so the Report does not hold every Finding the Run found.
+  s.report_completeness.all_findings_included = !r.results.some((res) =>
+    res.limitations.some((l) => l.reason_code === "findings_cut"),
+  );
   markFileClasses(proj, probedTestFilesOf(r, proj), s.findings);
   const [services, serviceLimits] = reportServices(r.results, proj, r.redactor);
   s.services = services;

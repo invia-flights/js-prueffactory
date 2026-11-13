@@ -239,8 +239,10 @@ function fingerprint(m: Md, b: Benchmark): void {
   m.line(`Fingerprint: ${code(b.fingerprint.hash)}`);
   m.line("");
   m.line(`- Profile: ${code(f.profile_id)}`);
+  m.line(`- Execution profile: ${code(f.execution_profile_id)}`);
   m.line(`- Catalog version: ${code(f.catalog_version)}`);
   m.line(`- Toolset version: ${code(f.toolset_version)}`);
+  m.line(`- Deselected Checks: ${orNone(joinCode(f.deselected_checks))}`);
   m.line(`- Image digests: ${orNone(joinCode(f.image_digests))}`);
   m.line(`- ESLint config hashes: ${orNone(joinCode(f.eslint_config_hashes))}`);
   m.line(`- Security rule hashes: ${orNone(joinCode(f.security_rule_hashes))}`);
