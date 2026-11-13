@@ -52,6 +52,45 @@ describe('the "Re-run this test with" line', () => {
     );
   });
 
+  test("a command that runs the test around a subtest says so, with the runner", () => {
+    const s = servicesSet();
+    const f = gateOf(s);
+    assert.ok(f.reproduction.test);
+    f.reproduction.test.runner = "node:test";
+    f.reproduction.test.native_command_scope = "parent_test";
+    f.reproduction.test.native_command = [
+      "node",
+      "--test",
+      "--test-name-pattern=^cache$",
+      "test/cache.test.js",
+    ];
+    finalize(s);
+    const detail = lines(section(md(s), "## Gates"));
+    assert.ok(
+      detail.includes(
+        "Re-run the test around this subtest with node:test (it runs all its subtests, because no name selects one subtest alone): `node --test '--test-name-pattern=^cache$' test/cache.test.js`",
+      ),
+      detail.join("\n"),
+    );
+    assert.ok(!detail.some((l) => l.startsWith("Re-run this test")));
+  });
+
+  test("a command that runs the whole file says so", () => {
+    const s = servicesSet();
+    const f = gateOf(s);
+    assert.ok(f.reproduction.test);
+    f.reproduction.test.native_command_scope = "file";
+    f.reproduction.test.native_command = ["npx", "mocha", "test/cache.test.js"];
+    finalize(s);
+    const detail = lines(section(md(s), "## Gates"));
+    assert.ok(
+      detail.includes(
+        "Re-run the whole test file of this test with mocha (a name does not select this test alone): `npx mocha test/cache.test.js`",
+      ),
+      detail.join("\n"),
+    );
+  });
+
   test("the line follows the Re-run line and comes before the verification line", () => {
     const detail = lines(section(md(servicesSet()), "## Gates"));
     const rerun = detail.findIndex((l) => l.startsWith("Re-run: "));

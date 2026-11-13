@@ -30,7 +30,7 @@ import {
   errorEvidence,
   firstErrorLine,
   locate,
-  nativeTestCommand,
+  nativeTestRerun,
   projectFrames,
   relativeStack,
   runnerName,
@@ -418,19 +418,19 @@ function rejectionFinding(
   } else if (rec.err !== null) {
     f.evidence = errorEvidence(rec.err, runnerName(input));
   }
+  const rerun = nativeTestRerun(
+    input,
+    nativeBaseOfSuite(input),
+    file,
+    rec,
+    configFilterOf(s.runs[0]?.events ?? null),
+  );
   f.reproduction.test = {
     runner: runnerName(input),
     file,
     full_title: title,
-    native_command: strictNativeCommand(
-      nativeTestCommand(
-        input,
-        nativeBaseOfSuite(input),
-        file,
-        title,
-        configFilterOf(s.runs[0]?.events ?? null),
-      ),
-    ),
+    native_command: strictNativeCommand(rerun.command),
+    native_command_scope: rerun.scope,
   };
   s.attachSuite(f, qualify);
   return f;

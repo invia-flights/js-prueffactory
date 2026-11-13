@@ -9,7 +9,8 @@ import { test } from "node:test";
 
 import type { Input } from "./input.ts";
 import { runtimeUnhandledRejectionsID } from "./runtime_unhandled_rejections.ts";
-import { nativeTestCommand } from "./test_report.ts";
+import type { TestRecord } from "./test_events.ts";
+import { nativeTestRerun } from "./test_report.ts";
 import { passedAdd, passedSub, suiteInput } from "./test_report.testutil.ts";
 import { testsFlakyID } from "./tests_flaky.ts";
 import {
@@ -23,6 +24,24 @@ import {
   suiteRunWith,
   threeRuns,
 } from "./tests_flaky.testutil.ts";
+
+const recordOf = (fullTitle: string): TestRecord => ({
+  file: "test/add.test.js",
+  title: fullTitle,
+  fullTitle,
+  suitePath: [],
+  focused: false,
+  outerTest: "",
+  subtestsFailed: false,
+  homonyms: 1,
+  outerHomonyms: 1,
+  outcome: "failed",
+  durationMS: 0,
+  err: null,
+  attempts: [],
+  neverRunReason: "",
+  hookFinding: -1,
+});
 
 const configEvent = (grep: boolean, invert: boolean) =>
   `{"ev":"config","bail":false,"dryRun":false,"grep":${String(grep)},"invert":${String(invert)}}`;
@@ -83,13 +102,13 @@ test("runtime.unhandled-rejections: the command of the test overrides the filter
 test("with a configured grep the title is a regular expression that matches the title only: characters with a meaning are escaped", (t) => {
   const input = suiteInput(t, { "test/add.test.js": "x" });
   const cmd = (title: string, config = { grep: true, invert: false }) =>
-    nativeTestCommand(
+    nativeTestRerun(
       input,
       ["npx", "mocha"],
       "test/add.test.js",
-      title,
+      recordOf(title),
       config,
-    );
+    ).command;
 
   assert.deepEqual(cmd("a (b) [c] d.e*"), [
     "npx",

@@ -26,6 +26,12 @@
 //   end        the run finished; `alive` lists the test files whose process
 //              was still running when the reporter ended the run itself
 //
+// found and result events also say which test a subtest belongs to: outerTest
+// is the full title of the outermost test around it, "" when only `describe`
+// suites are (a name pattern cannot select a subtest, so the Go side runs that
+// test), and a result has subtestsFailed when the test failed only because a
+// subtest did (that subtest carries the failure).
+//
 // Every text of an event, such as a test title, a full title, an error message
 // or a stack, is cut to 16 KiB (cap), so that one line stays far below what the
 // reader accepts and one huge title cannot hide the events after it.
@@ -288,6 +294,9 @@ async function* JspfReporter(source) {
   // the tests, and tests of one file run one after the other, so events of
   // different files do not share a stack.
   const stacks = new Map();
+  // Whether each of those is a test (true) or a suite: a name pattern can
+  // address a test that has no test around it, and the Go side asks for it.
+  const testAt = new Map();
   const kinds = new Map(); // keyOf -> 'test' | 'suite', from test:enqueue
   const stderrOf = new Map(); // absolute file -> the tail of its stderr
 
@@ -308,6 +317,7 @@ async function* JspfReporter(source) {
   // The names around each test as they were when it began to run, in the order
   // the file runs its tests: the held-back start events cannot give them.
   const liveStacks = new Map();
+  const liveTestAt = new Map(); // the same for liveStacks: is each a test
   const liveInfos = new Map(); // keyOf -> infos of tests that began, in order
   // Tests that completed and whose pass or fail has not arrived, by arrival.
   // The results of these are written when the reporter ends the run itself.
@@ -395,18 +405,35 @@ async function* JspfReporter(source) {
     return stack.slice(0, data.nesting || 0).filter((n) => n !== undefined);
   }
 
-  function describeIn(from, data) {
+  // outerTestIn is the full title of the outermost test around the one of
+  // data, or "" when only suites are around it. A kind that is not known
+  // counts as a test: the Go side then runs the wider test, never none.
+  function outerTestIn(from, tests, data) {
+    const file = absolute(data.file);
+    const stack = from.get(file) || [];
+    const isTest = tests.get(file) || [];
+    const nesting = data.nesting || 0;
+    for (let i = 0; i < nesting; i++) {
+      if (stack[i] !== undefined && isTest[i] === true) {
+        return cap(stack.slice(0, i + 1).join(" "));
+      }
+    }
+    return "";
+  }
+
+  function describeIn(from, tests, data) {
     const suitePath = pathIn(from, data);
     return {
       file: absolute(data.file),
       title: cap(data.name),
       fullTitle: cap(suitePath.concat(data.name).join(" ")),
       suitePath: suitePath.map(cap),
+      outerTest: safe(() => outerTestIn(from, tests, data), ""),
     };
   }
 
   function describe(data) {
-    return describeIn(stacks, data);
+    return describeIn(stacks, testAt, data);
   }
 
   function push(map, key, value) {
@@ -430,9 +457,13 @@ async function* JspfReporter(source) {
     const file = absolute(data.file);
     if (!liveStacks.has(file)) liveStacks.set(file, []);
     const stack = liveStacks.get(file);
+    if (!liveTestAt.has(file)) liveTestAt.set(file, []);
+    const isTest = liveTestAt.get(file);
     stack.length = data.nesting || 0;
+    isTest.length = data.nesting || 0;
     stack[data.nesting || 0] = data.name;
-    const info = safe(() => describeIn(liveStacks, data), null);
+    isTest[data.nesting || 0] = kinds.get(keyOf(data)) !== "suite";
+    const info = safe(() => describeIn(liveStacks, liveTestAt, data), null);
     if (info !== null) push(liveInfos, keyOf(data), info);
   }
 
@@ -555,8 +586,12 @@ async function* JspfReporter(source) {
     const file = absolute(data.file);
     if (!stacks.has(file)) stacks.set(file, []);
     const stack = stacks.get(file);
+    if (!testAt.has(file)) testAt.set(file, []);
+    const isTest = testAt.get(file);
     stack.length = data.nesting || 0;
+    isTest.length = data.nesting || 0;
     stack[data.nesting || 0] = data.name;
+    isTest[data.nesting || 0] = kinds.get(keyOf(data)) !== "suite";
     startsSeen.set(keyOf(data), (startsSeen.get(keyOf(data)) || 0) + 1);
     if (kinds.get(keyOf(data)) === "suite") return;
     found(data, null);
@@ -627,7 +662,13 @@ async function* JspfReporter(source) {
     const info = given || describe(data);
     // The error is read inside the event, so that one that cannot be read
     // costs the details of one test and no more.
-    const result = (outcome, errorOf) =>
+    const result = (outcome, errorOf) => {
+      // A test that fails only because a subtest failed has no failure of its
+      // own: the subtest carries it, and the Go side gives the test no Finding.
+      const subtestsFailed = safe(
+        () => !!errorOf && errorOf.failureType === "subtestsFailed",
+        false,
+      );
       emit(
         () =>
           Object.assign(
@@ -636,6 +677,7 @@ async function* JspfReporter(source) {
               outcome,
               duration: Math.round(details.duration_ms || 0),
               err: errorOf ? serializeError(errorOf) : null,
+              subtestsFailed,
             },
             info,
           ),
@@ -645,8 +687,10 @@ async function* JspfReporter(source) {
             outcome,
             duration: 0,
             err: errorOf ? lostError("failure") : null,
+            subtestsFailed,
           }),
       );
+    };
     if (passed) {
       result(data.skip ? "skipped" : data.todo ? "todo" : "passed", null);
       return;

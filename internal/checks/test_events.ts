@@ -67,6 +67,25 @@ export interface TestRecord {
   suitePath: string[];
   /** focused is true for a test marked with .only. */
   focused: boolean;
+  /**
+   * outerTest is the full title of the outermost test that has this one as
+   * a subtest (node:test), or "" for a test that has no test around it,
+   * which a `describe` block does not count as.
+   */
+  outerTest: string;
+  /**
+   * subtestsFailed is true for a test that failed only because a subtest of
+   * it failed (node:test): it has no failure of its own.
+   */
+  subtestsFailed: boolean;
+  /**
+   * homonyms counts the tests of this file with this full title, this one
+   * included, and outerHomonyms those with the full title of its outerTest.
+   * A name cannot tell tests with one name apart. Both are 1 for a record
+   * that nothing counted.
+   */
+  homonyms: number;
+  outerHomonyms: number;
   /** outcome is "" until the test has a result. */
   outcome: TestOutcome | "";
   durationMS: number;
@@ -89,6 +108,10 @@ function newTestRecord(fields: Partial<TestRecord>): TestRecord {
     fullTitle: "",
     suitePath: [],
     focused: false,
+    outerTest: "",
+    subtestsFailed: false,
+    homonyms: 1,
+    outerHomonyms: 1,
     outcome: "",
     durationMS: 0,
     err: null,
@@ -273,6 +296,8 @@ export interface EventLine {
   fullTitle: string;
   suitePath: string[];
   focused: boolean;
+  outerTest: string;
+  subtestsFailed: boolean;
   outcome: string;
   duration: number;
   err: TestErr | null;
@@ -318,6 +343,8 @@ const eventLineSchema: Schema = {
     { name: "fullTitle", schema: { kind: "string" } },
     { name: "suitePath", schema: strings },
     { name: "focused", schema: { kind: "bool" } },
+    { name: "outerTest", schema: { kind: "string" } },
+    { name: "subtestsFailed", schema: { kind: "bool" } },
     { name: "outcome", schema: { kind: "string" } },
     { name: "duration", schema: { kind: "float64" } },
     { name: "err", schema: { kind: "pointer", elem: testErrSchema } },
@@ -354,6 +381,8 @@ function decodeLine(line: Uint8Array): EventLine | null {
     fullTitle: v.fullTitle as string,
     suitePath: items(v.suitePath),
     focused: v.focused as boolean,
+    outerTest: v.outerTest as string,
+    subtestsFailed: v.subtestsFailed as boolean,
     outcome: v.outcome as string,
     duration: v.duration as number,
     err: v.err as TestErr | null,
@@ -484,6 +513,7 @@ export class EventReader {
       ev.raw = Buffer.concat(this.#raw, this.#rawLength);
     }
     this.#raw = [];
+    countHomonyms(ev.tests);
     return ev;
   }
 
@@ -571,6 +601,7 @@ export class EventReader {
           fullTitle: l.fullTitle,
           suitePath: l.suitePath,
           focused: l.focused,
+          outerTest: l.outerTest,
         });
         ev.tests.push(t);
         if (l.id !== null) {
@@ -592,6 +623,7 @@ export class EventReader {
         t.outcome = l.outcome as TestOutcome;
         t.durationMS = durationMS(l.duration);
         t.err = l.err;
+        t.subtestsFailed = l.subtestsFailed;
         break;
       }
       case "hook_fail":
@@ -625,6 +657,24 @@ export class EventReader {
         }
         break;
     }
+  }
+}
+
+/**
+ * countHomonyms sets how many tests of a file have the full title of each
+ * test and of the test around it.
+ */
+function countHomonyms(tests: readonly TestRecord[]): void {
+  const count = new Map<string, number>();
+  const key = (file: string, title: string): string => `${file}\x00${title}`;
+  for (const t of tests) {
+    const k = key(t.file, t.fullTitle);
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  for (const t of tests) {
+    t.homonyms = count.get(key(t.file, t.fullTitle)) ?? 1;
+    t.outerHomonyms =
+      t.outerTest === "" ? 1 : (count.get(key(t.file, t.outerTest)) ?? 1);
   }
 }
 

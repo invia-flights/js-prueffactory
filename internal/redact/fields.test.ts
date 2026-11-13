@@ -162,7 +162,16 @@ describe("the string fields of the Report", () => {
     }
   });
 
-  test("the closed paths are the ones the Go build read from the schema", () => {
-    assert.deepEqual(sortStrings([...closedPaths()]), goOracle.closedPaths);
+  test("the closed paths are the ones the Go build read from the schema, and the ones added since", () => {
+    // Fields that the schema closed after the Go build (spec 17, ticket 11:
+    // what the native command of a test runs).
+    const added = ["findings.reproduction.test.native_command_scope"];
+    for (const p of added) {
+      assert.ok(closedPaths().has(p), `${p} is not closed`);
+    }
+    assert.deepEqual(
+      sortStrings([...closedPaths()].filter((p) => !added.includes(p))),
+      goOracle.closedPaths,
+    );
   });
 });

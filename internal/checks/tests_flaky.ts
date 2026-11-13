@@ -40,7 +40,7 @@ import { errorText, type SuiteEvents, type TestErr } from "./test_events.ts";
 import {
   configFilterOf,
   locate,
-  nativeTestCommand,
+  nativeTestRerun,
   projectFrames,
   relativeStack,
   runnerName,
@@ -626,17 +626,19 @@ function flakyFinding(
   f.evidence = evidence.map((text) =>
     untrusted("test_run", text, runnerName(input)),
   );
+  const rerun = nativeTestRerun(
+    input,
+    nativeBaseOfSuite(input),
+    file,
+    obs.find((o) => o.rec !== null)?.rec ?? null,
+    configFilterOf(s.runs[0]?.events ?? null),
+  );
   f.reproduction.test = {
     runner: runnerName(input),
     file,
     full_title: title,
-    native_command: nativeTestCommand(
-      input,
-      nativeBaseOfSuite(input),
-      file,
-      title,
-      configFilterOf(s.runs[0]?.events ?? null),
-    ),
+    native_command: rerun.command,
+    native_command_scope: rerun.scope,
   };
   s.attachSuite(f, qualify);
   return f;

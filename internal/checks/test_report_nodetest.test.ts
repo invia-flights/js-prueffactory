@@ -49,6 +49,7 @@ test("a failed node test is a Gate Finding with the node:test re-run command", (
       "--test-name-pattern=^add subtracts$",
       "test/add.test.js",
     ],
+    native_command_scope: "test",
   });
   for (const e of f.evidence) {
     assert.equal(e.origin, "node:test", e.kind);

@@ -14,6 +14,10 @@ import {
   type Finding,
   KindDefect,
   type Limitation,
+  type NativeCommandScope,
+  NativeScopeFile,
+  NativeScopeParentTest,
+  NativeScopeTest,
   type PackageTests,
   SeverityError,
   type TestFileCount,
@@ -156,6 +160,7 @@ export function suiteResults(
 
   const files = new Map<string, TestFileCount>();
   const anyFocused = ev.tests.some((t) => t.focused);
+  const withFailedSubtest = testsWithFailedSubtest(ev.tests);
   for (const t of ev.tests) {
     if (
       t.outcome === "" &&
@@ -190,7 +195,12 @@ export function suiteResults(
       });
       tc.testCase.flaky = t.outcome === TestPassed && t.attempts.length > 0;
     }
-    if (t.outcome === TestFailed) {
+    // A test that failed only because a subtest failed has the failure of
+    // that subtest, which is the one Gate for the one defect.
+    if (
+      t.outcome === TestFailed &&
+      !(t.subtestsFailed && withFailedSubtest.has(testKey(t)))
+    ) {
       tc.findings = [r.findings.length];
       r.findings.push(testFinding(input, t, native, configFilterOf(ev)));
     }
@@ -206,6 +216,28 @@ export function suiteResults(
     .map((c) => ({ ...c, context_id: input.context.id }))
     .sort((a, b) => compareBytes(a.file, b.file));
   return r;
+}
+
+/** testKey identifies the test among the tests of a Suite: its file and its titles. */
+function testKey(t: TestRecord): string {
+  return JSON.stringify([t.file, ...t.suitePath, t.title]);
+}
+
+/**
+ * testsWithFailedSubtest is the keys of the tests that have a failed test
+ * below them, in the same file.
+ */
+function testsWithFailedSubtest(tests: readonly TestRecord[]): Set<string> {
+  const out = new Set<string>();
+  for (const t of tests) {
+    if (t.outcome !== TestFailed) {
+      continue;
+    }
+    for (let n = 1; n <= t.suitePath.length; n++) {
+      out.add(JSON.stringify([t.file, ...t.suitePath.slice(0, n)]));
+    }
+  }
+  return out;
 }
 
 function addFileCount(
@@ -549,11 +581,13 @@ function testFinding(
     limitations: [],
   });
   f.evidence = errorEvidence(err, runnerName(input));
+  const rerun = nativeTestRerun(input, native, file, t, config);
   f.reproduction.test = {
     runner: runnerName(input),
     file,
     full_title: t.fullTitle,
-    native_command: nativeTestCommand(input, native, file, t.fullTitle, config),
+    native_command: rerun.command,
+    native_command_scope: rerun.scope,
   };
   const note = missingProgramNote(input, err.message);
   if (note !== "") {
@@ -627,11 +661,13 @@ function hookFinding(
     limitations: [],
   });
   f.evidence = errorEvidence(h.err, runnerName(input));
+  const rerun = nativeTestRerun(input, native, at.path, null);
   f.reproduction.test = {
     runner: runnerName(input),
     file: at.path,
     full_title: h.title,
-    native_command: nativeTestCommand(input, native, at.path, null),
+    native_command: rerun.command,
+    native_command_scope: rerun.scope,
   };
   return f;
 }
@@ -738,6 +774,12 @@ function fileFailureFinding(
   return out;
 }
 
+/** NativeRerun is a command that re-runs a test, and what it runs. */
+export interface NativeRerun {
+  command: string[];
+  scope: NativeCommandScope;
+}
+
 /**
  * ConfigFilter says which test filters a Mocha config file of the project
  * sets, as the reporter's config event reports them.
@@ -769,12 +811,24 @@ function grepPattern(fullTitle: string): string {
 }
 
 /**
- * nativeTestCommand is the project's own command for running one test or
- * one file, as an argument array, run in the package folder. Mocha gets the
- * title as --fgrep, node:test as --test-name-pattern with the escaped title
- * between ^ and $. A title that looks like an option is passed in the
- * --option=value form and a file name that does, with ./ in front, so
+ * nativeTestRerun is the project's own command for running one test or one
+ * file, as an argument array, run in the package folder, and what it runs.
+ *
+ * Mocha gets the title as --fgrep, node:test as --test-name-pattern with the
+ * escaped title between ^ and $. A title that looks like an option is passed
+ * in the --option=value form and a file name that does, with ./ in front, so
  * neither can be read as an option.
+ *
+ * A name cannot address a test in two cases, and the scope says what the
+ * command runs instead. Two tests of a file with one name are run together
+ * by any pattern, so the command runs the file. A node:test subtest is
+ * selected by no name pattern (see node_test_patterns.test.ts: a test that
+ * does not match is skipped with its subtests, and one that matches runs all
+ * of them), so its command runs the outermost test around it, with all its
+ * subtests, and fails while the subtest fails; when that test has a
+ * namesake, it runs the file.
+ *
+ * A null test is a command for the whole file.
  *
  * config is what a Mocha config file sets (see ConfigFilter). Mocha refuses
  * the command's --fgrep next to a configured grep, so the command then
@@ -782,28 +836,37 @@ function grepPattern(fullTitle: string): string {
  * invert is switched off with --no-invert. Mocha 9 to 12 all behave so; the
  * other way round, --no-grep next to --fgrep, only Mocha 12 accepts.
  */
-export function nativeTestCommand(
+export function nativeTestRerun(
   input: Input,
   base: readonly string[],
   file: string,
-  fullTitle: string | null,
+  t: TestRecord | null,
   config: ConfigFilter = { grep: false, invert: false },
-): string[] {
+): NativeRerun {
   const cmd = [...base];
-  if (fullTitle !== null) {
-    if (runnerName(input) === RunnerNodeTest) {
-      cmd.push("--test-name-pattern=^" + quoteMeta(fullTitle) + "$");
-    } else {
-      if (config.invert) {
-        cmd.push("--no-invert");
-      }
-      const [option, value] = config.grep
-        ? ["--grep", grepPattern(fullTitle)]
-        : ["--fgrep", fullTitle];
-      if (value.startsWith("-")) {
-        cmd.push(option + "=" + value);
+  let scope: NativeCommandScope = NativeScopeFile;
+  if (t !== null) {
+    const nodeTest = runnerName(input) === RunnerNodeTest;
+    const subtest = nodeTest && t.outerTest !== "";
+    const [title, namesakes] = subtest
+      ? [t.outerTest, t.outerHomonyms]
+      : [t.fullTitle, t.homonyms];
+    if (namesakes <= 1) {
+      scope = subtest ? NativeScopeParentTest : NativeScopeTest;
+      if (nodeTest) {
+        cmd.push("--test-name-pattern=^" + quoteMeta(title) + "$");
       } else {
-        cmd.push(option, value);
+        if (config.invert) {
+          cmd.push("--no-invert");
+        }
+        const [option, value] = config.grep
+          ? ["--grep", grepPattern(title)]
+          : ["--fgrep", title];
+        if (value.startsWith("-")) {
+          cmd.push(option + "=" + value);
+        } else {
+          cmd.push(option, value);
+        }
       }
     }
   }
@@ -812,5 +875,5 @@ export function nativeTestCommand(
     rel = "./" + rel;
   }
   cmd.push(rel);
-  return cmd;
+  return { command: cmd, scope };
 }

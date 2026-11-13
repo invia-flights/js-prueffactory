@@ -100,7 +100,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 
    The first Run is slow because it pulls images, installs the tool's own npm packages and downloads the vulnerability database. Later Runs reuse all of that, and `failing-test` then takes about 8 seconds. A real service takes longer, mostly for its own tests.
 
-3. Read `$dir/report.md`, or `$dir/report.json` from an agent. Each Gate shows the location, the evidence, a re-run command for the tool and the Checks that verify a fix. A failing test also gets the native command that runs just that test; for Mocha it leaves out the project's own `--grep`, `--fgrep` and `--invert` and overrides a `grep` or `invert` of a Mocha config file, so that Mocha does not refuse the pair. Re-run commands call `js-prueffactory` as if it were on your `PATH`.
+3. Read `$dir/report.md`, or `$dir/report.json` from an agent. Each Gate shows the location, the evidence, a re-run command for the tool and the Checks that verify a fix. A failing test also gets the native command that re-runs it, and `native_command_scope` says what that command runs (see "The re-run command of a failing test" below). For Mocha the command leaves out the project's own `--grep`, `--fgrep` and `--invert` and overrides a `grep` or `invert` of a Mocha config file, so that Mocha does not refuse the pair. Re-run commands call `js-prueffactory` as if it were on your `PATH`.
 
 4. After a fix, run only the Checks that verify it:
 
@@ -251,6 +251,16 @@ The Gate `test-failures-not-recorded` is titled "The test run failed, but no fai
 **Which runs count.** `tests.flaky` and `runtime.unhandled-rejections` compare a Suite's first run with its Repeat runs. A run counts only when its events ended and the agreement rule calls it `completed`, or when its process ended itself with exit code 0 after every announced test had passed (the Limitation `test_process_exited_early`). Any other run is left out: no outcome of it is compared, and a test without a result in it is never read as failed, so no test is called flaky because a process died. A run is left out when it ran out of memory, when its process died before the run ended, when its events ended without a failure while the process exited by itself with a failure code (`test_results_incomplete`) and when it ran into its time limit. A left-out run makes the Check `partial` with the reason code `repeat_run_incomplete`, and the reason names the Suite, the run and the cause. A test is flaky when its outcome differs between at least two runs that count; with one run left out the other two are still compared, and with only one run left no Finding is made. The Repeat runs of `tests.flaky` use the runner's own command and flags, as the first run does: no run has a c8 wrapper, and a Repeat run writes no coverage and mounts no coverage volume, so the Coverage of the package is the first run's alone. The sentence "Every run used the same Working copy and fresh Services" in a Finding holds. The strict run of `runtime.unhandled-rejections` has its own flag, and has no c8 wrapper and none of the warning flags of `runtime.warnings`; its Findings say so.
 
 A test that the runner reports without a test file, such as one that a Mocha root hook adds to the root suite while the Suite runs, counts in the results of the Suite but is in no row of the Inventory's list of test files, because a row needs a file name. The Report holds the Limitation `test_file_unknown` with the number of such tests, and the per-file counts of the Benchmark do not include them.
+
+**The re-run command of a failing test.** Every test Finding of `tests.existing`, `tests.flaky` and `runtime.unhandled-rejections` has `reproduction.test.native_command`, the project's own command for that test, and `native_command_scope` with what the command runs: `test`, `parent_test` or `file`. An exit code of 0 from the command then means that what it ran passes, and `report.md` says so next to the command when the scope is not `test`.
+
+| `native_command_scope` | The command runs | When |
+|---|---|---|
+| `test` | the one test | A Mocha test (`--fgrep` with the title) and a `node:test` test that has no test around it, also one inside a `describe` block (`--test-name-pattern` with the full title between `^` and `$`). |
+| `parent_test` | the outermost test around a subtest, with all its subtests | A `node:test` subtest (a test made with `t.test()`). No name pattern selects one subtest: a top level test whose name does not match is skipped with everything in it, and one that matches runs all its subtests. `internal/checks/node_test_patterns.test.ts` records this for the Node that runs the tests, and its Docker twin for every Node major the tool runs projects on. The command fails while the subtest fails. |
+| `file` | the whole test file | Two tests of a file have one full title, or the test around a subtest has a namesake, so no name selects one test. The command has no name filter, and so it is also the command of a failed hook. |
+
+A `node:test` test that fails only because a subtest failed has no Finding of its own, so one defect is one Gate: its test case stays `failed` and the Pass rate counts it as before, and the failing subtest carries the Gate. A test that also fails for a reason of its own, such as code after its subtests that throws, keeps its Finding.
 
 ### Services
 
@@ -453,7 +463,8 @@ A Finding, shortened:
     "rerun_command": ["js-prueffactory", "test", "/path/to/project", "--only", "tests.existing"],
     "test": {
       "runner": "mocha", "file": "test/add.test.js", "full_title": "add adds negative numbers",
-      "native_command": ["npx", "mocha", "--fgrep", "add adds negative numbers", "test/add.test.js"]
+      "native_command": ["npx", "mocha", "--fgrep", "add adds negative numbers", "test/add.test.js"],
+      "native_command_scope": "test"
     },
     "verified_by": ["tests.existing"]
   }

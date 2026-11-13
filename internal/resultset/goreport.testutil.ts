@@ -2,7 +2,9 @@
 // in_documentation, the Docker facts of the Run have no parallel_checks
 // (spec 16, ticket 20), report_completeness has no trusted_text_repaired
 // (spec 21, ticket 10) and its redaction has neither unread_values (spec 21,
-// ticket 03) nor env_names_left_readable (spec 21, ticket 05). Its recorded
+// ticket 03) nor env_names_left_readable (spec 21, ticket 05), and the native
+// command of a test has no native_command_scope (spec 17, ticket 11): the Go
+// build ran one test with it. Its recorded
 // answers (oracle files that may not be
 // edited) hold Reports of that shape. The oracle tests read them through
 // these helpers, so that everything else a recording says is still compared
@@ -65,6 +67,9 @@ export function asGoReport(json: string): string {
       .replace(/,\n *"parallel_checks": \d+\n/, "\n")
       // trusted_text_repaired is the last field of report_completeness.
       .replace(/,\n *"trusted_text_repaired": \d+\n/, "\n")
+      // native_command_scope is the last field of the test of a Finding's
+      // reproduction.
+      .replaceAll(/,\n *"native_command_scope": "[a-z_]+"/g, "")
       .replace(
         `"schema_version": "${schemaVersion}"`,
         `"schema_version": "${goSchemaVersion}"`,
@@ -116,11 +121,22 @@ export function upgradeGoDocument(doc: unknown): unknown {
       if (typeof f === "object" && f !== null && !Array.isArray(f)) {
         const finding = f as Record<string, unknown>;
         finding.in_documentation ??= false;
+        const repro = finding.reproduction;
+        if (typeof repro === "object" && repro !== null) {
+          const test = (repro as Record<string, unknown>).test;
+          if (typeof test === "object" && test !== null) {
+            // The Go build's command ran the one test.
+            (test as Record<string, unknown>).native_command_scope ??= "test";
+          }
+        }
       }
     }
   }
   return report;
 }
+
+/** nativeCommand finds a native_command array, to its closing bracket. */
+const nativeCommand = /^( *)"native_command": \[\n(?: *".*",?\n)*\1\]/gm;
 
 /** UpgradedText is a Go report.json as the current schema holds it. */
 export interface UpgradedText {
@@ -148,6 +164,14 @@ export function upgradeGoText(text: string): UpgradedText {
     inserts.push({
       at: m.index + m[0].length,
       add: `${m[1] ?? ""}"in_documentation": false,\n`,
+    });
+  }
+  // native_command is the last field of the test of a reproduction: the
+  // scope, which the Go build did not write, follows its closing bracket.
+  for (const m of text.matchAll(nativeCommand)) {
+    inserts.push({
+      at: m.index + m[0].length,
+      add: `,\n${m[1] ?? ""}"native_command_scope": "test"`,
     });
   }
   // memory_bytes is the last field of the Docker facts: the new one follows
@@ -216,6 +240,15 @@ export function shiftOfCurrentGolden(
   if (m !== null) {
     const length = (m[2] ?? "").length;
     added.push({ at: m.index + m[0].length - length, length });
+  }
+  for (const n of text.matchAll(
+    new RegExp(
+      nativeCommand.source + /(,\n *"native_command_scope": "[a-z_]+")/.source,
+      "gm",
+    ),
+  )) {
+    const length = (n[2] ?? "").length;
+    added.push({ at: n.index + n[0].length - length, length });
   }
   const redaction = redactionEnd(text);
   const field = /^,\n *"trusted_text_repaired": \d+/.exec(
