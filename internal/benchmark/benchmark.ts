@@ -4,4 +4,4 @@
 // beside it mirror the Go files.
 
 export { ProfileID } from "./profile.ts";
-export { apply, compute } from "./score.ts";
+export { apply, compute, measure } from "./score.ts";
