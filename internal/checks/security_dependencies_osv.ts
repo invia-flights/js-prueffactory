@@ -21,11 +21,19 @@ import {
 } from "../gocompat/unmarshal.ts";
 import { parseText } from "../gocompat/neturl.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
+import { classifyEntries } from "../lockfile/classify.ts";
 import type { Lock } from "../lockfile/lockfile.ts";
 import type { Entry } from "../lockfile/lockfile.ts";
 import type { Limitation } from "../resultset/types.ts";
 import { newLimitation } from "../resultset/zero.ts";
 import { shownByteString } from "./lockfile_support.ts";
+import {
+  hostnameOf,
+  isPublicRegistryHost,
+  noScopeRegistries,
+  packageScope,
+  type ScopeRegistries,
+} from "./public_registry.ts";
 import { shownWord } from "./shown_text.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -820,47 +828,55 @@ export function scannedPackages(report: Uint8Array): Set<string> {
 }
 
 /**
- * publicRegistryHosts are the hosts of the public npm registry. The advisory
- * database knows packages by name and version as published there.
- */
-const publicRegistryHosts = new Set([
-  "registry.npmjs.org",
-  "registry.yarnpkg.com", // the same registry under Yarn's name
-]);
-
-/**
- * hostnameOf is url.Parse(s).Hostname() as a byte string, or undefined where
- * Go fails to parse.
- */
-function hostnameOf(s: string): string | undefined {
-  try {
-    return parseText(s).hostname();
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * notCoveredPackages returns, sorted, the lockfile entries that were
  * resolved from anywhere but the public npm registry: a private registry, a
  * git host or a URL. The advisory database has no data about them, so a scan
- * that finds nothing says nothing about them. Entries without a `resolved`
- * value are links and workspace folders of the project itself and are not
- * counted.
+ * that finds nothing says nothing about them. An entry without a `resolved`
+ * value that is a link or a local package is the project's own code and is
+ * not counted. One that is not (a package below `node_modules`) has no
+ * address to read: its registry is the one the project's .npmrc sets for its
+ * scope, so it is counted when `scopes` holds its scope, and public when it
+ * does not.
  */
-export function notCoveredPackages(lock: Lock): string[] {
+export function notCoveredPackages(
+  lock: Lock,
+  scopes: ScopeRegistries = noScopeRegistries,
+): string[] {
   const out: string[] = [];
-  for (const [key, e] of lock.packages) {
-    if (key === "" || e.link || e.resolved === "") {
-      continue;
-    }
-    const host = hostnameOf(e.resolved);
-    // The hosts are ASCII, so a byte string compares as Go's string does.
-    if (host === undefined || !publicRegistryHosts.has(host)) {
+  for (const key of lock.packages.keys()) {
+    if (sourceHost(lock, key, scopes) !== undefined) {
       out.push(key);
     }
   }
   return sortStrings(out);
+}
+
+/**
+ * sourceHost is where the advisory data does not reach for a lockfile entry:
+ * the host name that its `resolved` address or its scope's registry names, ""
+ * when that names no host, or undefined for an entry that is covered or is
+ * no registry package.
+ */
+function sourceHost(
+  lock: Lock,
+  key: string,
+  scopes: ScopeRegistries,
+): string | undefined {
+  const e = lock.packages.get(key);
+  if (e === undefined || key === "" || e.link) {
+    return undefined;
+  }
+  if (e.resolved === "") {
+    if (classifyEntries(lock).get(key) !== "registry") {
+      return undefined;
+    }
+    return scopes.get(packageScope(packageName(key, e)));
+  }
+  const host = hostnameOf(e.resolved);
+  if (host === undefined) {
+    return "";
+  }
+  return isPublicRegistryHost(host) ? undefined : host;
 }
 
 /**
@@ -875,14 +891,15 @@ export function notCoveringLimitation(
   lock: Lock,
   lockfilePath: string,
   checkID: string,
+  scopes: ScopeRegistries = noScopeRegistries,
 ): Limitation | null {
-  const keys = notCoveredPackages(lock);
+  const keys = notCoveredPackages(lock, scopes);
   if (keys.length === 0) {
     return null;
   }
   const hosts = new Set<string>();
   for (const key of keys) {
-    const host = hostnameOf(lock.packages.get(key)?.resolved ?? "");
+    const host = sourceHost(lock, key, scopes);
     // The host is the project's; "other sources" is ours.
     hosts.add(
       host === undefined || host === ""
