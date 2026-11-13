@@ -111,6 +111,8 @@ test("broken JSON is a Gate with line and column", async (t) => {
 const jsoncSample =
   '{\n  // a comment\n  "compilerOptions": { /* inline */ "strict": true },\n  "url": "http://example.com//not-a-comment"\n}\n';
 
+const commentOnly = '{\n  // a comment\n  "url": "http://example.com//x"\n}\n';
+
 test("valid JSON passes and a project without such files is not applicable", async (t) => {
   assertNoFindings(
     await runStructured(t, {
@@ -135,6 +137,8 @@ test("comments are accepted only in the files that allow them", async (t) => {
     ".devcontainer/devcontainer.json",
     ".vscode/settings.json",
     "app/.vscode/launch.json",
+    // Spec 18 (P2): the folder rule reaches every depth.
+    ".vscode/sub/settings.json",
   ];
   assertNoFindings(
     await runStructured(
@@ -146,10 +150,11 @@ test("comments are accepted only in the files that allow them", async (t) => {
     "package.json",
     "config.json",
     "vscode/settings.json",
-    ".vscode/sub/settings.json",
     "mytsconfig.json",
   ]) {
-    const f = findingFor(await runStructured(t, { [p]: jsoncSample }), p);
+    // The sample has no top-level compilerOptions key, which would make any
+    // .json file but package.json a TypeScript configuration file (spec 18).
+    const f = findingFor(await runStructured(t, { [p]: commentOnly }), p);
     assert.equal(f.gate, true, p);
     assert.deepEqual(startOf(f), [2, 3], p);
   }

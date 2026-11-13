@@ -65,7 +65,9 @@ test("broken structured files are Gates except in Test data", async (t) => {
     [["C-0001", "completed"]],
   );
 
-  // tsconfig.json (JSONC) and .gitlab-ci.yml (!reference) are accepted, so
+  // The commented files of the table (tsconfig.json, tsconfig/base.json,
+  // turbo.json, .mocharc.json, .vscode/sub/launch.json) and .gitlab-ci.yml
+  // (!reference) are accepted, so
   // exactly these three files have a Finding.
   const found = byPath(findingsIn(s, structured));
   assert.deepEqual([...found.keys()].sort(), [

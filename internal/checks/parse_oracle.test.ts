@@ -90,8 +90,20 @@ function bytes(b64: string | null): Buffer {
 test("structured files parse as in the Go build: verdict, rule, line, column and message", () => {
   assert.ok(oracle.parse.length > 90);
   for (const [i, c] of oracle.parse.entries()) {
+    // The Go build has no field for the cause of a failure. Spec 18 (P2) adds
+    // trailingComma, for the message of a file that strips comments only, so
+    // the test compares the four fields the oracle records.
     const got = parseStructured(c.rel, bytes(c.data));
-    assert.deepEqual(got, c.error, `case ${String(i)}: ${c.rel}`);
+    const recorded =
+      got === null
+        ? null
+        : {
+            rule: got.rule,
+            line: got.line,
+            column: got.column,
+            message: got.message,
+          };
+    assert.deepEqual(recorded, c.error, `case ${String(i)}: ${c.rel}`);
   }
 });
 

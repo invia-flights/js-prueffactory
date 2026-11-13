@@ -22,16 +22,6 @@
    "limitations": []
   },
   {
-   "name": "testdata/projects/broken-structured-files",
-   "hash": "a9192f87633c85965423e6087f80661ecd6db3a25dcaea3b494e475cfe86608f",
-   "fileCount": 6,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
    "name": "testdata/projects/ci-files",
    "hash": "63b04749d18ca5b4490d2d1e48f585a88d9908996830c89408830229e0ef3d1a",
    "fileCount": 15,
