@@ -26,6 +26,41 @@ test("every entry of the table cites the documentation or source of its reader",
   }
 });
 
+test("a source on a branch says when it was read, and says nothing its page does not state", () => {
+  for (const e of jsonFileTable) {
+    if (/\/blob\/main\//.test(e.source)) {
+      assert.match(e.says, /main branch, read 2026-11/, e.names);
+    }
+  }
+  // Nothing the entries state as a reason is a guess about another tool:
+  // these words stood in the table before the sources were re-read.
+  for (const e of jsonFileTable) {
+    assert.ok(!/accepts trailing commas too/.test(e.says), e.names);
+    assert.ok(!/reference tooling/.test(e.says), e.names);
+    assert.ok(!/JSON5-tolerant/.test(e.says), e.names);
+  }
+});
+
+test("the entries whose source does not state all they allow are listed, each with what is missing", () => {
+  const unconfirmed = jsonFileTable
+    .filter((e) => e.unconfirmed !== undefined)
+    .map((e) => e.names);
+  assert.deepEqual(unconfirmed, [
+    "*.jsonc, biome.jsonc",
+    "devcontainer.json, .devcontainer.json",
+    "deno.json",
+    "turbo.json",
+    ".swcrc",
+    "every .json file below a .vscode folder, at any depth",
+    "every .json file below a .devcontainer folder, at any depth",
+  ]);
+  for (const e of jsonFileTable) {
+    if (e.unconfirmed !== undefined) {
+      assert.ok(e.unconfirmed.length >= 40, e.names);
+    }
+  }
+});
+
 test("the table says what the spec lists for each name", () => {
   const both = [
     "tsconfig.json",
