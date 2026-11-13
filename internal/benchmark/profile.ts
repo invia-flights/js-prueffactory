@@ -7,6 +7,8 @@
 // Every constant of the profile is an expert prior. The profile ID says so.
 
 import {
+  AdvisorySeverityModerate,
+  DependencyScopeProd,
   type Finding,
   SeverityError,
   SeverityWarning,
@@ -79,6 +81,20 @@ export const v0: Profile = {
   minMeasuredPercent: 80,
   required: [areaTests, areaValidity, areaSecurity],
 };
+
+/**
+ * unknownSeverityCountsAs is the advisory severity that the Vulnerabilities
+ * part counts for the field value "unknown". An advisory whose severity the
+ * data does not state or the Check does not know is neither dropped nor
+ * counted as harmless: it weighs as a moderate one.
+ */
+export const unknownSeverityCountsAs = AdvisorySeverityModerate;
+
+/**
+ * unknownScopeCountsAs is the dependency scope that the Vulnerabilities part
+ * counts for the field value "unknown": production, the careful side.
+ */
+export const unknownScopeCountsAs = DependencyScopeProd;
 
 /** areaOrder is the order areas are reported in. */
 export const areaOrder: readonly string[] = [
@@ -190,7 +206,10 @@ export const parts: readonly PartDef[] = [
   def({ id: "secrets", label: "Secrets", area: areaSecurity, checks: [checkSecrets], unit: "secrets",
     measure: measureSecrets }),
   def({ id: "vulnerabilities", label: "Vulnerabilities", area: areaSecurity, checks: [checkDependencies], x50: 10, unit: "weighted advisories",
-    measure: measureVulnerabilities }),
+    measure: measureVulnerabilities(
+      unknownSeverityCountsAs,
+      unknownScopeCountsAs,
+    ) }),
   def({ id: "lockfile_integrity", label: "Lockfile integrity", area: areaSecurity, checks: [checkIntegrity], x50: 5, unit: "hits",
     measure: measureDampedHits(null) }),
   def({ id: "code_patterns", label: "Code patterns", area: areaSecurity, checks: [checkPatterns], x50: 5, unit: "hits",

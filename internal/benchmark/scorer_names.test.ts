@@ -43,8 +43,6 @@ const selected: readonly (readonly [Use, string])[] = [
   ["rule", "unused-dependency"],
   ["rule", "unused-dev-dependency"],
   ["rule", "unused-optional-peer-dependency"],
-  ["evidence kind", "advisory_severity"],
-  ["evidence kind", "dependency_scope"],
   ["metric", "type_coverage_percent"],
   ["metric", "type_coverage_identifiers"],
   ["metric", "strict_gap_errors"],
