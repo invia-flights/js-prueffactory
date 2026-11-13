@@ -1,0 +1,20 @@
+
+Oops! Something went wrong! :(
+
+ESLint: 9.39.5
+
+Error: Key "rules": Key "semi":
+	Value "sometimes" should be equal to one of the allowed values.
+	Value "sometimes" should be equal to one of the allowed values.
+	Value ["sometimes"] should match some schema in anyOf.
+
+    at Config.validateRulesConfig (/work/node_modules/eslint/lib/config/config.js:612:12)
+    at new Config (/work/node_modules/eslint/lib/config/config.js:484:9)
+    at [finalizeConfig] (/work/node_modules/eslint/lib/config/flat-config-array.js:212:10)
+    at FlatConfigArray.getConfigWithStatus (/work/node_modules/@eslint/config-array/dist/cjs/index.cjs:1409:55)
+    at FlatConfigArray.getConfig (/work/node_modules/@eslint/config-array/dist/cjs/index.cjs:1427:15)
+    at entryFilter (/work/node_modules/eslint/lib/eslint/eslint-helpers.js:323:27)
+    at async NodeHfs.<anonymous> (file:///work/node_modules/@humanfs/core/src/hfs.js:574:24)
+    at async NodeHfs.walk (file:///work/node_modules/@humanfs/core/src/hfs.js:614:3)
+    at async globSearch (/work/node_modules/eslint/lib/eslint/eslint-helpers.js:364:20)
+    at async Promise.allSettled (index 0)

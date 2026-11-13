@@ -29,12 +29,15 @@ import {
   redactedTitle,
   redactedShorten,
 } from "./cut_redacted.ts";
+import { classifyESLintExit2 } from "./eslint_exit_two.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
   biomeConfigDiagnostic,
   biomeConfigFile,
   biomeFindings,
+  eslintCrashWarning,
+  eslintCrashWords,
   lintExistingID,
   lintProjectError,
   projectESLintFindings,
@@ -42,7 +45,13 @@ import {
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
-import { ToolOutputs, UnreadableOutput, type RawFile } from "./tool_output.ts";
+import {
+  rawOutputArtifacts,
+  ToolOutputs,
+  UnreadableOutput,
+  type RawFile,
+} from "./tool_output.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 interface LintTool {
@@ -67,7 +76,16 @@ const eslintTool: LintTool = {
   name: "eslint",
   module: "eslint",
   bin: "node_modules/eslint/bin/eslint.js",
-  args: ["--format", "json", "--output-file", eslintResultFile, "."],
+  args: [
+    "--format",
+    "json",
+    "--output-file",
+    eslintResultFile,
+    // A pattern that matches no file is no error of ESLint: "no file to lint"
+    // is the Limitation lint_no_files, not exit code 2.
+    "--no-error-on-unmatched-pattern",
+    ".",
+  ],
 };
 const biomeTool: LintTool = {
   name: "biome",
@@ -160,8 +178,10 @@ const defaultRunLintContainer: LintContainer = async (
     network: input.network,
     mounts,
   });
-  // A run that ended with a code above 1 wrote no result; nothing is copied.
-  if (resultFile === null || c.oomKilled || c.exitCode > 1) {
+  // A run that ended with a code above 2 wrote no result; nothing is copied.
+  // Exit code 2 is the exit of a crash, which ESLint may have left a result
+  // for: the copy finds no file when it did not.
+  if (resultFile === null || c.oomKilled || c.exitCode > 2) {
     return c;
   }
   return {
@@ -258,6 +278,11 @@ interface LintOutcome {
    * project's: the Run's fault, or ours.
    */
   failed: Result | null;
+  /**
+   * partial is set when the linter ended early: what it found is kept, and the
+   * Check is partial with this reason code and reason.
+   */
+  partial: { code: ReasonCode; reason: string } | null;
   /** artifacts are the logs of runs whose stdout holds more than the result. */
   artifacts: Artifact[];
 }
@@ -267,6 +292,7 @@ const outcome = (o: Partial<LintOutcome>): LintOutcome => ({
   findings: [],
   limitations: [],
   failed: null,
+  partial: null,
   artifacts: [],
   ...o,
 });
@@ -377,6 +403,14 @@ export async function runLintExisting(
       "some diagnostics are missing from this Check; see the Limitations";
   }
 
+  for (const o of outcomes) {
+    if (o.partial !== null && res.status === StatusCompleted) {
+      res.status = StatusPartial;
+      res.reasonCode = o.partial.code;
+      res.reason = o.partial.reason;
+    }
+  }
+
   if (failed !== null) {
     // Nothing could be said about any linter: the failure is the result.
     if (answered === 0) {
@@ -386,6 +420,7 @@ export async function runLintExisting(
     res.status = StatusPartial;
     res.reasonCode = "linter_could_not_run";
     res.reason = failed.reason ?? "";
+    res.artifacts = [...(res.artifacts ?? []), ...(failed.artifacts ?? [])];
   }
   outputs.apply(res);
   return res;
@@ -545,7 +580,6 @@ async function runESLint(
     override: "",
   };
   const out = outcome({ record });
-  const stderr = goString(c.stderr);
 
   if (!c.oomKilled && c.exitCode <= 1) {
     const found = readESLintResult(input, outputs, c);
@@ -564,39 +598,117 @@ async function runESLint(
     return out;
   }
   if (!c.oomKilled && c.exitCode === 2) {
-    // ESLint's exit code for a configuration or internal error. The project's
-    // own lint would fail in the same way. Both findings below are ESLint's
-    // own answer, so the call counts as answered.
+    // ESLint's exit code for a configuration or internal error.
+    return eslintExitedWithTwo(input, l, outputs, out, c, version);
+  }
+  out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
+  return out;
+}
+
+/**
+ * eslintExitedWithTwo is the outcome of an ESLint run that ended with exit
+ * code 2. A legacy configuration that ESLint no longer reads and a
+ * configuration it cannot load are defects of the project: the Gates below are
+ * ESLint's own answer, so the call counts as answered. No file to lint is no
+ * defect, a crash of a rule or parser is a warning, and a text that no message
+ * of the list matches (eslint_exit_two.ts) is a problem of the tool.
+ */
+function eslintExitedWithTwo(
+  input: Input,
+  l: Linters,
+  outputs: ToolOutputs,
+  out: LintOutcome,
+  c: LintRun,
+  version: string,
+): LintOutcome {
+  const t = eslintTool;
+  const stderr = goString(c.stderr);
+  if (l.legacyESLint !== "" && stderr.includes("eslint.config")) {
     outputs.answered();
-    if (l.legacyESLint !== "" && stderr.includes("eslint.config")) {
-      out.findings = [
-        lintProjectError(
-          input,
-          t.name,
-          "eslint-legacy-config",
-          "The ESLint configuration is in a format the installed ESLint no longer reads",
-          `The package has the legacy ESLint configuration ${shownPath(l.legacyESLint)} and ESLint ${shownWord(version, "version")} installed. ESLint reads only an eslint.config.* file since version 9 (the legacy format needs ESLINT_USE_FLAT_CONFIG=false up to version 9 and is gone in version 10), so the project's own lint fails: no eslint.config.* file was found.`,
-          stderr,
-          l.legacyESLint,
-        ),
-      ];
-      return out;
-    }
     out.findings = [
       lintProjectError(
         input,
         t.name,
-        "eslint-failed",
-        "ESLint failed with the project's configuration",
-        `ESLint ${shownWord(version, "version")} exited with 2, its code for a configuration or internal error: ${firstLine(input, stderr)}`,
+        "eslint-legacy-config",
+        "The ESLint configuration is in a format the installed ESLint no longer reads",
+        `The package has the legacy ESLint configuration ${shownPath(l.legacyESLint)} and ESLint ${shownWord(version, "version")} installed. ESLint reads only an eslint.config.* file since version 9 (the legacy format needs ESLINT_USE_FLAT_CONFIG=false up to version 9 and is gone in version 10), so the project's own lint fails: no eslint.config.* file was found.`,
         stderr,
-        "package.json",
+        l.legacyESLint,
       ),
     ];
     return out;
   }
-  out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
-  return out;
+  const cause = classifyESLintExit2(stderr);
+  switch (cause.cause) {
+    case "config":
+      outputs.answered();
+      out.findings = [
+        lintProjectError(
+          input,
+          t.name,
+          "eslint-failed",
+          "ESLint failed with the project's configuration",
+          `ESLint ${shownWord(version, "version")} exited with 2, its code for a configuration or internal error: ${redactedTitle(input.redactor, cause.line)}`,
+          stderr,
+          "package.json",
+        ),
+      ];
+      return out;
+    case "no_files":
+      outputs.answered();
+      out.limitations.push(
+        newLimitation({
+          reason_code: "lint_no_files",
+          check_id: lintExistingID,
+          message: `ESLint found no file to lint in ${shownPath(input.pkg().path)} with the project's configuration.`,
+        }),
+      );
+      return out;
+    case "crashed": {
+      outputs.answered();
+      // ESLint writes no result when it crashes; what a file holds is kept.
+      const found =
+        c.resultFile == null ? undefined : readESLintResult(input, outputs, c);
+      const words = eslintCrashWords(input, cause.rule, cause.file);
+      out.findings = [
+        ...(found ?? []),
+        eslintCrashWarning(
+          input,
+          cause.rule,
+          cause.file,
+          stderr,
+          found !== undefined,
+        ),
+      ];
+      out.partial = {
+        code: "linter_crashed",
+        reason: `ESLint ended with exit code 2 after ${words.rule} of the project's configuration threw an error while ESLint linted ${words.file}; see the warning eslint-rule-crashed.`,
+      };
+      return out;
+    }
+    case "unrecognized": {
+      // Neither a message ESLint prints for a configuration it cannot load nor
+      // anything else this tool knows: the project is not blamed, and the
+      // output stays for a reader.
+      const failed = brokenRun(
+        input,
+        t.name,
+        "the lint run",
+        c,
+        out.record?.command ?? null,
+      );
+      failed.reasonCode = "lint_failed_unrecognized";
+      failed.reason = `${failed.reason ?? ""} (the tool does not know this message, so it does not blame the project; ESLint's raw output is in "artifacts/${lintExistingID}/${input.context.id}/lint-eslint.stdout.txt" and "lint-eslint.stderr.txt")`;
+      failed.artifacts = rawOutputArtifacts(
+        lintExistingID,
+        input.context.id,
+        "lint-eslint",
+        c,
+      );
+      out.failed = failed;
+      return out;
+    }
+  }
 }
 
 /**

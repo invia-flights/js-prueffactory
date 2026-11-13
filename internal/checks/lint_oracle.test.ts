@@ -541,8 +541,12 @@ test("the exact Node version given to the plugin is Go's", (t) => {
 // ESLint's command line, as Go recorded it in every lint case that runs
 // ESLint, and as the tool runs it since spec 18 (finding L2): ESLint writes its
 // JSON result to a file in the tool's own folder, so a line the project's
-// configuration prints to stdout cannot hide the result. This is the one field
-// that changed; the oracle file is not edited. The command appears in three
+// configuration prints to stdout cannot hide the result; and since ticket 08
+// (findings L4 and L5) the run passes --no-error-on-unmatched-pattern, so that
+// a pattern without a file is not an exit code 2. This is the one field that
+// changed in the cases of the oracle: the messages of its eslint-failed
+// entries start with ESLint's error line in Go's recording too, because the
+// stderr of those cases has no version line. The oracle file is not edited. The command appears in three
 // places of an answer: the commands the container step was asked to run, the
 // command of the execution and the lint record artifact. withOldESLintCommand
 // asserts the new command in each of them, and puts the recorded command in
@@ -554,6 +558,7 @@ const eslintCommand = [
   "json",
   "--output-file",
   "/jspf-lint/eslint.json",
+  "--no-error-on-unmatched-pattern",
   ".",
 ];
 const recordedESLintCommand = [
@@ -611,7 +616,8 @@ function withOldESLintCommand(got: Record<string, unknown>): void {
       .filter(
         (line) =>
           line.trim() !== '"--output-file",' &&
-          line.trim() !== '"/jspf-lint/eslint.json",',
+          line.trim() !== '"/jspf-lint/eslint.json",' &&
+          line.trim() !== '"--no-error-on-unmatched-pattern",',
       )
       .join("\n");
   }

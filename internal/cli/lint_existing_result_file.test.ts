@@ -108,7 +108,7 @@ test("a line that the ESLint configuration prints on stdout does not hide the re
   r.docker.assertNothingLeft();
 });
 
-test("the lint record in the Report shows the ESLint command with the output option", async (t) => {
+test("the lint record in the Report shows the ESLint command with the output option and the option against unmatched patterns", async (t) => {
   const original = copyProject(t, "eslint-config-prints");
 
   const r = await standInRun(t, ["test", original, "--only", lintExisting], {
@@ -127,6 +127,7 @@ test("the lint record in the Report shows the ESLint command with the output opt
     "json",
     "--output-file",
     resultFile,
+    "--no-error-on-unmatched-pattern",
     ".",
   ];
   assert.deepEqual(e.command, command);
