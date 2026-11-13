@@ -8,6 +8,7 @@ import { ensureAdvisoryDB } from "../toolvolume/advisorydb.ts";
 import type { RunState } from "./engine.ts";
 import { runnable } from "./plan.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** needsAdvisoryDB says whether any execution that will run scans with the advisory database. */
 export function needsAdvisoryDB(r: RunState): boolean {
@@ -60,16 +61,18 @@ export async function prepareAdvisoryDB(
       throw contextError(signal);
     }
     const text = errorMessage(err);
-    r.log.print(`advisory database preparation failed: ${text}`);
+    const code: ReasonCode =
+      err instanceof LockBusyError
+        ? "cache_lock_busy"
+        : "advisory_database_unavailable";
+    // The text is the tool's output; the Report holds it.
+    r.log.print(`advisory database preparation failed: ${code}`);
     r.advisory = {
       volume: "",
       date: null,
       warning: "",
       err: text,
-      errCode:
-        err instanceof LockBusyError
-          ? "cache_lock_busy"
-          : "advisory_database_unavailable",
+      errCode: code,
     };
   }
 }

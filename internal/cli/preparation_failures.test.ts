@@ -87,14 +87,24 @@ function assertPreparationFailed(
     assert.match(reasonOf(r, id), text, id);
   }
   assert.equal(checkOf(r, "package.manifest").status, "completed");
-  // One line on stderr per Check that lost its result.
+  // One line on stderr per Check that lost its result, with the reason code
+  // and not the text of the failure (spec 21, finding E16): the Report holds
+  // the text.
   const lines = r.stderr
     .split("\n")
-    .filter((l) => l.includes(" preparation failed: "));
+    .filter((l) => l.includes(" preparation failed for "));
   assert.equal(lines.length, containerChecks.length, r.stderr);
-  for (const l of lines) {
-    assert.match(l, text);
+  for (const id of containerChecks) {
+    assert.ok(
+      lines.some((l) =>
+        l.endsWith(
+          ` preparation failed for ${id} in ${checkOf(r, id).context_id}: infrastructure_error, docker_setup_failed`,
+        ),
+      ),
+      `${id}: ${r.stderr}`,
+    );
   }
+  assert.doesNotMatch(r.stderr, text);
   assertCleanedUp(r);
 }
 
@@ -197,10 +207,9 @@ test("a toolset volume that cannot be filled costs the Checks that need it their
   );
 
   assert.equal(r.code, 2, r.stderr);
-  assert.match(
-    r.stderr,
-    /toolset preparation failed: installing the tools failed \(exit 1\): npm error network timeout/,
-  );
+  // The line names the reason code; the text of npm is in the Report only.
+  assert.match(r.stderr, / toolset preparation failed: toolset_unavailable\n/);
+  assert.doesNotMatch(r.stderr, /network timeout/);
   const lint = checkOf(r, "lint.correctness");
   assert.equal(lint.status, "infrastructure_error");
   assert.equal(lint.reason_code, "toolset_unavailable");
@@ -351,8 +360,9 @@ test("an advisory database that cannot be loaded at all gives security.dependenc
   assert.equal(r.code, 2, r.stderr);
   assert.match(
     r.stderr,
-    /advisory database preparation failed: the advisory database could not be downloaded: the osv-scanner download failed \(exit 2\): .*no such host/,
+    / advisory database preparation failed: advisory_database_unavailable\n/,
   );
+  assert.doesNotMatch(r.stderr, /no such host/);
   const deps = checkOf(r, "security.dependencies");
   assert.equal(deps.status, "infrastructure_error");
   assert.equal(deps.reason_code, "advisory_database_unavailable");
@@ -395,8 +405,9 @@ test("Kubernetes schemas that cannot be loaded give repository.kubernetes its re
   assert.equal(r.code, 2, r.stderr);
   assert.match(
     r.stderr,
-    /Kubernetes schema preparation failed: the Kubernetes schema download failed \(exit 1\): .*bad address/,
+    / Kubernetes schema preparation failed: kubernetes_schemas_unavailable\n/,
   );
+  assert.doesNotMatch(r.stderr, /bad address/);
   const k8s = checkOf(r, "repository.kubernetes");
   assert.equal(k8s.status, "infrastructure_error");
   assert.equal(k8s.reason_code, "kubernetes_schemas_unavailable");

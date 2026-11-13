@@ -57,6 +57,8 @@ export async function prepareToolset(
     if (err instanceof LockBusyError) {
       r.toolsetErrCode = "cache_lock_busy";
     }
-    r.log.print(`toolset preparation failed: ${r.toolsetErr}`);
+    // The text is the tool's output: the Checks that needed the toolset carry
+    // it into the Report, where the redaction reaches it.
+    r.log.print(`toolset preparation failed: ${r.toolsetErrCode}`);
   }
 }

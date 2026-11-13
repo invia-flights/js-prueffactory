@@ -3,7 +3,11 @@ import { Input, type Result } from "../checks/input.ts";
 import { applicabilityFailedReason, classNameOf } from "../checks/placement.ts";
 import { projectWithProbedTestFiles } from "../checks/test_files_probe.ts";
 import { withDeadline, withTimeout } from "../gocompat/context.ts";
-import { type Duration, durationString } from "../gocompat/time.ts";
+import {
+  type Duration,
+  durationString,
+  millisecond,
+} from "../gocompat/time.ts";
 import type { Evidence, ExecStatus } from "../resultset/types.ts";
 import {
   StatusBudgetExhausted,
@@ -159,8 +163,10 @@ export async function executeAll(
       // The Preparation phase has finished when a Docker execution starts.
       const lostImage = j.needsDocker ? failedImage(r, j.p) : undefined;
       if (res !== null) {
+        // The reason can hold what the prerequisite's tool printed: the line
+        // names the reason code, the Report holds the text.
         r.log.print(
-          `not running ${j.p.entry.id} in ${j.p.context.id}: ${res.exec.reason ?? ""}`,
+          `not running ${j.p.entry.id} in ${j.p.context.id}: ${res.exec.status}, ${res.exec.reason_code ?? ""}`,
         );
       } else if (j.needsDocker && prepareErr !== null) {
         res = failedPreparation(r, signal, budget.signal, j.p, prepareErr);
@@ -333,7 +339,10 @@ function failedPreparation(
   if (endReason(signal, budget, budget) !== null) {
     return notStarted(r, signal, p);
   }
-  r.log.print(`preparation failed: ${errorMessage(err)}`);
+  // The failure's text can hold what a tool printed: the Report holds it.
+  r.log.print(
+    `preparation failed for ${p.entry.id} in ${p.context.id}: ${StatusInfrastructureError}, docker_setup_failed`,
+  );
   return stopped(
     p,
     StatusInfrastructureError,
@@ -458,8 +467,13 @@ export async function execute(
       });
     });
   }
+  const code =
+    res.reasonCode === undefined || res.reasonCode === ""
+      ? "no reason code"
+      : res.reasonCode;
+  const took = durationString(BigInt(e.duration_ms) * millisecond);
   r.log.print(
-    `finished ${p.entry.id} in ${p.context.id}: ${res.status}, ${String(findings.length)} finding(s)`,
+    `finished ${p.entry.id} in ${p.context.id}: ${res.status}, ${code}, ${String(findings.length)} finding(s), ${took}`,
   );
   return out;
 }
