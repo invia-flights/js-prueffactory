@@ -18,8 +18,10 @@ No Benchmark score computed in test mode.
 
 ## Gaps
 
+- Limitation `findings_cut` in `syntax.parse`: The Report keeps the first 53 Findings of this Check; 40 more were found and are left out.
 - Redaction was not applied: secrets scan not available
 - Report completeness: redactions made: 0.
+- Report completeness: Findings were cut, so the Report does not hold every Finding the Run found. Checks that cut theirs: `syntax.parse`.
 - Network isolation: `not_probed`
 
 ## Summary
