@@ -10,6 +10,7 @@ import {
   StatusCompleted,
 } from "../resultset/types.ts";
 import { type Check, register } from "./check.ts";
+import { isPublicRegistryHost } from "./public_registry.ts";
 import { Turns } from "./turns.ts";
 import {
   dependencySections,
@@ -42,8 +43,15 @@ export const ruleDependencyFile = "dependency-file";
 export const ruleDependencyHTTP = "dependency-http";
 export const ruleDependencyURL = "dependency-url";
 
-/** publicRegistryHost is the one host that is trusted without configuration. */
-const publicRegistryHost = "registry.npmjs.org";
+/**
+ * isTrusted says whether a host needs no explanation: the public npm registry
+ * (public_registry.ts, the one answer for every Check) or a host that the
+ * project's own .npmrc names.
+ */
+function isTrusted(trusted: ReadonlySet<string>, host: string): boolean {
+  const lower = lowerByteString(host);
+  return isPublicRegistryHost(lower) || trusted.has(lower);
+}
 
 /**
  * securityIntegrity looks at every lockfile entry of lockfile versions 2 and
@@ -139,7 +147,7 @@ export function classifyResolved(
   if (scheme !== "http" && scheme !== "https") {
     return [resolvedNone, u];
   }
-  if (trusted.has(lowerByteString(u.host)) || u.path.includes("/-/")) {
+  if (isTrusted(trusted, u.host) || u.path.includes("/-/")) {
     return [resolvedRegistry, u];
   }
   return [resolvedURL, u];
@@ -339,7 +347,7 @@ function integrityFindings(
         shown,
       );
     }
-    if (!trusted.has(lowerByteString(u.host))) {
+    if (!isTrusted(trusted, u.host)) {
       // Go writes the host raw; a host with unusual characters is replaced.
       const host = shownWord(shownByteString(u.host), "host");
       add(
@@ -438,8 +446,8 @@ export function hasSHA512(integrity: string): boolean {
 }
 
 /**
- * trustedRegistryHosts returns the hosts that need no explanation: the
- * public npm registry and every host the project's own .npmrc names, either
+ * trustedRegistryHosts returns the hosts that need no explanation besides the
+ * public npm registry (see isTrusted): every host the project's own .npmrc names, either
  * as a registry (`registry=` and `@scope:registry=`) or as the target of a
  * credential line (`//host/:_authToken=`). It reads the .npmrc of the
  * package and, for a nested package, the one in the project root. Hosts are
@@ -449,7 +457,7 @@ export function trustedRegistryHosts(
   input: Input,
   pkgDir: string,
 ): Set<string> {
-  const hosts = new Set<string>([publicRegistryHost]);
+  const hosts = new Set<string>();
   for (const { key: k, value: v } of readNpmrc(input, pkgDir)) {
     if (k.startsWith("//")) {
       const rest = k.slice(2);

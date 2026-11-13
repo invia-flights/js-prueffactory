@@ -17,6 +17,7 @@ import {
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { redacted, redactedLastBytes } from "./cut_redacted.ts";
 import type { Redactor } from "../redact/redact.ts";
+import { isPublicRegistryHost } from "./public_registry.ts";
 import { shownPackage, shownURL, shownWord } from "./shown_text.ts";
 
 /**
@@ -133,17 +134,6 @@ export interface RegistryFacts {
    * applies to it and the hosts of the lockfile's resolved addresses for it.
    */
   hostsFor(name: string): readonly string[];
-}
-
-/** publicRegistryHosts are the hosts of the public npm registry. */
-const publicRegistryHosts = new Set([
-  "registry.npmjs.org",
-  "registry.yarnpkg.com",
-]);
-
-/** isPublicRegistryHost says whether a host is the public npm registry. */
-export function isPublicRegistryHost(host: string): boolean {
-  return publicRegistryHosts.has(host.toLowerCase());
 }
 
 /**
