@@ -1,3 +1,8 @@
+import {
+  compareExecutions,
+  compareFindings,
+  compareMetrics,
+} from "../resultset/finalize.ts";
 import { normalize } from "../resultset/normalize.ts";
 import { hasLimitation, noPackageFound } from "../resultset/run_limitations.ts";
 import {
@@ -43,22 +48,60 @@ import {
 } from "./profile.ts";
 
 /**
+ * Measured is what the Checks measured, read from a result set: how every
+ * part ended. It holds numbers, state words and the tool's own fixed
+ * vocabulary (labels, units, reason codes), and no text of the project or of
+ * a tool. The side indicators are not in it: they quote Metric names, units
+ * and reasons, so compute builds them from the finished, redacted set, and
+ * they never change the score.
+ */
+export interface Measured {
+  readonly areas: readonly AreaResult[];
+}
+
+/**
+ * measure reads the parts of the Benchmark from a result set. The engine
+ * calls it on the assembled set before redaction runs, so that no value
+ * registered as a secret can change a part. The set need not be finalized:
+ * measure reads it in report order and changes nothing in it.
+ */
+export function measure(s: Set): Measured {
+  return measureWith(s, v0);
+}
+
+/**
  * compute scores a finished result set. The set must be finalized, so that
  * Finding IDs and Gate counts are final. compute reads the set and changes
- * nothing; apply puts the result into it.
+ * nothing; apply puts the result into it. The parts come from `measured`
+ * when the caller measured the set earlier (before redaction), and from the
+ * set itself when it did not.
  */
-export function compute(s: Set): Benchmark {
-  return computeWith(s, v0);
+export function compute(s: Set, measured: Measured = measure(s)): Benchmark {
+  return computeWith(s, v0, measured);
 }
 
 /**
  * apply computes the benchmark section and stores it in the set, together
  * with the profile ID in the set's profiles.
  */
-export function apply(s: Set): void {
-  s.benchmark = compute(s);
+export function apply(s: Set, measured: Measured = measure(s)): void {
+  s.benchmark = compute(s, measured);
   s.profiles.benchmark_profile = ProfileID;
   normalize(s);
+}
+
+/**
+ * inReportOrder is a view of the set whose executions, Findings and Metrics
+ * are in the order finalize gives them, so that a part reads the same
+ * sequence before and after finalize.
+ */
+function inReportOrder(s: Set): Set {
+  return {
+    ...s,
+    checks: [...s.checks].sort(compareExecutions),
+    findings: [...s.findings].sort(compareFindings),
+    metrics: [...s.metrics].sort(compareMetrics),
+  };
 }
 
 /** PartResult is how one part ended. */
@@ -84,10 +127,21 @@ interface AreaResult {
   high: number;
 }
 
+/** measureWith is measure with another profile, for tests at its boundaries. */
+export function measureWith(s: Set, p: Profile): Measured {
+  const idx = indexSet(inReportOrder(s));
+  return {
+    areas: areaOrder.map((id) => scoreArea(idx, id, p.weights[id] ?? 0)),
+  };
+}
+
 /** computeWith is compute with another profile, for tests at its boundaries. */
-export function computeWith(s: Set, p: Profile): Benchmark {
-  const idx = indexSet(s);
-  const areas = areaOrder.map((id) => scoreArea(idx, id, p.weights[id] ?? 0));
+export function computeWith(
+  s: Set,
+  p: Profile,
+  measured: Measured = measureWith(s, p),
+): Benchmark {
+  const areas = measured.areas;
 
   let existing = 0;
   let fullWeight = 0;
@@ -159,7 +213,8 @@ export function computeWith(s: Set, p: Profile): Benchmark {
     verdict,
     areas: areas.map((a) => reportArea(a, contributions)),
     gate_finding_ids: gateFindingIDs,
-    side_indicators: sideIndicators(idx),
+    // From the finished set: its texts are redacted and repaired already.
+    side_indicators: sideIndicators(indexSet(inReportOrder(s))),
     fingerprint: fingerprint(s, p.id),
   };
 }

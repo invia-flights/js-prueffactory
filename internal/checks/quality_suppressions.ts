@@ -85,6 +85,8 @@ export const suppressionKinds: readonly string[] = [
   "stryker disable",
   "njsscan-ignore",
   "nosemgrep",
+  "type-coverage:ignore-line",
+  "type-coverage:ignore-next-line",
 ];
 
 /**
@@ -109,7 +111,7 @@ export const suppressionKinds: readonly string[] = [
  * first, so the matches are the same.
  */
 const suppressionRE =
-  /(?:(?<!\/)\/\/+|\/\*+|<!--|#|^[\t\n\f\r ]*\*+)[\t\n\f\r ]*(?:(eslint-disable(?:-next-line|-line)?\b)|(biome-ignore(?:-all|-start)?\b)|(@ts-ignore\b)|(@ts-expect-error\b)|(@ts-nocheck\b)|(c8[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|start|file)\b)|(istanbul[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|if|else|file)\b)|(node:coverage[\t\n\f\r ]+(?:ignore[\t\n\f\r ]+next|disable)\b)|(gitleaks:allow\b)|(hadolint[\t\n\f\r ]+ignore[\t\n\f\r ]*=)|(shellcheck[\t\n\f\r ]+disable[\t\n\f\r ]*=)|(jscpd:ignore-start\b)|([sS\u017f][tT][rR][yY][kK\u212a][eE][rR][\t\n\f\r ]+[dD][iI][sS\u017f][aA][bB][lL][eE]\b)|(njsscan-ignore\b)|(nosemgrep\b))/g;
+  /(?:(?<!\/)\/\/+|\/\*+|<!--|#|^[\t\n\f\r ]*\*+)[\t\n\f\r ]*(?:(eslint-disable(?:-next-line|-line)?\b)|(biome-ignore(?:-all|-start)?\b)|(@ts-ignore\b)|(@ts-expect-error\b)|(@ts-nocheck\b)|(c8[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|start|file)\b)|(istanbul[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|if|else|file)\b)|(node:coverage[\t\n\f\r ]+(?:ignore[\t\n\f\r ]+next|disable)\b)|(gitleaks:allow\b)|(hadolint[\t\n\f\r ]+ignore[\t\n\f\r ]*=)|(shellcheck[\t\n\f\r ]+disable[\t\n\f\r ]*=)|(jscpd:ignore-start\b)|([sS\u017f][tT][rR][yY][kK\u212a][eE][rR][\t\n\f\r ]+[dD][iI][sS\u017f][aA][bB][lL][eE]\b)|(njsscan-ignore\b)|(nosemgrep\b)|(type-coverage:ignore-line\b)|(type-coverage:ignore-next-line\b))/g;
 
 /** countSuppressions returns the number of Suppressions of each kind in a file. */
 export function countSuppressions(data: Uint8Array): Map<string, number> {

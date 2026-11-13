@@ -14,6 +14,7 @@ import {
   type Execution,
   type Finding,
   FindingShape,
+  type Metric,
   NotApplicable,
   type Outcome,
   OutcomeFailed,
@@ -86,12 +87,25 @@ function countTruncatedEvidence(s: Set): void {
   s.report_completeness.truncated_evidence_items = n;
 }
 
-function sortExecutions(s: Set): Map<string, string> {
-  s.checks.sort(
-    (a, b) =>
-      compareBytes(a.check_id, b.check_id) ||
-      compareBytes(a.context_id, b.context_id),
+/** compareExecutions is the report order of executions. */
+export function compareExecutions(a: Execution, b: Execution): number {
+  return (
+    compareBytes(a.check_id, b.check_id) ||
+    compareBytes(a.context_id, b.context_id)
   );
+}
+
+/** compareMetrics is the report order of Metrics. */
+export function compareMetrics(a: Metric, b: Metric): number {
+  return (
+    compareBytes(a.check_id, b.check_id) ||
+    compareBytes(a.context_id, b.context_id) ||
+    compareBytes(a.name, b.name)
+  );
+}
+
+function sortExecutions(s: Set): Map<string, string> {
+  s.checks.sort(compareExecutions);
   const m = new Map<string, string>();
   s.checks.forEach((e, i) => {
     const id = sequenceID("E", i + 1);
@@ -132,7 +146,8 @@ function firstLocation(f: Finding): [path: string, line: number] {
   return [l.path, l.start?.line ?? 0];
 }
 
-function compareFindings(a: Finding, b: Finding): number {
+/** compareFindings is the report order of Findings. */
+export function compareFindings(a: Finding, b: Finding): number {
   if (a.gate !== b.gate) {
     return a.gate ? -1 : 1;
   }
@@ -232,12 +247,7 @@ function sortTestCases(
 }
 
 function sortMetrics(s: Set): void {
-  s.metrics.sort(
-    (a, b) =>
-      compareBytes(a.check_id, b.check_id) ||
-      compareBytes(a.context_id, b.context_id) ||
-      compareBytes(a.name, b.name),
-  );
+  s.metrics.sort(compareMetrics);
   s.metrics.forEach((m, i) => {
     m.id = sequenceID("M", i + 1);
   });
