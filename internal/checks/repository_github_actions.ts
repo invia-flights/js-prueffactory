@@ -28,7 +28,7 @@ import { Actionlint } from "../toolset/actionlint.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { Zizmor } from "../toolset/zizmor.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import {
   actionlintFindings,
   githubActionsID,
@@ -259,7 +259,7 @@ async function runZizmor(
       res.tool = toolInfo(Zizmor, c.exitCode);
       res.status = StatusToolError;
       res.reasonCode = "tool_failed";
-      res.reason = `zizmor exited with ${String(c.exitCode)}: ${tail(stderr, 400)}`;
+      res.reason = `zizmor exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, stderr, 400)}`;
       return false;
     }
     outputs.read("zizmor", `zizmor-${String(n + 1)}`, c, () => {

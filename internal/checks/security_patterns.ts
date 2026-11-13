@@ -16,7 +16,9 @@ import { newLimitation } from "../resultset/zero.ts";
 import { Njsscan } from "../toolset/njsscan.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
+import { cutList } from "./cut_text.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result } from "./input.ts";
 import { plural } from "./lint_correctness.ts";
@@ -384,7 +386,8 @@ async function patternsScan(
       unparsed: [],
       notes: [],
       njsExit: exit,
-      fail: (res) => toolFailed(res, "njsscan", exit, njs.stderr),
+      fail: (res) =>
+        toolFailed(res, input.redactor, "njsscan", exit, njs.stderr),
     };
   }
   if (outputCut(njs)) {
@@ -442,7 +445,7 @@ async function patternsScan(
       unparsed: [],
       notes: [],
       njsExit: exit,
-      fail: (res) => toolFailed(res, "semgrep", code, stderr),
+      fail: (res) => toolFailed(res, input.redactor, "semgrep", code, stderr),
     };
   }
   if (outputCut(sg)) {
@@ -494,13 +497,14 @@ async function patternsScan(
 
 function toolFailed(
   res: Result,
+  redactor: Redactor,
   tool: string,
   exit: number,
   stderr: Uint8Array,
 ): Result {
   res.status = StatusToolError;
   res.reasonCode = "tool_failed";
-  res.reason = `${tool} exited with ${String(exit)}: ${tail(goString(stderr), 400)}`;
+  res.reason = `${tool} exited with ${String(exit)}: ${redactedOneLineTail(redactor, goString(stderr), 400)}`;
   return res;
 }
 

@@ -27,7 +27,7 @@ import { Kubeconform, KubernetesVersion } from "../toolset/kubeconform.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { KubernetesSchemaMountPath } from "../toolvolume/kubernetesschemas.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { tooDeepLimitation } from "./document_depth.ts";
 import {
   type HelmRendering,
@@ -201,7 +201,7 @@ async function runKubernetes(
     if (f !== null) {
       res.status = StatusToolError;
       res.reasonCode = "tool_failed";
-      res.reason = `helm exited with ${String(f.exitCode)}: ${tail(f.stderr, 400)}`;
+      res.reason = `helm exited with ${String(f.exitCode)}: ${redactedOneLineTail(input.redactor, f.stderr, 400)}`;
       return res;
     }
     for (const [i, r] of rendered.renders.entries()) {

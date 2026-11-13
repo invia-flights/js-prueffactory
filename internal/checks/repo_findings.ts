@@ -23,6 +23,7 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { cutBytes, shorten } from "./cut_text.ts";
+import { redactedErrorText } from "./cut_redacted.ts";
 import { type Input, untrusted } from "./input.ts";
 import type { ParseError } from "./artifacts_structured.ts";
 import type { OpenAPITarget } from "./repo_targets.ts";
@@ -60,6 +61,11 @@ export interface ToolProblem {
   gate?: boolean;
 }
 
+/** maxToolMessageBytes is the most of a tool's message that a title or message shows. */
+const maxToolMessageBytes = 497;
+/** maxToolRuleBytes is the most of a tool's rule name that a title or message shows. */
+const maxToolRuleBytes = 100;
+
 /**
  * repoFinding builds the Finding for one tool result. An error-level result
  * is a confirmed error; it is a Gate only when the Check asks for it, because
@@ -70,6 +76,16 @@ export function repoFinding(
   checkID: string,
   p: ToolProblem,
 ): Finding {
+  // A tool's message echoes the project's words (a job name, an identifier, a
+  // value), so title and message show it on one line, with the known secrets
+  // replaced and control characters dropped, cut to its cap (spec 21, ticket
+  // 15). The tool's text as it printed it is the Evidence.
+  const said = redactedErrorText(
+    input.redactor,
+    p.message,
+    maxToolMessageBytes,
+  );
+  const rule = redactedErrorText(input.redactor, p.rule, maxToolRuleBytes);
   const f = newFinding({
     check_id: checkID,
     context_id: input.context.id,
@@ -78,8 +94,8 @@ export function repoFinding(
     kind: KindDefect,
     severity: SeverityNote,
     confidence: ConfidenceSuspected,
-    title: cutTitle(p.rule + ": " + p.message),
-    message: `${p.tool} reports ${levelWord(p.level)} ${p.rule}: ${p.message}`,
+    title: cutTitle(rule + ": " + said),
+    message: `${p.tool} reports ${levelWord(p.level)} ${rule}: ${said}`,
     locations: [input.location("primary", p.path, p.line, p.column)],
     evidence: [untrusted("tool_output", p.raw, p.tool)],
     reproduction: input.reproduction(checkID),

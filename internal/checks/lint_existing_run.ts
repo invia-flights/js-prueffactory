@@ -20,7 +20,8 @@ import {
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { eslintMaxFindings } from "./lint_correctness.ts";
-import { shorten, tail } from "./cut_text.ts";
+import { shorten } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -328,7 +329,7 @@ async function installedVersion(
   if (c.oomKilled || c.exitCode > 1) {
     return {
       installed: false,
-      failed: brokenRun(t.name, "the version query", c, null),
+      failed: brokenRun(input, t.name, "the version query", c, null),
     };
   }
   const version = trimSpace(goString(c.stdout));
@@ -343,14 +344,15 @@ async function installedVersion(
  * project's files.
  */
 function brokenRun(
+  input: Input,
   tool: string,
   what: string,
   c: ContainerResult,
   cmd: string[] | null,
 ): Result {
-  let reason = `${tool}: ${what} exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), 800)}`;
+  let reason = `${tool}: ${what} exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 800)}`;
   if (c.oomKilled) {
-    reason = `${tool}: ${what} ran out of memory: ${tail(goString(c.stderr), 800)}`;
+    reason = `${tool}: ${what} ran out of memory: ${redactedOneLineTail(input.redactor, goString(c.stderr), 800)}`;
   }
   const res: Result = {
     status: StatusToolError,
@@ -452,7 +454,7 @@ async function runESLint(
     ];
     return out;
   }
-  out.failed = brokenRun(t.name, "the lint run", c, cmd);
+  out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
   return out;
 }
 
@@ -544,7 +546,7 @@ async function runBiome(
   };
   const out = outcome({ record });
   if (c.oomKilled || c.exitCode > 1) {
-    out.failed = brokenRun(t.name, "the lint run", c, cmd);
+    out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
     return out;
   }
 
@@ -575,7 +577,7 @@ async function runBiome(
     record.command = retryCmd;
     record.exit_code = c.exitCode;
     if (c.oomKilled || c.exitCode > 1) {
-      out.failed = brokenRun(t.name, "the lint run", c, retryCmd);
+      out.failed = brokenRun(input, t.name, "the lint run", c, retryCmd);
       return out;
     }
     call = "lint-biome-novcs";
