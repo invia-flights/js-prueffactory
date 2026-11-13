@@ -97,6 +97,12 @@ export interface Match {
   readonly name?: string;
   /** label is a `key=value` label of the container. */
   readonly label?: string;
+  /**
+   * mount is the end of a `--volume` argument, for example `/jspf-lint:ro`
+   * for the container that only copies a file out of that folder. It sits
+   * between the label and the image.
+   */
+  readonly mount?: string;
   /** image is a part of the image reference, for example "gitleaks". */
   readonly image?: string;
   /** cmd is a part of the arguments after the image, joined by spaces. */
@@ -214,7 +220,13 @@ const defaultContainers: readonly ContainerAnswer[] = [
   },
   { match: { cmd: "npm ls --all --json" }, stdout: '{"name":"demo"}' },
   { match: { cmd: "knip.js" }, stdout: '{"issues":[]}' },
-  { match: { cmd: "eslint.js" }, stdout: "[]" },
+  // ESLint of lint.existing writes its result to a file in the tool's own
+  // folder; the container that copies it out finds an empty list.
+  { match: { cmd: "eslint.js" } },
+  {
+    match: { mount: "/jspf-lint:ro" },
+    files: { "/jspf-lint/eslint.json": "[]" },
+  },
   {
     match: { cmd: "type-coverage" },
     stdout: '{"succeeded":true,"correctCount":0,"totalCount":0}',
@@ -247,6 +259,9 @@ function matchPattern(m: Match | undefined): string {
   }
   if (m?.label !== undefined) {
     parts.push(`--label ${glob(m.label)} `);
+  }
+  if (m?.mount !== undefined) {
+    parts.push(`--volume *${glob(m.mount)}`);
   }
   if (m?.image !== undefined) {
     parts.push(glob(m.image));
