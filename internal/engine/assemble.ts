@@ -1,6 +1,8 @@
 // Building the result set from what the Run collected (Go: assemble.go).
 import { readFileSync } from "node:fs";
 
+import { apply as applyBenchmark, measure } from "../benchmark/benchmark.ts";
+
 import { CatalogVersion, ExecutionProfile } from "../checks/catalog.ts";
 import { outsideReadLimitations } from "../checks/readcap.ts";
 import type { Selection } from "../checks/selection.ts";
@@ -16,6 +18,7 @@ import {
   type Set as ResultSet,
 } from "../resultset/types.ts";
 import { FormatID, SchemaVersion } from "../resultset/types.ts";
+import { finalize } from "../resultset/resultset.ts";
 import { newSet } from "../resultset/zero.ts";
 import type { Snapshot } from "../snapshot/snapshot.ts";
 import { version as toolsetVersion } from "../toolset/all.ts";
@@ -197,6 +200,10 @@ export async function assemble(
     }
   }
   recordContextTools(s.contexts, r.results);
+  // The scorer reads what the Checks measured, before redaction can rewrite
+  // any of it: no text of the project, registered as a secret or not, can
+  // change a part. The Benchmark section is attached after finalize.
+  r.measured = r.cfg.command === "benchmark" ? measure(s) : null;
   // Redaction comes first: a secret is replaced whole before any text is cut.
   await redactSet(r, s, signal);
   s.report_completeness.trusted_text_repaired = repairTrustedText(
@@ -205,4 +212,18 @@ export async function assemble(
     r.redactor,
   );
   return s;
+}
+
+/**
+ * finishReport brings the assembled result set into its final shape: it
+ * finalizes the set and, for the benchmark command, attaches the Benchmark
+ * section.
+ */
+export function finishReport(r: RunState, s: ResultSet): void {
+  finalize(s);
+  if (r.cfg.command === "benchmark") {
+    // The score reads the finished Report and changes nothing in it but
+    // the benchmark section. The exit code stays what the Checks decided.
+    applyBenchmark(s, r.measured ?? undefined);
+  }
 }
