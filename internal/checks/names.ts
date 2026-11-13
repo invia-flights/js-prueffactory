@@ -38,6 +38,14 @@ export const ruleDriftChanged = "schema-drift.changed";
 /** ruleJSONWithComments is the rule of the warning for the config file of an unknown tool that is valid JSON only without its comments (artifacts.structured). The Structured files part does not count it: it is a doubt, no proof of a defect. */
 export const ruleJSONWithComments = "json-with-comments";
 
+/**
+ * ruleExclusiveTests is the rule of a focused test (tests.smells): it makes the
+ * suite skip every other test and is not meant to be committed. A focused
+ * node:test test has it only when the Suite's command has --test-only. The Test
+ * smells part of the Benchmark does not count it: a Gate is no smell.
+ */
+export const ruleExclusiveTests = "mocha/no-exclusive-tests";
+
 /** ruleCircularImport is the rule of a cycle (modules.cycles); the Import cycles indicator counts it. */
 export const ruleCircularImport = "circular-import";
 

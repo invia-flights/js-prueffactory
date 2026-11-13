@@ -214,10 +214,16 @@ function underTodaysGateRules(): Project {
   );
   p.add("lint.existing", "quotes", false, atPath("src/a.js"));
 
-  // The parts that keep reading `gate`: a broken manifest and a committed
-  // `.only` (a Gate that no part counts), next to smells that are no Gates.
+  // A broken manifest and a committed `.only` (a Gate that no part counts),
+  // next to smells that are no Gates.
   p.add("package.manifest", "manifest-broken", true, atPath("package.json"));
-  p.add("tests.smells", "only", true, atPath("test/a.test.js"), inTestCode);
+  p.add(
+    "tests.smells",
+    "mocha/no-exclusive-tests",
+    true,
+    atPath("test/a.test.js"),
+    inTestCode,
+  );
   p.add("tests.smells", "no-assertion", false, atPath("test/a.test.js"));
   p.add("tests.smells", "no-assertion", false, atPath("test/a.test.js"));
   return p;
