@@ -262,10 +262,37 @@ describe("the combined ESLint run's helper input", () => {
         eslintHelperDocument(eslintHelperInput(input, groups, ToolBin)),
       );
 
-      assert.equal(got, oracle.helperInputs?.[i]);
+      // Spec 17, ticket 12 (finding T13): the tests.smells group has the
+      // helper's own plugin and its rule for a focused node:test test. The test
+      // states these two fields of the group itself and compares the rest of
+      // the recorded input, down to the order of the keys.
+      const have = JSON.parse(got) as HelperDocument;
+      const want = JSON.parse(
+        oracle.helperInputs?.[i] as string,
+      ) as HelperDocument;
+      const haveGroup = have.groups.find((g) => g.id === "tests.smells");
+      const wantGroup = want.groups.find((g) => g.id === "tests.smells");
+      if (haveGroup !== undefined && wantGroup !== undefined) {
+        assert.deepEqual(haveGroup.plugins, [...wantGroup.plugins, "jspf"]);
+        assert.deepEqual(haveGroup.rules, [
+          { name: "jspf/no-focused-node-test", options: null },
+          ...wantGroup.rules,
+        ]);
+        wantGroup.plugins = haveGroup.plugins;
+        wantGroup.rules = haveGroup.rules;
+      }
+      assert.equal(JSON.stringify(have), JSON.stringify(want));
     });
   });
 });
+
+interface HelperDocument {
+  groups: {
+    id: string;
+    plugins: string[];
+    rules: { name: string; options: null }[];
+  }[];
+}
 
 const configSchema: Schema = {
   kind: "map",
