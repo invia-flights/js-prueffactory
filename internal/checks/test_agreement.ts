@@ -12,8 +12,8 @@ import type { SuiteEvents } from "./test_events.ts";
  * - "results_lost": the end event was written, no failure was recorded, and
  *   the process exited by itself with a non-zero code. The runner knows of a
  *   failure that the events do not hold.
- * - "exited_early": the end event is missing, every announced test has a
- *   result and none failed, and the process ended itself with exit code 0,
+ * - "exited_early": (Mocha only, see judge) the end event is missing, every
+ *   announced test has a result and none failed, and the process ended itself with exit code 0,
  *   as a root hook that calls process.exit(0) leaves it.
  * - "as_before": every other case. The rest of the Suite's handling decides,
  *   so that a run that started and did not end is still a Gate, and every
@@ -46,8 +46,19 @@ export function stoppedByTheTool(c: ContainerResult): boolean {
 /**
  * judge applies the agreement rule to the events and the container's end. A
  * gap in the events says nothing about the run, so it is never judged.
+ *
+ * wholeSet says that the runner's reporter announces every test before the
+ * first one runs, which is true for Mocha outside its parallel mode. Only
+ * then does "every announced test has a result" mean that no test is left.
+ * node:test announces a test when the runner reaches it, so a process that
+ * ends itself early may have left tests that were never announced, and the
+ * run keeps the Gate test-run-aborted.
  */
-export function judge(ev: SuiteEvents, c: ContainerResult): Judgement {
+export function judge(
+  ev: SuiteEvents,
+  c: ContainerResult,
+  wholeSet: boolean,
+): Judgement {
   if (ev.incomplete || stoppedByTheTool(c)) {
     return "as_before";
   }
@@ -57,6 +68,8 @@ export function judge(ev: SuiteEvents, c: ContainerResult): Judgement {
       : "as_before";
   }
   if (
+    wholeSet &&
+    ev.partial === "" &&
     ev.started &&
     c.exitCode === 0 &&
     ev.tests.length > 0 &&

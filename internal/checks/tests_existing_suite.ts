@@ -1,7 +1,7 @@
 // What the Mocha and the node:test run of tests.existing have in common
 // (Go: tests_existing_suite.go): the container that runs the suite with our
 // reporter, and the way the run ended.
-import type { Suite } from "../discovery/discovery.ts";
+import { RunnerMocha, type Suite } from "../discovery/discovery.ts";
 import type { ContainerResult, ContainerSpec } from "../docker/driver.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
@@ -22,7 +22,7 @@ import { type Input, type Result, untrusted } from "./input.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { addWarningsEnv, recordSuiteRun } from "./runtime_warnings.ts";
 import { startServices } from "./services.ts";
-import { judge } from "./test_agreement.ts";
+import { type Judgement, judge } from "./test_agreement.ts";
 import type { SuiteEvents } from "./test_events.ts";
 import { sourceSpecLimitations } from "./test_files_probe.ts";
 import { eventGapLimitations, eventGapText } from "./test_visibility.ts";
@@ -155,7 +155,9 @@ export async function launchSuite(
     // A run whose failure the events do not hold (the agreement rule) leaves
     // its tests without a result for that reason, not for a filter's.
     const lostExit =
-      c !== null && judge(ev, c) === "results_lost" ? c.exitCode : null;
+      c !== null && judgeSuite(input, ev, c) === "results_lost"
+        ? c.exitCode
+        : null;
     const sr = suiteResults(input, ev, l.native, lostExit);
     appendAll(
       limitations,
@@ -222,7 +224,7 @@ export function finishSuite(
     commandLogArtifact(input.redactor, logPath, res.command ?? [], c),
   );
   res.status = StatusCompleted;
-  const verdict = judge(ev, c);
+  const verdict = judgeSuite(input, ev, c);
   if (verdict === "results_lost") {
     res.status = StatusPartial;
     res.reasonCode = "test_results_incomplete";
@@ -281,6 +283,15 @@ export function finishSuite(
   } else {
     (res.findings ??= []).push(end.aborted());
   }
+}
+
+/** judgeSuite applies the agreement rule to the run of the Suite the Input is bound to. */
+function judgeSuite(
+  input: Input,
+  ev: SuiteEvents,
+  c: ContainerResult,
+): Judgement {
+  return judge(ev, c, input.suite()?.runner === RunnerMocha);
 }
 
 /** suiteName is the name of the Suite the Input is bound to, as a code span. */
