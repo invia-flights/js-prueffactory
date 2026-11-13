@@ -5,6 +5,10 @@ import { normalize } from "./normalize.ts";
 import { canonical, derefString, sortLists } from "./order.ts";
 import { movePassedTestCases } from "./passedtests.ts";
 import {
+  addRunLimitations,
+  incompleteByLimitation,
+} from "./run_limitations.ts";
+import {
   type Completeness,
   type ExecStatus,
   type Execution,
@@ -59,6 +63,7 @@ export function finalize(s: Set): void {
   const findingMap = sortFindings(s, execMap, artifactMap);
   sortTestCases(s, execMap, findingMap);
   sortMetrics(s);
+  addRunLimitations(s);
   sortLists(s);
   fillExecutionDerivedFields(s, artifactMap);
   fillSummary(s);
@@ -383,7 +388,7 @@ function ratio(c: Completeness): number | null {
 
 function fillRunStatus(s: Set): void {
   if (s.run.status !== RunCancelled) {
-    s.run.status = RunCompleted;
+    s.run.status = incompleteByLimitation(s) ? RunIncomplete : RunCompleted;
     for (const e of s.checks) {
       if (
         e.selected &&

@@ -23,6 +23,14 @@ import {
   TestSkipped,
   TestTodo,
 } from "./types.ts";
+import {
+  examinedNothing,
+  hasLimitation,
+  hasPackage,
+  incompleteByLimitation,
+  noPackageFound,
+  nothingExamined,
+} from "./run_limitations.ts";
 import { completenessText, type Validator } from "./validate.ts";
 
 const contextIDPattern = /^C-[0-9]{4,}$/;
@@ -258,17 +266,36 @@ export function consistency(v: Validator, s: Set): void {
     );
   }
   if (s.run.status !== RunCancelled) {
-    const incomplete = s.checks.some(
+    // A selected Check that applies and did not complete makes the Run
+    // incomplete, and so does a Limitation of the Run itself (nothing was
+    // examined, or no package).
+    const byChecks = s.checks.some(
       (e) =>
         e.selected &&
         e.applicability !== NotApplicable &&
         e.status !== StatusCompleted,
     );
+    const incomplete = byChecks || incompleteByLimitation(s);
     if (incomplete !== (s.run.status === RunIncomplete)) {
       v.add(
-        `run.status is ${quote(s.run.status)} but selected Checks incomplete is ${String(incomplete)}`,
+        `run.status is ${quote(s.run.status)} but selected Checks incomplete is ${String(byChecks)}` +
+          (incompleteByLimitation(s)
+            ? `, and the Report has the Limitation ${nothingExamined} or ${noPackageFound}, which make a Run incomplete`
+            : ""),
       );
     }
+  }
+  if (examinedNothing(s) !== hasLimitation(s, nothingExamined)) {
+    v.add(
+      examinedNothing(s)
+        ? `no selected Check applies, but the Report has no Limitation ${nothingExamined}`
+        : `the Report has the Limitation ${nothingExamined}, but a selected Check applies`,
+    );
+  }
+  if (hasLimitation(s, noPackageFound) && hasPackage(s)) {
+    v.add(
+      `the Report has the Limitation ${noPackageFound}, but a Context is a package`,
+    );
   }
   for (const e of s.checks) {
     if (

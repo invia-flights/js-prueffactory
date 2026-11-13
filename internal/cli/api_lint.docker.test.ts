@@ -157,7 +157,9 @@ test("repository OpenAPI files are linted with Redocly and errors are no Gates",
 
   const r = await realRun(t, ["test", original, "--only", "api.lint"]);
 
-  assert.equal(r.code, 0, r.stderr);
+  // repository-files has no package.json: the Run examined no package, so its exit
+  // code is 2 (spec 20, finding C13), and no Gate fired.
+  assert.equal(r.code, 2, r.stderr);
   const s = parseReport(r);
   const e = executionIn(s, "api.lint");
   assert.deepEqual(

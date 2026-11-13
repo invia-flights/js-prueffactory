@@ -27,7 +27,9 @@ test("repository files are linted with their standard tools and errors are no Ga
     "repository.dockerfile,repository.shell",
   ]);
 
-  assert.equal(r.code, 0, r.stderr);
+  // repository-files has no package.json: the Run examined no package, so its exit
+  // code is 2 (spec 20, finding C13), and no Gate fired.
+  assert.equal(r.code, 2, r.stderr);
   const s = fullReport(r);
   for (const id of ["repository.dockerfile", "repository.shell"]) {
     const e = executionOf(s, id);
@@ -87,7 +89,8 @@ test("a chart that fails to render with one values file is an error without a Ga
   const e = executionOf(s, "repository.helm");
   assert.deepEqual(
     [r.code, e.status, e.outcome, e.gate, e.context_id],
-    [0, "completed", "observations_only", 0, "C-0001"],
+    // Exit code 2: repository-files has no package.json (spec 20, finding C13).
+    [2, "completed", "observations_only", 0, "C-0001"],
     e.reason ?? r.stderr,
   );
   assert.equal(e.tool?.name, "helm");

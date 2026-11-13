@@ -6,6 +6,7 @@ import { outsideReadLimitations } from "../checks/readcap.ts";
 import type { Selection } from "../checks/selection.ts";
 import type { Project } from "../discovery/discovery.ts";
 import { second } from "../gocompat/time.ts";
+import { noPackageFound, runLimitation } from "../resultset/run_limitations.ts";
 import {
   BenchmarkNotRequested,
   type Context,
@@ -195,6 +196,11 @@ export async function assemble(
         path: pkg.path === "." ? "package.json" : `${pkg.path}/package.json`,
       });
     }
+  }
+  if (proj.packages.length === 0) {
+    // A folder without package.json is not empty for the tool (secrets, size
+    // and suppressions apply), but no package was examined.
+    s.limitations.push(runLimitation(noPackageFound));
   }
   recordContextTools(s.contexts, r.results);
   // Redaction comes first: a secret is replaced whole before any text is cut.

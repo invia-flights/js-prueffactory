@@ -347,11 +347,9 @@ test("lint.existing does not apply to ESLint without any configuration and fires
 
   const r = await realRun(t, ["test", original, "--only", "lint.existing"]);
 
-  assert.equal(
-    r.code,
-    0,
-    `the project has no linter setup that could fail\n${r.stderr}`,
-  );
+  // Exit code 2: the only selected Check applies nowhere, so the Run examined
+  // nothing (spec 20, finding M8); no Gate fired.
+  assert.equal(r.code, 2, r.stderr);
   assert.notEqual(r.reportDir, "");
   const s = lintReport(r);
   const execs = executionsOf(s, "lint.existing");

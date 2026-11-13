@@ -141,7 +141,7 @@ The rules for all flags:
 ### Selecting Checks
 
 - A family name selects every Check of that family. `--only security` selects all `security.*` Checks.
-- An unknown name, or a selection that ends up empty, is a usage error with exit code 3.
+- An unknown name, or a selection that ends up empty, is a usage error with exit code 3. A selection that is not empty but names only Checks that apply nowhere in the project, such as `--only repository.helm` without a chart, is a Run that examined nothing: exit code 2 and the Limitation `nothing_examined`.
 - Deselected Checks still appear in the Report, marked as deselected. "Scope completeness" counts only the selected ones, and the Benchmark treats deselected Checks as not measured, so excluding a failing Check never raises a score.
 - Prerequisites run even when not selected. `tests.existing` needs `package.install`, for example. They report no Findings and fire no Gates.
 - `security.secrets` always runs, because redaction needs its results, and it runs first, before every other Check. Deselecting it only hides its Findings.
@@ -182,7 +182,7 @@ An interrupt before the Snapshot exists, while the tool checks Docker or sweeps 
 |---|---|
 | 0 | Every selected applicable Check completed and no Gate fired. |
 | 1 | At least one Gate fired. |
-| 2 | No Gate fired, but at least one selected Check did not complete, for example because the Budget ran out or the project uses Jest. |
+| 2 | No Gate fired, but at least one selected Check did not complete, for example because the Budget ran out or the project uses Jest. It is also the code of a Run that examined nothing: no selected Check applies (the Limitation `nothing_examined`) or the project has no `package.json` (the Limitation `no_package_found`). |
 | 3 | A usage error, a Docker problem or an internal error. A Docker problem is `docker` missing or a daemon that is unreachable, too old or does not answer. An internal error is a bug of the tool; see below. A Report that cannot be written, or that fails its own validation, also exits with 3 and says why. |
 | 130 | Interrupted by SIGINT, SIGTERM, SIGHUP or, during `test` and `benchmark`, a closed stderr. |
 
@@ -397,7 +397,7 @@ A Report is whole or absent. The tool writes the artifacts and `report.schema.js
 
 `report.md` puts the most important parts first:
 
-1. The result line: exit code, Gate count, Scope completeness, and whether the Original stayed unchanged.
+1. The result line: exit code, the sentence of the Limitation `nothing_examined` or `no_package_found` when the Run has one, Gate count, Scope completeness, and whether the Original stayed unchanged.
 2. The Benchmark section.
 3. Gaps: Checks that did not complete, Limitations, and the network isolation status.
 4. A summary per Check family and package.
@@ -514,6 +514,8 @@ An execution that does not end `completed` carries a `reason_code` and a `reason
 - **`lockfile_range_not_judged`**: a dependency range in `package.json` is longer than 256 bytes and the lockfile's root entry records it unchanged, so `package.manifest` has no Finding for it and did not judge whether the locked version satisfies it. One Limitation per package; its message has the count.
 - **`lockfile_too_large`**: the lockfile of the package is larger than 16 MiB, so no Check that reads it on the host parsed it. The Checks end `unsupported`; the Checks that need only the installed tree and `package.install` ran as usual. See the limits above.
 - **`network_isolation_not_verifiable`**: the network probe cannot tell an isolated network from a blocked one, because a control container on Docker's default bridge reached no public address either. The isolation status is `not_probed`; see "The network" below.
+- **`no_package_found`**: the project has no `package.json` anywhere, so the Run examined no package. A folder is not empty for the tool: `security.secrets`, `quality.size` and `quality.suppressions` apply to it and still run, and their results stay in the Report. The message is "The project has no package.json, so the Run examined no package." The Run is `incomplete` with exit code 2 (a Gate of another Check would still win with 1), and in `benchmark` mode the score is `null` and the Verdict `incomplete`. A project whose only `package.json` is in a sub-folder has a package, and the Report has no such Limitation.
+- **`nothing_examined`**: no selected Check applies in any Context, for example `--only repository.helm` on a project without a chart. The message is "No selected Check applies to this project, so the Run examined nothing." The Run is `incomplete` with exit code 2, and the result line on stderr and in `report.md` says so, so that "0 of 0" is not read as a pass. A selection that is empty by its names is still a usage error with exit code 3.
 - **`npmrc_not_fully_read`**: an `.npmrc` file is larger than 16 MiB and the tool read only its first 16 MiB for secret values, so a secret after that point may be readable in the Report. The message says how many files were cut.
 - **`secret_values_not_redacted`**: the secret scan flagged a value that the tool could not read in the Snapshot, so it did not redact it (the file is no regular file of the Snapshot, the position gitleaks reported does not fit the file, or the match is longer than 1 MiB). The message names the count and sends you to the Findings of `security.secrets`, or says that the Check was not selected and the Report holds none of its Findings (the scan still ran, as a prerequisite of redaction); `report_completeness.redaction.unread_values` holds the count, and the Finding of each such match says "The tool could not read this value, so it is not redacted. Check the Report for it before you share it." A script that publishes Reports can refuse a Report whose `unread_values` is above 0.
 - **`service_environment_invalid`**: a name or a value in the `environment` of a compose Service holds a NUL byte, so that Service is not started. The message names the variables, never their values. See the section on Services.

@@ -36,6 +36,10 @@ import {
   StatusToolError,
   StatusUnsupported,
 } from "../resultset/types.ts";
+import {
+  noPackageFound,
+  nothingExamined,
+} from "../resultset/run_limitations.ts";
 import { benchmark } from "./benchmark.ts";
 import {
   cell,
@@ -275,8 +279,25 @@ export class Md {
   resultLine(): void {
     const s = this.s;
     const sc = s.summary.scope_completeness;
+    // A Run that examined nothing, or no package, says so in its result
+    // line: "0 of 0" alone reads like a pass.
+    const said = [nothingExamined, noPackageFound]
+      .map((c) => s.limitations.find((l) => l.reason_code === c))
+      .filter((l) => l !== undefined)
+      .map((l) => ` ${text(l.message)}`)
+      .join("");
+    const checkIncomplete = s.checks.some(
+      (e) =>
+        e.selected &&
+        e.applicability !== NotApplicable &&
+        e.status !== StatusCompleted,
+    );
+    const meaning =
+      s.run.exit_code === 2 && !checkIncomplete && said !== ""
+        ? "no Gate fired, but the Run is incomplete"
+        : (exitMeaning[s.run.exit_code] ?? "");
     this.line(
-      `**Result:** exit code ${String(s.run.exit_code)} (${exitMeaning[s.run.exit_code] ?? ""}). Gates: ${String(s.summary.gates)}. ` +
+      `**Result:** exit code ${String(s.run.exit_code)} (${meaning}).${said} Gates: ${String(s.summary.gates)}. ` +
         `Scope completeness: ${String(sc.completed)} of ${String(sc.required)} (${percent(sc)}). ` +
         `Original unchanged since the Snapshot: ${yesNo(s.source.original_unchanged)}.`,
     );
