@@ -56,6 +56,7 @@ import {
 } from "./repo_tools.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
 import { ruleHelmTemplate } from "./names.ts";
+import { csvField } from "./plain_names.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 export const helmID = "repository.helm";
@@ -277,12 +278,13 @@ export function helmLintCommand(d: string): string[] {
 /**
  * helmTemplateCommand renders a chart with its default values, or with one
  * values file of its folder. Every path starts with a slash, so none can read
- * as an option.
+ * as an option. Helm reads the value of `-f` as a CSV list, so a path with a
+ * comma or a double quote is written as one CSV field (plain_names.ts).
  */
 export function helmTemplateCommand(d: string, values: string): string[] {
   const cmd = [HelmBin, "template", "jspf", chartPath(d)];
   if (values !== "") {
-    cmd.push("-f", chartPath(d) + "/" + values);
+    cmd.push("-f", csvField(chartPath(d) + "/" + values));
   }
   return cmd;
 }

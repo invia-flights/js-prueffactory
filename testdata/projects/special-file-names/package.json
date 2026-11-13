@@ -1,0 +1,6 @@
+{
+  "name": "special-file-names",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: API files and a Helm chart whose names hold glob characters and commas must be examined as the files that were committed."
+}
