@@ -41,7 +41,7 @@ import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { cutList } from "./cut_text.ts";
-import { redactedTail } from "./cut_redacted.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { shownIdentifier, shownPath, shownSpecifier } from "./shown_text.ts";
@@ -280,7 +280,7 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
     }
     res.status = StatusToolError;
     res.reasonCode = "knip_failed";
-    res.reason = `Knip exited with ${String(c.exitCode)}: ${redactedTail(input.redactor, goString(c.stderr) + " " + goString(c.stdout), 800)}`;
+    res.reason = `Knip exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr) + " " + goString(c.stdout), 800)}`;
     if (c.oomKilled) {
       res.reason = "Knip ran out of memory: " + res.reason;
     }

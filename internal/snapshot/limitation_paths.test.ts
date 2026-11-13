@@ -85,7 +85,7 @@ test(
     }
     assert.equal(
       s.limitations.find((l) => l.path === evil)?.message,
-      `cannot read ${unusual}: open ${unusual}: permission denied`,
+      `cannot read ${unusual}: permission denied`,
     );
     const into = s.limitations.find((l) => l.path === "into");
     assert.ok(into, "no Limitation for the link");

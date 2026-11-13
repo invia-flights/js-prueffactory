@@ -41,7 +41,7 @@ export function acrossFromStart(head: string, at: number): string {
 
 export function filesOf(dir: string): string[] {
   const out: string[] = [];
-  for (const d of readdirSync(dir, { withFileTypes: true })) {
+  for (const d of readdirSync(dir, { withFileTypes: true, recursive: true })) {
     const p = join(d.parentPath, d.name);
     if (d.isFile()) {
       out.push(p);

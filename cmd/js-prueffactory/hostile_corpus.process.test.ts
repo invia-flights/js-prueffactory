@@ -4,9 +4,10 @@
 // `list-checks` through the real program, `bin/js-prueffactory.js` as a child
 // process, with a heap limit of 512 MB and a time limit of 20 seconds, and
 // asserts exit code 0 and the row, Limitation or service that the case's
-// ticket defines. The two inputs whose damage comes after Discovery, a file
-// nested too deep for the Checks that walk it and a folder name too long for
-// the run ID, also go through a Run against the stand-in docker. A new reader of project files that recurses on depth the
+// ticket defines. The inputs whose damage comes after Discovery, a file nested
+// too deep for the Checks that walk it, a folder name too long for the run ID
+// and the env files and the .npmrc that redaction reads, also go through a Run
+// against the stand-in docker. A new reader of project files that recurses on depth the
 // project controls, does quadratic work or loads a file without a cap fails
 // here: add its hostile input to the table.
 import assert from "node:assert/strict";
@@ -439,6 +440,33 @@ const runs: readonly RunCase[] = [
           l.message,
         );
       }
+    },
+  },
+  {
+    name: "S8: a Run on a project with 250 env files, one of 2 MiB and a .npmrc of 20 MiB ends with the Limitation env_files_not_read",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      ...Object.fromEntries(
+        Array.from({ length: 250 }, (_, i) => [
+          `env/.env.f${String(i).padStart(3, "0")}`,
+          `API_TOKEN_${String(i)}=sk_prod_a1b2c3d4e5f6g7h8${String(i)}\n`,
+        ]),
+      ),
+      "big.env": "A_TOKEN=sk_prod_9z8y7x6w5v4u3t2s\n" + "#".repeat(2 << 20),
+      ".npmrc":
+        "//registry.example.test/:_authToken=sk_prod_q1w2e3r4t5y6\n" +
+        "#".repeat(20 << 20),
+    },
+    only: "repository.gitlab-ci",
+    check: (report) => {
+      const limits = report.limitations.filter(
+        (l) => l.reason_code === "env_files_not_read",
+      );
+      assert.equal(limits.length, 1, JSON.stringify(report.limitations));
+      // 251 env files, the first 200 in order of their path are read: the 2
+      // MiB file (big.env sorts first) is over the size cap, and 50 are
+      // beyond the file cap.
+      assert.match(limits[0]?.message ?? "", /^51 env files were not read/);
     },
   },
   {

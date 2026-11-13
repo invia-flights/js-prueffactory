@@ -6,6 +6,7 @@ import { fields, sortStrings, trimSpace } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import type { NodeRuntime } from "../resultset/types.ts";
+import { isVersionRange } from "../resultset/version_range.ts";
 import {
   DefaultNodeMajor,
   nodeImage,
@@ -227,17 +228,30 @@ function supportedList(): string {
   return parts.slice(0, -1).join(", ") + " and " + (parts.at(-1) ?? "");
 }
 
-// displayText makes text from the project fit for the Report: a bounded
-// length and no characters beyond those a version range uses.
+// unusualText stands in the Report for text of the project that is neither a
+// version range nor a known alias.
+const unusualText = "(text with unusual characters)";
+
+// nodeAlias is what .nvmrc and .node-version may name instead of a version:
+// node, latest, lts/* and lts/<name>.
+const nodeAlias = /^(?:node|latest|lts\/\*|lts\/[a-z][a-z0-9-]{0,30})$/;
+
+// displayText makes text from the project fit for the Report: a version range
+// of the grammar of npm or a known alias, cut to a bounded length. Anything
+// else, a sentence included, is a placeholder.
 function displayText(s: string): string {
+  const text = trimSpace(s);
+  if (!isVersionRange(text) && !nodeAlias.test(text)) {
+    return unusualText;
+  }
   let out = "";
   let n = 0;
-  for (const r of trimSpace(s)) {
+  for (const r of text) {
     if (n === 40) {
       out += "...";
       break;
     }
-    out += /^[0-9a-zA-Z .*^~<>=|\-+/_]$/.test(r) ? r : "?";
+    out += r;
     n++;
   }
   return out;

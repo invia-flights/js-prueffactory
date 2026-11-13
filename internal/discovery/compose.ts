@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { errNotRegular, errTooLarge, readCapped } from "../checks/readcap.ts";
 import { formatFloatV } from "../gocompat/fmt.ts";
 import { GoError, readFailure } from "../gocompat/os.ts";
+import { serviceEnvironmentInvalid } from "../resultset/reason_codes.ts";
 import {
   compareBytes,
   sortStrings,
@@ -469,12 +470,7 @@ function resolveService(
   return s;
 }
 
-/**
- * serviceEnvironmentInvalid is the code of a Service the Run does not start
- * because a name or a value of its `environment` holds a NUL byte. It is also
- * the reason code of a Suite that needs that Service.
- */
-export const serviceEnvironmentInvalid = "service_environment_invalid";
+export { serviceEnvironmentInvalid };
 
 // maxNamedVariables is how many broken variables the reason names.
 const maxNamedVariables = 5;

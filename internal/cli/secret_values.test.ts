@@ -149,6 +149,31 @@ test("the name of a secret stays readable while its value is redacted", async (t
   );
 });
 
+test("a value the tool cannot read is not said to be in a Finding that a deselected scan dropped", async (t) => {
+  const original = copyProject(t, "typed-js-handlers");
+  writeFileSync(join(original, "short.txt"), "key = abcdefgh12\n");
+
+  const r = await standInRun(t, ["test", original, "--only", "syntax.parse"], {
+    containers: [scanAnswer(leakAt("short.txt", 1, 6, 40, "Uncovered a key."))],
+  });
+
+  const doc = raw(r);
+  assert.deepEqual(
+    doc.findings.filter((x) => x.check_id === "security.secrets"),
+    [],
+  );
+  assert.equal(doc.report_completeness.redaction.unread_values, 1);
+  const lim = doc.limitations.find(
+    (l) => l.reason_code === "secret_values_not_redacted",
+  );
+  assert.match(lim?.message ?? "", /^1 value that the secret scan flagged/);
+  assert.doesNotMatch(lim?.message ?? "", /Findings of security\.secrets say/);
+  assert.match(
+    lim?.message ?? "",
+    /security\.secrets was not selected, so the Report holds none of its Findings/,
+  );
+});
+
 test("a value the tool cannot read is said to be unredacted, counted and never claimed redacted", async (t) => {
   const original = copyProject(t, "typed-js-handlers");
   writeFileSync(join(original, "short.txt"), "key = abcdefgh12\n");

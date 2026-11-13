@@ -14,6 +14,10 @@ import { quoteJSONString } from "../gocompat/json.ts";
 import { utf8Bytes, utf8Length } from "../gocompat/strings.ts";
 import { decodeRune, goString, text } from "../gocompat/utf8.ts";
 import {
+  hiddenCharacter,
+  withoutHiddenCharacters,
+} from "../resultset/hidden_characters.ts";
+import {
   type Artifact,
   ReportShape,
   type Set as ResultSet,
@@ -224,6 +228,12 @@ function replaceStretches(b: Buffer, stretches: readonly number[]): Buffer {
  * replaceInString redacts s with the matcher: one pass over its UTF-8 bytes,
  * one placeholder for each stretch of matches. A lone surrogate, which has no
  * UTF-8 bytes, is U+FFFD in the result of a string that matched.
+ *
+ * A value with a control or format character inside it (a zero-width space is
+ * enough) is no match, but the renderer drops such a character and the value
+ * reads whole again. So a text that still holds such a character after the
+ * first pass is matched a second time without them, and when that finds a
+ * value the text is returned without them, redacted (spec 21).
  */
 function replaceInString(
   m: Matcher,
@@ -233,6 +243,19 @@ function replaceInString(
   if (s === "") {
     return [s, 0];
   }
+  const [out, count] = replaceOnce(m, s, note);
+  if (!hiddenCharacter.test(out)) {
+    return [out, count];
+  }
+  const [flat, more] = replaceOnce(m, withoutHiddenCharacters(out), note);
+  return more > 0 ? [flat, count + more] : [out, count];
+}
+
+function replaceOnce(
+  m: Matcher,
+  s: string,
+  note?: NoteStretch,
+): [string, number] {
   const b = Buffer.from(s.isWellFormed() ? s : s.toWellFormed(), "utf8");
   const stretches = m.stretches(b, note);
   if (stretches.length === 0) {

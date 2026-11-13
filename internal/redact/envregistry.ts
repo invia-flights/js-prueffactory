@@ -35,10 +35,18 @@ function shownSource(s: string): string {
   return s.replaceAll(/[^ -~]/g, "?");
 }
 
+/**
+ * cutName keeps the first MaxEnvNameLength characters of a name, never half of
+ * a character that has two UTF-16 units. The name can be megabytes long, so
+ * only the part that can hold that many characters is split into them.
+ */
 function cutName(name: string): string {
-  return name.length > MaxEnvNameLength
-    ? name.slice(0, MaxEnvNameLength)
-    : name;
+  if (name.length <= MaxEnvNameLength) {
+    return name;
+  }
+  return Array.from(name.slice(0, 2 * MaxEnvNameLength))
+    .slice(0, MaxEnvNameLength)
+    .join("");
 }
 
 /**

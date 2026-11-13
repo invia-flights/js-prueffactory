@@ -78,6 +78,24 @@ test("a Report with no repaired field passes the rule, and so does a document th
   assertNoTrustedTextRepair({}, "");
 });
 
+test("every test of the process seam that reads report.json applies the rule", () => {
+  const folder = join(import.meta.dirname, "../../cmd/js-prueffactory");
+  const readers: string[] = [];
+  const without: string[] = [];
+  for (const f of readdirSync(folder)) {
+    if (!f.endsWith(".process.test.ts")) continue;
+    const text = readFileSync(join(folder, f), "utf8");
+    if (!text.includes('"report.json"')) continue;
+    readers.push(f);
+    const reads = text.split('"report.json"').length - 1;
+    const rules = text.split("assertNoTrustedTextRepair(").length - 1;
+    if (rules < reads)
+      without.push(`${f}: ${String(reads)} reads, ${String(rules)} calls`);
+  }
+  assert.ok(readers.length >= 3, readers.join(", "));
+  assert.deepEqual(without, []);
+});
+
 test("the tests that opt out of the rule are these", () => {
   const root = join(import.meta.dirname, "..", "..");
   const pattern = new RegExp("allowTrustedTextRepair" + ':\\s*"([^"]+)"', "gu");

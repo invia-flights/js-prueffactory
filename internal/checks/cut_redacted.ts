@@ -11,7 +11,8 @@
 import { cutUTF8, fields, trimSpace, utf8Length } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
 import type { Redactor } from "../redact/redact.ts";
-import { quote, withoutControls } from "../resultset/quote.ts";
+import { withoutHiddenCharacters } from "../resultset/hidden_characters.ts";
+import { quote } from "../resultset/quote.ts";
 
 /** cutBytes is the first n bytes of s, ending at a character. */
 function cutBytes(s: string, n: number): string {
@@ -52,34 +53,14 @@ function tail(s: string, n: number): string {
   return "..." + lastBytes(s, n);
 }
 
-// Format characters (Cf): the bidi controls and the zero-width characters.
-// A title in a code span that held one would read differently from its bytes.
-const formatCharacters = /\p{Cf}/gu;
-
-// hasHiddenCharacters is true for a text with a control character that is no
-// white space (a tab and the line breaks are common) or a format character.
-const hasHiddenCharacters = /[^\P{Cc}\t-\r]|\p{Cf}/u;
-
-/** withoutHiddenCharacters drops the control and format characters of a text. */
-function withoutHiddenCharacters(s: string): string {
-  return withoutControls(s).replace(formatCharacters, "");
-}
-
 /**
  * redacted is s with every value the Redactor knows replaced. A value with a
- * control or format character inside it (a zero-width space is enough) is no
- * match for the Redactor, but a later cleaning of the text would join it
- * again into the readable value. So a text with such characters is also
- * matched without them, and when that finds a value the text is returned
- * without them, redacted.
+ * control or format character inside it is matched too: the Redactor itself
+ * reads a text that still holds such a character a second time without them
+ * (redact.ts), so that no later cleaning joins the value again.
  */
 export function redacted(redactor: Redactor, s: string): string {
-  const [out] = redactor.string(s);
-  if (!hasHiddenCharacters.test(out)) {
-    return out;
-  }
-  const [flat, n] = redactor.string(withoutHiddenCharacters(out));
-  return n > 0 ? flat : out;
+  return redactor.string(s)[0];
 }
 
 /** redactedCutBytes is cutBytes of the redacted text. */
@@ -107,6 +88,32 @@ export function redactedLastBytes(
   n: number,
 ): string {
   return lastBytes(redacted(redactor, s), n);
+}
+
+/**
+ * redactedLastBuffer is the last n bytes of a buffer, redacted first, and
+ * whether it was cut and whether a value was replaced. The bytes are matched as they are, as the content of an
+ * artifact is; the cut starts at a character when the text is UTF-8.
+ */
+export function redactedLastBuffer(
+  redactor: Redactor,
+  b: Buffer,
+  n: number,
+): { content: Buffer; cut: boolean; redacted: boolean } {
+  const [hidden, count] = redactor.bytes(b);
+  const whole = Buffer.from(
+    hidden.buffer,
+    hidden.byteOffset,
+    hidden.byteLength,
+  );
+  if (whole.length <= n) {
+    return { content: whole, cut: false, redacted: count > 0 };
+  }
+  let start = whole.length - n;
+  for (let i = 0; i < 3 && ((whole[start] ?? 0) & 0xc0) === 0x80; i++) {
+    start++;
+  }
+  return { content: whole.subarray(start), cut: true, redacted: count > 0 };
 }
 
 /** redactedTail is tail of the redacted text. */
@@ -190,7 +197,7 @@ export function redactedOneLine(
  */
 function oneLineOfProjectText(redactor: Redactor, s: string): string {
   return redactedThen(redactor, s, (t) =>
-    collapseWhiteSpace(withoutHiddenCharacters(t)),
+    collapseWhiteSpace(withoutHiddenCharacters(collapseWhiteSpace(t))),
   );
 }
 

@@ -33,6 +33,30 @@ test("the value after the first 10,000 text-only values stays readable and is co
   assert.equal(text, "a [REDACTED] b val_last_one_x c [REDACTED]");
 });
 
+test("a variable name is cut to 256 characters without splitting a character", () => {
+  const registry = new EnvRegistry(newRedactor());
+  const emoji = "\u{1F600}";
+  registry.take(
+    ".env",
+    new Map([
+      // The 256th character is an emoji of two UTF-16 units: it stays whole.
+      ["G".repeat(255) + emoji + "tail", "hello"],
+      // A plain letters name is cut at 256.
+      ["H".repeat(300), "hello"],
+      [emoji.repeat(400), "hello"],
+    ]),
+  );
+
+  assert.deepEqual(registry.left, [
+    "G".repeat(255) + emoji,
+    "H".repeat(256),
+    emoji.repeat(256),
+  ]);
+  for (const name of registry.left) {
+    assert.ok(name.isWellFormed(), name);
+  }
+});
+
 test("a value that is already registered is no new value for the cap", () => {
   const registry = new EnvRegistry(newRedactor());
   registry.take(".env", secretEnv("A", 10_000));

@@ -8,7 +8,7 @@ import {
   StatusToolError,
 } from "../resultset/types.ts";
 import type { Redactor } from "../redact/redact.ts";
-import { redactedTail } from "./cut_redacted.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import type { Input, Result } from "./input.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -111,7 +111,7 @@ export function helperFailed(
 ): Result {
   res.status = StatusToolError;
   res.reasonCode = "helper_failed";
-  res.reason = `the ${helper} helper exited with ${String(c.exitCode)}: ${redactedTail(redactor, goString(c.stderr), tailLen)}`;
+  res.reason = `the ${helper} helper exited with ${String(c.exitCode)}: ${redactedOneLineTail(redactor, goString(c.stderr), tailLen)}`;
   if (c.oomKilled) {
     res.reason = `the ${helper} helper ran out of memory: ${res.reason}`;
   }
