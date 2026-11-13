@@ -27,14 +27,14 @@ test("a service with a build section that depends on a started Service is an Ini
     "docker-compose.yml": `services:
 ${postgres}  migrate:
     build: .
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres]
 `,
   });
   const s = initOf(p, "migrate");
   assert.deepEqual(s.prepares, ["postgres"]);
   assert.deepEqual(s.criteria, ["build_section"]);
-  assert.equal(s.command, "./migrate.sh");
+  assert.equal(s.command, "node migrate.js");
   assert.equal(s.file, "docker-compose.yml");
   assert.deepEqual(initNames(p), ["migrate"]);
 });
@@ -49,11 +49,11 @@ ${postgres}  api:
     command: ["./serve-api.sh"]
   migrate:
     image: registry.example.invalid/team/svc:1.4
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres]
   other:
     image: registry.example.invalid/team/other:1
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres]
 `,
   });
@@ -70,7 +70,7 @@ ${postgres}  api:
     command: ["./serve-api.sh"]
   migrate:
     image: registry.example.invalid/team/svc:latest
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres]
 `,
   });
@@ -87,7 +87,7 @@ ${postgres}  api:
     depends_on: [postgres]
   migrate:
     image: registry.example.invalid/team/svc:1.4
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres]
 `,
   });
@@ -110,7 +110,7 @@ ${postgres}  api:
     depends_on: [postgres]
   migrate:
     image: registry.example.invalid/team/svc:1
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres]
 `,
   });
@@ -144,6 +144,12 @@ ${postgres}  migrate:
     assert.equal(s.package, ".", name);
   }
   assert.equal(initOf(p, "entry").command, "npm run migrate");
+  for (const name of initNames(p)) {
+    assert.deepEqual(initOf(p, name).evidence, [
+      "script_name",
+      "migration_tool",
+    ]);
+  }
 });
 
 test("a command that runs a node file of a package is an Init service", () => {
@@ -171,6 +177,8 @@ ${postgres}  relative:
   assert.deepEqual(initOf(p, "relative").criteria, ["package_command"]);
   assert.equal(initOf(p, "relative").package, ".");
   assert.equal(initOf(p, "absolute").package, "api");
+  assert.deepEqual(initOf(p, "relative").evidence, ["file_name"]);
+  assert.deepEqual(initOf(p, "absolute").evidence, ["file_name"]);
 });
 
 test("a command that names a script no package has does not make the image the project's own", () => {
@@ -198,6 +206,41 @@ ${postgres}  migrate:
   assert.deepEqual(initNames(p), []);
 });
 
+test("a service that another service waits for with service_completed_successfully has that evidence, whatever its script is called", () => {
+  const p = project({
+    "package.json":
+      '{"scripts": {"prepare-data": "node prep.js", "prepare-more": "node more.js"}}',
+    "docker-compose.yml": `services:
+${postgres}  prep:
+    build: .
+    command: npm run prepare-data
+    depends_on: [postgres]
+  more:
+    build: .
+    command: npm run prepare-more
+    depends_on: [postgres]
+  app:
+    image: registry.example.invalid/team/app:1
+    command: npm start
+    depends_on:
+      prep:
+        condition: service_completed_successfully
+      more:
+        condition: service_started
+`,
+  });
+  assert.deepEqual(initNames(p), ["prep"]);
+  assert.deepEqual(initOf(p, "prep").evidence, ["completed_successfully"]);
+  assert.deepEqual(
+    p.serviceClasses.map((c) => [c.name, c.class]),
+    [
+      ["app", "application"],
+      ["more", "no_evidence"],
+      ["prep", "init_service"],
+    ],
+  );
+});
+
 test("depends_on is read in list form and in map form", () => {
   const p = project({
     "docker-compose.yml": `services:
@@ -207,13 +250,13 @@ test("depends_on is read in list form and in map form", () => {
     image: valkey/valkey:8.1-alpine
   listed:
     build: .
-    command: ["./a.sh"]
+    command: ["node", "a-migrate.js"]
     depends_on:
       - redis
       - postgres
   mapped:
     build: .
-    command: ["./b.sh"]
+    command: ["node", "b-migrate.js"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -264,8 +307,8 @@ test("the application is no Init service, however the compose file starts it", (
   });
   assert.deepEqual(
     initNames(p),
-    ["prod"],
-    "the Dockerfile's own command, npm start and npm run dev start the service; a script this package does not have is not known to",
+    [],
+    "the Dockerfile's own command, npm start, npm run dev and a start script with a suffix start the service, whether or not a package has the script",
   );
 });
 
@@ -277,13 +320,13 @@ ${postgres}  migrate:
 `,
     "docker-compose.override.yml": `services:
   migrate:
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres]
 `,
   });
   const s = initOf(p, "migrate");
   assert.equal(s.file, "docker-compose.yml");
-  assert.equal(s.command, "./migrate.sh");
+  assert.equal(s.command, "node migrate.js");
 });
 
 // --- the packages whose Suites may use the prepared Service ---
@@ -291,7 +334,7 @@ ${postgres}  migrate:
 const composeWithInit = `services:
 ${postgres}  migrate:
     build: .
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres]
 `;
 
@@ -379,7 +422,7 @@ test("a package refers to the Services of an Init service that it names, not to 
     image: valkey/valkey:8.1-alpine
   migrate:
     build: .
-    command: ["./migrate.sh"]
+    command: ["node", "migrate.js"]
     depends_on: [postgres, redis]
 `,
     ".env.test": "CACHE=redis://redis:6379\n",

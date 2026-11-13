@@ -415,6 +415,7 @@ function compose(fields: Partial<ComposeService>): ComposeService {
     command: null,
     entrypoint: null,
     dependsOn: [],
+    waitsForCompletion: [],
     ...fields,
   };
 }
@@ -551,6 +552,7 @@ test("an Init service is listed as not started, with the Service it prepares and
       command: "npm run migrate",
       prepares: ["postgres"],
       criteria: ["build_section"],
+      evidence: ["script_name"],
       package: "",
     },
   ];
