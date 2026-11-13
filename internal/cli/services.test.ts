@@ -500,3 +500,75 @@ for (const [name, scenario, why] of [
     },
   );
 }
+
+// Spec 19, finding G11: the Run does not follow `include`, `extends`,
+// `env_file` and `profiles`, and the Report names each service with its keys.
+// A service with `profiles` still starts, because tests usually need it.
+test("the Report names the compose keys the Run does not follow, and a Service with profiles is started", async (t) => {
+  const r = await run(
+    t,
+    {
+      containers: [
+        {
+          match: { name: "events-c-0002" },
+          files: { "/jspf-out/events.jsonl": passingEvents },
+        },
+      ],
+    },
+    {},
+    {
+      "compose.yaml": [
+        "include:",
+        "  - shared.yaml",
+        "services:",
+        "  redis:",
+        "    image: valkey/valkey:8.1-alpine",
+        "    profiles: [test]",
+        "    env_file: .env.redis",
+        "  app:",
+        "    build: .",
+        "    extends:",
+        "      file: base.yaml",
+        "      service: app",
+        "",
+      ].join("\n"),
+    },
+  );
+
+  assert.equal(r.code, 0, r.stderr);
+  const report = JSON.parse(
+    readFileSync(join(r.reportDir, "report.json"), "utf8"),
+  ) as {
+    limitations: {
+      reason_code: string;
+      check_id: string | null;
+      path: string | null;
+      message: string;
+    }[];
+  };
+  const found = report.limitations
+    .filter((l) => l.reason_code === "compose_keys_not_followed")
+    .map((l) => [l.path, l.check_id, l.message]);
+  assert.deepEqual(found, [
+    [
+      "compose.yaml",
+      null,
+      "The compose file compose.yaml has a top-level `include`, which the Run does not follow: the Services of the included files are missing from this Run.",
+    ],
+    [
+      "compose.yaml",
+      null,
+      "The compose service app uses `extends`, which the Run does not follow: what the service extends is not merged into it.",
+    ],
+    [
+      "compose.yaml",
+      null,
+      "The compose service redis uses `env_file`, `profiles`, which the Run does not follow: the variables of its env_file are not added to its environment; the service counts as if its profile were active.",
+    ],
+  ]);
+  // The Service with profiles is a container of the Run.
+  assert.ok(
+    r.docker.created().containers.some((n) => n.endsWith("-redis")),
+    r.docker.created().containers.join(),
+  );
+});
