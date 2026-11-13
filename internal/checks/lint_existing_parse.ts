@@ -444,14 +444,6 @@ export interface BiomeReport {
 }
 
 /**
- * biomeFindings is the Findings of biomeReport, for a caller that does not
- * care whether Biome crashed.
- */
-export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
-  return biomeReport(input, stdout).findings;
-}
-
-/**
  * biomeReport reads the stdout of `biome lint --reporter=json`, in either
  * shape. A diagnostic of error level in one of Biome's own configuration
  * categories is the project's configuration error; an error of the internal

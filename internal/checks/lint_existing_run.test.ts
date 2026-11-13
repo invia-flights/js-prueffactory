@@ -28,7 +28,7 @@ import { impl, packageContext, tree, writeTree } from "./checks.testutil.ts";
 import { eslintMaxFindings } from "./lint_correctness.ts";
 import { Input } from "./input.ts";
 import {
-  biomeFindings,
+  biomeReport,
   biomeLineAndColumn,
   projectESLintFindings,
 } from "./lint_existing_parse.ts";
@@ -108,7 +108,7 @@ function lintInput(t: TestContext): Input {
 test("Biome errors are Gates and warnings are warnings with their positions", (t) => {
   const input = lintInput(t);
 
-  const findings = biomeFindings(input, Buffer.from(projectBiomeJSON));
+  const findings = biomeReport(input, Buffer.from(projectBiomeJSON)).findings;
 
   assert.equal(findings.length, 3);
   const byRule = new Map<string, Finding>();
@@ -167,7 +167,7 @@ test("Biome's byte offsets give lines and characters", () => {
 
 test("Biome output that is not JSON is an error", (t) => {
   assert.throws(
-    () => biomeFindings(lintInput(t), Buffer.from("")),
+    () => biomeReport(lintInput(t), Buffer.from("")).findings,
     /Biome printed no JSON report/,
     "no output at all is no statement that the code is clean",
   );

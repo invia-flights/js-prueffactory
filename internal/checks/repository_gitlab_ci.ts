@@ -215,12 +215,11 @@ export function schemaFindings(
   rel: string,
   cls: FileClass,
   doc: CIDoc,
-  hasHeader: boolean,
 ): Finding[] {
   let errs: CISchemaError[];
   try {
     errs = validateCIDoc(doc.value);
-    if (hasHeader) {
+    if (doc.header !== null) {
       errs = errs.filter((e) => !holdsInput(valueAt(doc.value, e.pointer)));
     }
   } catch (err) {

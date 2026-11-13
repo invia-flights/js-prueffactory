@@ -127,18 +127,14 @@ class Resolver {
     // The header is no schema's business: the editor schema is wrong for
     // inputs without a type. Its inputs are not resolved either, so a file
     // with a header and a `$[[` in a value says so once.
-    const hasHeader = doc.header !== null;
     if (doc.header !== null) {
       appendAll(
         this.res.findings,
         headerFindings(this.input, rel, cls, doc.header),
       );
     }
-    appendAll(
-      this.res.findings,
-      schemaFindings(this.input, rel, cls, doc, hasHeader),
-    );
-    if (hasHeader && hasInput(doc.value)) {
+    appendAll(this.res.findings, schemaFindings(this.input, rel, cls, doc));
+    if (doc.header !== null && hasInput(doc.value)) {
       this.res.limitations.push({
         reason_code: reasonInputsNotResolved,
         message: `Inputs of ${shownPath(rel)} are not resolved: a value that holds $[[ is not checked against the schema`,
