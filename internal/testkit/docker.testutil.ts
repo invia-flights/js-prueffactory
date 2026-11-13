@@ -221,8 +221,10 @@ const defaultContainers: readonly ContainerAnswer[] = [
   { match: { cmd: "npm ls --all --json" }, stdout: '{"name":"demo"}' },
   { match: { cmd: "knip.js" }, stdout: '{"issues":[]}' },
   // ESLint of lint.existing writes its result to a file in the tool's own
-  // folder; the container that copies it out finds an empty list.
-  { match: { cmd: "eslint.js" } },
+  // folder; the container that copies it out finds an empty list. ESLint of
+  // lint.typed prints its result on stdout.
+  { match: { cmd: "eslint.js --output-file" } },
+  { match: { cmd: "eslint.js" }, stdout: "[]" },
   {
     match: { mount: "/jspf-lint:ro" },
     files: { "/jspf-lint/eslint.json": "[]" },
