@@ -1,0 +1,5 @@
+{
+  // VS Code reads the files below .vscode, at any depth, with comments.
+  "version": "0.2.0",
+  "configurations": [],
+}

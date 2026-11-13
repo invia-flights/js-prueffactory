@@ -1,0 +1,6 @@
+{
+  // Turborepo reads comments and trailing commas in this file.
+  "tasks": {
+    "build": { "outputs": ["dist/**"], },
+  },
+}
