@@ -358,20 +358,37 @@ function lastNodeFrom(
 // logicalLines joins backslash continuations and drops comments and blank
 // lines, as a Dockerfile reads its instructions.
 export function logicalLines(s: string): string[] {
-  const out: string[] = [];
+  return numberedLogicalLines(s).map((l) => l.text);
+}
+
+// NumberedLine is a logical line of a file and the number of its first
+// physical line, counted from 1.
+export interface NumberedLine {
+  text: string;
+  line: number;
+}
+
+// numberedLogicalLines is logicalLines with the line each logical line starts
+// on.
+export function numberedLogicalLines(s: string): NumberedLine[] {
+  const out: NumberedLine[] = [];
   let cur = "";
+  let first = 0;
+  let n = 0;
   for (const raw of s.replaceAll("\r\n", "\n").split("\n")) {
+    n++;
     const line = trimSpace(raw);
     if (line.startsWith("#")) continue;
+    if (cur === "") first = n;
     if (line.endsWith("\\")) {
       cur += line.slice(0, -1) + " ";
       continue;
     }
     cur += line;
-    if (trimSpace(cur) !== "") out.push(cur);
+    if (trimSpace(cur) !== "") out.push({ text: cur, line: first });
     cur = "";
   }
-  if (trimSpace(cur) !== "") out.push(cur);
+  if (trimSpace(cur) !== "") out.push({ text: cur, line: first });
   return out;
 }
 
