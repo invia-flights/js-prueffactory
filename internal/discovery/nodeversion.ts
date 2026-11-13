@@ -665,7 +665,12 @@ function versionFileDecl(root: string, dir: string, name: string): VersionFile {
   }
 }
 
-function readVersionFile(text: string, where: string): VersionFile {
+// readVersionFile reads the text of a version file. rel is the file's path as
+// the project spells it, which is project text: `where` holds it only when it
+// looks harmless, because it reaches the Report in a reason, a note of the
+// other declared versions and a Limitation.
+function readVersionFile(text: string, rel: string): VersionFile {
+  const where = shownPath(rel);
   let t = text;
   if (t.startsWith("﻿")) t = t.slice(1);
   for (const raw of t.split("\n")) {
