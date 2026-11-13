@@ -18,8 +18,10 @@ import {
   gitlabCIFile,
   gitlabCIID,
   gitlabFinding,
+  headerFindings,
   schemaFindings,
 } from "./repository_gitlab_ci.ts";
+import { hasInput, reasonInputsNotResolved } from "./gitlab_ci_inputs.ts";
 import { shownGlob, shownPath, shownURL } from "./shown_text.ts";
 import { appendAll } from "../gocompat/append.ts";
 
@@ -122,15 +124,28 @@ class Resolver {
     }
     const file: CIFile = { path: rel, class: cls, doc };
     this.res.files.push(file);
-    // The header is judged as the whole file was before documents were read
-    // one by one; ticket 17 of spec 18 takes it out of the schema's reach.
+    // The header is no schema's business: the editor schema is wrong for
+    // inputs without a type. Its inputs are not resolved either, so a file
+    // with a header and a `$[[` in a value says so once.
+    const hasHeader = doc.header !== null;
     if (doc.header !== null) {
       appendAll(
         this.res.findings,
-        schemaFindings(this.input, rel, cls, doc.header),
+        headerFindings(this.input, rel, cls, doc.header),
       );
     }
-    appendAll(this.res.findings, schemaFindings(this.input, rel, cls, doc));
+    appendAll(
+      this.res.findings,
+      schemaFindings(this.input, rel, cls, doc, hasHeader),
+    );
+    if (hasHeader && hasInput(doc.value)) {
+      this.res.limitations.push({
+        reason_code: reasonInputsNotResolved,
+        message: `Inputs of ${shownPath(rel)} are not resolved: a value that holds $[[ is not checked against the schema`,
+        check_id: gitlabCIID,
+        path: rel,
+      });
+    }
     if (doc.ignoredDocuments > 0) {
       const n = doc.ignoredDocuments;
       this.res.limitations.push({

@@ -2,7 +2,8 @@
 // document of a CI file (spec 18, P4). A first document whose only top-level
 // key is `spec` is the header and the second document is the pipeline
 // configuration; any other further document is ignored with a Limitation.
-// The header is still judged as today: ticket 17 changes that.
+// The header is not judged against the editor schema: see
+// gitlab_ci_inputs.test.ts (ticket 17).
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
