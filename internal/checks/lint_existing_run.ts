@@ -34,7 +34,7 @@ import type { Input, Result } from "./input.ts";
 import {
   biomeConfigDiagnostic,
   biomeConfigFile,
-  biomeFindings,
+  biomeReport,
   lintExistingID,
   lintProjectError,
   projectESLintFindings,
@@ -255,6 +255,11 @@ interface LintOutcome {
   findings: Finding[];
   limitations: Limitation[];
   /**
+   * notPrinted is the count of diagnostics that the linter found and left out
+   * of its report (Biome's summary.diagnosticsNotPrinted).
+   */
+  notPrinted: number;
+  /**
    * failed is set when the linter could not run for a reason that is not the
    * project's: the Run's fault, or ours.
    */
@@ -267,6 +272,7 @@ const outcome = (o: Partial<LintOutcome>): LintOutcome => ({
   record: null,
   findings: [],
   limitations: [],
+  notPrinted: 0,
   failed: null,
   artifacts: [],
   ...o,
@@ -307,11 +313,13 @@ export async function runLintExisting(
   };
   let failed: Result | null = null;
   let answered = 0;
+  let notPrinted = 0;
   const records: LintRecord[] = [];
   const commands: string[][] = [];
   for (const o of outcomes) {
     res.findings = [...(res.findings ?? []), ...o.findings];
     appendAll(limitations, o.limitations);
+    notPrinted += o.notPrinted;
     if (o.failed === null) {
       answered++;
     } else {
@@ -376,6 +384,21 @@ export async function runLintExisting(
     res.reasonCode = "check_could_not_run_on_some_files";
     res.reason =
       "some diagnostics are missing from this Check; see the Limitations";
+  }
+
+  if (notPrinted > 0) {
+    // A list that Biome cut is never complete: the diagnostics it left out may
+    // hold an error. Biome's count is what the Report says.
+    limitations.push(
+      newLimitation({
+        reason_code: "findings_cut",
+        check_id: lintExistingID,
+        message: `Biome did not print ${String(notPrinted)} of the diagnostics it found, so the Report does not hold them.`,
+      }),
+    );
+    res.status = StatusPartial;
+    res.reasonCode = "findings_cut";
+    res.reason = `Biome left ${String(notPrinted)} diagnostics out of its report; see the Limitations`;
   }
 
   if (failed !== null) {
@@ -665,9 +688,9 @@ function firstLine(input: Input, s: string): string {
 function readBiomeReport(
   input: Input,
   c: ContainerResult,
-): Finding[] | UnreadableOutput {
+): { findings: Finding[]; notPrinted: number } | UnreadableOutput {
   try {
-    return biomeFindings(input, c.stdout);
+    return biomeReport(input, c.stdout);
   } catch (err) {
     return err instanceof UnreadableOutput
       ? err
@@ -804,7 +827,8 @@ async function runBiome(
   if (found === undefined) {
     return out;
   }
-  out.findings = found;
+  out.findings = found.findings;
+  out.notPrinted = found.notPrinted;
   if (retried) {
     record.override =
       "VCS integration was switched off with " +
