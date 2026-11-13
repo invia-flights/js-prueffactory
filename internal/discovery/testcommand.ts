@@ -79,6 +79,36 @@ export const placeholderTest =
 
 export const assignment = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
+// skipAssignments skips the `VAR=value` words from words[start] on and
+// returns the index of the first word after them. They are added to env when
+// it is given.
+export function skipAssignments(
+  words: readonly string[],
+  start: number,
+  env?: Map<string, string>,
+): number {
+  let i = start;
+  for (; i < words.length && assignment.test(words[i] ?? ""); i++) {
+    if (env !== undefined) {
+      const [k, v] = cut(words[i] ?? "", "=");
+      env.set(k, v);
+    }
+  }
+  return i;
+}
+
+// skipEnvWords skips what a step starts with before its program: the
+// assignments, then `cross-env` and the assignments it takes. It returns the
+// index of the first word after them; `cross-env-shell` is none of them.
+export function skipEnvWords(
+  words: readonly string[],
+  start: number,
+  env?: Map<string, string>,
+): number {
+  const i = skipAssignments(words, start, env);
+  return words[i] === "cross-env" ? skipAssignments(words, i + 1, env) : i;
+}
+
 // namedRunners are the test runners people use that this release does not
 // run, by the word the script uses for them.
 export const namedRunners = new Map([

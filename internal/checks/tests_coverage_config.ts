@@ -26,6 +26,12 @@ export const c8Bin = ToolBin + "/c8/bin/c8.js";
 
 export const coverageMount = "/jspf-cov";
 export const coverageTmp = coverageMount + "/tmp";
+/**
+ * repeatCoverageTmp is where the Node processes of a Repeat run write their
+ * raw V8 coverage: a folder inside the container, which is thrown away with
+ * it. The Repeat run has the first run's environment, but no volume.
+ */
+export const repeatCoverageTmp = "/tmp/jspf-repeat-v8";
 export const coverageDir = coverageMount + "/report";
 export const coverageSummaryFile = coverageDir + "/coverage-summary.json";
 export const coverageFilesFile = coverageDir + "/coverage-final.json";

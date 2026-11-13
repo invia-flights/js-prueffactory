@@ -3,8 +3,8 @@
 // js-prueffactory's node:test reporter. `node --test` loads it with
 // --test-reporter, and it learns where to write from the JSPF_EVENTS
 // environment variable, the same one the Mocha reporter reads. It reads
-// JSPF_EVENTS, JSPF_END_MARKER and JSPF_EXIT_AFTER_MS once, when it loads, and
-// never again.
+// JSPF_EVENTS and JSPF_END_MARKER, and the settings file next to it
+// (reporter-settings.json), once, when it loads, and never again.
 //
 // It appends one JSON event per line and writes each line before it returns,
 // so the results survive a crash or a timeout. A write that fails, as it does
@@ -14,8 +14,8 @@
 // event, before the end event and when the process exits. An event that cannot
 // be turned into a line, because its error cannot be read, is replaced by a
 // minimal event with the test's outcome and the note that its details were
-// lost. The format is internal; the Go
-// side (test_events.go) is its only reader, and it is the format of the Mocha
+// lost. The format is internal; the
+// host (test_events.ts) is its only reader, and it is the format of the Mocha
 // reporter (mocha-reporter.js). Events:
 //
 //   found      a test that starts, before it runs
@@ -28,7 +28,7 @@
 //
 // found and result events also say which test a subtest belongs to: outerTest
 // is the full title of the outermost test around it, "" when only `describe`
-// suites are (a name pattern cannot select a subtest, so the Go side runs that
+// suites are (a name pattern cannot select a subtest, so the host runs that
 // test), and a result has subtestsFailed when the test failed only because a
 // subtest did (that subtest carries the failure).
 //
@@ -45,7 +45,7 @@
 // alive after its tests, and `node --test` waits for that process for ever, so
 // the event stream would never end. The reporter therefore ends the run
 // itself: when every test the runner announced has finished, no event came for
-// JSPF_EXIT_AFTER_MS milliseconds (30 seconds in a Run) and at least one test
+// the waiting time (30 seconds in a Run) and at least one test
 // file's process is still running, it writes the end event, with the files
 // that are still alive, and the end marker. The host stops the container after
 // its own grace period. A test that is still running, and a test file that has
@@ -80,15 +80,24 @@ const MAX_QUEUE = 16 * 1024 * 1024;
 const eventsPath = process.env.JSPF_EVENTS || "";
 const endMarker = process.env.JSPF_END_MARKER || "";
 // How long the run may be quiet, with every announced test finished and a test
-// file's process still running, before the reporter ends it. The Run never
-// sets JSPF_EXIT_AFTER_MS (the Mocha reporter reads the same variable); a test
-// of the reporter does, to wait for milliseconds and not for seconds.
-const DEFAULT_EXIT_AFTER_MS = 30000;
+// file's process still running, before the reporter ends it: the limit
+// reporterQuietMs of the Run, which the tool writes into
+// reporter-settings.json next to this file (the Mocha reporter reads the same
+// file). A file that is missing, cannot be read or holds no positive whole
+// number leaves the default, which is the limit's default. No environment
+// variable changes it: a project can set one in its own test script.
+const DEFAULT_QUIET_MS = 30000;
 const idleMs = (function () {
-  const given = Number(process.env.JSPF_EXIT_AFTER_MS);
-  return Number.isSafeInteger(given) && given > 0
-    ? given
-    : DEFAULT_EXIT_AFTER_MS;
+  try {
+    const settings = JSON.parse(
+      fs.readFileSync(path.join(__dirname, "reporter-settings.json"), "utf8"),
+    );
+    const given = settings.reporterQuietMs;
+    if (Number.isSafeInteger(given) && given > 0) return given;
+  } catch {
+    // No settings file, or a file that is not JSON: the default holds.
+  }
+  return DEFAULT_QUIET_MS;
 })();
 
 let fd = -1;
@@ -295,7 +304,7 @@ async function* JspfReporter(source) {
   // different files do not share a stack.
   const stacks = new Map();
   // Whether each of those is a test (true) or a suite: a name pattern can
-  // address a test that has no test around it, and the Go side asks for it.
+  // address a test that has no test around it, and the host asks for it.
   const testAt = new Map();
   const kinds = new Map(); // keyOf -> 'test' | 'suite', from test:enqueue
   const stderrOf = new Map(); // absolute file -> the tail of its stderr
@@ -407,7 +416,7 @@ async function* JspfReporter(source) {
 
   // outerTestIn is the full title of the outermost test around the one of
   // data, or "" when only suites are around it. A kind that is not known
-  // counts as a test: the Go side then runs the wider test, never none.
+  // counts as a test: the host then runs the wider test, never none.
   function outerTestIn(from, tests, data) {
     const file = absolute(data.file);
     const stack = from.get(file) || [];
@@ -528,7 +537,7 @@ async function* JspfReporter(source) {
       true,
     );
     if (endMarker !== "") {
-      // Tells the Go side that all results are written: from now on the
+      // Tells the host that all results are written: from now on the
       // process has a grace period to exit.
       try {
         fs.writeSync(2, endMarker + "\n");
@@ -664,7 +673,7 @@ async function* JspfReporter(source) {
     // costs the details of one test and no more.
     const result = (outcome, errorOf) => {
       // A test that fails only because a subtest failed has no failure of its
-      // own: the subtest carries it, and the Go side gives the test no Finding.
+      // own: the subtest carries it, and the host gives the test no Finding.
       const subtestsFailed = safe(
         () => !!errorOf && errorOf.failureType === "subtestsFailed",
         false,

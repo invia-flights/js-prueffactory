@@ -46,7 +46,10 @@ import {
   unsupportedTests,
 } from "./tests_existing.ts";
 import {
+  adoptFirstRun,
+  adoptRepeatRun,
   flakyRepeats,
+  keepCommandOf,
   nativeBaseOfSuite,
   repeatProblem,
   type RepeatCut,
@@ -196,12 +199,7 @@ export const runtimeUnhandledRejections: Check = {
       const limit = repeatRunLimit(bound);
       // The first run counts by the same rule as the strict run. When it
       // does not, it is left out of the comparison and the Check says so.
-      const c1 = repeatProblem(sr.name, 1, p, firstEvents, RepeatDone, limit);
-      if (c1?.code === "repeat_run_incomplete") {
-        cut ??= c1;
-      } else {
-        sr.add(1, p, firstEvents, true);
-      }
+      cut = adoptFirstRun(sr, p, firstEvents, limit, cut);
       ran++;
 
       const n = strictRunNumber(input);
@@ -213,14 +211,7 @@ export const runtimeUnhandledRejections: Check = {
       sr.readServices(runtimeUnhandledRejectionsID, p, [res]);
       suites.push(sr);
       appendAll((out.artifacts ??= []), res.artifacts ?? []);
-      if (out.command === undefined) {
-        if (res.command !== undefined) {
-          out.command = res.command;
-        }
-        if (res.tool !== undefined) {
-          out.tool = res.tool;
-        }
-      }
+      keepCommandOf(out, res);
       const ev = res.suite?.events ?? null;
 
       // An uncaught exception outside any test ends the run early: the
@@ -234,12 +225,7 @@ export const runtimeUnhandledRejections: Check = {
       }
       const c =
         crash === null ? repeatProblem(sr.name, n, res, ev, end, limit) : null;
-      if (ev?.started === true && c?.code !== "repeat_run_incomplete") {
-        sr.add(n, res, ev, end === RepeatDone);
-      }
-      if (c !== null && cut === null) {
-        cut = c;
-      }
+      cut = adoptRepeatRun(sr, n, res, ev, end, c, cut);
       const [fs, skipped] = rejectionFindings(
         sr,
         crash !== null,

@@ -48,11 +48,20 @@ export interface Limits {
    */
   readEventsAfterBudgetMs: number;
   /**
+   * reporterQuietMs is how long a test reporter waits before it ends the
+   * run itself. The Mocha reporter ends a process that is still alive that
+   * long after its end event (so that Node writes its coverage data); the
+   * node:test reporter writes its end event when no event came for that
+   * long, with every announced test finished and a test file's process
+   * alive. The Run writes it into the settings file of the reporters in the
+   * test container (the reporters read nothing from the environment for it).
+   */
+  reporterQuietMs: number;
+  /**
    * exitGraceMs is how long a test process gets to exit after its reporter
-   * wrote the end marker, before the host stops its container. The Mocha
-   * reporter ends a process that is still alive 30 seconds after the marker
-   * (so that Node writes its coverage data); the host's stop is the backstop
-   * 10 seconds later.
+   * wrote the end marker, before the host stops its container: the backstop
+   * for a process that blocks its own exit, 10 seconds after
+   * reporterQuietMs in a Run. This is the one place that states the link.
    */
   exitGraceMs: number;
   /** hardStopGraceMs is how long a Run stopped by a second interrupt waits for its work before it cleans up a last time. */
@@ -103,6 +112,7 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   readEventsMs: minute,
   readEventsAfterInterruptMs: 10_000,
   readEventsAfterBudgetMs: 20_000,
+  reporterQuietMs: 30_000,
   exitGraceMs: 40_000,
   hardStopGraceMs: 10_000,
   cleanupLockWaitMs: 5_000,

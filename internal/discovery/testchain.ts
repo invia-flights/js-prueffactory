@@ -2,9 +2,7 @@ import { base } from "../gocompat/path.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { quote } from "../resultset/quote.ts";
 import { shownCommand } from "../checks/shown_text.ts";
-import { cut } from "./nodetestargs.ts";
 import {
-  assignment,
   CodeTestCommandUnsupported,
   CodeTestRunnerUnsupported,
   harmlessStep,
@@ -18,6 +16,7 @@ import {
   newSuite,
   RunnerMocha,
   RunnerNodeTest,
+  skipEnvWords,
   skipNPMOptions,
   skipWrapperOptions,
   type Suite,
@@ -309,12 +308,6 @@ function parseStep(
   const cmd = newSuite();
   const env = new Map(inherited);
   let i = 0;
-  const take = () => {
-    for (; i < words.length && assignment.test(words[i] ?? ""); i++) {
-      const [k, v] = cut(words[i] ?? "", "=");
-      env.set(k, v);
-    }
-  };
   // wrappers are the wrapper words and options that the tool does not run,
   // in the order they stand.
   const wrappers: string[] = [];
@@ -324,16 +317,12 @@ function parseStep(
   // The rules of the start of a step hold again after every wrapper and its
   // options: assignments, `cross-env`, `npm run`, a linter, another wrapper.
   for (;;) {
-    take();
-    if (i < words.length && words[i] === "cross-env-shell") {
+    i = skipEnvWords(words, i, env);
+    if (words[i] === "cross-env-shell") {
       return unsupported(
         CodeTestCommandUnsupported,
         "uses cross-env-shell, which needs a shell",
       );
-    }
-    if (i < words.length && words[i] === "cross-env") {
-      i++;
-      take();
     }
     if (i >= words.length) {
       return unsupported(

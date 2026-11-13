@@ -3,8 +3,9 @@
 // A repeat run is a new container on the package's Context image with the
 // first run's runner, arguments, environment and overrides and our reporter,
 // and without the warning flags of runtime.warnings. Like the first run, it
-// has no c8 around the runner (ticket 09), and it writes no coverage and
-// mounts no coverage volume. A repeat run has its own network and fresh Services,
+// has no c8 around the runner (ticket 09). When the first run is measured, it
+// has the same NODE_V8_COVERAGE switch, into a folder inside its container
+// (see addCoverage), and it mounts no coverage volume. A repeat run has its own network and fresh Services,
 // exactly like a first run, and it runs in the package's Working copy, one
 // after another. It counts only when it reached its end (see leftOutCause);
 // any other run is left out of every comparison.
@@ -36,6 +37,7 @@ import {
 import type { SuiteEvents, TestRecord } from "./test_events.ts";
 import { explainNeverRun } from "./test_report.ts";
 import { testLogName } from "./test_suites.ts";
+import { testResultsIncomplete } from "../resultset/reason_codes.ts";
 import { testsExistingID } from "./tests_existing.ts";
 import { appendAll } from "../gocompat/append.ts";
 
@@ -181,7 +183,7 @@ export function leftOutCause(
   }
   const code = res.tool?.exit_code;
   const exit = typeof code === "number" ? String(code) : "";
-  if (res.reasonCode === "test_results_incomplete") {
+  if (res.reasonCode === testResultsIncomplete) {
     return `the test process exited with code ${exit} after the run ended, but no failing test was recorded, so the results of the run are incomplete`;
   }
   if (ev.ended || exitedEarly(res)) {

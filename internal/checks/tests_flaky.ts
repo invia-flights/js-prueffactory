@@ -76,7 +76,11 @@ import {
 import { ruleFlakyTest } from "./names.ts";
 import { testsExistingID } from "./tests_existing.ts";
 import { eventGapText } from "./test_visibility.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  type ReasonCode,
+  repeatRunIncomplete,
+  suiteNotRepeated,
+} from "../resultset/reason_codes.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 export const testsFlakyID = "tests.flaky";
@@ -194,12 +198,7 @@ export const testsFlaky: Check = {
       const limit = repeatRunLimit(bound);
       // The first run counts by the same rule as a Repeat run. When it does
       // not, it is left out of the comparison and the Check says so.
-      const c1 = repeatProblem(sr.name, 1, p, pEvents, RepeatDone, limit);
-      if (c1?.code === "repeat_run_incomplete") {
-        cut ??= c1;
-      } else {
-        sr.add(1, p, pEvents, true);
-      }
+      cut = adoptFirstRun(sr, p, pEvents, limit, cut);
       suites.push(sr);
       const own: Result[] = [];
       let stop = false;
@@ -211,22 +210,10 @@ export const testsFlaky: Check = {
         });
         own.push(res);
         appendAll((out.artifacts ??= []), res.artifacts ?? []);
-        if (out.command === undefined) {
-          if (res.command !== undefined) {
-            out.command = res.command;
-          }
-          if (res.tool !== undefined) {
-            out.tool = res.tool;
-          }
-        }
+        keepCommandOf(out, res);
         const ev = res.suite?.events ?? null;
         const c = repeatProblem(sr.name, n, res, ev, end, limit);
-        if (ev?.started === true && c?.code !== "repeat_run_incomplete") {
-          sr.add(n, res, ev, end === RepeatDone);
-        }
-        if (c !== null && cut === null) {
-          cut = c;
-        }
+        cut = adoptRepeatRun(sr, n, res, ev, end, c, cut);
         stop = end === RepeatBudget || end === RepeatCancelled;
       }
       sr.readServices(testsFlakyID, p, own);
@@ -327,7 +314,7 @@ export function withNotRepeated(
   const several = names.length > 1;
   const reason = `The first run of the ${several ? "Suites" : "Suite"} ${quoteAll(names)} ran into its time limit, so ${several ? "they were" : "it was"} not run again and nothing is compared for ${several ? "them" : "it"}.`;
   if (cut === null) {
-    return { code: "suite_not_repeated", reason, end: RepeatDone };
+    return { code: suiteNotRepeated, reason, end: RepeatDone };
   }
   return { ...cut, reason: `${cut.reason} ${reason}` };
 }
@@ -340,6 +327,63 @@ export interface RepeatCut {
   code: ReasonCode;
   reason: string;
   end: RepeatEnd;
+}
+
+/**
+ * adoptFirstRun records the first run of a suite for the comparison when it
+ * counts by the same rule as a Repeat run. When it does not, it is left out
+ * and the Check says so. It returns the cut the Check ends with: the one it
+ * had, or else the one of this run.
+ */
+export function adoptFirstRun(
+  sr: SuiteRuns,
+  first: Result,
+  events: SuiteEvents,
+  limit: Duration,
+  cut: RepeatCut | null,
+): RepeatCut | null {
+  const c = repeatProblem(sr.name, 1, first, events, RepeatDone, limit);
+  if (c?.code === repeatRunIncomplete) {
+    return cut ?? c;
+  }
+  sr.add(1, first, events, true);
+  return cut;
+}
+
+/**
+ * adoptRepeatRun records Repeat run n of a suite for the comparison when it
+ * counts, with the problem c that repeatProblem found in it (null for none),
+ * and returns the cut the Check ends with: the one it had, or else c.
+ */
+export function adoptRepeatRun(
+  sr: SuiteRuns,
+  n: number,
+  res: Result,
+  ev: SuiteEvents | null,
+  end: RepeatEnd,
+  c: RepeatCut | null,
+  cut: RepeatCut | null,
+): RepeatCut | null {
+  if (ev?.started === true && c?.code !== repeatRunIncomplete) {
+    sr.add(n, res, ev, end === RepeatDone);
+  }
+  return cut ?? c;
+}
+
+/**
+ * keepCommandOf gives the Check's result the command and the tool of the
+ * first of its Repeat runs.
+ */
+export function keepCommandOf(out: Result, res: Result): void {
+  if (out.command !== undefined) {
+    return;
+  }
+  if (res.command !== undefined) {
+    out.command = res.command;
+  }
+  if (res.tool !== undefined) {
+    out.tool = res.tool;
+  }
 }
 
 /**
@@ -360,7 +404,7 @@ export function repeatProblem(
 ): RepeatCut | null {
   const which = `Run ${String(n)} of the suite ${quote(suite)}`;
   const leftOut = (cause: string): RepeatCut => ({
-    code: "repeat_run_incomplete",
+    code: repeatRunIncomplete,
     reason: `${which} is left out: ${cause}. No outcome of it is compared, so the result rests on fewer runs.`,
     end,
   });

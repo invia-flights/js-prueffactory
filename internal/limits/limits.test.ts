@@ -30,6 +30,33 @@ test("the defaults are the limits the README documents", () => {
   assert.equal(timeLimit("tests.flaky"), 24n * hour);
 });
 
+test("the reporters wait 30 seconds, and the host's stop is the backstop 10 seconds after that", () => {
+  assert.equal(defaultLimits.reporterQuietMs, 30_000);
+  assert.equal(
+    defaultLimits.exitGraceMs - defaultLimits.reporterQuietMs,
+    10_000,
+  );
+});
+
+test("the test reporters read the environment only for where to write and the end marker, and no limit", () => {
+  const names = new Set<string>();
+  for (const f of ["mocha-reporter.js", "node-test-reporter.js"]) {
+    const text = readFileSync(
+      join(root, "internal", "checks", "js", f),
+      "utf8",
+    );
+    for (const m of text.matchAll(/process\.env\.([A-Za-z_0-9]+)/g)) {
+      names.add(m[1] ?? "");
+    }
+    for (const m of text.matchAll(
+      /process\.env\[\s*["']([A-Za-z_0-9]+)["']/g,
+    )) {
+      names.add(m[1] ?? "");
+    }
+  }
+  assert.deepEqual([...names].sort(), ["JSPF_END_MARKER", "JSPF_EVENTS"]);
+});
+
 test("a table of limits replaces the named limits and keeps the others", () => {
   const limits = limitsOf({ checkMs: 250, reserveMs: 1_000 });
   assert.equal(limits.checkMs, 250);

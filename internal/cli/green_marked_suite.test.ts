@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { check } from "../../dev/reportcheck/main.ts";
+import type { Limits } from "../limits/limits.ts";
 import type { Scenario } from "../testkit/docker.testutil.ts";
 import {
   eventFileOf,
@@ -165,16 +166,22 @@ async function run(
   kind: Kind,
   scenario: Scenario,
   mode = "test",
+  limits: Partial<Limits> = {},
 ): Promise<{ r: StandInRun; s: Full; whole: Whole }> {
   const original = copyProject(t, "clean-mocha");
   writeFileSync(join(original, "docker-compose.yml"), kind.compose);
   writeFiles(original, { "test/.test.env": kind.envFile });
   const args =
     mode === "benchmark" ? [mode, original] : [mode, original, "--only", only];
-  const r = await standInRun(t, args, {
-    ...scenario,
-    containers: [...osvAnswer(original), ...(scenario.containers ?? [])],
-  });
+  const r = await standInRun(
+    t,
+    args,
+    {
+      ...scenario,
+      containers: [...osvAnswer(original), ...(scenario.containers ?? [])],
+    },
+    { limits },
+  );
   assert.notEqual(r.reportDir, "", r.stderr);
   const text = readFileSync(join(r.reportDir, "report.json"), "utf8");
   return { r, s: JSON.parse(text) as Full, whole: JSON.parse(text) as Whole };
@@ -271,4 +278,95 @@ for (const kind of [missing, init]) {
     assert.equal(f.confidence, "suspected");
     assert.equal(r.code, 2, r.stderr);
   });
+}
+
+// A marked Suite whose only failure is not a failed test or hook (the
+// process lost its results, ran out of memory or ran into its time limit) is
+// no green Suite either: tests.existing is partial for its own reason, and
+// the Limitation must not say that it is completed and that the Benchmark
+// measures the Pass rate.
+const cutAfterOne = Buffer.from(
+  [foundLine(1), foundLine(2), resultLine(1)].join(""),
+);
+
+interface Ending {
+  name: string;
+  containers: NonNullable<Scenario["containers"]>;
+  limits?: Partial<Limits>;
+  status: string;
+  reasonCode: string;
+  /** gate is the rule of the Gate Finding the Suite keeps. */
+  gate?: string;
+}
+
+const endings: Ending[] = [
+  {
+    name: "whose run ended but lost its failing test (exit code 1, no failure recorded)",
+    containers: [
+      installedMocha,
+      { match: { cmd: "mocha.js --reporter" }, exit: 1 },
+      eventFileOf(Buffer.from(allGreen.map((l) => l + "\n").join(""))),
+    ],
+    status: "partial",
+    reasonCode: "test_results_incomplete",
+    gate: "test-failures-not-recorded",
+  },
+  {
+    name: "that ran out of memory",
+    containers: [
+      installedMocha,
+      { match: { name: "tests-c-0002" }, exit: 137, oomKilled: true },
+      eventFileOf(cutAfterOne),
+    ],
+    status: "partial",
+    reasonCode: "out_of_memory",
+  },
+  {
+    name: "that ran into its time limit",
+    containers: [
+      installedMocha,
+      { match: { name: "tests-c-0002" }, hang: true },
+      eventFileOf(cutAfterOne),
+    ],
+    limits: { suiteRunMs: 3_000 },
+    status: "timed_out",
+    reasonCode: "timeout",
+  },
+];
+
+for (const kind of [missing, init]) {
+  for (const ending of endings) {
+    test(`${kind.name}: a marked Suite ${ending.name} stays partial for its own reason and its Limitation does not say that tests.existing is completed`, async (t) => {
+      const { s } = await run(
+        t,
+        kind,
+        { containers: ending.containers },
+        "test",
+        ending.limits,
+      );
+
+      const e = s.checks.find((c) => c.check_id === existing && c.selected);
+      assert.ok(e, "no tests.existing execution");
+      assert.equal(e.status, ending.status, String(e.reason));
+      assert.equal(e.reason_code, ending.reasonCode);
+      // The Run marks only a Suite that ran to its end: a Suite in one of
+      // these states gets no mark, and no Limitation may claim that
+      // tests.existing is completed and has a Pass rate.
+      for (const l of s.limitations.filter(
+        (x) => x.reason_code === kind.code,
+      )) {
+        assert.ok(
+          !l.message.includes("tests.existing is completed") &&
+            !l.message.includes("the Benchmark measures the Pass rate"),
+          l.message,
+        );
+      }
+      if (ending.gate !== undefined) {
+        assert.ok(
+          s.findings.some((f) => f.rule_id === ending.gate && f.gate),
+          JSON.stringify(s.findings.map((f) => f.rule_id)),
+        );
+      }
+    });
+  }
 }

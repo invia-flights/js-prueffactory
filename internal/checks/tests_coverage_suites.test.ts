@@ -11,7 +11,9 @@ import {
   StatusInfrastructureError,
   StatusPartial,
 } from "../resultset/types.ts";
+import { catalog } from "./catalog.ts";
 import type { Input, Result } from "./input.ts";
+import { resolve } from "./selection.ts";
 import {
   selectionWithout,
   stubSuites,
@@ -179,6 +181,26 @@ test("addCoverage lets Node write the raw coverage into the shared volume, with 
   const repeated = input.forSuite(0);
   repeated.repeat = { checkID: "tests.flaky", number: 2, nodeOptions: "" };
   const [same, none] = addCoverage(repeated, spec);
+  assert.equal(none, null);
+  // The first run's switch of Node, into a folder inside the container: no
+  // volume, no c8 report for it (spec 17, decision 5).
+  assert.deepEqual(same.env, {
+    A: "1",
+    NODE_V8_COVERAGE: "/tmp/jspf-repeat-v8",
+  });
+  assert.equal(same.mounts, undefined);
+  assert.deepEqual(same.cmd, ["node", "runner.js"]);
+});
+
+test("a Repeat run has no coverage switch when tests.coverage is not selected", (t) => {
+  const input = twoSuiteInput(t);
+  input.selection = resolve(catalog(), ["tests.flaky"], []);
+  const spec: ContainerSpec = { image: "x", env: { A: "1" } };
+  const repeated = input.forSuite(0);
+  repeated.repeat = { checkID: "tests.flaky", number: 2, nodeOptions: "" };
+
+  const [same, none] = addCoverage(repeated, spec);
+
   assert.equal(none, null);
   assert.equal(same, spec);
 });

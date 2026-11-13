@@ -35,6 +35,7 @@ import {
   coverageMount,
   coverageSummaryFile,
   coverageTmp,
+  repeatCoverageTmp,
 } from "./tests_coverage_config.ts";
 import {
   type Coverage,
@@ -54,7 +55,10 @@ import {
   tooLargeSummary,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  coverageNotWritten,
+  type ReasonCode,
+} from "../resultset/reason_codes.ts";
 
 export { testsCoverageID };
 
@@ -62,8 +66,9 @@ export { testsCoverageID };
  * testsCoverage reports the line, branch and function Coverage of a
  * package's own test run. It does not run the suite a second time: the
  * suite's one run is shared with tests.existing (see sharedSuite), and when
- * tests.coverage is selected, c8 from the toolset wraps the runner of that
- * run. Whichever of the two Checks starts first performs the run; the other
+ * tests.coverage is selected, Node writes raw V8 coverage while the runner of
+ * that run goes on (see addCoverage), and c8 from the toolset builds the
+ * report afterwards. Whichever of the two Checks starts first performs the run; the other
  * reads its result.
  *
  * Coverage is a measurement. It has no Findings and no Gates. A suite with
@@ -189,6 +194,15 @@ export function wantsCoverage(input: Input): boolean {
   if (input.repeat !== null) {
     return false; // a repeat run is never measured
   }
+  return selectedForCoverage(input);
+}
+
+/**
+ * selectedForCoverage says whether the first run is measured: tests.coverage
+ * is in the Selection. A Repeat run has the first run's environment (see
+ * addCoverage) when it is.
+ */
+function selectedForCoverage(input: Input): boolean {
   return input.selection === null || selected(input.selection, testsCoverageID);
 }
 
@@ -215,9 +229,18 @@ export function addCoverage(
   spec: ContainerSpec,
 ): [ContainerSpec, CoverageRun | null] {
   if (input.repeat !== null) {
-    // A Repeat run has the runner's own command, as the first run has it
-    // without coverage: no c8, no coverage volume.
-    return [spec, null];
+    // A Repeat run has the first run's environment, so that a test that
+    // fails only while V8 collects coverage is not called flaky (spec 17,
+    // decision 5): the same switch of Node, with a folder of its own inside
+    // the container that nobody reads. No coverage volume is mounted, and no
+    // c8 report is built for it.
+    if (!selectedForCoverage(input)) {
+      return [spec, null];
+    }
+    return [
+      { ...spec, env: { ...spec.env, [coverageEnvName]: repeatCoverageTmp } },
+      null,
+    ];
   }
   if (!wantsCoverage(input)) {
     return [spec, null];
@@ -624,7 +647,7 @@ export function coverageResult(input: Input, suite: Result): Result {
   if (cov.notWritten !== undefined) {
     const reason = notWrittenReason(cov.notWritten);
     res.status = StatusPartial;
-    res.reasonCode = "coverage_not_written";
+    res.reasonCode = coverageNotWritten;
     res.reason = reason;
     res.metrics = unmeasuredCoverage(reason);
     return res;
@@ -724,8 +747,11 @@ function notWrittenReason(suites: readonly string[]): string {
 }
 
 /**
- * c8Tool is the Tool of the Check: c8, which returned the exit code of the
- * runner it wrapped.
+ * c8Tool is the Tool of the Check: c8 and its version, because c8 builds
+ * the report the Metrics come from. No c8 wraps the runner (ticket 09), so
+ * its exit_code is not one of c8's: it is the exit code of the test runner of
+ * the package's first Suite (the Tool of the shared run), null when that run
+ * has none. The README says so next to the c8 report.
  */
 function c8Tool(suite: Tool | null): Tool {
   const tool = npmTool("c8");
