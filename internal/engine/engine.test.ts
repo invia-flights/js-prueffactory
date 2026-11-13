@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { catalog, Planned } from "../checks/catalog.ts";
 import { SchemaVersion } from "../resultset/types.ts";
 import { runProject, selection, tempDir } from "./engine.testutil.ts";
 
@@ -61,9 +62,23 @@ test("deselected Checks are reported and do not change the exit code", async (t)
   assert.ok(Number(report.summary.standard_completeness?.required) >= 1);
   assert.equal(report.summary.standard_completeness?.completed, 1);
 
+  // Planned Catalog entries have no execution; the summary counts them.
+  const planned = catalog().filter((e) => e.status === Planned).length;
+  assert.ok(planned > 0, "the Catalog has planned entries");
+  assert.equal(
+    (report.summary as unknown as { planned_catalog_entries: number })
+      .planned_catalog_entries,
+    planned,
+  );
+
   const md = readFileSync(join(reportDir, "report.md"), "utf8");
   assert.ok(md.includes("deselected"));
   assert.ok(md.includes("Scope completeness: 1 of 1"));
+  assert.ok(
+    md.includes(
+      `over the implemented Checks, ${String(planned)} more planned.`,
+    ),
+  );
 });
 
 test("--fast is recorded and named as the reason of the Checks it left out", async (t) => {

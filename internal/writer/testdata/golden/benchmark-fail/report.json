@@ -164,6 +164,7 @@
       "completed": 22,
       "ratio": 0.9166666666666666
     },
+    "planned_catalog_entries": 0,
     "network_isolation": "not_probed"
   },
   "benchmark": {
@@ -830,11 +831,13 @@
       }
     ],
     "fingerprint": {
-      "hash": "0a511154caf3",
+      "hash": "882336543087",
       "fields": {
         "profile_id": "benchmark-v2-uncalibrated",
         "catalog_version": "1",
         "toolset_version": "abc",
+        "execution_profile_id": "execution-v0",
+        "deselected_checks": [],
         "image_digests": [
           "sha256:abababababababababababababababababababababababababababababababab"
         ],

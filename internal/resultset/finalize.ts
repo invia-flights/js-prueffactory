@@ -255,35 +255,31 @@ function sortMetrics(s: Set): void {
 
 /**
  * deriveOutcome applies the Outcome rules: failed when a Gate fired (even for
- * a partial execution), passed for a completed execution without Findings,
- * observations_only for a completed one with Findings or measurements but no
- * Gate, unknown otherwise.
+ * a partial execution), unknown for an execution that was not selected (the
+ * Report drops its Findings, so it cannot say passed) and for one that did not
+ * complete, passed for a completed execution without Findings, and
+ * observations_only for a completed one with Findings but no Gate. Metrics
+ * play no role.
  */
 export function deriveOutcome(
   status: ExecStatus,
   gates: number,
-  hasObservations: boolean,
+  hasFindings: boolean,
+  selected: boolean,
 ): Outcome {
   if (gates > 0) {
     return OutcomeFailed;
   }
-  if (status !== StatusCompleted) {
+  if (!selected || status !== StatusCompleted) {
     return OutcomeUnknown;
   }
-  return hasObservations ? OutcomeObservationsOnly : OutcomePassed;
+  return hasFindings ? OutcomeObservationsOnly : OutcomePassed;
 }
 
 function fillExecutionDerivedFields(
   s: Set,
   artifactMap: Map<string, string>,
 ): void {
-  const key = (check: string, ctx: string): string =>
-    JSON.stringify([check, ctx]);
-  const metricCount = new Map<string, number>();
-  for (const m of s.metrics) {
-    const k = key(m.check_id, m.context_id);
-    metricCount.set(k, (metricCount.get(k) ?? 0) + 1);
-  }
   const byID = new Map<string, Execution>();
   for (const e of s.checks) {
     byID.set(e.id, e);
@@ -297,21 +293,12 @@ function fillExecutionDerivedFields(
   }
   for (const e of s.checks) {
     e.artifact_ids = e.artifact_ids.map((a) => artifactMap.get(a) ?? a);
-    const observed =
-      e.finding_ids.length > 0 ||
-      (metricCount.get(key(e.check_id, e.context_id)) ?? 0) > 0;
-    e.outcome = deriveOutcome(e.status, e.gate, observed);
-    if (
-      !e.selected &&
-      e.status === StatusCompleted &&
-      e.reason_code !== null &&
-      e.outcome === OutcomePassed
-    ) {
-      // A prerequisite that ran without being selected reports no Findings,
-      // so a failure it had left no Gate behind. Its reason code says it
-      // failed, and "passed" would be wrong.
-      e.outcome = OutcomeUnknown;
-    }
+    e.outcome = deriveOutcome(
+      e.status,
+      e.gate,
+      e.finding_ids.length > 0,
+      e.selected,
+    );
   }
 }
 

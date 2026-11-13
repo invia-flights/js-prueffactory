@@ -158,3 +158,20 @@ describe("the single score and Code correctness", () => {
     assert.equal(b.verdict, VerdictPass);
   });
 });
+
+// Spec 20, ticket 11 (finding M2): a Check that cut its Findings says so in a
+// Limitation and in report_completeness; the Benchmark section is the same
+// as without the Limitation, because no part reads it.
+test("the Limitation findings_cut leaves the Benchmark section as it was", () => {
+  const without = score(thirtyHits());
+  const p = thirtyHits();
+  p.set.limitations.push({
+    reason_code: "findings_cut",
+    message: "The Report keeps the first 10 hits; 20 more were found.",
+    check_id: "lint.correctness",
+    path: null,
+  });
+  const cut = score(p);
+  assert.deepEqual(cut.benchmark, without.benchmark);
+  assert.deepEqual(cut.summary, without.summary);
+});

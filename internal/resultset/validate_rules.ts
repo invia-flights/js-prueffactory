@@ -265,6 +265,12 @@ export function consistency(v: Validator, s: Set): void {
       `summary.standard_completeness ${completenessText(s.summary.standard_completeness)} does not match the executions ${completenessText(standard)}`,
     );
   }
+  const planned = s.summary.planned_catalog_entries;
+  if (!Number.isInteger(planned) || planned < 0) {
+    v.add(
+      `summary.planned_catalog_entries is ${String(planned)}, not a count of Catalog entries`,
+    );
+  }
   if (s.run.status !== RunCancelled) {
     // A selected Check that applies and did not complete makes the Run
     // incomplete, and so does a Limitation of the Run itself (nothing was
