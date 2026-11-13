@@ -171,6 +171,83 @@ test("a comment after a template expression, a division and a regular expression
   );
 });
 
+test("a quote in the text of a JSX element does not hide a comment after it", async (t) => {
+  const got = await countsOf(t, {
+    "src/a.tsx":
+      "export const a = <p>don't</p>; // eslint-disable-line\n" +
+      'export const b = <p>it\'s "fine"</p>;\n' +
+      "// eslint-disable-next-line no-console\n" +
+      "console.log(1);\n" +
+      "export const c = <p>can't</p> /* @ts-ignore */;\n",
+  });
+
+  assert.deepEqual(
+    got,
+    new Map([
+      ["eslint-disable in source", 2],
+      ["@ts-ignore in source", 1],
+    ]),
+  );
+});
+
+test("a slash after ++ or -- divides, and a comment after it still counts", async (t) => {
+  const got = await countsOf(t, {
+    "src/a.ts":
+      "i++ / 2; // @ts-ignore\n" +
+      "const y = x-- /2 // eslint-disable-line\n" +
+      "const z = [1, 2][i] / 2 / 3; // nosemgrep\n",
+  });
+
+  assert.deepEqual(
+    got,
+    new Map([
+      ["@ts-ignore in source", 1],
+      ["eslint-disable in source", 1],
+      ["nosemgrep in source", 1],
+    ]),
+  );
+});
+
+test("a slash after the parenthesis of if, while and for starts a regular expression, after any other it divides", async (t) => {
+  const got = await countsOf(t, {
+    "src/a.js":
+      'if (ok) /"/.test(s); // eslint-disable-line\n' +
+      "while (ok) /'/.test(s); // @ts-ignore\n" +
+      "const d = (a + b) / 2 / (c) / 'x'; // nosemgrep\n" +
+      "const e = fn(a) / 2 / 3; // c8 ignore next\n",
+  });
+
+  assert.deepEqual(
+    got,
+    new Map([
+      ["eslint-disable in source", 1],
+      ["@ts-ignore in source", 1],
+      ["nosemgrep in source", 1],
+      ["c8 ignore in source", 1],
+    ]),
+  );
+});
+
+test("a file in which the scanner had to guess never counts less than the line match", async (t) => {
+  const got = await countsOf(t, {
+    // A slash after a closing brace may start a regular expression; read as
+    // a division here, its quote opens a string that the line end closes.
+    "src/a.js":
+      'if (ok) {}\n/"/.test(s); // eslint-disable-line\n' +
+      "const s = '// @ts-ignore';\n",
+    // A file without a guess drops the directive in the string.
+    "src/b.js": "const s = '// c8 ignore next';\n",
+  });
+
+  assert.deepEqual(
+    got,
+    new Map([
+      ["eslint-disable in source", 1],
+      ["@ts-ignore in source", 1],
+    ]),
+  );
+});
+
 // What a hostile file counts: the scanner's answer, or, for a file that it
 // cannot read to the end, the line match's answer.
 const hostile: {

@@ -143,6 +143,13 @@ function isScript(rel: string): boolean {
  * counts only in a comment, and a block comment may span lines. Any other file,
  * and a script that cannot be read to the end (a block comment or a template
  * literal that is never closed), is read line by line.
+ *
+ * A mistake of the scanner must never hide a Suppression. The scanner drops a
+ * directive in a string or a regular expression only when it is sure of the
+ * file: when it had to guess (a string or regular expression without its
+ * closing character at the end of the line, a slash after a closing brace) the
+ * file counts, for each kind, the larger of the scanner's count and the line
+ * match's count.
  */
 export async function countFileSuppressions(
   rel: string,
@@ -150,8 +157,17 @@ export async function countFileSuppressions(
   turns: Turns,
 ): Promise<Map<string, number>> {
   if (isScript(rel)) {
-    const counts = await countCommentSuppressions(goString(data), turns);
-    if (counts !== null) {
+    const scanned = await countCommentSuppressions(goString(data), turns);
+    if (scanned !== null) {
+      if (!scanned.unsure) {
+        return scanned.counts;
+      }
+      const counts = scanned.counts;
+      for (const [kind, n] of countSuppressions(data)) {
+        if (n > (counts.get(kind) ?? 0)) {
+          counts.set(kind, n);
+        }
+      }
       return counts;
     }
   }

@@ -69,6 +69,9 @@ const ruleOffRE =
 /** turnEvery is how many characters the scanner reads between two turns. */
 const turnEvery = 1 << 16;
 
+/** controlKeywords are the words whose parenthesis is followed by a statement. */
+const controlKeywords = new Set(["if", "while", "for", "with"]);
+
 const keywordsBeforeRegex = new Set([
   "return",
   "typeof",
@@ -95,8 +98,11 @@ const space = 0x20;
 const quoteDouble = 0x22;
 const dollar = 0x24;
 const quoteSingle = 0x27;
+const parenOpen = 0x28;
 const parenClose = 0x29;
 const star = 0x2a;
+const plus = 0x2b;
+const minus = 0x2d;
 const slash = 0x2f;
 const lessThan = 0x3c;
 const bracketOpen = 0x5b;
@@ -226,6 +232,20 @@ function blockComment(text: string, s: number, e: number, add: Add): void {
   }
 }
 
+/** CommentCounts is what the scanner found in one text. */
+export interface CommentCounts {
+  counts: Map<string, number>;
+  /**
+   * unsure is true when the scanner had to guess: a string or a regular
+   * expression that ended at a line break instead of its closing character
+   * (the text between the quotes of a JSX text, or a slash read wrongly), or
+   * a slash after a closing brace, which may be a division or the start of a
+   * regular expression. A wrong guess can hide a comment, so the caller does
+   * not let an unsure file count less than the line match does.
+   */
+  unsure: boolean;
+}
+
 /**
  * countCommentSuppressions counts the Suppressions in the comments of one
  * JavaScript or TypeScript text, by kind. It returns null for a text that it
@@ -235,7 +255,7 @@ function blockComment(text: string, s: number, e: number, add: Add): void {
 export async function countCommentSuppressions(
   text: string,
   turns: Turns,
-): Promise<Map<string, number> | null> {
+): Promise<CommentCounts | null> {
   const counts = new Map<string, number>();
   const add: Add = (kind) => {
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
@@ -243,11 +263,18 @@ export async function countCommentSuppressions(
   const n = text.length;
   let i = 0;
   let turnAt = turnEvery;
-  // prev is the last character of the last token that is not a comment, 0 at
-  // the start; prevKeyword says that the token was a keyword after which an
-  // expression, and so a regular expression, can follow.
-  let prev = 0;
-  let prevKeyword = false;
+  let unsure = false;
+  // What a slash means after the last token that is not a comment:
+  // slashRegex says that it starts a regular expression (at the start of the
+  // text, after an operator, an opening bracket or a keyword such as return,
+  // after the parenthesis of if, while, for and with), and slashUnsure says
+  // that the last token was a closing brace, after which both readings occur.
+  let slashRegex = true;
+  let slashUnsure = false;
+  // prevControl says that the last token was if, while, for or with.
+  // parens holds, for each open parenthesis, whether it followed one of them.
+  let prevControl = false;
+  const parens: boolean[] = [];
   // braces counts the open `{` of the current template expression level;
   // templates holds its value for each `${` that is open.
   let braces = 0;
@@ -283,15 +310,17 @@ export async function countCommentSuppressions(
         } else if (c === backtick) {
           i++;
           inTemplate = false;
-          prev = backtick;
-          prevKeyword = false;
+          slashRegex = false;
+          slashUnsure = false;
+          prevControl = false;
           break;
         } else if (c === dollar && text.charCodeAt(i + 1) === braceOpen) {
           templates.push(braces);
           i += 2;
           inTemplate = false;
-          prev = braceOpen;
-          prevKeyword = false;
+          slashRegex = true;
+          slashUnsure = false;
+          prevControl = false;
           break;
         } else {
           i++;
@@ -325,23 +354,18 @@ export async function countCommentSuppressions(
         i = end + 2;
         continue;
       }
+      if (slashUnsure) {
+        unsure = true;
+      }
+      // `</div>` of JSX is a closing tag: its slash follows the `<` at once.
       const startsRegex =
-        prev === 0 ||
-        (isWordChar(prev) && prevKeyword) ||
-        (!isWordChar(prev) &&
-          prev !== parenClose &&
-          prev !== bracketClose &&
-          prev !== braceClose &&
-          prev !== quoteDouble &&
-          prev !== quoteSingle &&
-          prev !== backtick &&
-          // `</div>` of JSX is a closing tag.
-          prev !== lessThan);
+        slashRegex && !(i > 0 && text.charCodeAt(i - 1) === lessThan);
       i++;
       if (startsRegex) {
-        // A regular expression ends at its closing slash outside a class, or
-        // at the end of the line when the guess was wrong.
+        // A regular expression ends at its closing slash outside a class. At
+        // the end of the line the guess was wrong.
         let inClass = false;
+        let closed = false;
         while (i < n) {
           const r = text.charCodeAt(i);
           if (isLineBreak(r)) {
@@ -355,6 +379,7 @@ export async function countCommentSuppressions(
           } else if (r === bracketClose) {
             inClass = false;
           } else if (r === slash && !inClass) {
+            closed = true;
             break;
           }
           if (i >= turnAt) {
@@ -362,22 +387,28 @@ export async function countCommentSuppressions(
             turnAt = i + turnEvery;
           }
         }
-        prev = parenClose;
+        if (!closed) {
+          unsure = true;
+        }
+        slashRegex = false;
       } else {
-        prev = slash;
+        slashRegex = true;
       }
-      prevKeyword = false;
+      slashUnsure = false;
+      prevControl = false;
       continue;
     }
 
     if (c === quoteSingle || c === quoteDouble) {
-      // A string ends at its quote, or at the end of the line when it is
-      // not closed.
+      // A string ends at its quote. At the end of the line it is not closed:
+      // a quote in the text of a JSX element, or a guess that went wrong.
       let j = i + 1;
+      let closed = false;
       while (j < n) {
         const s = text.charCodeAt(j);
         if (s === c) {
           j++;
+          closed = true;
           break;
         }
         if (s === lf || s === cr) {
@@ -395,9 +426,13 @@ export async function countCommentSuppressions(
           turnAt = j + turnEvery;
         }
       }
+      if (!closed) {
+        unsure = true;
+      }
       i = Math.min(j, n);
-      prev = quoteSingle;
-      prevKeyword = false;
+      slashRegex = false;
+      slashUnsure = false;
+      prevControl = false;
       continue;
     }
 
@@ -410,8 +445,9 @@ export async function countCommentSuppressions(
     if (c === braceOpen) {
       braces++;
       i++;
-      prev = braceOpen;
-      prevKeyword = false;
+      slashRegex = true;
+      slashUnsure = false;
+      prevControl = false;
       continue;
     }
 
@@ -424,8 +460,9 @@ export async function countCommentSuppressions(
         braces--;
       }
       i++;
-      prev = braceClose;
-      prevKeyword = false;
+      slashRegex = false;
+      slashUnsure = true;
+      prevControl = false;
       continue;
     }
 
@@ -445,9 +482,29 @@ export async function countCommentSuppressions(
       while (i < n && isWordChar(text.charCodeAt(i))) {
         i++;
       }
-      prev = text.charCodeAt(i - 1);
-      prevKeyword =
-        i - start <= 10 && keywordsBeforeRegex.has(text.slice(start, i));
+      const word = i - start <= 10 ? text.slice(start, i) : "";
+      slashRegex = keywordsBeforeRegex.has(word);
+      slashUnsure = false;
+      prevControl = controlKeywords.has(word);
+      continue;
+    }
+
+    if (c === parenOpen) {
+      parens.push(prevControl);
+      slashRegex = true;
+      slashUnsure = false;
+      prevControl = false;
+      i++;
+      continue;
+    }
+
+    if (c === parenClose) {
+      // After the parenthesis of `if (x)` a statement starts, so a slash
+      // starts a regular expression; after any other it divides.
+      slashRegex = parens.pop() ?? false;
+      slashUnsure = false;
+      prevControl = false;
+      i++;
       continue;
     }
 
@@ -458,14 +515,18 @@ export async function countCommentSuppressions(
       c !== 0xfeff &&
       c !== 0x0b
     ) {
-      // Any other character is an operator or a bracket.
-      prev = c;
-      prevKeyword = false;
+      // Any other character is an operator or a bracket. `++` and `--` end
+      // an operand, so a slash after them divides; `]` ends one too.
+      slashRegex =
+        c !== bracketClose &&
+        !((c === plus || c === minus) && i > 0 && text.charCodeAt(i - 1) === c);
+      slashUnsure = false;
+      prevControl = false;
     }
     i++;
   }
   if (inTemplate || templates.length > 0) {
     return null;
   }
-  return counts;
+  return { counts, unsure };
 }
