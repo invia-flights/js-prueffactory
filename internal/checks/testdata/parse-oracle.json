@@ -950,13 +950,6 @@
    "differs": true
   },
   {
-   "rel": "crlf.txt",
-   "committed": "YQ0KYg0KYw0K",
-   "generated": "YQ0KQg0KYw0K",
-   "diff": "LS0tIGEvY3JsZi50eHQKKysrIGIvY3JsZi50eHQKQEAgLTEsMyArMSwzIEBACiBhDQotYg0KK0INCiBjDQo=",
-   "differs": true
-  },
-  {
    "rel": "latin.txt",
    "committed": "Y2Fm6Qp4Cg==",
    "generated": "Y2Fm6Qp5Cg==",

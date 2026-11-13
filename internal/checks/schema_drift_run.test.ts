@@ -26,6 +26,9 @@ interface DriftStub {
   compareExit: number;
 }
 
+/** limits is the part of the compare answer that states the helper's two limits. */
+const limits = '"limits":{"max_file":4194304,"max_total":12582912}';
+
 function answer(
   exitCode: number,
   stdout: string,
@@ -95,7 +98,7 @@ function stub(fields: Partial<DriftStub> = {}): DriftStub {
     specs: [],
     exit: {},
     manifest: '{"files":{}}',
-    compare: '{"changed":[],"created":[]}',
+    compare: `{"changed":[],"created":[],${limits}}`,
     compareExit: 0,
     ...fields,
   };
@@ -181,7 +184,7 @@ test("the compare result of the copy becomes Findings", async (t) => {
   stubDriftContainers(
     t,
     stub({
-      compare: `{"changed":[{"path":"schemas/a.json","size":7,"content":"${content}"}],"created":[{"path":"schemas/new.json","size":3}]}`,
+      compare: `{"changed":[{"path":"schemas/a.json","size":7,"content":"${content}"}],"created":[{"path":"schemas/new.json","size":3}],${limits}}`,
     }),
   );
 
@@ -196,10 +199,13 @@ test("the compare result of the copy becomes Findings", async (t) => {
 // An answer of the helper that is not its document says nothing about the
 // generators' work: a tool problem with the raw output kept, and never a
 // changed or created file.
-const compareGood = '{"changed":[],"created":[]}';
+const compareGood = `{"changed":[],"created":[],${limits}}`;
 const compareBad: Record<string, string> = {
   "a changed JSON shape": '{"modified":[{"path":"schemas/a.json"}]}',
   "files of another type": '{"changed":{"schemas/a.json":1},"created":[]}',
+  "no limits stated": '{"changed":[],"created":[]}',
+  "limits that are not numbers":
+    '{"changed":[],"created":[],"limits":{"max_file":"4 MiB","max_total":"12 MiB"}}',
   "files with other keys":
     '{"changed":[{"file":"schemas/a.json","bytes":7}],"created":[]}',
   "truncated output": compareGood.slice(0, 15),
