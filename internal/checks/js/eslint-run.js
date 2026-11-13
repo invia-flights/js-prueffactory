@@ -69,6 +69,137 @@ const PLUGINS = {
   sonarjs: { dir: "eslint-plugin-sonarjs", entry: "cjs/plugin.js" },
 };
 
+// The helper's own plugin, for what the toolset's plugins do not find. Its
+// rule source goes into the generated config, so the function has no closure
+// and uses only what ESLint gives it. The rule finds a focused test of
+// node:test: a call of .only, and the option { only: true }, on what a file
+// gets from "node:test" with import or with require, whatever the module
+// format of the file is. eslint-plugin-mocha follows named imports of ES
+// modules only.
+const LOCAL_PLUGIN = "jspf";
+const LOCAL_PLUGIN_VERSION = "1";
+const noFocusedNodeTest = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: { focused: "Unexpected focused node:test test." },
+  },
+  create(context) {
+    const sourceCode = context.sourceCode;
+    // The members of node:test that take a test or a suite.
+    const NAMES = new Set(["test", "it", "describe", "suite"]);
+
+    function isNodeTest(node) {
+      return !!node && node.type === "Literal" && node.value === "node:test";
+    }
+
+    // require("node:test"), import("node:test") and await import("node:test").
+    function loadsNodeTest(node) {
+      if (!node) return false;
+      if (node.type === "AwaitExpression") node = node.argument;
+      if (node.type === "ImportExpression") return isNodeTest(node.source);
+      return (
+        node.type === "CallExpression" &&
+        node.callee.type === "Identifier" &&
+        node.callee.name === "require" &&
+        node.arguments.length === 1 &&
+        isNodeTest(node.arguments[0])
+      );
+    }
+
+    function keyName(key, computed) {
+      if (key.type === "Identifier" && !computed) return key.name;
+      if (key.type === "Literal" && typeof key.value === "string")
+        return key.value;
+      return "";
+    }
+
+    function findVariable(identifier) {
+      let scope = sourceCode.getScope(identifier);
+      while (scope) {
+        const variable = scope.set.get(identifier.name);
+        if (variable) return variable;
+        scope = scope.upper;
+      }
+      return null;
+    }
+
+    // true when the variable holds a function of node:test or its module.
+    function fromNodeTest(variable) {
+      if (variable.defs.length !== 1) return false;
+      if (variable.references.some((r) => r.isWrite() && !r.init)) return false;
+      const def = variable.defs[0];
+      if (def.type === "ImportBinding") {
+        if (!isNodeTest(def.parent.source)) return false;
+        const spec = def.node;
+        if (spec.type !== "ImportSpecifier") return true;
+        const imported = keyName(spec.imported, false);
+        return imported === "default" || NAMES.has(imported);
+      }
+      if (def.type !== "Variable" || !def.node.init) return false;
+      const id = def.node.id;
+      const init = def.node.init;
+      if (id.type === "Identifier") {
+        if (loadsNodeTest(init)) return true;
+        return (
+          init.type === "MemberExpression" &&
+          NAMES.has(keyName(init.property, init.computed)) &&
+          loadsNodeTest(init.object)
+        );
+      }
+      if (id.type !== "ObjectPattern" || !loadsNodeTest(init)) return false;
+      for (const p of id.properties) {
+        if (p.type !== "Property") continue;
+        const value =
+          p.value.type === "AssignmentPattern" ? p.value.left : p.value;
+        if (value.type === "Identifier" && value.name === variable.name)
+          return NAMES.has(keyName(p.key, p.computed));
+      }
+      return false;
+    }
+
+    // true when the expression is a function of node:test, the module of
+    // node:test or a member of it that takes a test or a suite.
+    function isNodeTestFunction(expr) {
+      if (expr.type === "Identifier") {
+        const variable = findVariable(expr);
+        return variable !== null && fromNodeTest(variable);
+      }
+      return (
+        expr.type === "MemberExpression" &&
+        NAMES.has(keyName(expr.property, expr.computed)) &&
+        isNodeTestFunction(expr.object)
+      );
+    }
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (
+          callee.type === "MemberExpression" &&
+          keyName(callee.property, callee.computed) === "only" &&
+          isNodeTestFunction(callee.object)
+        ) {
+          context.report({ node: callee.property, messageId: "focused" });
+        }
+        if (!isNodeTestFunction(callee)) return;
+        for (const arg of node.arguments) {
+          if (arg.type !== "ObjectExpression") continue;
+          for (const p of arg.properties) {
+            if (
+              p.type === "Property" &&
+              keyName(p.key, p.computed) === "only" &&
+              p.value.type === "Literal" &&
+              p.value.value === true
+            )
+              context.report({ node: p, messageId: "focused" });
+          }
+        }
+      },
+    };
+  },
+};
+
 // The rules of each group. Core problem rules go into the base config object,
 // and the explicit rules of a group get a config object of their own, so that
 // a group's plugins, settings and files scope stay with it.
@@ -100,6 +231,10 @@ for (const group of input.groups) {
   }
   groupRules[group.id] = list.sort();
   for (const name of group.plugins || []) {
+    if (name === LOCAL_PLUGIN) {
+      pluginVersions[name] = LOCAL_PLUGIN_VERSION;
+      continue;
+    }
     const plugin = PLUGINS[name];
     if (!plugin) throw new Error("unknown plugin " + name);
     pluginVersions[name] = JSON.parse(
@@ -196,6 +331,17 @@ for (const group of input.groups) {
 // Plugin names in the generated objects are replaced by the plugin objects.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "eslint-"));
 const pluginImports = Object.keys(pluginVersions).map((name) => {
+  if (name === LOCAL_PLUGIN) {
+    return (
+      "  " +
+      JSON.stringify(name) +
+      ": { rules: { 'no-focused-node-test': { meta: " +
+      JSON.stringify(noFocusedNodeTest.meta) +
+      ", " +
+      noFocusedNodeTest.create.toString() +
+      " } } }"
+    );
+  }
   const url = pathToFileURL(
     path.join(input.tools, PLUGINS[name].dir, PLUGINS[name].entry),
   ).href;

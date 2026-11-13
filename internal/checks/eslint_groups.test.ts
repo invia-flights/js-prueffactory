@@ -53,12 +53,13 @@ function spec(
   return groupSpec(g, input);
 }
 
-test("the test smells group holds the thirteen Mocha rules on Test code with test as a test-case name", () => {
+test("the test smells group holds the thirteen Mocha rules and the helper's rule for a focused node:test test on Test code with test as a test-case name", () => {
   const s = spec("tests.smells");
 
   assert.deepEqual(
     s.rules.map((r) => r.name),
     [
+      "jspf/no-focused-node-test",
       "mocha/handle-done-callback",
       "mocha/no-async-and-done",
       "mocha/no-async-in-sync-tests",
@@ -76,7 +77,7 @@ test("the test smells group holds the thirteen Mocha rules on Test code with tes
     "the spec's list in name order",
   );
   assert.equal(s.testOnly, true);
-  assert.deepEqual(s.plugins, ["mocha"]);
+  assert.deepEqual(s.plugins, ["mocha", "jspf"]);
   assert.equal(s.coreProblem, false);
   const names = marshalAny(s.settings);
   assert.ok(names.includes('"name":"test"'), names);

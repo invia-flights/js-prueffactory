@@ -150,17 +150,28 @@ function messageJSON(m: ESLintMessage): string {
   );
 }
 
+/** HitShape is what the Finding of a hit says: its rule, level and message. */
+export interface HitShape {
+  rule: string;
+  level: string;
+  message: string;
+}
+
 /**
  * eslintHitsResult turns the hits of one Check's rule group in the combined
  * run into Findings, with the Limitations that every Check on the run shares.
- * level gives the level of a rule's Finding, where "error" is a Gate. It
- * returns the group's rules as well.
+ * level gives the level of a rule's Finding, where "error" is a Gate. A Check
+ * that needs more than the rule to decide gives shape: it gets the hit, the
+ * project path of its file and the shape the rule alone gives, and returns the
+ * shape to use, or null for a hit that is left out. It returns the group's
+ * rules as well.
  */
 export function eslintHitsResult(
   input: ChecksInput,
   run: ESLintRun,
   checkID: string,
   level: (rule: string) => string,
+  shape?: (m: ESLintMessage, path: string, base: HitShape) => HitShape | null,
 ): [Result, string[]] {
   const pkg = input.context.package;
   if (pkg === null) {
@@ -184,16 +195,27 @@ export function eslintHitsResult(
       if (m.fatal || !mine.has(m.rule_id)) {
         continue;
       }
+      let hit: HitShape | null = {
+        rule: m.rule_id,
+        level: level(m.rule_id),
+        message: m.message,
+      };
+      if (shape !== undefined) {
+        hit = shape(m, project, hit);
+        if (hit === null) {
+          continue;
+        }
+      }
       hits.push(
         repoFinding(input, checkID, {
           tool: "eslint",
-          rule: m.rule_id,
-          level: level(m.rule_id),
+          rule: hit.rule,
+          level: hit.level,
           gate: true,
           path: project,
           line: m.line,
           column: m.column,
-          message: m.message,
+          message: hit.message,
           raw: messageJSON(m),
         }),
       );
