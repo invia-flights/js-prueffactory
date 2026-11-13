@@ -100,7 +100,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 
    The first Run is slow because it pulls images, installs the tool's own npm packages and downloads the vulnerability database. Later Runs reuse all of that, and `failing-test` then takes about 8 seconds. A real service takes longer, mostly for its own tests.
 
-3. Read `$dir/report.md`, or `$dir/report.json` from an agent. Each Gate shows the location, the evidence, a re-run command for the tool and the Checks that verify a fix. A failing test also gets the native command that runs just that test. Re-run commands call `js-prueffactory` as if it were on your `PATH`.
+3. Read `$dir/report.md`, or `$dir/report.json` from an agent. Each Gate shows the location, the evidence, a re-run command for the tool and the Checks that verify a fix. A failing test also gets the native command that runs just that test; for Mocha it leaves out the project's own `--grep`, `--fgrep` and `--invert` and overrides a `grep` or `invert` of a Mocha config file, so that Mocha does not refuse the pair. Re-run commands call `js-prueffactory` as if it were on your `PATH`.
 
 4. After a fix, run only the Checks that verify it:
 

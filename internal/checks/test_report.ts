@@ -192,7 +192,7 @@ export function suiteResults(
     }
     if (t.outcome === TestFailed) {
       tc.findings = [r.findings.length];
-      r.findings.push(testFinding(input, t, native));
+      r.findings.push(testFinding(input, t, native, configFilterOf(ev)));
     }
     r.testCases.push(tc);
     count(r.inventory, t, tc.testCase.outcome);
@@ -518,6 +518,7 @@ function testFinding(
   input: Input,
   t: TestRecord,
   native: readonly string[],
+  config: ConfigFilter,
 ): Finding {
   const rule = "test-failed";
   const file = knownFile(input, t.file);
@@ -552,7 +553,7 @@ function testFinding(
     runner: runnerName(input),
     file,
     full_title: t.fullTitle,
-    native_command: nativeTestCommand(input, native, file, t.fullTitle),
+    native_command: nativeTestCommand(input, native, file, t.fullTitle, config),
   };
   const note = missingProgramNote(input, err.message);
   if (note !== "") {
@@ -738,27 +739,72 @@ function fileFailureFinding(
 }
 
 /**
+ * ConfigFilter says which test filters a Mocha config file of the project
+ * sets, as the reporter's config event reports them.
+ */
+export interface ConfigFilter {
+  grep: boolean;
+  invert: boolean;
+}
+
+/** configFilterOf reads the config filters from the events of a run, or of none. */
+export function configFilterOf(ev: SuiteEvents | null): ConfigFilter {
+  return { grep: ev?.projectGrep === true, invert: ev?.projectInvert === true };
+}
+
+/**
+ * grepPattern is the title as the value of Mocha's --grep, which reads a
+ * regular expression: every character that has a meaning is escaped, a line
+ * break as its escape sequence (the pattern is read up to the first line
+ * break otherwise), and a first / is escaped so that the pattern is not read
+ * as /pattern/flags.
+ */
+function grepPattern(fullTitle: string): string {
+  const escaped = quoteMeta(fullTitle)
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+  return escaped.startsWith("/") ? "\\" + escaped : escaped;
+}
+
+/**
  * nativeTestCommand is the project's own command for running one test or
  * one file, as an argument array, run in the package folder. Mocha gets the
  * title as --fgrep, node:test as --test-name-pattern with the escaped title
  * between ^ and $. A title that looks like an option is passed in the
  * --option=value form and a file name that does, with ./ in front, so
  * neither can be read as an option.
+ *
+ * config is what a Mocha config file sets (see ConfigFilter). Mocha refuses
+ * the command's --fgrep next to a configured grep, so the command then
+ * filters with --grep, which replaces the configured one, and a configured
+ * invert is switched off with --no-invert. Mocha 9 to 12 all behave so; the
+ * other way round, --no-grep next to --fgrep, only Mocha 12 accepts.
  */
 export function nativeTestCommand(
   input: Input,
   base: readonly string[],
   file: string,
   fullTitle: string | null,
+  config: ConfigFilter = { grep: false, invert: false },
 ): string[] {
   const cmd = [...base];
   if (fullTitle !== null) {
     if (runnerName(input) === RunnerNodeTest) {
       cmd.push("--test-name-pattern=^" + quoteMeta(fullTitle) + "$");
-    } else if (fullTitle.startsWith("-")) {
-      cmd.push("--fgrep=" + fullTitle);
     } else {
-      cmd.push("--fgrep", fullTitle);
+      if (config.invert) {
+        cmd.push("--no-invert");
+      }
+      const [option, value] = config.grep
+        ? ["--grep", grepPattern(fullTitle)]
+        : ["--fgrep", fullTitle];
+      if (value.startsWith("-")) {
+        cmd.push(option + "=" + value);
+      } else {
+        cmd.push(option, value);
+      }
     }
   }
   let rel = packageRel(input, file);
