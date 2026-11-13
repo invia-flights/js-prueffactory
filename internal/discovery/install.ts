@@ -17,7 +17,7 @@ import {
   PnpmWorkspaces,
   tooLargeWorkspaceFile,
 } from "./pnpm_workspace.ts";
-import { readConfig } from "./tsemit.ts";
+import { readManifest, unreadableManifest } from "./manifest.ts";
 
 // readInstallInfo decides how the dependencies of every package get
 // installed: with npm, from a lockfile or without, or not at all because the
@@ -30,11 +30,12 @@ export function* readInstallInfo(
   const manifests = new Map<string, Manifest | null>();
   for (const pkg of pkgs) {
     const dir = joinPath(root, pkg.path);
-    // Go reads the manifest with a plain os.ReadFile (install.go:28), which
-    // follows every link. The port follows one that stays inside the
-    // project; a link that leaves it is not read, and the package says so
-    // (see readConfig). A special package.json counts as missing; one over 16 MiB makes the package unsupported.
-    const read = readConfig(root, joinPath(dir, "package.json"));
+    // Every part of Discovery reads the manifest through readManifest. A
+    // manifest that cannot be read gives the package its Limitation here, the
+    // first part that reads it; the install is unsupported for one over
+    // 16 MiB and for a link that leaves the project. Another broken manifest
+    // goes to npm as it is, and package.manifest reports it.
+    const read = readManifest(root, dir);
     let m: Manifest | null = null;
     if (read.kind === "ok") {
       try {
@@ -42,6 +43,9 @@ export function* readInstallInfo(
       } catch {
         m = null;
       }
+    } else {
+      pkg.manifestCause = read.cause;
+      pkg.limitations.push(unreadableManifest(pkg.path, read.cause).limitation);
     }
     manifests.set(pkg.path, m);
     const d = detect(dir, m);
@@ -57,11 +61,11 @@ export function* readInstallInfo(
     pkg.manager = d.manager;
     const u = managerSupport(d, m);
     if (u) pkg.installUnsupported = { code: u.code, reason: u.reason };
-    if (read.kind === "too_large") {
+    if (read.kind === "unreadable" && read.cause === "too_large") {
       pkg.installUnsupported = manifestTooLarge;
       pkg.lockfileUnsupported = manifestTooLarge;
     }
-    if (read.kind === "outside") {
+    if (read.kind === "unreadable" && read.cause === "link_outside_project") {
       pkg.installUnsupported = {
         code: "manifest_link_outside_project",
         reason:

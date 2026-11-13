@@ -370,7 +370,19 @@ test("a package.json linked out of the project or over 16 MiB is never read for 
       assert.deepEqual(top.installUnsupported, unsupported, name);
       assert.deepEqual(top.lockfileUnsupported, unsupported, name);
     }
-    assert.equal(top.tests, null, `${name}: scripts.test is not read`);
+    // Spec 19 (G6): a manifest that is not read is no "no test script": the
+    // package's tests are unsupported with the reason code of the Limitation.
+    assert.equal(
+      top.tests?.unsupported?.code,
+      "package_json_unreadable",
+      `${name}: scripts.test is not read`,
+    );
+    assert.deepEqual(top.tests.suites, [], name);
+    assert.deepEqual(
+      top.limitations.map((l) => l.reason_code),
+      ["package_json_unreadable"],
+      name,
+    );
     assert.equal(top.mochaDependency, false, `${name}: mocha is not read`);
     assert.deepEqual(top.generatorScripts, [], name);
     assert.equal(

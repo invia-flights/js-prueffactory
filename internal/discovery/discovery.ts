@@ -25,6 +25,7 @@ import {
 import { readDotEnv } from "./compose_env.ts";
 import type { GeneratorScript } from "./generators.ts";
 import { readInstallInfo } from "./install.ts";
+import type { ManifestCause } from "./manifest.ts";
 import {
   findInitServices,
   type InitService,
@@ -112,6 +113,10 @@ export class Package {
   // package.json is over 16 MiB. package.install and the Checks that need
   // only the installed tree are not affected by the lockfile.
   lockfileUnsupported: Unsupported | null = null;
+  // manifestCause is why the package's package.json cannot be read (see
+  // readManifest), or null when it can. Every part of Discovery reads the
+  // manifest through that one function, so they agree on it.
+  manifestCause: ManifestCause | null = null;
   // nodeChoice is the Node version and image variant the package runs on,
   // where they came from, and whether the version is unsupported.
   nodeChoice: NodeChoice = newNodeChoice();

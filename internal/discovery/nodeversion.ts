@@ -17,6 +17,7 @@ import {
 import { imageRef } from "../toolset/toolset.ts";
 import { BuildOutput, TestData } from "./classify.ts";
 import type { Package } from "./discovery.ts";
+import { readManifest } from "./manifest.ts";
 import { type NodeRange, parseNodeRange } from "./nodeengines.ts";
 import { cut } from "./nodetestargs.ts";
 import type { Steps } from "./steps.ts";
@@ -422,11 +423,11 @@ const enginesSchema: json.Schema = {
 // the parsed range, or null with the text when the range cannot be
 // understood.
 function readEngines(root: string, dir: string): [NodeRange | null, string] {
-  const data = readSmallFile(root, joinPath(dir, "package.json"));
-  if (data === null) return [null, ""];
+  const read = readManifest(root, joinPath(root, dir));
+  if (read.kind !== "ok") return [null, ""];
   let node: Uint8Array | null;
   try {
-    const m = json.unmarshal(data, enginesSchema) as {
+    const m = json.unmarshal(read.data, enginesSchema) as {
       engines: { node: Uint8Array | null };
     };
     node = m.engines.node;
