@@ -1,0 +1,5 @@
+rebuilt dependencies successfully
+
+> capture-e503@1.0.0 preinstall
+> node fail.js
+

@@ -444,8 +444,13 @@ test("ESLint output that cannot be read is a tool problem with the raw output ke
       ? ok("9.39.0\n")
       : cr({
           exitCode: 1,
-          stdout: Buffer.from("Oops! Something went wrong!"),
+          // What the configuration printed, and the file ESLint wrote.
+          stdout: Buffer.from("loading config"),
           stderr: Buffer.from("tail"),
+          resultFile: {
+            bytes: Buffer.from("Oops! Something went wrong!"),
+            cut: false,
+          },
         }),
   );
 
@@ -458,6 +463,13 @@ test("ESLint output that cannot be read is a tool problem with the raw output ke
   const id = input.context.id;
   assert.equal(
     rawOf(res.artifacts, rawPath(id, "lint-eslint", "stdout")),
+    "loading config",
+  );
+  assert.equal(
+    rawOf(
+      res.artifacts,
+      `artifacts/lint.existing/${id}/lint-eslint.result.json`,
+    ),
     "Oops! Something went wrong!",
   );
   assert.equal(

@@ -5,7 +5,7 @@
 // read the lockfile projects of testdata/projects and three variants that the
 // test writes. Serial because package.install uses the shared npm cache volume.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -23,12 +23,20 @@ const lockfileRules = new Set([
 async function judged(
   t: TestContext,
   dir: string,
-): Promise<{ manifestGate: boolean; npmRefuses: boolean; stderr: string }> {
+): Promise<{
+  manifestGate: boolean;
+  npmRefuses: boolean;
+  changedWarning: boolean;
+  stderr: string;
+}> {
   const r = await realRun(t, ["test", dir, "--only", `${manifest},${install}`]);
   const s = full(r);
   assert.equal(oneExecution(s, manifest).status, "completed", r.stderr);
   const manifestGate = findingsOf(s, manifest).some(
     (f) => f.gate && lockfileRules.has(f.rule_id ?? ""),
+  );
+  const changedWarning = findingsOf(s, manifest).some(
+    (f) => !f.gate && f.rule_id === "lockfile-specifier-changed",
   );
   const npmRefuses = findingsOf(s, install).some(
     (f) => f.rule_id === "lockfile-out-of-sync",
@@ -40,7 +48,7 @@ async function judged(
     assert.equal(oneExecution(s, install).outcome, "passed", r.stderr);
   }
   assertNothingLeft(r);
-  return { manifestGate, npmRefuses, stderr: r.stderr };
+  return { manifestGate, npmRefuses, changedWarning, stderr: r.stderr };
 }
 
 function edit(
@@ -101,4 +109,59 @@ test("a range with an x, a hyphen and an alternative that the locked version sat
   const got = await judged(t, dir);
   assert.equal(got.npmRefuses, false, "what npm ci did");
   assert.equal(got.manifestGate, false, "package.manifest");
+});
+
+// Ticket 02 of spec 18 (specifiers the tool cannot judge). NOT YET RUN: the
+// session that wrote these tests had no Docker daemon. Whoever runs them first
+// records below, next to each test, what `npm ci` did. Where npm refuses a
+// lockfile that package.manifest lets pass with the warning
+// lockfile-specifier-changed, the ticket keeps the warning: the tool cannot
+// prove the refusal.
+
+test("an alias whose target is another package than the locked one: both refuse", async (t) => {
+  // npm ci: not recorded yet. The lockfile installs is-number 6.0.0 at
+  // node_modules/is-number with no `name`, so an alias to is-odd cannot match.
+  const dir = copyProject(t, "lockfile-compatible-specifier");
+  edit(dir, "package.json", (doc) => {
+    doc.dependencies = { "is-number": "npm:is-odd@^3.0.0", "is-odd": "^3.0.1" };
+  });
+  const got = await judged(t, dir);
+  assert.equal(got.npmRefuses, true, "what npm ci did");
+  assert.equal(got.manifestGate, true, "package.manifest");
+});
+
+test("a dist-tag: package.manifest gives no Gate, as npm treats any locked version as fitting", async (t) => {
+  // npm ci: not recorded yet.
+  const dir = copyProject(t, "lockfile-compatible-specifier");
+  edit(dir, "package.json", (doc) => {
+    doc.dependencies = { "is-number": "latest", "is-odd": "^3.0.1" };
+  });
+  const got = await judged(t, dir);
+  assert.equal(got.manifestGate, false, "package.manifest");
+  assert.equal(got.changedWarning, false, "package.manifest warning");
+});
+
+test("a file specifier that now points to another folder: a warning and no Gate", async (t) => {
+  // npm ci: not recorded yet. If npm refuses this lockfile, the warning stays
+  // and this test must not require the refusal either way.
+  const dir = copyProject(t, "lockfile-file-dependency");
+  mkdirSync(join(dir, "libs", "other-lib"), { recursive: true });
+  writeFileSync(
+    join(dir, "libs", "other-lib", "package.json"),
+    JSON.stringify({ name: "shared-lib", version: "2.0.0", license: "MIT" }),
+  );
+  edit(dir, "package.json", (doc) => {
+    doc.dependencies = { "shared-lib": "file:libs/other-lib" };
+  });
+  const r = await realRun(t, ["test", dir, "--only", manifest]);
+  const s = full(r);
+  const got = findingsOf(s, manifest).filter((f) =>
+    (f.rule_id ?? "").startsWith("lockfile-"),
+  );
+  assert.deepEqual(
+    got.map((f) => [f.rule_id, f.gate]),
+    [["lockfile-specifier-changed", false]],
+    r.stderr,
+  );
+  assertNothingLeft(r);
 });
