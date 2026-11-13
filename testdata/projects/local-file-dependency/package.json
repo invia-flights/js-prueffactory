@@ -1,0 +1,14 @@
+{
+  "name": "local-file-dependency",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: two local file: dependencies (libs/shared-lib and, in devDependencies, tools/dev-tool) next to one registry package. npm records each local dependency twice in package-lock.json, as a link below node_modules and as the folder itself. The lockfile entries are the ones npm 11.17.0 wrote for the projects lockfile-file-dependency and lockfile-compatible-specifier, put together by hand.",
+  "main": "src/index.js",
+  "dependencies": {
+    "is-odd": "^3.0.1",
+    "shared-lib": "file:libs/shared-lib"
+  },
+  "devDependencies": {
+    "dev-tool": "file:tools/dev-tool"
+  }
+}

@@ -1,4 +1,5 @@
 import { compareBytes } from "../gocompat/strings.ts";
+import { classifyEntries } from "../lockfile/classify.ts";
 import { StatusCompleted } from "../resultset/types.ts";
 import { newMetric } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
@@ -6,7 +7,11 @@ import {
   lockfileApplicability,
   loadPackageLockfile,
 } from "./lockfile_support.ts";
-import { metricLicensePrefix, licenseNoneInLockfile } from "./names.ts";
+import {
+  licenseNoneInLockfile,
+  metricLicensePrefix,
+  metricLocalPackages,
+} from "./names.ts";
 import { Turns } from "./turns.ts";
 
 export const securityLicensesID = "security.licenses";
@@ -21,7 +26,11 @@ export const securityLicensesID = "security.licenses";
  * entries as its value. It is a side indicator.
  *
  * The root package and `link` entries are not dependencies and are not
- * counted. A `bundled` entry is, so it is counted too.
+ * counted. A `bundled` entry is, so it is counted too. A local package (see
+ * classifyEntries: a folder of the project that a link points at, or any
+ * entry that is not below a `node_modules` folder) is the project's own code,
+ * not a downloaded package: it is not counted under a license but in the one
+ * Metric `local_packages`, which is there only when the lockfile has one.
  */
 export const securityLicenses: Check = {
   applicability(_p, c) {
@@ -36,10 +45,17 @@ export const securityLicenses: Check = {
     const turns = new Turns(signal);
     turns.stop();
     const counts = new Map<string, number>();
+    const classes = classifyEntries(lock.lock);
+    let local = 0;
     for (const key of lock.keys()) {
       await turns.next();
       const e = lock.packages.get(key);
-      if (e === undefined || e.link) {
+      const cls = classes.get(key);
+      if (e === undefined || cls === "link") {
+        continue;
+      }
+      if (cls === "local") {
+        local++;
         continue;
       }
       let license = e.license();
@@ -54,16 +70,23 @@ export const securityLicenses: Check = {
       (a, b) =>
         (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || compareBytes(a, b),
     );
-    return {
-      status: StatusCompleted,
-      metrics: names.map((name) =>
+    const metrics = names.map((name) =>
+      newMetric({
+        name: metricLicensePrefix + name,
+        value: counts.get(name) ?? 0,
+        unit: "packages",
+      }),
+    );
+    if (local > 0) {
+      metrics.push(
         newMetric({
-          name: metricLicensePrefix + name,
-          value: counts.get(name) ?? 0,
+          name: metricLocalPackages,
+          value: local,
           unit: "packages",
         }),
-      ),
-    };
+      );
+    }
+    return { status: StatusCompleted, metrics };
   },
 };
 

@@ -1,0 +1,3 @@
+#!/bin/ksh
+cd $1
+rm -rf ./build

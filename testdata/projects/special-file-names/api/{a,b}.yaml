@@ -1,0 +1,10 @@
+openapi: 3.0.3
+info:
+  version: "1.0.0"
+paths:
+  /braces:
+    get:
+      operationId: listBraces
+      responses:
+        "200":
+          description: ok
