@@ -624,7 +624,8 @@ export function inProject(pkgPath: string, rel: string): string {
  * cycleFinding builds the Finding of a cycle, or null for one already
  * reported. dependency-cruiser reports a cycle from each of its edges, so the
  * members are sorted to give every view of the cycle one Finding and one
- * fingerprint.
+ * fingerprint. A cycle of one member, a module that imports itself, is one
+ * Finding with one location.
  */
 function cycleFinding(
   input: Input,
@@ -651,16 +652,36 @@ function cycleFinding(
   }
   seen.add(key);
 
+  const rule = ruleCircularImport;
+  const first = sorted[0] ?? "";
+  if (sorted.length === 1) {
+    // A cycle of one member: the module imports itself, `require('./service')`
+    // inside service.js, or its own folder through the index.
+    return newFinding({
+      check_id: cyclesID,
+      context_id: input.context.id,
+      rule_id: rule,
+      fingerprint: newFingerprint(cyclesID, rule, first, first),
+      kind: KindDefect,
+      severity: SeverityWarning,
+      confidence: ConfidenceConfirmed,
+      title: "A module imports itself",
+      message: "The module imports itself.",
+      locations: [input.location("primary", first, 0, 0)],
+      evidence: [
+        untrusted("tool_output", `${first} -> ${first}`, "dependency-cruiser"),
+      ],
+      reproduction: input.reproduction(cyclesID),
+      limitations: [],
+    });
+  }
+
   // Show the ring from its smallest member, in the order of the imports.
   let shown = ring.map((m) => inProject(pkgPath, m));
   if (shown[0] !== shown[shown.length - 1]) {
     shown.push(shown[0] ?? "");
   }
   shown = shown.slice(0, -1);
-  if (shown.length === 0) {
-    // Go indexed shown[0] of the empty list here and panicked.
-    throw new Error("runtime error: index out of range [0] with length 0");
-  }
   let start = 0;
   shown.forEach((m, i) => {
     if (compareBytes(m, shown[start] ?? "") < 0) {
@@ -670,8 +691,6 @@ function cycleFinding(
   shown = [...shown.slice(start), ...shown.slice(0, start)];
   shown.push(shown[0] ?? "");
 
-  const rule = ruleCircularImport;
-  const first = sorted[0] ?? "";
   const locations = [
     input.location("primary", first, 0, 0),
     ...sorted.slice(1).map((p) => input.location("related", p, 0, 0)),

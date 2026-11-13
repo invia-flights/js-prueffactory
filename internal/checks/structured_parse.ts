@@ -4,9 +4,14 @@
 // and every Check that asks whether a file parses reads that one answer.
 import { stripJSONC } from "../discovery/jsonc.ts";
 import { errorMessage } from "../gocompat/errors.ts";
-import { base, dir, ext, match } from "../gocompat/path.ts";
+import { ext } from "../gocompat/path.ts";
 import { atoiClamped } from "../gocompat/strconv.ts";
 import { checkValid } from "../gocompat/unmarshal.ts";
+import {
+  hasTopLevelCompilerOptions,
+  type JSONAllows,
+  jsonFileEntryOf,
+} from "./json_comments.ts";
 import { decodeRune } from "../gocompat/utf8.ts";
 import * as yaml from "../yamlv3/yaml.ts";
 
@@ -22,6 +27,11 @@ export interface ParseError {
   line: number;
   column: number;
   message: string;
+  /**
+   * trailingComma is set when the file may hold comments, but not trailing
+   * commas, and a trailing comma is what makes it fail.
+   */
+  trailingComma?: true;
 }
 
 /** StructuredKind is how a file is parsed. */
@@ -46,7 +56,7 @@ export function parseStructured(
   if (structuredKindOf(rel) === "yaml") {
     return parseYAML(data);
   }
-  return parseJSON(data, jsoncLeniencyOf(rel));
+  return parseJSON(rel, data);
 }
 
 /**
@@ -95,7 +105,10 @@ export function decodeYAMLDocuments(data: Uint8Array): {
           },
         };
       }
-      return { docs, error: yamlParseError(data, err.message) };
+      return {
+        docs,
+        error: yamlParseError(data, err.message, err.onFirstLine),
+      };
     }
     if (doc === null) {
       return { docs, error: null };
@@ -104,7 +117,17 @@ export function decodeYAMLDocuments(data: Uint8Array): {
   }
 }
 
-export function yamlParseError(data: Uint8Array, text: string): ParseError {
+/**
+ * yamlParseError is the ParseError of an error text of the YAML parser.
+ * onFirstLine says the parser put the error on the first line of the file
+ * but the text names no line (go-yaml counts lines from zero and leaves a
+ * zero out): the error then has line 1 (spec 18, P3).
+ */
+export function yamlParseError(
+  data: Uint8Array,
+  text: string,
+  onFirstLine = false,
+): ParseError {
   let msg = text.startsWith("yaml: ") ? text.slice("yaml: ".length) : text;
   let line = 0;
   let column = 0;
@@ -112,6 +135,8 @@ export function yamlParseError(data: Uint8Array, text: string): ParseError {
   if (m !== null) {
     line = atoiClamped(m[1] ?? "0");
     msg = msg.replace(yamlLineAll, "");
+  } else if (onFirstLine) {
+    line = 1;
   } else if (msg.includes("control characters are not allowed")) {
     // The reader of the parser does not say where. A UTF-8 text that was
     // once read as Windows-1252 leaves U+009D and the like in it.
@@ -155,19 +180,20 @@ function hasBOM(data: Uint8Array): boolean {
  * parseJSON checks a document with encoding/json and turns its byte offset
  * into a line and a column counted in characters.
  */
-function parseJSON(
-  data: Uint8Array,
-  lenient: JSONCLeniency,
-): ParseError | null {
+function parseJSON(rel: string, data: Uint8Array): ParseError | null {
   if (hasBOM(data)) {
     data = data.subarray(3);
   }
-  const toParse =
-    lenient === "strict"
-      ? data
-      : stripJSONC(data, lenient === "commentsAndTrailingCommas");
-  const err = checkValid(toParse);
+  const entry = jsonFileEntryOf(rel);
+  const allows = entry?.allows ?? "strict";
+  const err = checkValid(withoutExtras(data, allows));
   if (err === undefined) {
+    return null;
+  }
+  // A file no entry names may still be a TypeScript configuration file under
+  // another name: the table reads that from its content, and only when the
+  // file does not parse as strict JSON.
+  if (entry === null && hasTopLevelCompilerOptions(data)) {
     return null;
   }
   let offset = data.length;
@@ -180,7 +206,26 @@ function parseJSON(
     offset = err.offset - 1;
   }
   const [line, column] = lineAndColumn(data, offset);
-  return { rule: ruleInvalidJSON, line, column, message: err.message };
+  const perr: ParseError = {
+    rule: ruleInvalidJSON,
+    line,
+    column,
+    message: err.message,
+  };
+  if (
+    allows === "commentsOnly" &&
+    checkValid(withoutExtras(data, "commentsAndTrailingCommas")) === undefined
+  ) {
+    perr.trailingComma = true;
+  }
+  return perr;
+}
+
+/** withoutExtras blanks what the file may hold beyond strict JSON. */
+function withoutExtras(data: Uint8Array, allows: JSONAllows): Uint8Array {
+  return allows === "strict"
+    ? data
+    : stripJSONC(data, allows === "commentsAndTrailingCommas");
 }
 
 /**
@@ -206,33 +251,4 @@ export function lineAndColumn(
     i += decodeRune(head, i)[1];
   }
   return [line, runes + 1];
-}
-
-/**
- * JSONCLeniency says what a JSON file may contain beyond strict JSON:
- * "commentsOnly" for files whose tools accept comments but not trailing
- * commas, "commentsAndTrailingCommas" for files read as JSONC by TypeScript
- * or VS Code.
- */
-type JSONCLeniency = "strict" | "commentsOnly" | "commentsAndTrailingCommas";
-
-/**
- * jsoncLeniencyOf returns what the file may contain, by its name. Files not
- * named here must be strict JSON.
- */
-function jsoncLeniencyOf(rel: string): JSONCLeniency {
-  const b = base(rel);
-  if (b === ".eslintrc.json" || b === "biome.json") {
-    return "commentsOnly";
-  }
-  if (
-    b === "biome.jsonc" ||
-    b === "devcontainer.json" ||
-    match("tsconfig*.json", b) === true ||
-    match("jsconfig*.json", b) === true ||
-    base(dir(rel)) === ".vscode"
-  ) {
-    return "commentsAndTrailingCommas";
-  }
-  return "strict";
 }

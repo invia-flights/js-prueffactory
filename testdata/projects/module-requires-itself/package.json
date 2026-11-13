@@ -1,0 +1,7 @@
+{
+  "name": "module-requires-itself",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: src/service.js requires itself, src/esm.mjs imports itself, src/lib/index.js requires its own folder, and src/ring/a.js and src/ring/b.js require each other.",
+  "main": "src/index.js"
+}

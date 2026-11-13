@@ -45,10 +45,17 @@ export interface Node {
 
 // YAMLError is an error yaml.v3 returns from a failf: a syntax error, an
 // unknown anchor, a tag that does not fit. The message is Go's err.Error().
+//
+// onFirstLine is true when the parser put the error on the first line of the
+// stream but the message names no line, as go-yaml leaves it: its line count
+// starts at zero and a zero is not printed (spec 18, P3). The message stays
+// Go's; the Checks read the flag to give the error line 1.
 export class YAMLError extends Error {
-  constructor(message: string) {
+  readonly onFirstLine: boolean;
+  constructor(message: string, onFirstLine = false) {
     super(message);
     this.name = "YAMLError";
+    this.onFirstLine = onFirstLine;
   }
 }
 
@@ -65,8 +72,8 @@ export class YAMLTypeError extends Error {
   }
 }
 
-export function failf(message: string): never {
-  throw new YAMLError("yaml: " + message);
+export function failf(message: string, onFirstLine = false): never {
+  throw new YAMLError("yaml: " + message, onFirstLine);
 }
 
 // shortTagOf is Node.ShortTag.
