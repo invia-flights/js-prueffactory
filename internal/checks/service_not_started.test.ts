@@ -124,6 +124,7 @@ const minio: ComposeService = {
   command: null,
   entrypoint: null,
   dependsOn: [],
+  waitsForCompletion: [],
 };
 
 test("a failure in a suite that refers to a Service that is not started is no Gate", async (t) => {
@@ -766,6 +767,7 @@ const migrateInit: InitService = {
   command: "npm run migrate",
   prepares: ["postgres"],
   criteria: ["build_section"],
+  evidence: ["script_name"],
   package: "",
 };
 
