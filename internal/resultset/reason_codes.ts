@@ -19,6 +19,22 @@ export const serviceEnvironmentInvalid = "service_environment_invalid";
  */
 export const possibleInitService = "possible_init_service";
 
+/**
+ * repeatRunIncomplete is the code of a Check that left a run out of its
+ * comparison (tests.flaky, runtime.unhandled-rejections), and
+ * suiteNotRepeated of one that did not run a Suite again.
+ */
+export const repeatRunIncomplete = "repeat_run_incomplete";
+export const suiteNotRepeated = "suite_not_repeated";
+
+/**
+ * testResultsIncomplete is the code of a Suite whose process failed without a
+ * failure in its events, and coverageNotWritten of a Suite whose process did
+ * not end by itself, so that Node wrote no coverage.
+ */
+export const testResultsIncomplete = "test_results_incomplete";
+export const coverageNotWritten = "coverage_not_written";
+
 /** reasonCodes lists every reason code of an execution, in alphabetical order. */
 export const reasonCodes = [
   "advisory_database_unavailable",

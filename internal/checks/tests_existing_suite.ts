@@ -15,6 +15,7 @@ import {
   StatusCompleted,
   StatusPartial,
 } from "../resultset/types.ts";
+import { testResultsIncomplete } from "../resultset/reason_codes.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { ContainerMemoryMB } from "../toolset/toolset.ts";
 import { failedToRun } from "./helper_result.ts";
@@ -268,7 +269,7 @@ export function finishSuite(
   const verdict = judgeSuite(input, ev, c);
   if (verdict === "results_lost") {
     res.status = StatusPartial;
-    res.reasonCode = "test_results_incomplete";
+    res.reasonCode = testResultsIncomplete;
     res.reason = `the test process of Suite ${suiteName(input)} exited with code ${String(c.exitCode)} after the run ended, but no failing test was recorded, so the results of the run are incomplete`;
     (res.findings ??= []).push(resultsLostFinding(input, c));
     return;

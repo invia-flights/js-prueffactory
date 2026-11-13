@@ -55,7 +55,10 @@ import {
   tooLargeSummary,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  coverageNotWritten,
+  type ReasonCode,
+} from "../resultset/reason_codes.ts";
 
 export { testsCoverageID };
 
@@ -643,7 +646,7 @@ export function coverageResult(input: Input, suite: Result): Result {
   if (cov.notWritten !== undefined) {
     const reason = notWrittenReason(cov.notWritten);
     res.status = StatusPartial;
-    res.reasonCode = "coverage_not_written";
+    res.reasonCode = coverageNotWritten;
     res.reason = reason;
     res.metrics = unmeasuredCoverage(reason);
     return res;

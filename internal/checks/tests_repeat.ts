@@ -37,6 +37,7 @@ import {
 import type { SuiteEvents, TestRecord } from "./test_events.ts";
 import { explainNeverRun } from "./test_report.ts";
 import { testLogName } from "./test_suites.ts";
+import { testResultsIncomplete } from "../resultset/reason_codes.ts";
 import { testsExistingID } from "./tests_existing.ts";
 import { appendAll } from "../gocompat/append.ts";
 
@@ -182,7 +183,7 @@ export function leftOutCause(
   }
   const code = res.tool?.exit_code;
   const exit = typeof code === "number" ? String(code) : "";
-  if (res.reasonCode === "test_results_incomplete") {
+  if (res.reasonCode === testResultsIncomplete) {
     return `the test process exited with code ${exit} after the run ended, but no failing test was recorded, so the results of the run are incomplete`;
   }
   if (ev.ended || exitedEarly(res)) {
