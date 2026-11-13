@@ -271,6 +271,8 @@ When the Run does not start an Init service, the Suites that may use the Service
 - the Findings of `runtime.warnings`, `runtime.unhandled-rejections` and `tests.flaky` from that Suite carry the same note;
 - the Limitation `init_service_not_started` names the Init service, its command and the Service it prepares.
 
+A service that might prepare a Service while the tool could not tell is named in the Report. When a compose service the Run does not start has the project's own image, `depends_on` a Service the Run starts, and is either `not_classified` or has a readable command without evidence (`no_evidence`), the Report has one Limitation `possible_init_service` for it, once per service however many packages the project has: "The compose service <name> may prepare the Service <name>, but its command gives no sign that it ends by itself, so it was not treated as an Init service." Such a service marks nothing, and failing tests stay Gates. A service of the class `application` or `test_runner` gets no such Limitation: the tool classified it, and the usual app service would otherwise put a Limitation into nearly every Report. If the service does prepare a Service, the tests that need what it prepares fail as Gates in this build, because the Run does not run the preparation and no setting names its script yet; read those failures with that in mind. If it prepares nothing, ignore the Limitation.
+
 `report.md` lists the Init service with the Services, as not started, with the Service it prepares. A one-off compose service that does not `depends_on` a Service the Run starts is no Init service and marks nothing. A test that fails for another reason in an unmarked Suite stays a Gate.
 
 ### File classes

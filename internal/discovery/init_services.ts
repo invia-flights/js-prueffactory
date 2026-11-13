@@ -140,6 +140,15 @@ export interface ServiceClassification {
    * no_evidence.
    */
   evidence: InitEvidence[];
+  /**
+   * possiblyPrepares names the Services the Run starts that the service might
+   * prepare while the tool could not tell. It is set only for the classes
+   * not_classified and no_evidence, and only when the service has the
+   * project's own image and `depends_on` a started Service. Such a service
+   * marks nothing; the Report lists it with the Limitation
+   * possible_init_service. Empty for every other service.
+   */
+  possiblyPrepares: string[];
 }
 
 // InitService is one Init service of the project's compose files.
@@ -636,16 +645,6 @@ export function* findInitServices(
   for (const s of proj.services) {
     if (s.notStarted === null) continue;
     const reading = readings.get(s.name) ?? notClassified;
-    if (reading.class !== "readable") {
-      classes.push({ name: s.name, class: reading.class, evidence: [] });
-      continue;
-    }
-    const evidence = reading.evidence;
-    if (evidence.length === 0) {
-      classes.push({ name: s.name, class: "no_evidence", evidence });
-      continue;
-    }
-
     const prepares = s.dependsOn.filter((d) => {
       const target = byName.get(d);
       return target !== undefined && d !== s.name && startable(target);
@@ -660,12 +659,44 @@ export function* findInitServices(
     }
     const owner = packageOf(initCommandOf(effectiveWords(s)));
     if (owner !== null) criteria.push("package_command");
-    if (prepares.length === 0 || criteria.length === 0) {
-      classes.push({ name: s.name, class: "no_preparation", evidence });
+    const preparing = prepares.length > 0 && criteria.length > 0;
+
+    if (reading.class !== "readable") {
+      classes.push({
+        name: s.name,
+        class: reading.class,
+        evidence: [],
+        possiblyPrepares:
+          reading.class === "not_classified" && preparing ? prepares : [],
+      });
+      continue;
+    }
+    const evidence = reading.evidence;
+    if (evidence.length === 0) {
+      classes.push({
+        name: s.name,
+        class: "no_evidence",
+        evidence,
+        possiblyPrepares: preparing ? prepares : [],
+      });
+      continue;
+    }
+    if (!preparing) {
+      classes.push({
+        name: s.name,
+        class: "no_preparation",
+        evidence,
+        possiblyPrepares: [],
+      });
       continue;
     }
 
-    classes.push({ name: s.name, class: "init_service", evidence });
+    classes.push({
+      name: s.name,
+      class: "init_service",
+      evidence,
+      possiblyPrepares: [],
+    });
     initServices.push({
       name: s.name,
       file: s.definedIn,
