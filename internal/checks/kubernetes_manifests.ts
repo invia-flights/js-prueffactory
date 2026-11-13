@@ -6,9 +6,11 @@ import { BuildOutput } from "../discovery/discovery.ts";
 import { ext } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import * as yaml from "../yamlv3/yaml.ts";
+import { kustomizeReferences } from "./kustomize.ts";
 import { decodeYAMLDocuments } from "./structured_parse.ts";
 import { candidates } from "./repo_targets.ts";
 import {
+  chartSupportFile,
   type HelmChart,
   helmCharts,
   templatesPrefix,
@@ -30,19 +32,69 @@ export { hasKubernetesDocument } from "./kubernetes_documents.ts";
 export function kubernetesManifests(
   p: Project,
 ): [manifests: string[], tooLarge: string[], tooDeep: string[]] {
+  const s = kubernetesSelection(p);
+  return [s.manifests, s.tooLarge, s.tooDeep];
+}
+
+/** KubernetesSelection is what repository.kubernetes validates as it is, and what it left out. */
+export interface KubernetesSelection {
+  manifests: string[];
+  tooLarge: string[];
+  tooDeep: string[];
+  /**
+   * patches are the files that a kustomization file names as patches or
+   * components and that would be plain manifests otherwise, sorted.
+   */
+  patches: string[];
+}
+
+/**
+ * kubernetesSelection is kubernetesManifests with the patches it left out.
+ * Files that cannot stand alone are no manifests: the patches and components
+ * that a `kustomization` file names (kustomize.ts), the kustomization files
+ * themselves, which are no resources, and a chart's own files
+ * (chartSupportFile of repository_helm.ts). A kustomization file that is too
+ * large or too deep is named with the files left out for those reasons.
+ */
+export function kubernetesSelection(p: Project): KubernetesSelection {
+  const charts = helmCharts(p);
+  const refs = kustomizeReferences(p);
+  const patchSet = new Set(refs.patches);
+  const support = chartSupportFile(charts);
+  const leftOut = (rel: string): boolean =>
+    patchSet.has(rel) || refs.kustomizations.has(rel) || support(rel);
   const manifests: string[] = [];
+  const patches: string[] = [];
   const tooDeep: string[] = [];
   const tooLarge = visitKubernetesManifests(
     p,
-    helmCharts(p),
+    charts,
     (rel, _docs, deep) => {
-      if (!deep) {
+      if (deep) {
+        return;
+      }
+      if (patchSet.has(rel)) {
+        patches.push(rel);
+      } else if (!leftOut(rel)) {
         manifests.push(rel);
       }
     },
     tooDeep,
   );
-  return [sortStrings(manifests), tooLarge, sortStrings(tooDeep)];
+  return {
+    manifests: sortStrings(manifests),
+    tooLarge: sortStrings(
+      unique([...tooLarge.filter((r) => !leftOut(r)), ...refs.tooLarge]),
+    ),
+    tooDeep: sortStrings(
+      unique([...tooDeep.filter((r) => !leftOut(r)), ...refs.tooDeep]),
+    ),
+    patches: sortStrings(patches),
+  };
+}
+
+function unique(list: readonly string[]): string[] {
+  return [...new Set(list)];
 }
 
 /**

@@ -412,6 +412,8 @@ function compose(fields: Partial<ComposeService>): ComposeService {
     unresolved: [],
     versionDiffers: false,
     definedIn: "",
+    decidedBy: "",
+    alsoDefinedIn: [],
     build: false,
     command: null,
     entrypoint: null,

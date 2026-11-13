@@ -102,7 +102,8 @@ export function asGoReport(json: string): string {
  * upgradeGoDocument returns the Report document the Go build wrote as the
  * current schema holds it: the new version, in_documentation false on every
  * Finding (the Go build had no Documentation) and no parallel Checks (0, the
- * Go build did not say). A document of another shape
+ * Go build did not say) and no compose files named for a Service (""
+ * and []). A document of another shape
  * is returned as it is.
  */
 export function upgradeGoDocument(doc: unknown): unknown {
@@ -144,6 +145,16 @@ export function upgradeGoDocument(doc: unknown): unknown {
     ) {
       (redaction as Record<string, unknown>).unread_values ??= 0;
       (redaction as Record<string, unknown>).env_names_left_readable ??= [];
+    }
+  }
+  if (Array.isArray(report.services)) {
+    for (const sv of report.services as unknown[]) {
+      if (typeof sv === "object" && sv !== null && !Array.isArray(sv)) {
+        // The Go build did not name the compose files of a Service.
+        const service = sv as Record<string, unknown>;
+        service.compose_file ??= "";
+        service.other_compose_files ??= [];
+      }
     }
   }
   if (Array.isArray(report.findings)) {
@@ -231,6 +242,16 @@ export function upgradeGoText(text: string): UpgradedText {
         `${m[1] ?? ""}"in_documentation": false,\n` +
         `${m[1] ?? ""}"advisory_severity": null,\n` +
         `${m[1] ?? ""}"dependency_scope": null,\n`,
+    });
+  }
+  // The compose files of a Service (schema 0.11.0, spec 19) follow its
+  // declared image; the Go build did not name them.
+  for (const m of text.matchAll(/^( *)"declared_image": "[^"\n]*",\n/gm)) {
+    inserts.push({
+      at: m.index + m[0].length,
+      add:
+        `${m[1] ?? ""}"compose_file": "",\n` +
+        `${m[1] ?? ""}"other_compose_files": [],\n`,
     });
   }
   // network_isolation is the field after the Completeness of the summary: the
@@ -324,6 +345,11 @@ export function shiftOfCurrentGolden(
   const longer = schemaVersion.length - goSchemaVersion.length;
   if (versionAt >= 0 && longer > 0) {
     added.push({ at: versionAt + version.length - 1 - longer, length: longer });
+  }
+  for (const c of text.matchAll(
+    /^ *"compose_file": "[^"\n]*",\n *"other_compose_files": (?:\[\]|\[\n(?: *"[^"\n]*",?\n)* *\]),\n/gm,
+  )) {
+    added.push({ at: c.index, length: c[0].length });
   }
   const planned = /^ *"planned_catalog_entries": \d+,\n/m.exec(text);
   if (planned !== null) {

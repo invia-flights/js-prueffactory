@@ -17,6 +17,7 @@ import { ContainerCPUs, ContainerMemoryMB } from "../toolset/toolset.ts";
 import { buildStepReason } from "./buildstep.ts";
 import { BuildOutput, classify, type FileClass, TestData } from "./classify.ts";
 import {
+  type ComposeNotUsed,
   type ComposeProblem,
   type ComposeService,
   readCompose,
@@ -187,6 +188,10 @@ export class Project {
   dotEnv = new Map<string, string>();
   // composeProblems lists the compose files that could not be read.
   composeProblems: ComposeProblem[] = [];
+  // composeFilesNotUsed lists the compose-named files that could be read and
+  // contributed nothing, by path, with the text of their Limitation
+  // compose_files_not_used.
+  composeFilesNotUsed: ComposeNotUsed[] = [];
   // runKey stands for the Run that discovered the project. The views that
   // withTestFiles makes copy it, so they share what is kept per Run (the
   // target index of the checks folder), and another Run has another key.
@@ -301,8 +306,12 @@ function* discovering(root: string): Steps<Project> {
   }
   proj.files = files;
 
-  [proj.services, proj.composeProblems, proj.serviceEnvironments] =
-    readCompose(root);
+  [
+    proj.services,
+    proj.composeProblems,
+    proj.serviceEnvironments,
+    proj.composeFilesNotUsed,
+  ] = readCompose(root);
   proj.dotEnv = readDotEnv(root, ".env");
   yield;
   yield* readInstallInfo(root, proj.packages);

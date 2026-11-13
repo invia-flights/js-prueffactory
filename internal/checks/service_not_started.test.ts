@@ -122,6 +122,8 @@ const minio: ComposeService = {
   unresolved: [],
   versionDiffers: false,
   definedIn: "docker-compose.yml",
+  decidedBy: "docker-compose.yml",
+  alsoDefinedIn: [],
   build: false,
   command: null,
   entrypoint: null,

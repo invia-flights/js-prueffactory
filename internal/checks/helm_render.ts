@@ -121,7 +121,9 @@ async function doHelmRender(
     err: null,
   };
   for (const chart of helmCharts(input.project)) {
-    if (chart.missing.length > 0) {
+    // A library chart cannot be installed, and a subchart is rendered by its
+    // parent.
+    if (chart.missing.length > 0 || chart.library || chart.subchart) {
       continue;
     }
     for (const values of ["", ...chart.values]) {
