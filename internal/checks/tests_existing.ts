@@ -15,10 +15,8 @@ import {
   RunnerNodeTest,
 } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
-import { withTimeout } from "../gocompat/context.ts";
 import { clean, isAbs } from "../gocompat/path.ts";
 import { trimSpace } from "../gocompat/strings.ts";
-import { second } from "../gocompat/time.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
@@ -42,6 +40,7 @@ import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { packageInstallID, workMount, workPath } from "./package_install.ts";
+import { afterEndLimit } from "./read_after_end.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { invalidServices, unresolvedServices } from "./services.ts";
 import {
@@ -504,16 +503,15 @@ function commandOverrides(
   );
 }
 
-/** readEventsTimeout bounds the reading of the event file. */
-const readEventsTimeout = 60n * second;
-
 /**
  * readEvents reads the reporter's event file from its volume, as a stream
  * copied out of a container that never runs, so that its size is bounded by
  * the event file limits and not by what captured output can hold. It does
  * not depend on the Check's own signal, because it is needed most after a
- * timeout or a cancellation. A file that is not there, or a copy that did
- * not work, gives events with no line.
+ * timeout or a cancellation. It has a minute, and less once the Run is over
+ * (see afterEndLimit): 10 seconds after an interrupt, 20 after the end of the
+ * Budget, so that the Report is written inside the reserve. A file that is
+ * not there, or a copy that did not work, gives events with no line.
  */
 export async function readEvents(
   input: Input,
@@ -527,7 +525,12 @@ export async function readEvents(
   if (drv === null) {
     return reader.finish(null);
   }
-  const r = withTimeout(new AbortController().signal, readEventsTimeout);
+  const r = afterEndLimit(
+    input,
+    input.limits.readEventsMs,
+    input.limits.readEventsAfterInterruptMs,
+    input.limits.readEventsAfterBudgetMs,
+  );
   let size: number | null = null;
   try {
     size = await drv.streamVolumeFile(
