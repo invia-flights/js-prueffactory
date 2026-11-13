@@ -1066,6 +1066,60 @@ const runs: readonly RunCase[] = [
     "(package.json:",
   ),
   startCommandCase(
+    "a Procfile of 100,000 lines",
+    {
+      "package.json": JSON.stringify({ name: "demo" }),
+      Procfile: "web: node ./gone.js\n".repeat(100_000),
+    },
+    "and 99990 more",
+  ),
+  startCommandCase(
+    "a pm2 file nested 1,000 levels that the start script names",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "pm2-runtime start pm2.json" },
+      }),
+      "pm2.json": `{"apps": [{"script": "./gone.js", "env": ${brackets(1000)}}]}`,
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "a pm2 file of 15,000 apps that each start the pm2 file itself",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "pm2-runtime start pm2.json" },
+      }),
+      "pm2.json": `{"apps": [${Array.from(
+        { length: 15_000 },
+        () => '{"script":"pm2-runtime","args":["start","pm2.json"]}',
+      ).join(",")}]}`,
+    },
+    "No production entry point",
+  ),
+  startCommandCase(
+    "a pm2 file of 100 apps that each start a pm2 file of their own",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "pm2-runtime start fan.json" },
+      }),
+      "fan.json": `{"apps": [${Array.from(
+        { length: 100 },
+        (_, i) =>
+          `{"script":"pm2-runtime","args":["start","p${String(i)}.json"]}`,
+      ).join(",")}]}`,
+      ...Object.fromEntries(
+        Array.from({ length: 100 }, (_, i) => [
+          `p${String(i)}.json`,
+          '{"apps": [{"script": "./gone.js"}]}',
+        ]),
+      ),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
     "3,000 scripts that call each other in rings",
     {
       "package.json": JSON.stringify({

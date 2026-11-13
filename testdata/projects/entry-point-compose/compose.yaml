@@ -1,0 +1,8 @@
+services:
+  web:
+    build: .
+    command: node server.js
+    ports:
+      - "3000:3000"
+  cache:
+    image: valkey/valkey:8.1-alpine
