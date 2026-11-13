@@ -8,11 +8,19 @@
 export interface Limits {
   /** installMs is the limit of one package.install execution. */
   installMs: number;
-  /** suiteRunMs is the limit of an execution that runs a Suite once, such as tests.existing. */
+  /**
+   * suiteRunMs is the limit of one Suite run, a repeat run included. An
+   * execution that runs the Suites of a package once, such as tests.existing,
+   * has this limit for each of its Suites.
+   */
   suiteRunMs: number;
   /** checkMs is the limit of any other Check execution. */
   checkMs: number;
-  /** repeatRunsMs is the limit of an execution that runs a Suite several times, such as tests.flaky. */
+  /**
+   * repeatRunsMs is the limit of an execution that runs a Suite several times,
+   * such as tests.flaky. Each of its runs has suiteRunMs; the execution as a
+   * whole has only the Budget.
+   */
   repeatRunsMs: number;
   /** registryMs is the limit of the registry-data step of deps.deprecated and deps.outdated. */
   registryMs: number;
@@ -26,6 +34,19 @@ export interface Limits {
   reserveMs: number;
   /** minimumWorkMs is the work time that the smallest Budget has beyond the reserve. */
   minimumWorkMs: number;
+  /** readEventsMs is the limit of the reading of a Suite's event file while the Run goes on normally. */
+  readEventsMs: number;
+  /**
+   * readEventsAfterInterruptMs is the limit of that reading once the Run was
+   * interrupted: counted from the interrupt, or from the start of the reading
+   * when the interrupt came before it.
+   */
+  readEventsAfterInterruptMs: number;
+  /**
+   * readEventsAfterBudgetMs is the limit of that reading once the Budget has
+   * ended (the reserve started), counted the same way.
+   */
+  readEventsAfterBudgetMs: number;
   /**
    * exitGraceMs is how long a test process gets to exit after its reporter
    * wrote the end marker, before the host stops its container. The Mocha
@@ -79,6 +100,9 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   oldToolsetCleanupMs: minute,
   reserveMs: minute,
   minimumWorkMs: minute,
+  readEventsMs: minute,
+  readEventsAfterInterruptMs: 10_000,
+  readEventsAfterBudgetMs: 20_000,
   exitGraceMs: 40_000,
   hardStopGraceMs: 10_000,
   cleanupLockWaitMs: 5_000,

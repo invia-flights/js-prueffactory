@@ -15,6 +15,7 @@ import {
 } from "../discovery/discovery.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { quote } from "../resultset/quote.ts";
+import { possibleInitService } from "../resultset/reason_codes.ts";
 import type { Limitation, Service } from "../resultset/types.ts";
 import {
   ServiceBlocked,
@@ -137,6 +138,19 @@ export function reportServices(
       context_ids: [],
       status: ServiceNotStarted,
       reason: notStartedReason(s.notStarted?.reason, inits.get(s.name)),
+    });
+  }
+  // A service that might prepare a Service while the tool could not tell is
+  // named once; it marks nothing. The service of a class the tool did
+  // classify (an application, a test runner) gets no Limitation.
+  const defined = new Map(proj.services.map((s) => [s.name, s]));
+  for (const c of proj.serviceClasses) {
+    if (c.possiblyPrepares.length === 0) continue;
+    limits.push({
+      reason_code: possibleInitService,
+      check_id: "tests.existing",
+      path: defined.get(c.name)?.definedIn ?? null,
+      message: `The compose service ${shownService(c.name)} may prepare the Service ${c.possiblyPrepares.map(shownService).join(", ")}, but its command gives no sign that it ends by itself, so it was not treated as an Init service.`,
     });
   }
   for (const p of proj.composeProblems) {

@@ -2,10 +2,12 @@
 // suites that it shares with tests.existing.
 import type { ContainerSpec } from "../docker/driver.ts";
 import { NetworkNone } from "../docker/driver.ts";
-import { background, withTimeout } from "../gocompat/context.ts";
+import { withTimeout } from "../gocompat/context.ts";
 import { minute, second } from "../gocompat/time.ts";
 import {
   NotApplicable,
+  StatusBudgetExhausted,
+  StatusCancelled,
   StatusCompleted,
   StatusInfrastructureError,
   StatusPartial,
@@ -161,6 +163,12 @@ export interface CoverageRun {
    * keeps: c8's report cannot be read whole.
    */
   cut?: CutFile;
+  /**
+   * notBuilt is set when the report was not built because the Run was over
+   * when the suites were: the user interrupted it, or the Budget ended.
+   * Building it can take minutes, and the Report must be written at once.
+   */
+  notBuilt?: "interrupt" | "budget";
 }
 
 /** CutFile is a file of c8 that was read beyond the limit: its name and the part kept. */
@@ -299,6 +307,16 @@ export async function sharedCoverage(
   if (!measured) {
     return null;
   }
+  const over = input.endedBy();
+  if (over !== null) {
+    return {
+      unavailable: "",
+      unavailableCode: "",
+      summary: null,
+      perFile: null,
+      notBuilt: over,
+    };
+  }
   if (notWritten.length > 0) {
     // The data of a process that was stopped from outside is missing, and a
     // report over what the others wrote would list its files with 0 hits.
@@ -366,8 +384,9 @@ async function createCoverageVolume(
 
 /**
  * coverageReportTimeout is how long the one c8 report over all suites gets.
- * It does not depend on the Check's own signal, like the reading of the
- * events: the raw coverage is there after a timeout as well.
+ * It does not depend on the Check's own signal: the raw coverage is there
+ * after a time limit of the suites as well. It ends with the Run and with the
+ * Budget, though, and is not started after either (see sharedCoverage).
  */
 export const coverageReportTimeout = 5n * minute;
 
@@ -389,7 +408,7 @@ async function buildCoverageReport(
   }
   const image = node.image;
   const suffix = input.context.id.toLowerCase();
-  const r = withTimeout(background(), coverageReportTimeout);
+  const r = withTimeout(input.budgetSignal, coverageReportTimeout);
   try {
     const c = await drv.runContainer(r.signal, {
       name: "coveragereport-" + suffix,
@@ -455,7 +474,7 @@ async function readVolumeFile(
   if (drv === null) {
     return null;
   }
-  const r = withTimeout(background(), 60n * second);
+  const r = withTimeout(input.budgetSignal, 60n * second);
   try {
     const c = await drv.runContainer(r.signal, {
       name,
@@ -575,6 +594,18 @@ export function coverageResult(input: Input, suite: Result): Result {
     res.reasonCode =
       cov.unavailableCode === "" ? "toolset_unavailable" : cov.unavailableCode;
     res.reason = cov.unavailable;
+    return res;
+  }
+  if (cov.notBuilt !== undefined) {
+    // The engine words the reason of the status (the user's interrupt, or the
+    // end of the Budget); the metrics say that nothing was measured.
+    res.status =
+      cov.notBuilt === "interrupt" ? StatusCancelled : StatusBudgetExhausted;
+    res.metrics = unmeasuredCoverage(
+      cov.notBuilt === "interrupt"
+        ? "the Run was interrupted before the coverage report was built"
+        : "the Budget ended before the coverage report was built",
+    );
     return res;
   }
   res.tool = c8Tool(suite.tool ?? null);

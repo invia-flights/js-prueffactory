@@ -11,6 +11,14 @@
  */
 export const serviceEnvironmentInvalid = "service_environment_invalid";
 
+/**
+ * possibleInitService is the code of the Limitation that names a compose
+ * service that might prepare a Service the Run starts while the tool could not
+ * tell: its command gives no sign that it ends by itself, so it is no Init
+ * service and marks nothing.
+ */
+export const possibleInitService = "possible_init_service";
+
 /** reasonCodes lists every reason code of an execution, in alphabetical order. */
 export const reasonCodes = [
   "advisory_database_unavailable",
@@ -59,6 +67,7 @@ export const reasonCodes = [
   "npm_sbom_failed",
   "out_of_memory",
   "package_manager_unsupported",
+  possibleInitService,
   "read_failed",
   "registry_unreachable",
   "remote_ref_not_fetched",
@@ -73,6 +82,7 @@ export const reasonCodes = [
   "service_not_started",
   "service_unavailable",
   "service_variable_unresolved",
+  "suite_not_repeated",
   "test_command_unsupported",
   "test_events_incomplete",
   "test_results_incomplete",

@@ -17,6 +17,7 @@ import {
   SeverityWarning,
   StatusCompleted,
   StatusPartial,
+  StatusTimedOut,
   StatusUnsupported,
   TestFailed,
   TestNeverRun,
@@ -42,7 +43,7 @@ import {
   runnerName,
   testFile,
 } from "./test_report.ts";
-import { suiteCount, perSuite } from "./test_suites.ts";
+import { suiteCount, perSuite, quoteAll } from "./test_suites.ts";
 import { sharedSuite } from "./tests_coverage.ts";
 import {
   nativeBase,
@@ -54,7 +55,6 @@ import {
   unsupportedTests,
 } from "./tests_existing.ts";
 import {
-  currentRepeatRunTimeout,
   type FlakyTests,
   flakyTestsSharedKey,
   type Observation,
@@ -64,6 +64,7 @@ import {
   type RepeatEnd,
   RepeatDone,
   RepeatTimedOut,
+  repeatRunLimit,
   runRepeat,
   serviceLimitations,
   SuiteRuns,
@@ -169,12 +170,19 @@ export const testsFlaky: Check = {
 
     const suites: SuiteRuns[] = [];
     let cut: RepeatCut | null = null;
+    const notRepeated: string[] = [];
     for (const [i, p] of perSuite(first).entries()) {
+      const bound = input.forSuite(i);
+      if (p.status === StatusTimedOut) {
+        // A Suite that ran into its time limit once would again, and each
+        // run takes as long as the limit.
+        notRepeated.push(bound.suite()?.origin ?? "");
+        continue;
+      }
       const pEvents = p.suite?.events;
       if (!pEvents?.started) {
         continue; // the suite never got going, so there is nothing to repeat
       }
-      const bound = input.forSuite(i);
       const sr = new SuiteRuns(bound, bound.suite()?.origin ?? "");
       sr.add(1, p, pEvents, true);
       suites.push(sr);
@@ -200,7 +208,7 @@ export const testsFlaky: Check = {
         if (ev?.started === true) {
           sr.add(n, res, ev, end === RepeatDone);
         }
-        const c = repeatProblem(sr.name, n, res, ev, end);
+        const c = repeatProblem(bound, n, res, ev, end);
         if (c !== null && cut === null) {
           cut = c;
         }
@@ -275,6 +283,7 @@ export const testsFlaky: Check = {
       unit: "tests",
     });
     out.metrics = [metric];
+    cut = withNotRepeated(cut, notRepeated);
     if (cut !== null) {
       out.status = StatusPartial;
       out.reasonCode = cut.code;
@@ -286,6 +295,27 @@ export const testsFlaky: Check = {
 };
 
 register(testsFlakyID, testsFlaky);
+
+/**
+ * withNotRepeated adds the Suites whose first run timed out, and so were not
+ * repeated, to the cut of the execution: they are the cut when nothing else
+ * is, and otherwise the reason of the cut says so too. The execution is
+ * partial either way, because "no flaky tests" is not known of those Suites.
+ */
+export function withNotRepeated(
+  cut: RepeatCut | null,
+  names: readonly string[],
+): RepeatCut | null {
+  if (names.length === 0) {
+    return cut;
+  }
+  const several = names.length > 1;
+  const reason = `The first run of the ${several ? "Suites" : "Suite"} ${quoteAll(names)} ran into its time limit, so ${several ? "they were" : "it was"} not run again and nothing is compared for ${several ? "them" : "it"}.`;
+  if (cut === null) {
+    return { code: "suite_not_repeated", reason, end: RepeatDone };
+  }
+  return { ...cut, reason: `${cut.reason} ${reason}` };
+}
 
 /**
  * RepeatCut says why a repeat run did not give what it should, which makes
@@ -302,18 +332,18 @@ export interface RepeatCut {
  * run that went as it should.
  */
 export function repeatProblem(
-  suite: string,
+  input: Input,
   n: number,
   res: Result,
   ev: SuiteEvents | null,
   end: RepeatEnd,
 ): RepeatCut | null {
-  const which = `Run ${String(n)} of the suite ${quote(suite)}`;
+  const which = `Run ${String(n)} of the suite ${quote(input.suite()?.origin ?? "")}`;
   switch (end) {
     case RepeatTimedOut:
       return {
         code: "repeat_run_timed_out",
-        reason: `${which} ran into its time limit of ${durationString(currentRepeatRunTimeout())}. The comparisons that finished are reported.`,
+        reason: `${which} ran into its time limit of ${durationString(repeatRunLimit(input))}. The comparisons that finished are reported.`,
         end,
       };
     case RepeatBudget:

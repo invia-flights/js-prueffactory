@@ -65,17 +65,22 @@ function kindOf(checkID: string): LimitKind {
 
 /**
  * timeLimit is the time limit of one execution of a Check, from the table of
- * limits of the Run.
+ * limits of the Run. suites is how many Suites the package of the execution
+ * runs: every Suite run has the limit of a Suite run of its own (see
+ * runSuites), so an execution that runs the Suites of a package once, as
+ * tests.existing does, has the sum of their limits. It is bounded by the
+ * Budget like every limit.
  */
 export function timeLimit(
   checkID: string,
   limits: Readonly<Limits> = defaultLimits,
+  suites = 1,
 ): Duration {
   switch (kindOf(checkID)) {
     case "install":
       return ms(limits.installMs);
     case "suite":
-      return ms(limits.suiteRunMs);
+      return ms(limits.suiteRunMs) * BigInt(Math.max(1, suites));
     case "repeat":
       return ms(limits.repeatRunsMs);
     case "registry":
