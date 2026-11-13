@@ -128,6 +128,19 @@ export interface ESLintOutput {
   measures_unreadable: number;
   /** dropped_messages counts messages the helper left out because there were too many. */
   dropped_messages: number;
+  /**
+   * node_coverage says how far the data of eslint-plugin-n reaches: the
+   * newest Node versions it names for builtins and for syntax, read by the
+   * helper from the plugin itself. It is null when no group of the run uses
+   * the plugin or the helper did not say.
+   */
+  node_coverage: NodeCoverage | null;
+}
+
+/** NodeCoverage is the newest Node version that eslint-plugin-n knows, as "major.minor.patch", or "" when its data names none. */
+export interface NodeCoverage {
+  builtins: string;
+  syntax: string;
 }
 
 /**
@@ -223,45 +236,62 @@ const outputSchema = structOf("checks.eslintOutput", [
   ["measures_dropped", int],
   ["measures_unreadable", int],
   ["dropped_messages", int],
+  [
+    "node_coverage",
+    {
+      kind: "pointer",
+      elem: structOf("checks.nodeCoverage", [
+        ["builtins", str],
+        ["syntax", str],
+      ]),
+    },
+  ],
 ]);
 
 /** helperOutputShape is the document js/eslint-run.js documents. */
-const helperOutputShape = shape.object({
-  version: shape.string,
-  exit_code: shape.number,
-  command: shape.array(shape.string),
-  config: shape.nullable(shape.object({})),
-  groups: shape.mapOf(shape.array(shape.string)),
-  results: shape.array(
-    shape.object({
-      path: shape.string,
-      messages: shape.array(
-        shape.object({
-          rule_id: shape.string,
-          message: shape.string,
-          line: shape.number,
-          column: shape.number,
-          end_line: shape.number,
-          end_column: shape.number,
-          fatal: shape.boolean,
-        }),
-      ),
-    }),
-  ),
-  dropped_messages: shape.number,
-  measures: shape.array(
-    shape.object({
-      path: shape.string,
-      kind: shape.string,
-      line: shape.number,
-      column: shape.number,
-      value: shape.number,
-      name: shape.string,
-    }),
-  ),
-  measures_dropped: shape.number,
-  measures_unreadable: shape.number,
-});
+const helperOutputShape = shape.object(
+  {
+    version: shape.string,
+    exit_code: shape.number,
+    command: shape.array(shape.string),
+    config: shape.nullable(shape.object({})),
+    groups: shape.mapOf(shape.array(shape.string)),
+    results: shape.array(
+      shape.object({
+        path: shape.string,
+        messages: shape.array(
+          shape.object({
+            rule_id: shape.string,
+            message: shape.string,
+            line: shape.number,
+            column: shape.number,
+            end_line: shape.number,
+            end_column: shape.number,
+            fatal: shape.boolean,
+          }),
+        ),
+      }),
+    ),
+    dropped_messages: shape.number,
+    measures: shape.array(
+      shape.object({
+        path: shape.string,
+        kind: shape.string,
+        line: shape.number,
+        column: shape.number,
+        value: shape.number,
+        name: shape.string,
+      }),
+    ),
+    measures_dropped: shape.number,
+    measures_unreadable: shape.number,
+  },
+  {
+    node_coverage: shape.nullable(
+      shape.object({ builtins: shape.string, syntax: shape.string }),
+    ),
+  },
+);
 
 const items = (v: unknown): unknown[] => (v as GoSlice | null)?.items() ?? [];
 const strings = (v: unknown): string[] => items(v) as string[];
@@ -314,6 +344,13 @@ export function decodeESLintOutput(stdout: Uint8Array): ESLintOutput {
     measures_dropped: Number(raw.measures_dropped),
     measures_unreadable: Number(raw.measures_unreadable),
     dropped_messages: Number(raw.dropped_messages),
+    node_coverage:
+      raw.node_coverage === null || raw.node_coverage === undefined
+        ? null
+        : {
+            builtins: (raw.node_coverage as NodeCoverage).builtins,
+            syntax: (raw.node_coverage as NodeCoverage).syntax,
+          },
   };
 }
 

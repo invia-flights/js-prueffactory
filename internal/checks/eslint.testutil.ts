@@ -83,6 +83,7 @@ export function output(o: Partial<ESLintOutput>): ESLintOutput {
     measures_dropped: 0,
     measures_unreadable: 0,
     dropped_messages: 0,
+    node_coverage: null,
     ...o,
   };
 }
