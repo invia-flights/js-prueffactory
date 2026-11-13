@@ -147,6 +147,38 @@ function withoutPinnedImages(project: unknown): unknown {
   return p;
 }
 
+interface Noted {
+  packages: { nodeChoice: { notChecked: string[] } }[];
+  contexts: { node: { not_checked_versions: string[] } | null }[];
+}
+
+// The text of a declaration that the tool did not understand is shown only
+// when it is a version range or an alias (spec 21, review fix 4; the Go build
+// showed any text with every character beyond ASCII as "?"). The test states
+// it itself, in discovery/nodeversion.test.ts. It keeps comparing every other
+// note and the rest of the answer, and the recorded texts stay in the oracle
+// as they were.
+function withoutNotUnderstoodText(project: unknown): unknown {
+  const p = structuredClone(project) as Noted;
+  const hide = (notes: string[]): string[] =>
+    notes.map((n) =>
+      n.replace(/^.* (\([^()]*, not understood\))$/s, "<text> $1"),
+    );
+  for (const pkg of p.packages) {
+    pkg.nodeChoice.notChecked = hide(pkg.nodeChoice.notChecked);
+  }
+  for (const c of p.contexts) {
+    if (c.node !== null) {
+      c.node.not_checked_versions = hide(c.node.not_checked_versions);
+    }
+  }
+  return p;
+}
+
+function comparable(project: unknown): unknown {
+  return withoutNotUnderstoodText(withoutPinnedImages(project));
+}
+
 for (const c of oracle.projects) {
   test(`discovery agrees with Go: ${c.name}`, () => {
     let root: string;
@@ -161,8 +193,8 @@ for (const c of oracle.projects) {
       root = path.join(repo, c.name);
     }
     assert.deepEqual(
-      withoutPinnedImages(dumpProject(discover(root))),
-      withoutPinnedImages(c.result),
+      comparable(dumpProject(discover(root))),
+      comparable(c.result),
     );
   });
 }

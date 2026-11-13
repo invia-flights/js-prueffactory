@@ -26,6 +26,11 @@
 //   4. A word, a name, a package, a version, an integrity value and an
 //      environment variable name have no brackets or braces at all.
 
+//   5. A version range is checked against the grammar of npm as a whole
+//      (resultset/version_range.ts), not by its characters: a sentence made of
+//      letters, spaces and operators is no range.
+import { isDistTag, isVersionRange } from "../resultset/version_range.ts";
+
 // shownWordPattern is what a kind, a name or a stage may look like.
 const shownWordPattern = /^[A-Za-z0-9._][A-Za-z0-9._:/-]{0,62}$/;
 // shownNamePattern is what a job or a stage name may look like: a word
@@ -72,9 +77,6 @@ const packagePattern =
   /^(?:@[A-Za-z0-9~][A-Za-z0-9._~-]{0,213}\/)?[A-Za-z0-9~][A-Za-z0-9._~-]{0,213}$/;
 // A version, a semantic one or an npm tag-like text.
 const versionPattern = /^[A-Za-z0-9._+~-]{1,100}$/;
-// A version range of a dependency: words, operators and single spaces.
-const rangePattern =
-  /^[A-Za-z0-9*^~<>=|.+_:@-][A-Za-z0-9 *^~<>=|.+_:@-]{0,99}$/;
 // One hash of an integrity value, such as sha512-AbC+/==.
 const integrityPattern = /^[A-Za-z0-9][A-Za-z0-9+/=_.-]{0,199}$/;
 
@@ -208,13 +210,46 @@ export function shownVersion(version: string): string {
 }
 
 /**
+ * isDependencyRange says whether s is what package.json may hold as the
+ * version of a dependency and is no address: a version range of the grammar of
+ * npm, a dist-tag (one word), an alias `npm:name@range`, `workspace:` with a
+ * range and `catalog:` with a name.
+ */
+function isDependencyRange(s: string): boolean {
+  if (s.length > 100) {
+    return false;
+  }
+  if (isVersionRange(s) || isDistTag(s)) {
+    return true;
+  }
+  if (s.startsWith("npm:")) {
+    const at = s.lastIndexOf("@");
+    return (
+      at > 4 &&
+      packagePattern.test(s.slice(4, at)) &&
+      isVersionRange(s.slice(at + 1))
+    );
+  }
+  if (s.startsWith("workspace:")) {
+    const rest = s.slice("workspace:".length);
+    return rest === "^" || rest === "~" || isVersionRange(rest);
+  }
+  if (s.startsWith("catalog:")) {
+    const name = s.slice("catalog:".length);
+    return name === "" || isDistTag(name);
+  }
+  return false;
+}
+
+/**
  * shownRange is a version range of a dependency, as package.json writes it
- * (`^1.2.0`, `>=1 <2`, `1.x || 2.x`, `npm:name@^1`), when it looks like one,
- * otherwise a placeholder. It has no slash, quote, backtick or bracket, so an
- * address, a path and a link are never shown.
+ * (`^1.2.0`, `>=1 <2`, `1.x || 2.x`, `npm:name@^1`), when it is one of the
+ * grammar of npm, otherwise a placeholder. A sentence, an instruction or
+ * Markdown made of the same characters is no range; an address, a path and a
+ * link are never shown.
  */
 export function shownRange(range: string): string {
-  return rangePattern.test(range)
+  return isDependencyRange(range)
     ? range
     : "(version range with unusual characters)";
 }
