@@ -92,7 +92,7 @@ test("after the end marker the host stops the container, the Suite keeps its res
   assert.equal(findingsOf(s, existing).length, 0);
 });
 
-test("the Run leaves the reporter's waiting time at its default of 30 seconds", async (t) => {
+test("the reporter's waiting time is a limit of the Run, 30 seconds by default, and reaches the reporter in a settings file, not in the environment", async (t) => {
   const r = await run(t, events);
 
   const create = r.docker
@@ -101,6 +101,27 @@ test("the Run leaves the reporter's waiting time at its default of 30 seconds", 
   assert.ok(create, "the Suite's container was created");
   assert.ok(!create.includes("JSPF_EXIT_AFTER_MS"), create);
   assert.ok(create.includes("--env JSPF_END_MARKER="), create);
+  const settings = r.docker.copiedIn("-tests-", "/jspf/reporter-settings.json");
+  assert.deepEqual(
+    [...settings.values()].map((s) => JSON.parse(s) as unknown),
+    [{ reporterQuietMs: 30_000 }],
+  );
+});
+
+test("a table of limits with another waiting time reaches the reporter's settings file", async (t) => {
+  const original = copyProject(t, "node-test");
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", existing],
+    hungSuite(events),
+    { limits: { exitGraceMs, reporterQuietMs: 1_234 } },
+  );
+
+  const settings = r.docker.copiedIn("-tests-", "/jspf/reporter-settings.json");
+  assert.deepEqual(
+    [...settings.values()].map((s) => JSON.parse(s) as unknown),
+    [{ reporterQuietMs: 1_234 }],
+  );
 });
 
 test("without runtime.warnings the stop is a Limitation", async (t) => {

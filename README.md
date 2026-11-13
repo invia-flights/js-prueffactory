@@ -623,6 +623,8 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 | Wait of the cleanup at the start of a Run for the lock of an old toolset volume | 5 seconds |
 | Waits between the attempts to pull one image (`pullRetryFirstMs`, `pullRetrySecondMs`) | 2 seconds, then 10 seconds |
 | One Suite run, including each repeat run | 30 minutes for every Suite run, counted from its own start: the second Suite of a package does not use the time of the first. An execution that runs the Suites of a package once (`tests.existing`) has the sum of their limits, cut by the Budget |
+| Waiting time of the tool's test reporters before they end a run that does not end by itself (`reporterQuietMs`): the Mocha reporter ends a process 30 seconds after the last test, the `node:test` reporter writes its end event after 30 seconds without an event. The reporters have no other source for it than a settings file that the Run writes next to them; a variable in the project's environment changes nothing | 30 seconds |
+| Grace period of a test container after the end marker (`exitGraceMs`), after which the host stops a container whose process blocks its own exit | 40 seconds |
 | Registry data | 5 minutes |
 | Any other Check | 10 minutes |
 | Wait for a Service to become healthy | 60 seconds |

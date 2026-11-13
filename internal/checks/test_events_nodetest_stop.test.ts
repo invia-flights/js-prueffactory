@@ -2,7 +2,8 @@
 // server open holds `node --test` for ever, because the runner waits for the
 // file's process, and the reporter's end never came. The reporter now ends the
 // run itself when every test it knows has finished and no event came for the
-// waiting time (JSPF_EXIT_AFTER_MS, 30 seconds in a Run, a short time here):
+// waiting time (the limit reporterQuietMs, which the Run writes into the
+// reporter's settings file: 30 seconds in a Run, a short time here):
 // it writes the end event and the end marker, and the host stops the
 // container. The real reader (parseTestEvents) reads what it wrote.
 import assert from "node:assert/strict";
@@ -27,7 +28,7 @@ function touch(name: string): string {
 }
 
 const idle = 800;
-const env = { JSPF_EXIT_AFTER_MS: String(idle) };
+const settings = JSON.stringify({ reporterQuietMs: idle });
 
 // The limit of a wait for a stop that must come: a multiple of the time it
 // takes, because other tests run at the same time.
@@ -52,7 +53,7 @@ test("fails", () => { throw new Error("boom"); });
 describe("outer", () => { it("inner", () => {}); });
 `,
     },
-    { env },
+    { settings },
   );
 
   const took = await w.waitFor(w.markerSeen, limit);
@@ -87,7 +88,7 @@ test("slow", async () => { ${touch("slow-started")} await new Promise((r) => set
 test("after", () => { ${touch("after-done")} });
 `,
     },
-    { env },
+    { settings },
   );
 
   // The slow test is under way; the waiting time passes twice without a stop.
@@ -133,7 +134,7 @@ test("late", () => {});
 `,
     },
     {
-      env,
+      settings,
       args: ["test/a-handle.test.js", "test/b-late.test.mjs"],
     },
   );
@@ -166,14 +167,7 @@ test("adds", () => {});
 `,
   });
 
-  const code = await Promise.race([
-    w.exited,
-    new Promise<string>((r) => {
-      setTimeout(() => {
-        r("still running");
-      }, limit);
-    }),
-  ]);
+  const code = await w.exitCodeWithin(limit);
 
   assert.equal(code, 0, w.stderr());
   assert.equal(w.stderr().split(marker).length - 1, 1, "one end marker");
@@ -182,3 +176,51 @@ test("adds", () => {});
   assert.deepEqual(ev.aliveFiles, []);
   assert.equal(ev.tests[0]?.outcome, "passed");
 });
+
+test("a JSPF_EXIT_AFTER_MS in the project's environment changes nothing: the waiting time is the settings file's", async (t) => {
+  // A project that sets it in its own test script must not shorten the wait
+  // of the tool: the end comes after the 2.5 seconds of the file, and not
+  // after the 1 ms of the variable.
+  const waitMs = 2_500;
+  const w = startNodeTest(
+    t,
+    { "test/a-handle.test.js": handle },
+    {
+      settings: JSON.stringify({ reporterQuietMs: waitMs }),
+      env: { JSPF_EXIT_AFTER_MS: "1" },
+    },
+  );
+
+  const took = await w.waitFor(w.markerSeen, limit);
+
+  assert.ok(took !== null, "the reporter never announced the end");
+  assert.ok(took >= waitMs, `the end came after ${String(took)} ms`);
+});
+
+for (const [name, text] of [
+  ["not JSON", "{ this is not json"],
+  ["empty", ""],
+  ["not an object", "5"],
+  ["a null waiting time", '{"reporterQuietMs":null}'],
+  ["a waiting time that is not positive", '{"reporterQuietMs":-1}'],
+] as const) {
+  test(`a settings file that is ${name} does not break the run: the reporter keeps its default and writes every event`, async (t) => {
+    const w = startNodeTest(
+      t,
+      {
+        "test/b-pass.test.js": `
+const { test } = require("node:test");
+test("adds", () => {});
+`,
+      },
+      { settings: text },
+    );
+
+    const code = await w.exitCodeWithin(limit);
+
+    assert.equal(code, 0, w.stderr());
+    assert.equal(w.events().ended, true);
+    assert.equal(w.events().tests[0]?.outcome, "passed");
+    assert.doesNotMatch(w.stderr(), /Error/);
+  });
+}

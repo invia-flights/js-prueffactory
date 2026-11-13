@@ -3,8 +3,9 @@
 // js-prueffactory's Mocha reporter. Mocha loads it with --reporter, and it
 // learns where to write from the JSPF_EVENTS environment variable, because a
 // reporter option from the project's config file can beat the command line.
-// It reads JSPF_EVENTS, JSPF_END_MARKER and JSPF_EXIT_AFTER_MS once, when it
-// loads, and never again: a project's hook can replace process.env.
+// It reads JSPF_EVENTS and JSPF_END_MARKER, and the settings file next to it
+// (reporter-settings.json), once, when it loads, and never again: a project's
+// hook can replace process.env.
 //
 // It appends one JSON event per line and writes each line before it returns,
 // so the results survive a crash or a timeout. A write that fails, as it does
@@ -14,8 +15,8 @@
 // event, before the end event and when the process exits. An event that cannot
 // be turned into a line, because its error or its test cannot be read, is
 // replaced by a minimal event with the test's ID, its outcome and the note
-// that its details were lost. The format is internal; the Go
-// side (test_events.go) is its only reader. Events:
+// that its details were lost. The format is internal; the
+// host (test_events.ts) is its only reader. Events:
 //
 //   config     what the project's own configuration says about bail and dry-run, which
 //              the run overrides, and whether a config file sets grep or invert,
@@ -27,16 +28,16 @@
 //   hook_fail  a hook that threw, with its scope
 //   end        the run finished, with the resources still open, from
 //              process.getActiveResourcesInfo()
-//   forced_exit  the process was still alive EXIT_AFTER_MS after the end
+//   forced_exit  the process was still alive the waiting time after the end
 //              event, so the reporter ended it, with the resources still open
 //
 // A Mocha process whose tests leave a handle open does not exit by itself, and
 // Node writes coverage data only when a process ends by itself. So when the
 // end event is written, a timer starts that does not keep the process alive.
-// If the process still runs after 30 seconds, the reporter writes forced_exit
+// If the process still runs after the waiting time (30 seconds), the reporter writes forced_exit
 // and ends the process with the exit code Mocha would have used, the number of
-// failed tests, so that Node writes the coverage data. The host's own stop,
-// ten seconds later, is the backstop for a process that blocks its exit.
+// failed tests, so that Node writes the coverage data. The host stops the
+// container later as the backstop for a process that blocks its exit.
 //
 // Every text of an event, such as a test title, a full title, an error message
 // or a stack, is cut to 16 KiB (cap), so that one line stays far below what the
@@ -59,14 +60,23 @@ const eventsPath = process.env.JSPF_EVENTS || "";
 const endMarker = process.env.JSPF_END_MARKER || "";
 
 // How long after the end event a process may run on before the reporter ends
-// it. The Run never sets JSPF_EXIT_AFTER_MS; a test of the reporter does, to
-// wait for milliseconds and not for seconds.
-const DEFAULT_EXIT_AFTER_MS = 30000;
+// it: the limit reporterQuietMs of the Run, which the tool writes into
+// reporter-settings.json next to this file. A file that is missing, cannot be
+// read or holds no positive whole number leaves the default, which is the
+// limit's default. No environment variable changes it: a project can set one
+// in its own test script.
+const DEFAULT_QUIET_MS = 30000;
 const exitAfterMs = (function () {
-  const given = Number(process.env.JSPF_EXIT_AFTER_MS);
-  return Number.isSafeInteger(given) && given > 0
-    ? given
-    : DEFAULT_EXIT_AFTER_MS;
+  try {
+    const settings = JSON.parse(
+      fs.readFileSync(path.join(__dirname, "reporter-settings.json"), "utf8"),
+    );
+    const given = settings.reporterQuietMs;
+    if (Number.isSafeInteger(given) && given > 0) return given;
+  } catch {
+    // No settings file, or a file that is not JSON: the default holds.
+  }
+  return DEFAULT_QUIET_MS;
 })();
 
 // The timer and the exit of the project may be replaced, by fake timers or a
@@ -363,9 +373,10 @@ function openResources() {
   }
 }
 
-// The Go side stops the container when the process is still alive 30 seconds
-// after it saw this line. The line is a token that only this run knows, so that
-// the project's own output cannot end the run early.
+// The host stops the container when the process is still alive for its grace
+// period (the limit exitGraceMs) after it saw this line. The line is a token
+// that only this run knows, so that the project's own output cannot end the
+// run early.
 function announceEnd() {
   if (endMarker === "") return;
   try {
@@ -590,7 +601,7 @@ function JspfReporter(runner) {
     }),
   );
   // The resources are listed here, before Mocha's own exit, which would take
-  // them with it. Then the Go side is told that all results are written: from
+  // them with it. Then the host is told that all results are written: from
   // now on the process has a grace period to exit.
   runner.once("end", () => {
     const resources = openResources();

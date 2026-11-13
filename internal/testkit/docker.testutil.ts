@@ -19,6 +19,7 @@
 // covers exits non-zero and says which call it was, and the test fails in its
 // cleanup unless it took the call with takeUnexpected().
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -409,6 +410,35 @@ export class StandInDocker {
   /** lines returns every call so far as its arguments joined by spaces. */
   lines(): string[] {
     return this.calls().map((c) => c.join(" "));
+  }
+
+  /**
+   * copiedIn returns the text of the file `path` (absolute, in the container)
+   * that the Run copied into each container whose name contains `part`,
+   * keyed by the container's name. A container that got no such file is not
+   * in the result. A Run copies the files of a container in one call, so the
+   * first archive of a container is the one that is read.
+   */
+  copiedIn(part: string, path: string): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const f of readdirSync(this.#state).sort()) {
+      if (!f.startsWith("in-") || !f.endsWith(".tar")) {
+        continue;
+      }
+      const name = f.slice(3, -4);
+      if (!name.includes(part)) {
+        continue;
+      }
+      const r = spawnSync(
+        "tar",
+        ["-x", "-O", "-f", join(this.#state, f), path.slice(1)],
+        { encoding: "utf8" },
+      );
+      if (r.status === 0 && r.stdout !== "") {
+        out.set(name, r.stdout);
+      }
+    }
+    return out;
   }
 
   /** createCall is the first `docker create` call, as its joined arguments. */

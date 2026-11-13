@@ -44,6 +44,20 @@ import { testArtifactCheck, testLogPath, testLogStem } from "./tests_repeat.ts";
 import { ToolOutputs } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
+/**
+ * reporterSettingsPath is the file next to the reporters in the test
+ * container with the settings that a limit of the Run gives them (the
+ * waiting time reporterQuietMs). The reporters read it once, when they load.
+ */
+export const reporterSettingsPath = "/jspf/reporter-settings.json";
+
+/** reporterSettings is the text of the settings file for the Run's limits. */
+function reporterSettings(input: Input): Buffer {
+  return Buffer.from(
+    JSON.stringify({ reporterQuietMs: input.limits.reporterQuietMs }) + "\n",
+  );
+}
+
 /** SuiteLaunch is what differs between runners when the suite's container is started. */
 export interface SuiteLaunch {
   /** cmd is the command of the run, before c8 is put around it. */
@@ -129,6 +143,11 @@ export async function launchSuite(
       ],
       files: [
         { path: l.reporterPath, mode: 0o644, content: Buffer.from(l.reporter) },
+        {
+          path: reporterSettingsPath,
+          mode: 0o644,
+          content: reporterSettings(input),
+        },
       ],
       endMarker,
     };

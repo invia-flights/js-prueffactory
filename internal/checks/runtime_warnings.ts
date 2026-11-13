@@ -289,21 +289,15 @@ function warningsSelected(input: Input): boolean {
 }
 
 /**
- * reporterExitMs is how long the Mocha reporter waits after its end event
- * before it ends a process that is still alive, and how long the node:test
- * reporter waits without an event, with every test finished and a test file's
- * process alive, before it writes its end event (the default of both, which
- * a Run never changes).
- */
-export const reporterExitMs = 30_000;
-
-/**
  * stopAfterSeconds is how long after the end event the process that did not
- * exit was ended: by the reporter after reporterExitMs, or by the host after
- * the grace period of the table of limits.
+ * exit was ended: by the reporter after the limit reporterQuietMs, or by
+ * the host after the grace period exitGraceMs.
  */
 function stopAfterSeconds(input: Input, ev: SuiteEvents): number {
-  return (ev.forcedExit ? reporterExitMs : input.limits.exitGraceMs) / 1000;
+  return (
+    (ev.forcedExit ? input.limits.reporterQuietMs : input.limits.exitGraceMs) /
+    1000
+  );
 }
 
 /** stopBy says who ended the process, as the end of a sentence. */
@@ -845,7 +839,7 @@ export function suiteHealthFindings(
     title = "process did not exit after tests finished";
     message = `The test process was still running ${String(stopAfterSeconds(input, ev))} seconds after the ${runner} reporter wrote its end event, so ${stopBy(ev)}. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit.`;
     if (ev.aliveFiles.length > 0) {
-      const quiet = String(reporterExitMs / 1000);
+      const quiet = String(input.limits.reporterQuietMs / 1000);
       const grace = String(input.limits.exitGraceMs / 1000);
       message = `The ${runner} reporter saw no event for ${quiet} seconds after the last test finished, while the process of a test file was still running, so it wrote its end event, and the tool stopped the container ${grace} seconds later. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit. Still running: ${aliveFilesText(ev.aliveFiles)}.`;
     } else if (!ev.resourcesKnown) {

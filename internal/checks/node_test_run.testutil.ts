@@ -25,6 +25,12 @@ export interface StartOptions {
   env?: Record<string, string>;
   /** reporter is the source of a reporter that replaces the tool's. */
   reporter?: string;
+  /**
+   * settings is the text of reporter-settings.json, the file that the Run
+   * writes next to the reporter (the limit reporterQuietMs); the default is
+   * no file, so that the reporter has its own default.
+   */
+  settings?: string;
 }
 
 /** Watched is a run of `node --test` that is still going on, or ended. */
@@ -35,6 +41,12 @@ export interface Watched {
   exited: Promise<number | null>;
   stderr: () => string;
   stdout: () => string;
+  /**
+   * exitCodeWithin resolves with the exit code of the main process, or with
+   * "still running" when it did not end within the limit. Its timer does not
+   * outlive the answer, so that the test file's process is not held back.
+   */
+  exitCodeWithin(limitMs: number): Promise<number | null | "still running">;
   /** markerSeen says whether the end marker has been printed on stderr. */
   markerSeen: () => boolean;
   /** lines are the events written so far, as they are in the file. */
@@ -66,6 +78,9 @@ export function startNodeTest(
   });
   const reporter = join(root, "node-test-reporter.js");
   writeFileSync(reporter, options.reporter ?? reporterSource);
+  if (options.settings !== undefined) {
+    writeFileSync(join(root, "reporter-settings.json"), options.settings);
+  }
   const eventFile = join(root, "events.jsonl");
   const child = spawn(
     process.execPath,
@@ -121,6 +136,21 @@ export function startNodeTest(
     exited,
     stderr: () => err,
     stdout: () => out,
+    async exitCodeWithin(limitMs) {
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        return await Promise.race([
+          exited,
+          new Promise<"still running">((r) => {
+            timer = setTimeout(() => {
+              r("still running");
+            }, limitMs);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     markerSeen: () => err.includes(marker),
     lines,
     events: () =>

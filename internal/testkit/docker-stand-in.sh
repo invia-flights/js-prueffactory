@@ -476,8 +476,10 @@ create)
 cp)
   case "$2" in
   -)
-    cat >/dev/null
     c=${3%%:*}
+    # The files a Run copies into a container stay readable for the test
+    # (copiedIn of the test kit), after the container is gone.
+    cat >>"$S/in-$c.tar"
     if [ ! -d "$S/c/$c" ]; then
       echo "Error response from daemon: No such container: $c" >&2
       exit 1
