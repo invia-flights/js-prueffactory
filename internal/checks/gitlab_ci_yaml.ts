@@ -45,6 +45,16 @@ class Ptr {
   }
 }
 
+/**
+ * ReferenceUse is one `!reference [job, key, ...]` tag of a file whose items
+ * are all scalars: the names it holds and where the tag is (the tag of an
+ * item of a list is at the item, the tag of a value at its key).
+ */
+export interface ReferenceUse {
+  path: string[];
+  pos: CIPos;
+}
+
 /** CIDoc is one CI file after reading. */
 export class CIDoc {
   /**
@@ -69,6 +79,8 @@ export class CIDoc {
    * after the configuration.
    */
   ignoredDocuments = 0;
+  /** references are the !reference tags of the configuration, in reading order. */
+  references: ReferenceUse[] = [];
 
   // walk visits the nodes of a pointer string's tokens, root first, and
   // stops when one does not exist.
@@ -146,6 +158,8 @@ export function readCIDoc(data: Uint8Array): CIDoc {
   if (second !== null) {
     doc.header = new CIDoc();
     doc.header.value = c.convert(contentOf(first), doc.header.root);
+    // A tag in the header is no part of the pipeline.
+    c.references.length = 0;
     config = second;
   }
   // The content starts after the marker of its document and after a %YAML
@@ -155,6 +169,7 @@ export function readCIDoc(data: Uint8Array): CIDoc {
     Math.max(config.line, contentOf(config).line),
   );
   doc.value = c.convert(contentOf(config), doc.root);
+  doc.references = c.references;
   if (c.tooBig) {
     throw new CIReadError(
       `the file expands to more than ${String(maxCINodes)} YAML nodes through aliases`,
@@ -241,6 +256,7 @@ export function pointerOf(tokens: readonly string[]): string {
 class Converter {
   nodes = 0;
   tooBig = false;
+  references: ReferenceUse[] = [];
 
   // count charges one node against the limit and says whether to go on.
   // Every expansion of an alias or a merge key must be charged, so that
@@ -306,6 +322,12 @@ class Converter {
               out[i] = item.value;
             }
           });
+          if (n.content.every((item) => item.kind === yaml.ScalarNode)) {
+            this.references.push({
+              path: n.content.map((item) => item.value),
+              pos: ptr.pos ?? noPos,
+            });
+          }
         }
         return out;
       }

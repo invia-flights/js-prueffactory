@@ -35,7 +35,6 @@
 import { join } from "node:path";
 
 import type { Project } from "../discovery/discovery.ts";
-import { readFailure } from "../gocompat/os.ts";
 import {
   type Schema,
   unmarshal as unmarshalJSON,
@@ -45,17 +44,17 @@ import { fragmentCopy } from "./api_fragments.ts";
 import { jsonTooDeep, nodesTooDeep } from "./document_depth.ts";
 import { jsonValue, marshalValue } from "./document_json.ts";
 import { hasKubernetesDocument } from "./kubernetes_documents.ts";
+import { jsonDescribesAPI, yamlDescribesAPI } from "./openapi_version.ts";
 import {
-  errNotRegular,
-  errTooLarge,
-  maxProjectFileBytes,
-  readCapped,
-} from "./readcap.ts";
+  readStructuredBytes,
+  structuredText,
+  type StructuredText,
+  type TextKind,
+} from "./structured_file.ts";
 import { startsWithFrom } from "./dockerfile_head.ts";
 import { draftOf, maxSchemaBytes } from "./schema_drafts.ts";
 import { shebangInterpreter, shellOf } from "./shebang.ts";
 import {
-  decodeYAMLDocuments,
   type ParseError,
   parseStructured,
   structuredKindOf,
@@ -74,7 +73,10 @@ export interface SchemaFacts {
   convertible: boolean;
 }
 
-/** OpenAPIFacts say that a file has a top-level `openapi` or `swagger` key. */
+/**
+ * OpenAPIFacts say that a file describes an API: its root is a map and
+ * `openapi` or `swagger` holds a version (openapi_version.ts).
+ */
 export interface OpenAPIFacts {
   /** remoteRef says the file has a `$ref` to an http or https URL. */
   remoteRef: boolean;
@@ -90,11 +92,13 @@ export interface ReadFacts {
   kind: "read";
   /** size is the length of the file in bytes. */
   size: number;
+  /** text is what the file holds, by the one reader (structured_file.ts). */
+  text: TextKind;
   /** parseError is why the file does not parse, or null when it does. */
   parseError: ParseError | null;
   /** tooDeep says the file nests deeper than the depth guard allows. */
   tooDeep: boolean;
-  /** openAPI is set for a file with a top-level `openapi` or `swagger` key. */
+  /** openAPI is set for a file that describes an API. */
   openAPI: OpenAPIFacts | null;
   /** schema is set for a file that is a schema of a known draft, up to maxSchemaBytes. */
   schema: SchemaFacts | null;
@@ -289,23 +293,16 @@ export class TargetIndex {
     }
     const abs = join(this.root, rel);
     observer?.read(abs);
-    let data: Uint8Array;
-    try {
-      data = readCapped(this.root, rel, maxProjectFileBytes);
-    } catch (err) {
-      if (err === errNotRegular) {
-        return [{ kind: "not_regular" }, noHeavy];
-      }
-      if (err === errTooLarge) {
-        return [{ kind: "too_large" }, noHeavy];
-      }
-      return [{ kind: "unreadable", message: readFailure(err) }, noHeavy];
+    const data = readStructuredBytes(this.root, rel);
+    if (!(data instanceof Uint8Array)) {
+      return [data, noHeavy];
     }
     observer?.analyse(abs);
+    const text = structuredText(rel, data);
     return split(
       structuredKindOf(rel) === "json"
-        ? analyseJSON(rel, data)
-        : analyseYAML(rel, data),
+        ? analyseJSON(rel, data.length, text)
+        : analyseYAML(data.length, text),
     );
   }
 }
@@ -336,11 +333,9 @@ export function releaseTargetIndex(p: Project): void {
   indexes.delete(key);
 }
 
-// The patterns run on the bytes as Latin-1 text, so that every byte is one
+// The pattern runs on the bytes as Latin-1 text, so that every byte is one
 // character and an ASCII pattern matches as Go's regexp does on bytes. Go's
-// (?m)^ matches only after "\n", and its \s is ASCII white space without
-// \v.
-const yamlOpenAPIKey = /(?:^|(?<=\n))["']?(openapi|swagger)["']?[ \t]*:/;
+// \s is ASCII white space without \v.
 const remoteRefPattern = /\$ref["']?[\t\n\f\r ]*:[\t\n\f\r ]*["']?https?:\/\//;
 
 function latin1(data: Uint8Array): string {
@@ -365,6 +360,7 @@ interface RawSchema {
 
 interface RawFacts {
   size: number;
+  text: TextKind;
   parseError: ParseError | null;
   tooDeep: boolean;
   openAPI: { remoteRef: boolean; fragment: Uint8Array | null } | null;
@@ -377,6 +373,7 @@ function split(raw: RawFacts): [ReadFacts, Heavy] {
   const facts: ReadFacts = {
     kind: "read",
     size: raw.size,
+    text: raw.text,
     parseError: raw.parseError,
     tooDeep: raw.tooDeep,
     openAPI:
@@ -406,7 +403,12 @@ function split(raw: RawFacts): [ReadFacts, Heavy] {
   return [facts, empty ? noHeavy : heavy];
 }
 
-function analyseJSON(rel: string, data: Uint8Array): RawFacts {
+function analyseJSON(
+  rel: string,
+  size: number,
+  text: StructuredText,
+): RawFacts {
+  const data = text.body;
   const tooDeep = jsonTooDeep(data);
   let top: Map<string, Uint8Array> | null | undefined;
   try {
@@ -414,11 +416,12 @@ function analyseJSON(rel: string, data: Uint8Array): RawFacts {
   } catch {
     top = undefined;
   }
-  const isOpenAPI =
-    top instanceof Map && (top.has("openapi") || top.has("swagger"));
+  const isOpenAPI = top instanceof Map && jsonDescribesAPI(top);
   return {
-    size: data.length,
-    parseError: parseStructured(rel, data),
+    size,
+    text: text.kind,
+    // Strict JSON parses for every reader; the others decide by their table.
+    parseError: text.kind === "json" ? null : parseStructured(rel, data),
     tooDeep,
     openAPI: isOpenAPI
       ? {
@@ -455,23 +458,25 @@ function jsonSchema(
   return { draft, json: tooDeep ? null : data, tooDeep };
 }
 
-function analyseYAML(rel: string, data: Uint8Array): RawFacts {
-  const { docs, error } = decodeYAMLDocuments(data);
+function analyseYAML(size: number, text: StructuredText): RawFacts {
+  const data = text.body;
+  const { docs, error } = text.yaml ?? { docs: [], error: null };
   const tooDeep = nodesTooDeep(docs);
-  const text = latin1(data);
-  const openAPI = yamlOpenAPIKey.test(text)
+  const latin = latin1(data);
+  const openAPI = yamlDescribesAPI(docs, error !== null, latin)
     ? {
-        remoteRef: remoteRefPattern.test(text),
+        remoteRef: remoteRefPattern.test(latin),
         fragment: tooDeep || error !== null ? null : fragmentCopy(data, docs),
       }
     : null;
   const manifest = hasKubernetesDocument(docs);
   return {
-    size: data.length,
+    size,
+    text: text.kind,
     parseError: error,
     tooDeep,
     openAPI,
-    schema: data.length > maxSchemaBytes ? null : yamlSchema(docs),
+    schema: size > maxSchemaBytes ? null : yamlSchema(docs),
     manifestDocs: manifest ? docs : null,
   };
 }

@@ -66,6 +66,8 @@ test("the compose files of Discovery may start with %YAML 1.1 or 1.2", () => {
       path: "compose.yaml",
       reason:
         "it is not valid YAML of the compose format: yaml: found incompatible YAML document",
+      messages: [],
+      more: 0,
     },
   ]);
 });

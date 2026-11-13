@@ -1,0 +1,35 @@
+{
+  "version": "1.0.0",
+  "name": "x",
+  "problems": [
+    "invalid: react@18.0.0 /work/node_modules/react"
+  ],
+  "dependencies": {
+    "foo": {
+      "version": "1.0.0",
+      "overridden": false,
+      "dependencies": {
+        "react": {
+          "version": "18.0.0",
+          "invalid": "\"^17.0.0\" from node_modules/foo",
+          "problems": [
+            "invalid: react@18.0.0 /work/node_modules/react"
+          ]
+        }
+      }
+    },
+    "react": {
+      "version": "18.0.0",
+      "overridden": false,
+      "invalid": "\"^17.0.0\" from node_modules/foo",
+      "problems": [
+        "invalid: react@18.0.0 /work/node_modules/react"
+      ]
+    }
+  },
+  "error": {
+    "code": "ELSPROBLEMS",
+    "summary": "invalid: react@18.0.0 /work/node_modules/react",
+    "detail": ""
+  }
+}

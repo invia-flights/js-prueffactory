@@ -1,0 +1,4 @@
+swagger:
+  enabled: true
+  path: /docs
+port: 8080

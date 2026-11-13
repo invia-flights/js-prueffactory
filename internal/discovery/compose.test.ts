@@ -306,26 +306,38 @@ test("unreadable compose files are noted in the order they are read: base file, 
       path: "compose.yml",
       reason:
         "it is not valid YAML of the compose format: yaml: line 1: did not find expected ',' or ']'",
+      messages: [],
+      more: 0,
     },
     {
       path: "compose.ctl.yml",
       reason:
         "it is not valid YAML of the compose format: yaml: control characters are not allowed",
+      messages: [],
+      more: 0,
     },
     {
+      // Spec 19, N6: a mismatch with the compose format shows its messages
+      // with their lines, where the Go build's reason ended at the header.
       path: "compose.dev.yml",
       reason:
-        "it is not valid YAML of the compose format: yaml: unmarshal errors:",
+        "it is not valid YAML of the compose format: line 2: cannot unmarshal !!str `nginx` into a service",
+      messages: ["line 2: cannot unmarshal !!str `nginx` into a service"],
+      more: 0,
     },
     {
       path: "compose.tab.yml",
       reason:
         "it is not valid YAML of the compose format: yaml: line 2: found character that cannot start any token",
+      messages: [],
+      more: 0,
     },
     {
       path: "docker-compose.yml",
       reason:
-        "it is not valid YAML of the compose format: yaml: unmarshal errors:",
+        'it is not valid YAML of the compose format: line 4: mapping key "a" already defined at line 2',
+      messages: ['line 4: mapping key "a" already defined at line 2'],
+      more: 0,
     },
   ]);
   const redis = serviceOf(p, "redis");
@@ -483,6 +495,8 @@ test("an unreadable compose file is noted with yaml.v3's first error line", () =
       path: "compose.yml",
       reason:
         "it is not valid YAML of the compose format: yaml: line 1: did not find expected ',' or ']'",
+      messages: [],
+      more: 0,
     },
   ]);
   assert.equal(
@@ -512,6 +526,8 @@ test("a compose file whose aliases expand without end is noted as invalid, quick
       path: "compose.yml",
       reason:
         "it is not valid YAML of the compose format: yaml: document contains excessive aliasing",
+      messages: [],
+      more: 0,
     },
   ]);
   assert.equal(serviceOf(p, "cache").family, "redis");
@@ -645,7 +661,7 @@ test("a compose file that cannot be read is noted without the path of the host",
   const p = discover(root);
   chmodSync(join(root, "compose.yml"), 0o600);
   assert.deepEqual(p.composeProblems, [
-    { path: "compose.yml", reason: "permission denied" },
+    { path: "compose.yml", reason: "permission denied", messages: [], more: 0 },
   ]);
 });
 

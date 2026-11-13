@@ -24,7 +24,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
 
-const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+// readJSON reads a JSON file as the Checks do: a UTF-8 byte order mark at its
+// start is no part of the text (spec 19, ticket 17).
+const readJSON = (file) =>
+  JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+
+const input = readJSON(process.argv[2]);
 const requireTool = createRequire(path.join(input.modules, "noop.js"));
 const dflt = (m) => (m && m.default) || m;
 

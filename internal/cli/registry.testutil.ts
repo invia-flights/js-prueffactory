@@ -3,7 +3,7 @@
 // tests). The registry is a fake one in this test process, which the
 // container of the registry-data step reaches through the host: nothing
 // depends on the live npm registry.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -17,6 +17,8 @@ import {
   onlyExecution,
   isApplicable,
 } from "./reportsel.testutil.ts";
+
+const projects = join(import.meta.dirname, "..", "..", "testdata", "projects");
 
 /**
  * registryHost is how a container on Docker's default bridge reaches this
@@ -55,9 +57,10 @@ export interface RegistryServer {
  */
 export async function startRegistry(
   t: TestContext,
-  packuments: Record<string, string>,
+  packumentsOf: Record<string, string>,
   refuse: number,
 ): Promise<RegistryServer> {
+  const packuments = withLockedIntegrity(packumentsOf);
   const s: RegistryServer = { url: "", accept: new Map(), hits: new Map() };
   const server = createServer((req, res) => {
     // The escaped path, as Go's r.URL.EscapedPath().
@@ -88,6 +91,40 @@ export async function startRegistry(
   const { port } = server.address() as AddressInfo;
   s.url = `http://${registryHost(t)}:${String(port)}/`;
   return s;
+}
+
+/**
+ * withLockedIntegrity gives every version of the packuments that the
+ * registry-data project locks the integrity hash of its lockfile: the
+ * registry-data step accepts an answer only for the locked package.
+ */
+function withLockedIntegrity(
+  packuments: Record<string, string>,
+): Record<string, string> {
+  const lock = JSON.parse(
+    readFileSync(join(projects, "registry-data", "package-lock.json"), "utf8"),
+  ) as { packages: Record<string, { version?: string; integrity?: string }> };
+  const locked = new Map<string, string>();
+  for (const [key, e] of Object.entries(lock.packages)) {
+    const folder = key.slice(key.lastIndexOf("node_modules/") + 13);
+    if (key !== "" && e.version !== undefined && e.integrity !== undefined) {
+      locked.set(`${folder}@${e.version}`, e.integrity);
+    }
+  }
+  const out: Record<string, string> = {};
+  for (const [name, text] of Object.entries(packuments)) {
+    const doc = JSON.parse(text) as {
+      versions?: Record<string, Record<string, unknown>>;
+    };
+    for (const [v, entry] of Object.entries(doc.versions ?? {})) {
+      const integrity = locked.get(`${name}@${v}`);
+      if (integrity !== undefined) {
+        entry.dist = { integrity };
+      }
+    }
+    out[name] = JSON.stringify(doc);
+  }
+  return out;
 }
 
 /** deadRegistryURL is the URL of a port nothing listens on. */

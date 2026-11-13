@@ -17,6 +17,7 @@ import { ContainerCPUs, ContainerMemoryMB } from "../toolset/toolset.ts";
 import { buildStepReason } from "./buildstep.ts";
 import { Classifier, type FileClass } from "./classify.ts";
 import {
+  type ComposeKeysNotFollowed,
   type ComposeNotUsed,
   type ComposeProblem,
   type ComposeService,
@@ -193,6 +194,10 @@ export class Project {
   // contributed nothing, by path, with the text of their Limitation
   // compose_files_not_used.
   composeFilesNotUsed: ComposeNotUsed[] = [];
+  // composeKeysNotFollowed lists the services (and files with a top-level
+  // `include`) whose keys `extends`, `env_file`, `profiles` and `include` the
+  // Run does not follow, for the Limitation compose_keys_not_followed.
+  composeKeysNotFollowed: ComposeKeysNotFollowed[] = [];
   // runKey stands for the Run that discovered the project. The views that
   // withTestFiles makes copy it, so they share what is kept per Run (the
   // target index of the checks folder), and another Run has another key.
@@ -324,6 +329,7 @@ function* discovering(root: string): Steps<Project> {
     proj.composeProblems,
     proj.serviceEnvironments,
     proj.composeFilesNotUsed,
+    proj.composeKeysNotFollowed,
   ] = readCompose(root);
   proj.dotEnv = readDotEnv(root, ".env");
   yield;

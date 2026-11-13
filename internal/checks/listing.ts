@@ -18,7 +18,8 @@ import {
   type ObjectShape,
   string,
 } from "../gocompat/json.ts";
-import { composeFilesNotUsed } from "../resultset/reason_codes.ts";
+import { newRedactor } from "../redact/redact.ts";
+import { composeLimitations } from "./compose_limitations.ts";
 import type { Applicability } from "../resultset/types.ts";
 import { ContextProject } from "../resultset/types.ts";
 import { shownImage } from "./shown_text.ts";
@@ -437,8 +438,8 @@ export function list(
     };
     if (c.kind === ContextProject) {
       // The compose files belong to the project, not to a package.
-      lc.limitations = proj.composeFilesNotUsed.map((n) => ({
-        reason_code: composeFilesNotUsed,
+      lc.limitations = composeLimitations(proj, newRedactor()).map((n) => ({
+        reason_code: n.reason_code,
         message: n.message,
       }));
     }

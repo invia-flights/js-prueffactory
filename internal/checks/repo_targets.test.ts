@@ -85,11 +85,17 @@ test("OpenAPI targets need a top-level openapi or swagger key", (t) => {
     "local.yaml": "openapi: 3.0.0\npaths:\n  /a:\n    $ref: './a.yaml'\n",
     "remote.json":
       '{"openapi":"3.0.0","paths":{"/a":{"$ref":"http://example.com/a.json"}}}',
-    // Go's (?m)^ starts a line only after "\n", and its \s has no \v.
+    // A carriage return ends a line in YAML, and the key is read from the
+    // parsed map (spec 19, ticket 17), not from a pattern. The \s of the $ref
+    // pattern has no \v and no NEL, as Go's.
     "cr.yaml": "x: 1\ropenapi: 3.0.0\n",
-    "vt.yaml": "openapi: 3\npaths:\n  $ref:\v'https://example.com/a.yaml'\n",
+    "vt.yaml":
+      "openapi: 3.0.0\npaths:\n  $ref:\v'https://example.com/a.yaml'\n",
     "nel.yaml":
-      "openapi: 3\npaths:\n  $ref:\u0085'https://example.com/a.yaml'\n",
+      "openapi: 3.0.0\npaths:\n  $ref:\u0085'https://example.com/a.yaml'\n",
+    // Spec 19, ticket 17: the key must hold a version.
+    "version-missing.yaml": "openapi: 3\n",
+    "config.yaml": "swagger:\n  enabled: true\n",
   });
   const got = Object.fromEntries(
     openAPITargets(proj).map((a) => [a.path, a.remoteRef]),
@@ -104,6 +110,7 @@ test("OpenAPI targets need a top-level openapi or swagger key", (t) => {
     "remote.yaml": true,
     "local.yaml": false,
     "remote.json": true,
+    "cr.yaml": false,
     "vt.yaml": false,
     "nel.yaml": false,
   });

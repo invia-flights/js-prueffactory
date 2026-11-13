@@ -1,0 +1,10 @@
+openapi: 3.0.3
+info:
+  title: Plain
+paths:
+  /x:
+    get:
+      operationId: getX
+      responses:
+        "200":
+          description: ok

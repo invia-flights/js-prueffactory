@@ -2,12 +2,19 @@ import { join as joinPath } from "node:path";
 
 import { clean } from "../gocompat/path.ts";
 import { detect, type Manager } from "../lockfile/detect.ts";
-import { maxProjectFileBytes, regularSize } from "../checks/readcap.ts";
+import {
+  maxProjectFileBytes,
+  readCapped,
+  regularSize,
+} from "../checks/readcap.ts";
+import { unsupportedLockfileVersion } from "../lockfile/lockfile.ts";
 import {
   lockfileNotRegular,
   lockfileTooLarge,
+  lockfileVersionUnsupported,
   managerSupport,
   manifestTooLarge,
+  type Unsupported,
 } from "../lockfile/load.ts";
 import { type Manifest, parseManifest } from "../lockfile/manifest.ts";
 import type { Package } from "./discovery.ts";
@@ -56,6 +63,12 @@ export function* readInstallInfo(
         pkg.lockfileUnsupported = lockfileNotRegular(d.npmLockfile);
       } else if (size > maxProjectFileBytes) {
         pkg.lockfileUnsupported = lockfileTooLarge;
+      } else {
+        pkg.lockfileUnsupported = unsupportedVersionOf(
+          root,
+          joinPath(pkg.path, d.npmLockfile),
+          d.npmLockfile,
+        );
       }
     }
     pkg.manager = d.manager;
@@ -112,6 +125,25 @@ export function* readInstallInfo(
     }
     yield;
   }
+}
+
+// unsupportedVersionOf is the Unsupported of a lockfile whose version is not
+// 2 or 3, or null. The lockfile Checks end unsupported with the same words,
+// so list-checks shows them before the Run. A lockfile that cannot be read
+// or whose version is not readable is the Run's to report.
+function unsupportedVersionOf(
+  root: string,
+  rel: string,
+  name: string,
+): Unsupported | null {
+  let data: Uint8Array;
+  try {
+    data = readCapped(root, rel, maxProjectFileBytes);
+  } catch {
+    return null;
+  }
+  const err = unsupportedLockfileVersion(data);
+  return err === null ? null : lockfileVersionUnsupported(name, err);
 }
 
 function workspaceName(rootPath: string): string {

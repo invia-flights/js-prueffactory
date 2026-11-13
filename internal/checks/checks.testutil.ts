@@ -15,7 +15,7 @@ export { tempDir };
 /** writeTree writes files (path -> content) below a new folder. */
 export function writeTree(
   t: TestContext,
-  files: Record<string, string>,
+  files: Record<string, string | Uint8Array>,
 ): string {
   const root = tempDir(t);
   writeFiles(root, files);
@@ -23,7 +23,10 @@ export function writeTree(
 }
 
 /** tree writes files below a new folder and discovers it. */
-export function tree(t: TestContext, files: Record<string, string>): Project {
+export function tree(
+  t: TestContext,
+  files: Record<string, string | Uint8Array>,
+): Project {
   return discover(writeTree(t, files));
 }
 

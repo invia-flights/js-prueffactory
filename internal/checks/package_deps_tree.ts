@@ -41,7 +41,8 @@ export const depsTreeID = "deps.tree";
 /**
  * depsTree runs `npm ls --all --json` on the dependencies package.install
  * put into the Working copy. Missing, invalid and extraneous packages and
- * peer conflicts become warnings. It is the first Check that needs the
+ * peer problems npm 6 words as such become warnings, each under the rule of
+ * npm's own problem word. It is the first Check that needs the
  * installed dependencies, and it shows how: it lists package.install as a
  * prerequisite.
  */
@@ -216,12 +217,29 @@ export function parseNPMLs(
   return problems;
 }
 
+/**
+ * treeRule files a problem line under the word npm put in front of it, the
+ * text before the first colon. npm ls writes `missing`, `invalid` and
+ * `extraneous` and marks a peer problem nowhere (a missing peer dependency is
+ * a `missing` line, a conflicting one an `invalid` line, with the same fields
+ * as any other dependency), so a package name never decides. `peer dep
+ * missing` is the word of npm 6, kept as the only peer word. A line with any
+ * other word is a problem that has no rule of its own.
+ */
 function treeRule(problem: string): string {
-  if (problem.includes("peer")) return "deps-peer-conflict";
-  if (problem.startsWith("missing:")) return "deps-missing";
-  if (problem.startsWith("invalid:")) return "deps-invalid";
-  if (problem.startsWith("extraneous:")) return "deps-extraneous";
-  return "deps-problem";
+  const word = problem.slice(0, Math.max(problem.indexOf(":"), 0));
+  switch (word) {
+    case "missing":
+      return "deps-missing";
+    case "invalid":
+      return "deps-invalid";
+    case "extraneous":
+      return "deps-extraneous";
+    case "peer dep missing":
+      return "deps-peer-conflict";
+    default:
+      return "deps-problem";
+  }
 }
 
 const treeTitles = new Map([
