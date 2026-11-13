@@ -1,0 +1,5 @@
+{
+  "spec": ["test/**/*.test.js"],
+  "dry-run": true,
+  "exit": true
+}

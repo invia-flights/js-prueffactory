@@ -138,6 +138,11 @@ export class SuiteEvents {
    */
   projectBail = false;
   /**
+   * projectDryRun is true when the project's own configuration sets Mocha's
+   * dry-run, which the run switches off.
+   */
+  projectDryRun = false;
+  /**
    * partial says why the reporter could not announce every test, such as
    * "parallel", or is empty. Counts of found, never-run and focused tests
    * are lower bounds then.
@@ -253,6 +258,7 @@ export interface EventLine {
   scope: string;
   scopePath: string[];
   bail: boolean;
+  dryRun: boolean;
   reason: string;
   text: string;
   resources: string[] | null;
@@ -294,6 +300,7 @@ const eventLineSchema: Schema = {
     { name: "scope", schema: { kind: "string" } },
     { name: "scopePath", schema: strings },
     { name: "bail", schema: { kind: "bool" } },
+    { name: "dryRun", schema: { kind: "bool" } },
     { name: "reason", schema: { kind: "string" } },
     { name: "text", schema: { kind: "string" } },
     { name: "resources", schema: { kind: "pointer", elem: strings } },
@@ -326,6 +333,7 @@ function decodeLine(line: Uint8Array): EventLine | null {
     scope: v.scope as string,
     scopePath: items(v.scopePath),
     bail: v.bail as boolean,
+    dryRun: v.dryRun as boolean,
     reason: v.reason as string,
     text: v.text as string,
     resources: v.resources === null ? null : items(v.resources),
@@ -518,6 +526,7 @@ export class EventReader {
     switch (l.ev) {
       case "config":
         ev.projectBail = l.bail;
+        ev.projectDryRun = l.dryRun;
         break;
       case "partial":
         ev.partial = l.reason;
