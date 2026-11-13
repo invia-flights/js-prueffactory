@@ -29,6 +29,7 @@ import {
   mochaBin,
   testsExisting,
   testsExistingID,
+  mochaKnowsDryRun,
   planMochaArgs,
   supportedMochaVersion,
 } from "./tests_existing.ts";
@@ -56,6 +57,7 @@ test("a Mocha run keeps the project's arguments and adds our reporter and --no-b
     "--reporter",
     "/jspf/mocha-reporter.js",
     "--no-bail",
+    "--no-dry-run",
   ]);
   assert.deepEqual(p.overrides, [], "nothing of the project's was replaced");
   // A single test is re-run with the project's options and no test files.
@@ -94,10 +96,57 @@ describe("a Mocha run replaces the project's reporter and bail and says so", () 
     test(name, () => {
       const p = planMochaArgs(args, "/r.js");
       assert.deepEqual(p.overrides, want);
-      assert.deepEqual(p.args, ["test/", "--reporter", "/r.js", "--no-bail"]);
+      assert.deepEqual(p.args, [
+        "test/",
+        "--reporter",
+        "/r.js",
+        "--no-bail",
+        "--no-dry-run",
+      ]);
       assert.deepEqual(p.nativeOptions, []);
     });
   }
+});
+
+describe("a Mocha run takes the project's dry-run out of the command and switches it off", () => {
+  for (const [name, args, dryRun] of [
+    ["--dry-run", ["--dry-run", "test/"], true],
+    ["camel case", ["--dryRun", "test/"], true],
+    ["--dry-run=true", ["--dry-run=true", "test/"], true],
+    ["--dry-run=false", ["--dry-run=false", "test/"], false],
+    ["--no-dry-run", ["--no-dry-run", "test/"], false],
+    ["no dry-run option", ["test/"], false],
+  ] as const) {
+    test(name, () => {
+      const p = planMochaArgs(args, "/r.js");
+      assert.deepEqual(p.args, [
+        "test/",
+        "--reporter",
+        "/r.js",
+        "--no-bail",
+        "--no-dry-run",
+      ]);
+      assert.equal(p.dryRun, dryRun);
+      assert.deepEqual(p.overrides, [], "its Limitation has fixed text");
+      assert.deepEqual(p.nativeOptions, []);
+    });
+  }
+
+  test("a Mocha that does not know the option gets no extra argument", () => {
+    const p = planMochaArgs(["test/"], "/r.js", mochaKnowsDryRun("8.4.0"));
+    assert.deepEqual(p.args, ["test/", "--reporter", "/r.js", "--no-bail"]);
+  });
+
+  test("Mocha knows dry-run from version 9.0.0", () => {
+    for (const [v, want] of [
+      ["8.4.0", false],
+      ["9.0.0", true],
+      ["12.0.3", true],
+      ["next", true],
+    ] as const) {
+      assert.equal(mochaKnowsDryRun(v), want, v);
+    }
+  });
 });
 
 test("Mocha versions nine to twelve are supported", () => {

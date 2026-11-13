@@ -6,16 +6,38 @@ import type { SuiteEvents } from "./test_events.ts";
 const testsExistingID = "tests.existing";
 
 /**
+ * dryRunLimitation is the Limitation for Mocha's dry-run, which the project
+ * set in its test command or its configuration and the run switched off.
+ * The text is the same for both, so that a Suite that has both lists it once.
+ */
+export function dryRunLimitation(input: Input): Limitation {
+  return {
+    reason_code: "test_command_override",
+    message:
+      "The project sets Mocha's dry-run, which reports every test as passed without running it. It is switched off, so that the results are real.",
+    check_id: testsExistingID,
+    path: input.manifestPath(),
+  };
+}
+
+/**
  * eventLimitations are the Limitations a suite's events add to the Report:
- * the project's own bail setting that the run switched off, and the counts
+ * the project's own bail and dry-run settings that the run switched off, and the counts
  * the reporter could not see in full. The project's command line is known
  * before the run, so its overrides are listed by commandOverrides; what a
  * configuration file sets is only known to Mocha itself, and arrives as an
  * event.
  */
-export function eventLimitations(input: Input, ev: SuiteEvents): Limitation[] {
+export function eventLimitations(
+  input: Input,
+  ev: SuiteEvents,
+  dryRunListed = false,
+): Limitation[] {
   const manifest = input.manifestPath();
   const out: Limitation[] = [];
+  if (ev.projectDryRun && !dryRunListed) {
+    out.push(dryRunLimitation(input));
+  }
   if (ev.projectBail) {
     out.push({
       reason_code: "test_command_override",

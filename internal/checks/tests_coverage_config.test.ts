@@ -209,3 +209,30 @@ test("the config document is Go's: keys in sorted order, one line", () => {
     "tempDirectory",
   ]);
 });
+
+// Spec 17, ticket 01 (T9): c8 passes the exit code of the runner through, and
+// only when it checks coverage does it fail a run of its own. The tool's
+// configuration never sets a check or a threshold, so that c8 cannot make a
+// green run exit non-zero.
+test("neither c8 configuration sets a coverage check or a threshold", () => {
+  const pkg = new Package(".");
+  const proj = projectOf(pkg);
+  for (const [name, buffer] of [
+    ["the report", coverageConfig(proj, pkg)],
+    ["the suite", suiteCoverageConfig(proj, pkg)],
+  ] as const) {
+    const doc = JSON.parse(buffer.toString("utf8")) as Record<string, unknown>;
+    for (const key of [
+      "check-coverage",
+      "checkCoverage",
+      "lines",
+      "functions",
+      "branches",
+      "statements",
+      "per-file",
+      "perFile",
+    ]) {
+      assert.ok(!(key in doc), `${name} config sets ${key}`);
+    }
+  }
+});

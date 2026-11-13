@@ -1,30 +1,41 @@
 // What the Mocha and the node:test run of tests.existing have in common
 // (Go: tests_existing_suite.go): the container that runs the suite with our
 // reporter, and the way the run ended.
-import type { Suite } from "../discovery/discovery.ts";
+import { RunnerMocha, type Suite } from "../discovery/discovery.ts";
 import type { ContainerResult, ContainerSpec } from "../docker/driver.ts";
 import { sortStrings } from "../gocompat/strings.ts";
+import { newFingerprint } from "../resultset/fingerprint.ts";
 import { quote } from "../resultset/quote.ts";
 import {
+  ConfidenceConfirmed,
   type Finding,
+  KindDefect,
   type Limitation,
+  SeverityError,
   StatusCompleted,
   StatusPartial,
 } from "../resultset/types.ts";
+import { newFinding } from "../resultset/zero.ts";
 import { ContainerMemoryMB } from "../toolset/toolset.ts";
 import { failedToRun } from "./helper_result.ts";
-import type { Input, Result } from "./input.ts";
+import { type Input, type Result, untrusted } from "./input.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { addWarningsEnv, recordSuiteRun } from "./runtime_warnings.ts";
 import { startServices } from "./services.ts";
+import { type Judgement, judge } from "./test_agreement.ts";
 import type { SuiteEvents } from "./test_events.ts";
 import { sourceSpecLimitations } from "./test_files_probe.ts";
 import { eventGapLimitations, eventGapText } from "./test_visibility.ts";
-import { suiteResults, testFileUnknownLimitation } from "./test_report.ts";
+import {
+  runnerName,
+  suiteResults,
+  testFileUnknownLimitation,
+} from "./test_report.ts";
 import { addCoverage } from "./tests_coverage.ts";
 import {
   eventsFile,
   eventsMount,
+  outputText,
   readEvents,
   testsExistingID,
 } from "./tests_existing.ts";
@@ -141,7 +152,13 @@ export async function launchSuite(
     }
     appendAll(limitations, eventGapLimitations(input, ev));
     appendAll(limitations, sourceSpecLimitations(input, ev));
-    const sr = suiteResults(input, ev, l.native);
+    // A run whose failure the events do not hold (the agreement rule) leaves
+    // its tests without a result for that reason, not for a filter's.
+    const lostExit =
+      c !== null && judgeSuite(input, ev, c) === "results_lost"
+        ? c.exitCode
+        : null;
+    const sr = suiteResults(input, ev, l.native, lostExit);
     appendAll(
       limitations,
       testFileUnknownLimitation(input, sr.testsWithoutFile),
@@ -185,10 +202,15 @@ export interface SuiteEnd {
 }
 
 /**
- * finishSuite adds the command log and sets the status of a finished run: a
- * run that ended its events is completed, an out-of-memory run is partial,
- * a run with no events is a tool error, and a run that stopped is a
- * Finding.
+ * finishSuite adds the command log and sets the status of a finished run.
+ * The events and the end of the process have to agree (test_agreement.ts): a
+ * run that ended its events is completed, unless the process exited by
+ * itself with a failure code and no failure was recorded, which makes it
+ * partial with the Gate test-failures-not-recorded. A run that started and
+ * did not end is a Gate Finding, unless the process ended itself with exit
+ * code 0 after every announced test had passed, which is completed with a
+ * Limitation. An out-of-memory run is partial, and a run with no events is a
+ * tool error.
  */
 export function finishSuite(
   input: Input,
@@ -202,7 +224,24 @@ export function finishSuite(
     commandLogArtifact(input.redactor, logPath, res.command ?? [], c),
   );
   res.status = StatusCompleted;
+  const verdict = judgeSuite(input, ev, c);
+  if (verdict === "results_lost") {
+    res.status = StatusPartial;
+    res.reasonCode = "test_results_incomplete";
+    res.reason = `the test process of Suite ${suiteName(input)} exited with code ${String(c.exitCode)} after the run ended, but no failing test was recorded, so the results of the run are incomplete`;
+    (res.findings ??= []).push(resultsLostFinding(input, c));
+    return;
+  }
   if (ev.ended && !ev.incomplete) {
+    return;
+  }
+  if (verdict === "exited_early") {
+    (res.limitations ??= []).push({
+      reason_code: "test_process_exited_early",
+      message: `The test process of Suite ${suiteName(input)} ended itself with exit code 0 before the runner finished. Every announced test had passed. Open resources are not known for this run.`,
+      check_id: testsExistingID,
+      path: input.manifestPath(),
+    });
     return;
   }
   if (ev.incomplete) {
@@ -244,6 +283,51 @@ export function finishSuite(
   } else {
     (res.findings ??= []).push(end.aborted());
   }
+}
+
+/** judgeSuite applies the agreement rule to the run of the Suite the Input is bound to. */
+function judgeSuite(
+  input: Input,
+  ev: SuiteEvents,
+  c: ContainerResult,
+): Judgement {
+  return judge(ev, c, input.suite()?.runner === RunnerMocha);
+}
+
+/** suiteName is the name of the Suite the Input is bound to, as a code span. */
+function suiteName(input: Input): string {
+  const s = input.suite();
+  return quote(s?.origin ?? "");
+}
+
+/**
+ * resultsLostFinding is the Gate Finding of a run whose runner knows of a
+ * failure that the events do not hold: the process exited by itself with a
+ * non-zero code after the end event, with no failure recorded. Its texts are
+ * fixed, apart from the exit code; Evidence is the tail of the command log,
+ * and the location is the package's manifest.
+ */
+function resultsLostFinding(input: Input, c: ContainerResult): Finding {
+  const rule = "test-failures-not-recorded";
+  const manifest = input.manifestPath();
+  return newFinding({
+    check_id: testsExistingID,
+    context_id: input.context.id,
+    rule_id: rule,
+    fingerprint: newFingerprint(testsExistingID, rule, manifest, ""),
+    kind: KindDefect,
+    severity: SeverityError,
+    confidence: ConfidenceConfirmed,
+    gate: true,
+    title: "The test run failed, but no failing test was recorded",
+    message: `The test process exited with code ${String(c.exitCode)} after the runner reported the end of the run, but no failing test, hook or test file was recorded, so results were lost, for example because test code replaced the file system or the process crashed after the last test. The tests that have a result are counted, and the Suite does not count as passed.`,
+    locations: [input.location("primary", manifest, 0, 0)],
+    evidence: [
+      untrusted("tool_output", outputText(input, c), runnerName(input)),
+    ],
+    reproduction: input.reproduction(testsExistingID),
+    limitations: [],
+  });
 }
 
 /**
