@@ -164,11 +164,12 @@ const probeAnswer =
 
 test("package.install: a secret across the cut of a failed script and of its output is gone from the Finding and its Evidence", async (t) => {
   const original = project(t, "failing-install-script");
+  // The script's output comes before npm's closing block, as npm writes it.
   const lines = [
+    across("script output: ", 2000),
     "npm error code ELIFECYCLE",
     "npm error command failed",
     `npm error command sh -c ${acrossFromStart("node build.js ", 200)}`,
-    across("script output: ", 2000),
     "npm error Lifecycle script `preinstall` failed",
   ];
 
