@@ -18,7 +18,10 @@ import {
   type ObjectShape,
   string,
 } from "../gocompat/json.ts";
+import { composeFilesNotUsed } from "../resultset/reason_codes.ts";
 import type { Applicability } from "../resultset/types.ts";
+import { ContextProject } from "../resultset/types.ts";
+import { shownImage } from "./shown_text.ts";
 import {
   CatalogVersion,
   type Entry,
@@ -64,8 +67,19 @@ export interface Listing {
 /** ListedService is one compose service of the Listing. */
 export interface ListedService {
   name: string;
-  /** file is the first compose file that names the service. */
+  /**
+   * file is the compose file whose definition the Run uses: the one that names
+   * the image, else the one that defines the service.
+   */
   file: string;
+  /**
+   * also_defined_in lists the other compose files of the project root that
+   * name the service, sorted. Only the base file and its override file decide;
+   * the others change nothing about it.
+   */
+  also_defined_in: string[];
+  /** declared_image is the image as the deciding file names it. */
+  declared_image: string;
   /** family is the test Service family, or "" for a service that is none. */
   family: string;
   /** started says whether the Run starts it for the Suites. */
@@ -141,9 +155,10 @@ export interface ListedContext {
   tests: ListedTests | null;
   /**
    * limitations are the gaps Discovery found in what it read for a package
-   * Context, such as test file patterns it did not expand. Empty for the
-   * project Context and for a package without a gap. The Report lists the
-   * same Limitations.
+   * Context, such as test file patterns it did not expand. The project
+   * Context has the compose_files_not_used Limitations of the compose files
+   * that contributed nothing. Empty for a package without a gap. The Report
+   * lists the same Limitations.
    */
   limitations: ListedLimitation[];
 }
@@ -350,6 +365,8 @@ export const ListingShape: ObjectShape = object<Listing>([
       object<ListedService>([
         ["name", string],
         ["file", string],
+        ["also_defined_in", strings],
+        ["declared_image", string],
         ["family", string],
         ["started", bool],
         ["reason", string],
@@ -418,6 +435,13 @@ export function list(
         message: x.message,
       })),
     };
+    if (c.kind === ContextProject) {
+      // The compose files belong to the project, not to a package.
+      lc.limitations = proj.composeFilesNotUsed.map((n) => ({
+        reason_code: composeFilesNotUsed,
+        message: n.message,
+      }));
+    }
     if (c.node !== null) {
       lc.node = {
         version: c.node.version,
@@ -478,7 +502,9 @@ function listedServices(proj: Project): ListedService[] {
     const c = classes.get(s.name);
     return {
       name: s.name,
-      file: s.definedIn,
+      file: s.decidedBy,
+      also_defined_in: [...s.alsoDefinedIn],
+      declared_image: shownImage(s.declared),
       family: s.family,
       started: startable(s),
       reason: s.notStarted?.reason ?? "",
