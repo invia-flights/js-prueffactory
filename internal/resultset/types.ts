@@ -773,6 +773,12 @@ export interface Redaction {
   applied: boolean;
   count: number;
   reason: string | null;
+  /**
+   * unread_values counts the values the secret scan flagged and the tool
+   * could not read, so it did not redact them. Above 0, the Report may
+   * still hold them.
+   */
+  unread_values: number;
 }
 
 // Shapes: the JSON fields of each type in Go's declaration order, with the
@@ -1220,6 +1226,7 @@ export const RedactionShape = object<Redaction>([
   ["applied", bool],
   ["count", number],
   ["reason", nullable(string)],
+  ["unread_values", number],
 ]);
 
 export const ReportCompletenessShape = object<ReportCompleteness>([

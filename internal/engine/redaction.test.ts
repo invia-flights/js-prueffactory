@@ -42,6 +42,7 @@ import {
   ErrInterruptedDuringRedaction,
   explainInvalid,
   redactionOutcome,
+  valuesNotRedactedLimitation,
   redactSet,
   takeSecretScan,
 } from "./redaction.ts";
@@ -105,21 +106,29 @@ test("redaction outcome", () => {
   // Go: TestRedactionOutcome, TestAnIncompleteRedactionReasonNamesTheRule
   assert.deepEqual(
     redactionOutcome(
-      { seen: true, status: StatusCompleted, reason: "" },
+      { seen: true, status: StatusCompleted, reason: "", unread: 0 },
       "",
       3,
     ),
-    { applied: true, count: 3, reason: null },
+    { applied: true, count: 3, reason: null, unread_values: 0 },
+  );
+  assert.deepEqual(
+    redactionOutcome(
+      { seen: true, status: StatusCompleted, reason: "", unread: 2 },
+      "",
+      3,
+    ),
+    { applied: true, count: 3, reason: null, unread_values: 2 },
   );
   const failed = redactionOutcome(
-    { seen: true, status: StatusToolError, reason: "" },
+    { seen: true, status: StatusToolError, reason: "", unread: 0 },
     "gitleaks exited with 1",
     1,
   );
   assert.ok(!failed.applied && failed.count === 1);
   assert.match(failed.reason ?? "", /tool_error.*gitleaks exited with 1/);
   const none = redactionOutcome(
-    { seen: false, status: StatusNotStarted, reason: "" },
+    { seen: false, status: StatusNotStarted, reason: "", unread: 0 },
     "",
     0,
   );
@@ -409,5 +418,20 @@ test("an interrupt during the walk of the env files ends the Run before it start
   await assert.rejects(
     collectEnvFileSecrets(r, ac.signal),
     (err) => err === ErrInterruptedBeforeTheRun,
+  );
+});
+
+test("values the tool could not read are one Limitation with their count", () => {
+  assert.equal(valuesNotRedactedLimitation(0), null);
+  const one = valuesNotRedactedLimitation(1);
+  assert.ok(one);
+  assert.equal(one.reason_code, "secret_values_not_redacted");
+  assert.match(
+    one.message,
+    /^1 value that the secret scan flagged could not be read, so it is not redacted\./,
+  );
+  assert.match(
+    valuesNotRedactedLimitation(3)?.message ?? "",
+    /^3 values that the secret scan flagged could not be read, so they are not redacted\./,
   );
 });

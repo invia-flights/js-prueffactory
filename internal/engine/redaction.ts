@@ -30,6 +30,8 @@ export interface SecretScan {
   seen: boolean;
   status: ExecStatus;
   reason: string;
+  /** unread is how many values the scan flagged and the tool could not read. */
+  unread: number;
 }
 
 /**
@@ -47,6 +49,7 @@ export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
     seen: true,
     status: res.exec.status,
     reason: res.exec.reason ?? "",
+    unread: res.unreadValues,
   };
   r.redactor.addAllFrom(gitleaksSource, res.redact);
   if (!res.p.prerequisite) {
@@ -127,6 +130,27 @@ export function envFilesNotReadLimitation(count: number): Limitation | null {
   return {
     reason_code: "env_files_not_read",
     message: `${files} not read, so secret-looking values in ${count === 1 ? "it" : "them"} may be readable in the Report. The tool reads at most ${String(MaxEnvFiles)} env files of at most 1 MiB each (a file named .env, .env.<name> or <name>.env, at any depth outside node_modules and .git) and skips one it cannot open.`,
+    check_id: null,
+    path: null,
+  };
+}
+
+/**
+ * valuesNotRedactedLimitation tells the reader how many values the secret
+ * scan flagged that the tool could not read, so that it did not redact them,
+ * or returns null when there are none.
+ */
+export function valuesNotRedactedLimitation(unread: number): Limitation | null {
+  if (unread === 0) {
+    return null;
+  }
+  const values =
+    unread === 1
+      ? "1 value that the secret scan flagged"
+      : `${String(unread)} values that the secret scan flagged`;
+  return {
+    reason_code: "secret_values_not_redacted",
+    message: `${values} could not be read, so ${unread === 1 ? "it is" : "they are"} not redacted. Check the Report for ${unread === 1 ? "it" : "them"} before you share it. The Findings of security.secrets say which matches these are, and report_completeness.redaction.unread_values holds the count.`,
     check_id: null,
     path: null,
   };
@@ -213,6 +237,7 @@ export async function redactSet(
   for (const l of [
     envFilesNotReadLimitation(r.envFilesNotRead),
     envRuleLimitation(r.env.left, r.env.cappedValues),
+    valuesNotRedactedLimitation(r.scan.unread),
   ]) {
     if (l !== null) {
       s.limitations.push(l);
@@ -252,8 +277,9 @@ export function redactionOutcome(
   redactedReason: string,
   count: number,
 ): Redaction {
+  const unread_values = scan.unread;
   if (scan.seen && scan.status === StatusCompleted) {
-    return { applied: true, count, reason: null };
+    return { applied: true, count, reason: null, unread_values };
   }
   let reason: string;
   if (!scan.seen) {
@@ -265,5 +291,5 @@ export function redactionOutcome(
       reason += ": " + redactedReason;
     }
   }
-  return { applied: false, count, reason };
+  return { applied: false, count, reason, unread_values };
 }

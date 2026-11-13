@@ -236,7 +236,12 @@ export function handMade(): Set {
       all_findings_included: true,
       truncated_evidence_items: 0,
       missing_artifacts: [],
-      redaction: { applied: false, count: 0, reason: "secrets scan not run" },
+      redaction: {
+        applied: false,
+        count: 0,
+        reason: "secrets scan not run",
+        unread_values: 0,
+      },
       trusted_text_repaired: 0,
     },
   });

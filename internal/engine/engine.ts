@@ -193,7 +193,12 @@ export class RunState {
    * without being selected.
    */
   readonly redactor: Redactor = newRedactor();
-  scan: SecretScan = { seen: false, status: "not_started", reason: "" };
+  scan: SecretScan = {
+    seen: false,
+    status: "not_started",
+    reason: "",
+    unread: 0,
+  };
   /** env registers the values of env files and Service environments, and knows which variables stayed readable. */
   readonly env: EnvRegistry = new EnvRegistry(this.redactor);
   /** envFilesNotRead counts the env files over the size cap, beyond the file cap or unreadable. */

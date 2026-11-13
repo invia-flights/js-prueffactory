@@ -451,7 +451,7 @@ export function redacted(): Set {
   redactor.addFrom("gitleaks (security.secrets)", secret);
   const count = redactor.apply(s);
   s.report_completeness.redaction = redactionOutcome(
-    { seen: true, status: StatusCompleted, reason: "" },
+    { seen: true, status: StatusCompleted, reason: "", unread: 0 },
     "",
     count,
   );

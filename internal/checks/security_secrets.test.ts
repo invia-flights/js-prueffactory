@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import { PassThrough, type Writable } from "node:stream";
 import { buffer } from "node:stream/consumers";
@@ -14,9 +14,11 @@ import { lookup } from "./catalog.ts";
 import { implementation } from "./check.ts";
 import { tempDir, writeTree } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
+import { Turns } from "./turns.ts";
 import {
   copyTarWithout,
   interpretGitleaks,
+  maxMatchBytes,
   secretValues,
   snapshotRel,
 } from "./security_secrets.ts";
@@ -68,7 +70,7 @@ function leak(
   });
 }
 
-test("secrets are read from the Snapshot by file and position", (t) => {
+test("secrets are read from the Snapshot by file and position", async (t) => {
   // Go: TestSecretsAreReadFromTheSnapshotByFileAndPosition
   const dir = writeTree(t, {
     "src/config.js": `// made up\nconst token = "${patLine2}";\n`,
@@ -76,7 +78,7 @@ test("secrets are read from the Snapshot by file and position", (t) => {
     "deploy/key.pem": privateKey + "\ntrailing\n",
     "cfg.yml": `password = "${passwordV}"\napi_key: "${apiKeyV}"\n`,
   });
-  const [findings, values] = interpretGitleaks(
+  const [findings, values] = await interpretGitleaks(
     report(
       leak("github-pat", "src/config.js", 2, 17, 2, 56),
       // The Stripe match ends with the closing quote.
@@ -129,13 +131,13 @@ test("secrets are read from the Snapshot by file and position", (t) => {
   }
 });
 
-test("columns count code points in the Report", (t) => {
+test("columns count code points in the Report", async (t) => {
   // Go: TestColumnsCountCodePointsInTheReport
   const line = `// héllo wörld "${patLine2}"\n`;
   const dir = writeTree(t, { "a.js": "x\n" + line });
   const start = Buffer.from(line).indexOf(patLine2) + 1 + 1; // 1-based, and +1 for a later line
   const end = start + patLine2.length - 1;
-  const [findings, values] = interpretGitleaks(
+  const [findings, values] = await interpretGitleaks(
     report(leak("github-pat", "a.js", 2, start, 2, end)),
     inputAt(dir),
   );
@@ -144,12 +146,12 @@ test("columns count code points in the Report", (t) => {
   assert.equal(findings[0]?.locations[0]?.start?.column, 17);
 });
 
-test("Findings of one rule in one file keep distinct fingerprints", (t) => {
+test("Findings of one rule in one file keep distinct fingerprints", async (t) => {
   // Go: TestFindingsOfOneRuleInOneFileKeepDistinctFingerprints
   const dir = writeTree(t, {
     "a.js": `x\nconst a = "${patLine2}"\nconst b = "${patLine2}"\n`,
   });
-  const [findings] = interpretGitleaks(
+  const [findings] = await interpretGitleaks(
     report(
       leak("github-pat", "a.js", 2, 13, 2, 52),
       leak("github-pat", "a.js", 3, 13, 3, 52),
@@ -163,36 +165,95 @@ test("Findings of one rule in one file keep distinct fingerprints", (t) => {
   );
 });
 
-test("an unreadable file still gives a Finding but no value", (t) => {
-  // Go: TestUnreadableFileStillGivesAFindingButNoValue
-  const [findings, values] = interpretGitleaks(
-    report(leak("github-pat", "gone.js", 1, 1, 1, 10)),
-    inputAt(tempDir(t)),
+test("a value the tool cannot read is counted and its Finding says it is not redacted", async (t) => {
+  // Go: TestUnreadableFileStillGivesAFindingButNoValue, with the honest message
+  const outside = writeTree(t, { "secret.txt": "k = " + patLine2 + "\n" });
+  const dir = writeTree(t, {
+    "short.txt": "k = abcdefgh12\n",
+    "two\nlines.txt": "ignored\n",
+    "big.txt": "k = " + "y".repeat(maxMatchBytes + 8) + "\n",
+  });
+  symlinkSync(outside + "/secret.txt", dir + "/link.txt");
+  const [findings, values, unread] = await interpretGitleaks(
+    report(
+      leak("github-pat", "gone.js", 1, 1, 1, 10),
+      leak("github-pat", "short.txt", 1, 5, 1, 400),
+      leak("github-pat", "short.txt", 3, 1, 3, 5),
+      leak("github-pat", "link.txt", 1, 5, 1, 44),
+      leak("github-pat", "big.txt", 1, 5, 1, 4 + maxMatchBytes + 8),
+      leak("github-pat", "short.txt", 1, 5, 1, 14),
+    ),
+    inputAt(dir),
   );
-  assert.equal(findings.length, 1);
-  assert.deepEqual(values, []);
+  assert.equal(findings.length, 6);
+  assert.deepEqual(values, ["abcdefgh12"]);
+  assert.equal(unread, 5);
   assert.equal(findings[0]?.locations[0]?.file_sha256, null);
+  for (const [i, f] of findings.entries()) {
+    assert.equal(
+      f.message.includes(
+        "The tool could not read this value, so it is not redacted. Check the Report for it before you share it.",
+      ),
+      i !== 5,
+      f.message,
+    );
+    assert.equal(f.message.includes("is redacted everywhere"), i === 5);
+  }
 });
 
-test("an empty report has no Findings, garbage is an error", (t) => {
+test("a file of several chunks is read by its line spans and its columns count code points", async (t) => {
+  // The lines before the match are longer than one chunk of the stream, and
+  // the first match comes after a multi-byte character.
+  const filler = "z".repeat(1000) + "\n";
+  const head = filler.repeat(3000); // about 3 MB
+  const line = `é = "${patLine2}"; // ${stripeKey}\n`;
+  const dir = writeTree(t, { "a.txt": head + line + head });
+  const row = 3001;
+  const at = Buffer.from(line).indexOf(patLine2);
+  const atStripe = Buffer.from(line).indexOf(stripeKey);
+  const [findings, values, unread] = await interpretGitleaks(
+    report(
+      leak("github-pat", "a.txt", row, at + 2, row, at + patLine2.length + 1),
+      leak(
+        "stripe-access-token",
+        "a.txt",
+        row,
+        atStripe + 2,
+        row,
+        atStripe + stripeKey.length + 1,
+      ),
+    ),
+    inputAt(dir),
+  );
+  assert.deepEqual(values, [patLine2, stripeKey]);
+  assert.equal(unread, 0);
+  const loc = findings[0]?.locations[0];
+  assert.deepEqual(loc?.start, { line: row, column: 6 });
+  assert.deepEqual(loc.end, {
+    line: row,
+    column: 6 + patLine2.length,
+  });
+});
+
+test("an empty report has no Findings, garbage is an error", async (t) => {
   // Go: TestAnEmptyReportHasNoFindings
   for (const out of ["", "[]", " null\n"]) {
-    assert.deepEqual(interpretGitleaks(Buffer.from(out), inputAt(tempDir(t))), [
-      [],
-      [],
-    ]);
+    assert.deepEqual(
+      await interpretGitleaks(Buffer.from(out), inputAt(tempDir(t))),
+      [[], [], 0],
+    );
   }
-  assert.throws(() =>
+  await assert.rejects(
     interpretGitleaks(Buffer.from("not json"), inputAt(tempDir(t))),
   );
 });
 
-test("paths outside the Snapshot are not read", (t) => {
+test("paths outside the Snapshot are not read", async (t) => {
   // Go: TestPathsOutsideTheSnapshotAreNotRead
   const outside = writeTree(t, { "secret.txt": "sensitive-value-123" });
   const snap = tempDir(t);
   const rel = relative(snap, outside + "/secret.txt");
-  const [, values] = interpretGitleaks(
+  const [, values] = await interpretGitleaks(
     report(
       leak("x", "../" + rel, 1, 1, 1, 19),
       leak("x", "/etc/passwd", 1, 1, 1, 5),
@@ -205,7 +266,7 @@ test("paths outside the Snapshot are not read", (t) => {
   assert.equal(snapshotRel("/snapshot/a/./b.js"), "a/b.js");
 });
 
-test("a match that is not UTF-8 gives its value as bytes", (t) => {
+test("a match that is not UTF-8 gives its value as bytes", async (t) => {
   // Go keeps such a value in a string; the port keeps its bytes, which the
   // Redactor replaces in artifacts and in the decoded texts.
   const dir = tempDir(t);
@@ -218,11 +279,24 @@ test("a match that is not UTF-8 gives its value as bytes", (t) => {
     dir + "/a.txt",
     Buffer.concat([Buffer.from('k = "'), secret, Buffer.from('"\n')]),
   );
-  const [, values] = interpretGitleaks(
+  const [, values] = await interpretGitleaks(
     report(leak("generic-api-key", "a.txt", 1, 6, 1, 6 + secret.length - 1)),
     inputAt(dir),
   );
   assert.ok(values.some((v) => typeof v !== "string" && secret.equals(v)));
+});
+
+test("a scan whose signal has ended stops instead of reading the files", async (t) => {
+  const dir = writeTree(t, { "a.js": `x = "${patLine2}"\n` });
+  const ended = new AbortController();
+  ended.abort();
+  await assert.rejects(
+    interpretGitleaks(
+      report(leak("github-pat", "a.js", 1, 6, 1, 45)),
+      inputAt(dir),
+      new Turns(ended.signal),
+    ),
+  );
 });
 
 test("secretValues derives the whole match and the value-like words of it", () => {
@@ -234,6 +308,29 @@ test("secretValues derives the whole match and the value-like words of it", () =
     passwordV,
   ]);
   assert.deepEqual(words("'  '"), []);
+});
+
+test("the name of a secret is no value, a long word that is not the left side of an assignment is", () => {
+  const words = (s: string) =>
+    secretValues(Buffer.from(s)).map((b) => b.toString());
+  const value = "whsec_9fK3mQx7TzLw2VbN8sYcR4dJhP6aEuG1oXiA";
+  for (const name of ["STRIPE_WEBHOOK_SECRET", "aws_secret_access_key"]) {
+    assert.deepEqual(words(`${name}=${value}`), [`${name}=${value}`, value]);
+    assert.deepEqual(words(`${name} = "${value}"`), [
+      `${name} = "${value}`,
+      value,
+    ]);
+    assert.deepEqual(words(`"${name}": "${value}"`), [
+      `${name}": "${value}`,
+      value,
+    ]);
+    assert.deepEqual(words(`${name}: ${value}`), [`${name}: ${value}`, value]);
+  }
+  // A long word that is no left side of an assignment is registered too.
+  const host = "hooks.example.test/aaaaaaaaaaaaaaaaaaaaaaaa";
+  const got = words(`curl ${host} --data ${value}`);
+  assert.ok(got.includes(host));
+  assert.ok(got.includes(value));
 });
 
 // --- the scan's own copy of the Snapshot ---

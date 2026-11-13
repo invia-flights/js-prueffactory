@@ -45,6 +45,8 @@ export interface ExecResult {
    * is only a prerequisite.
    */
   redact: (string | Uint8Array)[];
+  /** unreadValues counts the secrets the Check found and could not read. */
+  unreadValues: number;
   /**
    * contextTools are the tools the Check used, to be recorded in its
    * Context. They survive when the Check is only a prerequisite.
@@ -73,6 +75,7 @@ export function execResult(
     gates: 0,
     failure: "",
     redact: [],
+    unreadValues: 0,
     contextTools: [],
     registryDate: null,
     ...fields,
