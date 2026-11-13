@@ -4,10 +4,13 @@
 // sure what a test needs, so it marks a suite as "may need Service <name>"
 // in two ways:
 //
-//   - static: the package's env files or Test code refer to the Service (see
-//     discovery ServiceRef). That is a heuristic.
-//   - runtime: a failing test or hook shows a lookup or connection error for
-//     the Service's name.
+//   - static: the package's env files or Test code use the Service's name as
+//     a host (see discovery ServiceRef and lineRefersTo: a URL host, a host
+//     variable, a name:<port> value). A value that only equals the name is
+//     no evidence. That is a heuristic.
+//   - runtime: a failing test or hook shows a lookup or connection error that
+//     names the Service as the host or the address (see hostErrorFor). A path
+//     segment in a stack trace is no evidence.
 //
 // An Init service (see discovery) marks a suite the same way: when the Run
 // does not start a compose service that prepares a Service the Run does start
@@ -127,60 +130,52 @@ function notStartedServices(input: Input): Map<string, string> {
 }
 
 /**
- * lookupError matches the codes of a failed name lookup or connection
- * (RE2's \b is ASCII, as JavaScript's without the u flag).
+ * lookupError matches the codes of a failed name lookup or connection (RE2's
+ * \b is ASCII, as JavaScript's without the u flag). It decides whether a file
+ * that did not load may come from a Service that was not started; a mark of a
+ * Service needs hostErrorFor.
  */
 const lookupError = /\b(?:EAI_AGAIN|ENOTFOUND|ECONNREFUSED|EHOSTUNREACH)\b/;
 
-/** hostChar: [A-Za-z0-9_.-], what a host name cannot be next to. */
-function hostChar(c: number): boolean {
-  return (
-    (c >= 0x41 && c <= 0x5a) ||
-    (c >= 0x61 && c <= 0x7a) ||
-    (c >= 0x30 && c <= 0x39) ||
-    c === 0x5f ||
-    c === 0x2e ||
-    c === 0x2d
-  );
-}
-
-/** re2Space: RE2's \s, [\t\n\f\r ]. */
-function re2Space(c: number): boolean {
-  return c === 0x09 || c === 0x0a || c === 0x0c || c === 0x0d || c === 0x20;
-}
-
-const afterHost = new Set(":/'\"`)]},;".split("").map((c) => c.charCodeAt(0)));
+/**
+ * hostError matches an error code of a failed lookup or connection and the
+ * word that follows it: `getaddrinfo ENOTFOUND search`, `connect ECONNREFUSED
+ * search:9200`. The word is cut at white space and at the characters that end
+ * a host in running text.
+ */
+const hostError =
+  /\b(EAI_AGAIN|ENOTFOUND|ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT)[\t\f ]+([^\s'"`)\]},;]+)/g;
 
 /**
- * namesHost says whether text names the host, as a whole host name: not a
- * longer name or a sub-domain of it. It is Go's
- * `(?:^|[^A-Za-z0-9_.-])` + QuoteMeta(host) + `(?:$|[:/\s'"`)\]},;]|\.(?:\s|$))`,
- * as a scan over the host's occurrences.
+ * hostErrorFor returns the code of an error in the text that names the host
+ * as the looked-up host (ENOTFOUND, EAI_AGAIN) or as the address
+ * (ECONNREFUSED, EHOSTUNREACH, ETIMEDOUT, which may have a port), or
+ * undefined. An error for another address, or a text that names the host
+ * elsewhere (a path segment of a stack trace), is none.
  */
-export function namesHost(text: string, host: string): boolean {
+export function hostErrorFor(text: string, host: string): string | undefined {
   if (host === "") {
-    return false;
+    return undefined;
   }
-  for (let i = text.indexOf(host); i >= 0; i = text.indexOf(host, i + 1)) {
-    if (i > 0 && hostChar(text.charCodeAt(i - 1))) {
-      continue;
+  for (const m of text.matchAll(hostError)) {
+    const code = m[1] ?? "";
+    let word = m[2] ?? "";
+    if (word.endsWith(".")) {
+      word = word.slice(0, -1);
     }
-    const j = i + host.length;
-    if (j === text.length) {
-      return true;
+    if (word === host) {
+      return code;
     }
-    const c = text.charCodeAt(j);
-    if (re2Space(c) || afterHost.has(c)) {
-      return true;
-    }
+    const lookup = code === "ENOTFOUND" || code === "EAI_AGAIN";
     if (
-      c === 0x2e &&
-      (j + 1 === text.length || re2Space(text.charCodeAt(j + 1)))
+      !lookup &&
+      word.startsWith(host + ":") &&
+      /^[0-9]{1,5}$/.test(word.slice(host.length + 1))
     ) {
-      return true;
+      return code;
     }
   }
-  return false;
+  return undefined;
 }
 
 /** findingText is everything a Finding says about its failure. */
@@ -282,12 +277,9 @@ function notStartedMarks(input: Input, res: Result): ServiceMark[] {
       continue;
     }
     const text = findingText(f);
-    const code = lookupError.exec(text)?.[0];
-    if (code === undefined) {
-      continue;
-    }
     for (const name of names) {
-      if (!seen.has(name) && namesHost(text, name)) {
+      const code = seen.has(name) ? undefined : hostErrorFor(text, name);
+      if (code !== undefined) {
         seen.add(name);
         marks.push({
           service: name,

@@ -13,6 +13,7 @@ import {
   bool,
   map,
   nullable,
+  number,
   object,
   type ObjectShape,
   string,
@@ -90,6 +91,25 @@ export interface ListedService {
   evidence: InitEvidence[];
   /** init_service is set when the service is an Init service. */
   init_service: ListedInitService | null;
+  /**
+   * used_as_host names, for a service the Run does not start, the packages
+   * that use its name as a host (a URL host, a host variable or a name:port
+   * value in an env file, a URL host in Test code), with the file and line of
+   * the first evidence. A Suite of such a package is marked
+   * service_not_started. Empty for a service the Run starts.
+   */
+  used_as_host: ListedHostUse[];
+}
+
+/** ListedHostUse is the evidence that one package uses a service as a host. */
+export interface ListedHostUse {
+  context_id: string;
+  /** path is the package's path below the project root, "." for the root. */
+  path: string;
+  /** file is the project path of the file with the evidence. */
+  file: string;
+  /** line is its 1-based line. */
+  line: number;
 }
 
 /** ListedInitService says what an Init service runs and prepares. */
@@ -346,6 +366,17 @@ export const ListingShape: ObjectShape = object<Listing>([
             ]),
           ),
         ],
+        [
+          "used_as_host",
+          array(
+            object<ListedHostUse>([
+              ["context_id", string],
+              ["path", string],
+              ["file", string],
+              ["line", number],
+            ]),
+          ),
+        ],
       ]),
     ),
   ],
@@ -462,8 +493,26 @@ function listedServices(proj: Project): ListedService[] {
               prepares: [...i.prepares],
               criteria: [...i.criteria],
             },
+      used_as_host: usedAsHost(proj, s.name),
     };
   });
+}
+
+/** usedAsHost lists the packages whose files use the service as a host, in the order of the Contexts. */
+function usedAsHost(proj: Project, service: string): ListedHostUse[] {
+  const out: ListedHostUse[] = [];
+  for (const pkg of proj.packages) {
+    const ref = pkg.serviceRefs.find((r) => r.service === service);
+    if (ref !== undefined) {
+      out.push({
+        context_id: pkg.contextID,
+        path: pkg.path,
+        file: ref.file,
+        line: ref.line,
+      });
+    }
+  }
+  return out;
 }
 
 function listedTests(t: TestSetup): ListedTests {

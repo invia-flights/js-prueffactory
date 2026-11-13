@@ -2,6 +2,7 @@
 import type {
   ListedCheck,
   ListedContext,
+  ListedHostUse,
   ListedInitService,
   ListedService,
   ListedSuite,
@@ -79,9 +80,22 @@ function listedServices(services: readonly ListedService[]): string {
     } else if (s.class !== "") {
       note = `${note === "-" ? "" : note + ". "}${initClassText(s.class)}.`;
     }
+    if (s.used_as_host.length > 0) {
+      note = `${note === "-" ? "" : note + " "}${hostUseNote(s.used_as_host)}`;
+    }
     b += `| ${cellCode(s.name)} | ${cellCode(s.file)} | ${family} | ${status} | ${note} |\n`;
   }
   return b;
+}
+
+// hostUseNote says which packages use a service as a host and where the
+// evidence is, so that the reader sees which Suites a Run would mark.
+function hostUseNote(uses: readonly ListedHostUse[]): string {
+  const parts = uses.map(
+    (u) =>
+      `package ${cellCode(u.path)} (${cellCode(u.file)} line ${String(u.line)})`,
+  );
+  return `Used as a host by ${parts.join(", ")}: the Suites of ${uses.length === 1 ? "that package are" : "those packages are"} marked.`;
 }
 
 // initServiceNote says what an Init service runs and prepares, why its image

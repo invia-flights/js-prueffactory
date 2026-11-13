@@ -30,7 +30,7 @@ import { Input, type Result } from "./input.ts";
 import { runtimeUnhandledRejectionsID } from "./runtime_unhandled_rejections.ts";
 import { runtimeWarningsID } from "./runtime_warnings.ts";
 import {
-  namesHost,
+  hostErrorFor,
   noteServicesNotStarted,
   serviceNotStarted,
 } from "./service_not_started.ts";
@@ -382,21 +382,36 @@ test("the note of a Finding that reads a marked suite is worded for a warning or
   assert.equal(untouched.message, "m.");
 });
 
-test("a host is named only as a whole host name", () => {
+test("a lookup or connection error names the host only as the looked-up host or the address", () => {
   for (const [text, want] of [
-    ["getaddrinfo EAI_AGAIN minio", true],
-    ["connect ECONNREFUSED minio:9000", true],
-    ["http://minio/x", true],
-    ["(minio)", true],
-    ["at minio. Next", true],
-    ["minio.example.com", false],
-    ["my-minio", false],
-    ["minio2", false],
-    ["minio.", true],
-    ["minio.x", false],
+    ["getaddrinfo ENOTFOUND minio", "ENOTFOUND"],
+    ["getaddrinfo EAI_AGAIN minio", "EAI_AGAIN"],
+    ["connect ECONNREFUSED minio:9000", "ECONNREFUSED"],
+    ["connect EHOSTUNREACH minio", "EHOSTUNREACH"],
+    ["connect ETIMEDOUT minio:9000", "ETIMEDOUT"],
+    ["Error: connect ECONNREFUSED minio:9000\n    at x", "ECONNREFUSED"],
+    ["getaddrinfo ENOTFOUND minio.", "ENOTFOUND"],
+    ["(connect ECONNREFUSED minio:9000)", "ECONNREFUSED"],
+    // not the host
+    ["getaddrinfo ENOTFOUND minio.example.com", undefined],
+    ["getaddrinfo ENOTFOUND my-minio", undefined],
+    ["getaddrinfo ENOTFOUND minio2", undefined],
+    ["connect ECONNREFUSED minio:port", undefined],
+    ["connect ECONNREFUSED 127.0.0.1:9000", undefined],
+    // a lookup is for a host without a port
+    ["getaddrinfo ENOTFOUND minio:9000", undefined],
+    // the host is named, but not as what the error is for
+    [
+      "at /work/minio/test/add.test.js:1:1\nconnect ECONNREFUSED 10.0.0.2:1",
+      undefined,
+    ],
+    ["minio ENOTFOUND", undefined],
+    ["http://minio/x", undefined],
+    ["connect ECONNRESET minio:9000", undefined],
   ] as const) {
-    assert.equal(namesHost(text, "minio"), want, text);
+    assert.equal(hostErrorFor(text, "minio"), want, text);
   }
+  assert.equal(hostErrorFor("getaddrinfo ENOTFOUND ", ""), undefined);
 });
 
 // --- the Checks that read a marked suite's runs ---
