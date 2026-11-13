@@ -14,6 +14,11 @@ import type { Selection } from "../checks/selection.ts";
 import type { Project } from "../discovery/discovery.ts";
 import { second } from "../gocompat/time.ts";
 import {
+  hasPackage,
+  noPackageFound,
+  runLimitation,
+} from "../resultset/run_limitations.ts";
+import {
   BenchmarkNotRequested,
   type Context,
   IsolationNotProbed,
@@ -210,6 +215,11 @@ export async function assemble(
         path: pkg.path === "." ? "package.json" : `${pkg.path}/package.json`,
       });
     }
+  }
+  if (!hasPackage(s)) {
+    // A folder without package.json is not empty for the tool (secrets, size
+    // and suppressions apply), but no package was examined.
+    s.limitations.push(runLimitation(noPackageFound));
   }
   recordContextTools(s.contexts, r.results);
   // The scorer reads what the Checks measured, before redaction can rewrite

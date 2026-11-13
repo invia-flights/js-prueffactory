@@ -15,7 +15,7 @@ test("a link named like an instruction is left out with the placeholder in the m
   const dir = projectWith(t, { "package.json": '{"name":"demo"}' });
   symlinkSync("/etc/hostname", join(dir, evil));
 
-  const r = await standInRun(t, ["test", dir, "--only", "syntax.parse"]);
+  const r = await standInRun(t, ["test", dir, "--only", "quality.size"]);
 
   assert.equal(r.code, 0, r.stderr);
   const own = r.report.limitations.filter(

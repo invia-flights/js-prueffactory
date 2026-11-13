@@ -18,9 +18,12 @@ const demo = {
 
 test("deselected Checks are reported and do not change the exit code", async (t) => {
   // Go: TestDeselectedChecksAreReportedAndDoNotChangeTheExitCode
+  // package.manifest is selected, so the Run examines something (a Run that
+  // examines nothing ends with exit code 2, spec 20); syntax.parse is not.
   const sel = selection({
-    only: ["some.other"],
+    only: ["package.manifest"],
     exclude: ["syntax"],
+    effective: ["package.manifest"],
     deselected: ["syntax.parse"],
   });
   const { exitCode, report, reportDir } = await runProject(t, demo, sel);
@@ -39,10 +42,10 @@ test("deselected Checks are reported and do not change the exit code", async (t)
 
   const s = report.selection;
   assert.equal(s.is_standard_scope, false);
-  assert.deepEqual(s.only, ["some.other"]);
+  assert.deepEqual(s.only, ["package.manifest"]);
   assert.deepEqual(s.exclude, ["syntax"]);
   assert.deepEqual(s.deselected_checks, ["syntax.parse"]);
-  assert.deepEqual(s.effective_checks, []);
+  assert.deepEqual(s.effective_checks, ["package.manifest"]);
   assert.deepEqual(s.prerequisites_run, ["security.secrets"]);
 
   const red = report.report_completeness.redaction;
@@ -54,10 +57,10 @@ test("deselected Checks are reported and do not change the exit code", async (t)
       report.summary.scope_completeness?.required,
       report.summary.scope_completeness?.completed,
     ],
-    [0, 0],
+    [1, 1],
   );
   assert.ok(Number(report.summary.standard_completeness?.required) >= 1);
-  assert.equal(report.summary.standard_completeness?.completed, 0);
+  assert.equal(report.summary.standard_completeness?.completed, 1);
 
   // Planned Catalog entries have no execution; the summary counts them.
   const planned = catalog().filter((e) => e.status === Planned).length;
@@ -70,7 +73,7 @@ test("deselected Checks are reported and do not change the exit code", async (t)
 
   const md = readFileSync(join(reportDir, "report.md"), "utf8");
   assert.ok(md.includes("deselected"));
-  assert.ok(md.includes("Scope completeness: 0 of 0"));
+  assert.ok(md.includes("Scope completeness: 1 of 1"));
   assert.ok(
     md.includes(
       `over the implemented Checks, ${String(planned)} more planned.`,

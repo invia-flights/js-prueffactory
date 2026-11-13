@@ -300,6 +300,7 @@
     },
     "limitations": {
       "type": "array",
+      "description": "Everything that was not checked, with reason codes. Two Limitations belong to the whole Run and make its status incomplete with exit code 2: nothing_examined (no selected Check applies in any Context; the message is \"No selected Check applies to this project, so the Run examined nothing.\") and no_package_found (the project has no package.json; the message is \"The project has no package.json, so the Run examined no package.\").",
       "items": {
         "type": "object", "additionalProperties": false,
         "required": ["reason_code", "message", "check_id", "path"],

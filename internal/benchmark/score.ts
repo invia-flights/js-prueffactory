@@ -4,6 +4,7 @@ import {
   compareMetrics,
 } from "../resultset/finalize.ts";
 import { normalize } from "../resultset/normalize.ts";
+import { hasLimitation, noPackageFound } from "../resultset/run_limitations.ts";
 import {
   type Benchmark,
   type BenchmarkArea,
@@ -162,6 +163,11 @@ export function computeWith(
     if (a.exists && !a.full && p.required.includes(a.id)) {
       single = false;
     }
+  }
+  // A folder without package.json has no package to score: the two areas
+  // that the three Checks of a folder measure would stand for the whole.
+  if (hasLimitation(s, noPackageFound)) {
+    single = false;
   }
 
   let scoreVal: number | null = null;

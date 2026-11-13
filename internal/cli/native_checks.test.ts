@@ -122,8 +122,17 @@ test("artifacts.structured finds nothing in repository-files, and repository.git
 
   const r = await nativeRun(t, original, `${structured},${gitlabCI}`);
 
-  assert.equal(r.code, 0, r.stderr);
+  // repository-files has no package.json, so the Run examined no package: exit
+  // code 2 and the Limitation no_package_found (spec 20, finding C13). The two
+  // Checks still ran and found nothing.
+  assert.equal(r.code, 2, r.stderr);
   const s = parseReport(r);
+  assert.deepEqual(
+    fullReport(r)
+      .limitations.filter((l) => l.reason_code === "no_package_found")
+      .map((l) => l.message),
+    ["The project has no package.json, so the Run examined no package."],
+  );
   assert.deepEqual(
     [executionIn(s, structured).status, executionIn(s, structured).outcome],
     ["completed", "passed"],

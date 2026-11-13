@@ -565,7 +565,7 @@ const runs: readonly RunCase[] = [
         "//registry.example.test/:_authToken=sk_prod_q1w2e3r4t5y6\n" +
         "#".repeat(17 << 20),
     },
-    only: "repository.gitlab-ci",
+    only: "quality.size",
     check: (report) => {
       const limits = report.limitations.filter(
         (l) => l.reason_code === "env_files_not_read",
@@ -733,7 +733,7 @@ const runs: readonly RunCase[] = [
     name: "C6: a Run on a project in a folder with a 240-letter name has a run ID of at most 62 characters",
     files: { "package.json": JSON.stringify({ name: "demo" }) },
     folder: "p".repeat(240),
-    only: "repository.gitlab-ci",
+    only: "quality.size",
     check: (report) => {
       assert.ok(report.run.id.length <= 62, report.run.id);
     },

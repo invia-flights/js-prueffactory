@@ -109,11 +109,7 @@ test("a node --test script with too many brace groups is the Limitation too", as
 test("a Run puts the Limitation of the test file patterns into the Report", async (t) => {
   const dir = scriptProject(t, "mocha " + groups(18));
 
-  const r = await standInRun(
-    t,
-    ["test", dir, "--only", "repository.gitlab-ci"],
-    {},
-  );
+  const r = await standInRun(t, ["test", dir, "--only", "quality.size"], {});
 
   assert.equal(r.code, 0, r.stderr);
   const ls = r.report.limitations.filter(

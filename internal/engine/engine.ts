@@ -31,6 +31,11 @@ import type { Logger } from "../progress/progress.ts";
 import { EnvRegistry } from "../redact/envregistry.ts";
 import { newRedactor, type Redactor } from "../redact/redact.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  incompleteByLimitation,
+  noPackageFound,
+  nothingExamined,
+} from "../resultset/run_limitations.ts";
 import type {
   GitState,
   Limitation,
@@ -401,6 +406,7 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
 
     const set = await assemble(r, signal, snap, proj, sel);
     finishReport(r, set);
+    sayRunLimitations(r, set);
     writeReport(r, set);
     r.log.print(`report written to ${cfg.reportDir}`);
     return { exitCode: set.run.exit_code, reportDir: cfg.reportDir };
@@ -409,6 +415,25 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     // The target index lives for the length of the Run.
     if (r.proj !== null) {
       releaseTargetIndex(r.proj);
+    }
+  }
+}
+
+/**
+ * sayRunLimitations prints the result line of a Run that examined nothing or
+ * no package: the Report says it and the exit code is 2, and a user who reads
+ * only the end of stderr must not take the Run for a pass.
+ */
+function sayRunLimitations(r: RunState, set: ResultSet): void {
+  if (!incompleteByLimitation(set)) {
+    return;
+  }
+  for (const code of [nothingExamined, noPackageFound]) {
+    const l = set.limitations.find((x) => x.reason_code === code);
+    if (l !== undefined) {
+      r.log.print(
+        `result: the Run is incomplete, exit code ${String(set.run.exit_code)}. ${l.message}`,
+      );
     }
   }
 }

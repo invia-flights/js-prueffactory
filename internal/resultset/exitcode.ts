@@ -1,3 +1,4 @@
+import { incompleteByLimitation } from "./run_limitations.ts";
 import {
   NotApplicable,
   RunCancelled,
@@ -17,6 +18,9 @@ export const ExitInterrupted = 130;
  * code 3 never comes out of a result set because a Run that fails that way has
  * no Report, so use combineExitCodes for it. An interrupted Run is always 130.
  *
+ * A Run that examined nothing or no package (the Limitations nothing_examined
+ * and no_package_found) is incomplete, so its code is at least 2.
+ *
  * Only selected Checks count. Prerequisites that ran without being selected
  * report no Gates and cannot make the Run incomplete, and deselected Checks
  * never change the exit code.
@@ -25,7 +29,9 @@ export function exitCode(s: Set): number {
   if (s.run.status === RunCancelled) {
     return ExitInterrupted;
   }
-  let code = ExitOK;
+  // A Run that examined nothing, or no package, is incomplete whatever its
+  // Checks did; a Gate still ends it with 1.
+  let code = incompleteByLimitation(s) ? ExitIncomplete : ExitOK;
   for (const e of s.checks) {
     if (!e.selected) {
       continue;
