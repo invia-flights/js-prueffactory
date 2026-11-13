@@ -3,15 +3,15 @@ import { goString } from "../gocompat/utf8.ts";
 import { readComposeFile } from "./compose.ts";
 import { cut } from "./nodetestargs.ts";
 
-// readDotEnv reads the project's .env file the way compose does: KEY=VALUE
+// readDotEnv reads the project's .env file (rel, below root) the way compose does: KEY=VALUE
 // lines, an optional `export` prefix, `#` comments, single-quoted values that
 // are literal, double-quoted values with escapes, and ${VAR} interpolation of
 // the values defined before. The host environment is never consulted. A
 // missing or unreadable file is an empty environment.
-export function readDotEnv(path: string): Map<string, string> {
+export function readDotEnv(root: string, rel: string): Map<string, string> {
   let data: Uint8Array;
   try {
-    data = readComposeFile(path);
+    data = readComposeFile(root, rel);
   } catch {
     return new Map();
   }

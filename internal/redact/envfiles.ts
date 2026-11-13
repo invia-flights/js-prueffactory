@@ -1,9 +1,10 @@
 // The env files of a Snapshot: which files the tool reads for secret-looking
 // values (spec 21, finding S8) and how many of them it reads.
 
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { readGuarded } from "../checks/readcap.ts";
 import { parseDotEnv } from "../discovery/compose_env.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 
@@ -71,7 +72,7 @@ export async function snapshotEnvFiles(
           dirs.push({ path, rel });
         }
       } else if (e.isFile() && isEnvFileName(e.name)) {
-        readEnvFile(out, path, rel);
+        readEnvFile(out, dir, rel);
       }
     }
     // The first sub folder in order is the next to be walked.
@@ -84,18 +85,20 @@ export async function snapshotEnvFiles(
   }
 }
 
-// readEnvFile adds one env file to out, or counts it as not read.
-function readEnvFile(out: EnvFiles, path: string, rel: string): void {
-  try {
-    if (
-      out.files.length >= MaxEnvFiles ||
-      lstatSync(path).size > MaxEnvFileBytes
-    ) {
-      out.notRead++;
-      return;
-    }
-    out.files.push({ path: rel, env: parseDotEnv(readFileSync(path)) });
-  } catch {
+// readEnvFile adds one env file (rel, below dir) to out, or counts it as not
+// read. The read goes through the guarded reader.
+function readEnvFile(out: EnvFiles, dir: string, rel: string): void {
+  if (out.files.length >= MaxEnvFiles) {
     out.notRead++;
+    return;
   }
+  const read = readGuarded(dir, rel, {
+    limit: MaxEnvFileBytes,
+    over: "refuse",
+  });
+  if (read.kind !== "ok") {
+    out.notRead++;
+    return;
+  }
+  out.files.push({ path: rel, env: parseDotEnv(read.data) });
 }

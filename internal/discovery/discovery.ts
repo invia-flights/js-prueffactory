@@ -286,7 +286,7 @@ function* discovering(root: string): Steps<Project> {
 
   [proj.services, proj.composeProblems, proj.serviceEnvironments] =
     readCompose(root);
-  proj.dotEnv = readDotEnv(join(root, ".env"));
+  proj.dotEnv = readDotEnv(root, ".env");
   yield;
   yield* readInstallInfo(root, proj.packages);
   yield* readNodeInfo(root, proj.packages);

@@ -1,6 +1,4 @@
-import { lstatSync, readFileSync } from "node:fs";
-import { join as joinPath } from "node:path";
-
+import { readGuarded } from "../checks/readcap.ts";
 import { base } from "../gocompat/path.ts";
 import { sortStrings, trimSpace } from "../gocompat/strings.ts";
 import { TestCode } from "./classify.ts";
@@ -124,7 +122,7 @@ function serviceRefsOf(
   const scan = (files: readonly File[], env: boolean) => {
     for (const f of files) {
       if (found.size === names.length) return;
-      const data = readSearchable(joinPath(root, f.path));
+      const data = readSearchable(root, f.path);
       if (data === null) continue;
       const lines = data.split("\n");
       for (let i = 0; i < lines.length; i++) {
@@ -153,16 +151,17 @@ function isEnvFile(p: string): boolean {
   return b.startsWith(".env") || b.endsWith(".env");
 }
 
-// readSearchable reads a regular text file of a sensible size: valid UTF-8
-// without NUL bytes.
-function readSearchable(p: string): string | null {
+// readSearchable reads a regular text file of a sensible size through the
+// guarded reader (rel is the path below root): valid UTF-8 without NUL bytes.
+export function readSearchable(root: string, rel: string): string | null {
+  const out = readGuarded(root, rel, {
+    limit: maxServiceRefFileBytes,
+    over: "refuse",
+  });
+  if (out.kind !== "ok" || out.data.includes(0)) return null;
   try {
-    const info = lstatSync(p);
-    if (!info.isFile() || info.size > maxServiceRefFileBytes) return null;
-    const data = readFileSync(p);
-    if (data.includes(0)) return null;
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      data,
+      out.data,
     );
   } catch {
     return null;

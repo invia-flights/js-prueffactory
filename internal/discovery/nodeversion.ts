@@ -1,6 +1,6 @@
-import { lstatSync, readFileSync } from "node:fs";
 import { join as joinPath } from "node:path";
 
+import { readGuarded } from "../checks/readcap.ts";
 import { base, ext } from "../gocompat/path.ts";
 import { fields, sortStrings, trimSpace } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
@@ -88,8 +88,7 @@ export function* readNodeInfo(
   pkgs: readonly Package[],
 ): Steps<void> {
   for (const pkg of pkgs) {
-    const dir = joinPath(root, pkg.path);
-    pkg.nodeChoice = chooseNode(root, dir, pkg);
+    pkg.nodeChoice = chooseNode(root, pkg);
     const u = pkg.nodeChoice.unsupported;
     if (u !== null && pkg.installUnsupported === null) {
       pkg.installUnsupported = u;
@@ -98,14 +97,18 @@ export function* readNodeInfo(
   }
 }
 
-function chooseNode(root: string, dir: string, pkg: Package): NodeChoice {
+function chooseNode(root: string, pkg: Package): NodeChoice {
   const notChecked: string[] = [];
   const note = (s: string) => notChecked.push(s);
 
   const dockerfiles = dockerfileDecls(root, pkg);
-  const [nvmrc, nvmrcRaw] = versionFileDecl(dir, ".nvmrc");
-  const [nodeVersion, nodeVersionRaw] = versionFileDecl(dir, ".node-version");
-  const [engines, enginesRaw] = readEngines(dir);
+  const [nvmrc, nvmrcRaw] = versionFileDecl(root, pkg.path, ".nvmrc");
+  const [nodeVersion, nodeVersionRaw] = versionFileDecl(
+    root,
+    pkg.path,
+    ".node-version",
+  );
+  const [engines, enginesRaw] = readEngines(root, pkg.path);
 
   // Declarations that say something, but nothing the tool can use.
   if (nvmrc === null && nvmrcRaw !== "") {
@@ -244,16 +247,13 @@ function dedupe(s: readonly string[]): string[] {
   return s.filter((v, i) => i === 0 || v !== s[i - 1]);
 }
 
-// readSmallFile reads a regular file of the project, never through a symlink
-// and never more than maxNodeFile bytes.
-export function readSmallFile(p: string): Uint8Array | null {
-  try {
-    const info = lstatSync(p);
-    if (!info.isFile() || info.size > maxNodeFile) return null;
-    return readFileSync(p);
-  } catch {
-    return null;
-  }
+// readSmallFile reads a regular file of the project through the guarded
+// reader: rel is the path below root, and a link that leaves root is a file
+// that is not there (the Report names it in a `symlink_outside_root`
+// Limitation). It never reads more than maxNodeFile bytes.
+export function readSmallFile(root: string, rel: string): Uint8Array | null {
+  const out = readGuarded(root, rel, { limit: maxNodeFile, over: "refuse" });
+  return out.kind === "ok" ? out.data : null;
 }
 
 // ---- Dockerfiles
@@ -293,7 +293,7 @@ function dockerfileDecls(root: string, pkg: Package): NodeDecl[] {
     ) {
       continue;
     }
-    const data = readSmallFile(joinPath(root, f.path));
+    const data = readSmallFile(root, f.path);
     if (data === null) continue;
     const from = lastNodeFrom(goString(data));
     if (from)
@@ -370,8 +370,12 @@ const versionLine = /^v?([0-9]{1,4})(\.([0-9]{1,6}|x|\*)){0,2}$/;
 // versionFileDecl reads the first line of a version file. It returns the
 // declaration, or null with the line's text when the file says something
 // that is not a version, such as an alias.
-function versionFileDecl(dir: string, name: string): [NodeDecl | null, string] {
-  const data = readSmallFile(joinPath(dir, name));
+function versionFileDecl(
+  root: string,
+  dir: string,
+  name: string,
+): [NodeDecl | null, string] {
+  const data = readSmallFile(root, joinPath(dir, name));
   if (data === null) return [null, ""];
   let t = goString(data);
   if (t.startsWith("﻿")) t = t.slice(1);
@@ -403,8 +407,8 @@ const enginesSchema: json.Schema = {
 // readEngines reads `engines.node` of the package's package.json. It returns
 // the parsed range, or null with the text when the range cannot be
 // understood.
-function readEngines(dir: string): [NodeRange | null, string] {
-  const data = readSmallFile(joinPath(dir, "package.json"));
+function readEngines(root: string, dir: string): [NodeRange | null, string] {
+  const data = readSmallFile(root, joinPath(dir, "package.json"));
   if (data === null) return [null, ""];
   let node: Uint8Array | null;
   try {
