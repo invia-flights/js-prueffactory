@@ -98,11 +98,13 @@ These are shown next to the score and never change it.
 
 ### Benchmark fingerprint
 
-Fingerprint: `0a511154caf3`
+Fingerprint: `ed7ca2645ee6`
 
 - Profile: `benchmark-v2-uncalibrated`
+- Execution profile: `execution-v0`
 - Catalog version: `1`
 - Toolset version: `abc`
+- Deselected Checks: `security.secrets`
 - Image digests: `sha256:abababababababababababababababababababababababababababababababab`
 - ESLint config hashes: `abababababababababababababababababababababababababababababababab`
 - Security rule hashes: `cdababababababababababababababababababababababababababababababab`
