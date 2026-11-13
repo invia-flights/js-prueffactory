@@ -26,9 +26,10 @@ import {
   measureSuppressions,
   measureTypeCoverage,
   measureVulnerabilities,
+  ruleOf,
   type Measure,
 } from "./parts.ts";
-import { ruleJSONWithComments } from "../checks/names.ts";
+import { ruleExclusiveTests, ruleJSONWithComments } from "../checks/names.ts";
 import { checkFlaky, measureFlakyTests } from "./parts_flaky.ts";
 import { checkSchemaDrift, measureSchemaDrift } from "./parts_schema_drift.ts";
 import {
@@ -154,7 +155,7 @@ export const parts: readonly PartDef[] = [
   def({ id: "pass_rate", label: "Pass rate", area: areaTests, checks: [checkTests], unit: "percent",
     noneIsFault: "no_tests", measure: measurePassRate }),
   def({ id: "smells", label: "Test smells", area: areaTests, checks: [checkSmells], x50: 5, unit: "hits",
-    measure: measureDampedHits((f) => !f.gate) }),
+    measure: measureDampedHits((f) => ruleOf(f) !== ruleExclusiveTests) }),
   def({ id: "flaky_tests", label: "Flaky tests", area: areaTests, checks: [checkFlaky], x50: 3, unit: "tests",
     measure: measureFlakyTests }),
 
