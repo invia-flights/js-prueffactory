@@ -67,6 +67,21 @@ function asked(r: StandInRun): string[] {
   return doc.packages.map((p) => p.name);
 }
 
+/** unknownCount is the value of the Metric registry_unknown of a Check. */
+function unknownCount(
+  r: StandInRun,
+  checkID: string,
+): number | null | undefined {
+  const raw = JSON.parse(
+    readFileSync(join(r.reportDir, "report.json"), "utf8"),
+  ) as {
+    metrics: { check_id: string; name: string; value: number | null }[];
+  };
+  return raw.metrics.find(
+    (m) => m.check_id === checkID && m.name === "registry_unknown",
+  )?.value;
+}
+
 test("the registry step is asked about the registry packages only, never about a local package", async (t) => {
   const r = await run(t);
 
@@ -99,11 +114,8 @@ test("a folder entry that carries its package name is not asked about either", a
   );
 
   assert.deepEqual(asked(r), ["is-number", "is-odd"]);
-  const unknown = r.report.metrics.filter((m) => m.name === "registry_unknown");
-  assert.deepEqual(
-    unknown.map((m) => m.value),
-    [0, 0],
-  );
+  assert.equal(unknownCount(r, "deps.deprecated"), 0);
+  assert.equal(unknownCount(r, "deps.outdated"), 0);
 });
 
 test("deps.deprecated and deps.outdated do not list a local package as unknown", async (t) => {
@@ -112,10 +124,7 @@ test("deps.deprecated and deps.outdated do not list a local package as unknown",
   for (const id of ["deps.deprecated", "deps.outdated"]) {
     const c = r.report.checks.find((e) => e.check_id === id);
     assert.equal(c?.status, "completed", `${id}: ${reasonOf(r, id)}`);
-    const unknown = r.report.metrics.find(
-      (m) => m.check_id === id && m.name === "registry_unknown",
-    );
-    assert.equal(unknown?.value, 0, `${id}: ${JSON.stringify(unknown)}`);
+    assert.equal(unknownCount(r, id), 0, id);
   }
   assert.deepEqual(
     r.report.limitations.filter(

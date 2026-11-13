@@ -5,16 +5,17 @@
 // project's .npmrc points its default registry and the private scope at
 // fakes.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { parseRFC3339Nano } from "../gocompat/time.ts";
-import { realRun, treeFingerprint } from "./realrun.testutil.ts";
+import { copyProject, realRun, treeFingerprint } from "./realrun.testutil.ts";
 import {
   deadRegistryURL,
   deprecatedPackument,
   type Finding,
+  findingsOf,
   full,
   oneExecution,
   registryDataProject,
@@ -186,6 +187,55 @@ test("when every registry request is refused the Check is blocked for missing cr
     [],
   );
   assert.equal(full(r).run.registry_data_date, null, "no data was fetched");
+});
+
+test("no request for the name of a local package reaches the registry, although a public package has that name", async (t) => {
+  // Spec 19, finding X2. Not run in the session that wrote it (no Docker).
+  // The registry has a package for every local name, as the public one has.
+  const pub = await startRegistry(
+    t,
+    {
+      "is-odd": deprecatedPackument("3.0.1", null, "3.0.1"),
+      "is-number": deprecatedPackument("6.0.0", null, "6.0.0"),
+      "shared-lib": deprecatedPackument(
+        "1.0.0",
+        { "1.0.0": "namesake" },
+        "1.0.0",
+      ),
+      "dev-tool": deprecatedPackument(
+        "1.0.0",
+        { "1.0.0": "namesake" },
+        "1.0.0",
+      ),
+    },
+    0,
+  );
+  const original = copyProject(t, "local-file-dependency");
+  writeFileSync(join(original, ".npmrc"), `registry=${pub.url}\n`);
+
+  const r = await realRun(t, [
+    "test",
+    original,
+    "--only",
+    "deps.deprecated,deps.outdated",
+  ]);
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual([...pub.hits.keys()].sort(), ["/is-number", "/is-odd"]);
+  for (const id of ["deps.deprecated", "deps.outdated"]) {
+    assert.equal(oneExecution(r, id).status, "completed", id);
+  }
+  assert.deepEqual(
+    findingsOf(r, "deps.deprecated"),
+    [],
+    "a deprecated namesake says nothing about the local package",
+  );
+  assert.equal(
+    full(r).metrics.find(
+      (m) => m.check_id === "deps.deprecated" && m.name === "registry_unknown",
+    )?.value,
+    0,
+  );
 });
 
 test("when the registry cannot be reached the Check is blocked as unreachable", async (t) => {

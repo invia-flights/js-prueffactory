@@ -3,6 +3,7 @@ import { formatRFC3339 } from "../gocompat/json.ts";
 import { join } from "../gocompat/path.ts";
 import { compareBytes, sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
+import { classifyEntries } from "../lockfile/classify.ts";
 import { type Entry, type Lock, parseLock } from "../lockfile/lockfile.ts";
 import { lockfileTooLarge } from "../lockfile/load.ts";
 import { maxProjectFileBytes } from "./readcap.ts";
@@ -577,7 +578,13 @@ function newDependencySource(
   src: Omit<DependencySource, "scanRaw" | "scanLock">,
 ): [DependencySource, null] | [null, Result] {
   try {
-    const [raw, dropped] = scannableLockfile(src.raw);
+    const local = new Set<string>();
+    for (const [key, class_] of classifyEntries(src.lock)) {
+      if (class_ === "local") {
+        local.add(key);
+      }
+    }
+    const [raw, dropped] = scannableLockfile(src.raw, local);
     return [
       { ...src, scanRaw: raw, scanLock: withoutEntries(src.lock, dropped) },
       null,
