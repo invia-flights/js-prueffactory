@@ -11,6 +11,7 @@ import { test } from "node:test";
 
 import { tempDir } from "../testkit/fs.testutil.ts";
 import { lifecycleScriptsCommand } from "./package_install.ts";
+import { rootScriptFailedMarker } from "./package_install_npm.ts";
 
 const hasNpm = spawnSync("npm", ["--version"]).status === 0;
 
@@ -156,6 +157,13 @@ test(
     const r = run(sh ?? "sh", args, proj, order);
 
     assert.notEqual(r.status, 0);
+    assert.equal(r.status, 7, "the exit code of the script");
+    // npm run writes no error block for a root script, so the shell names the
+    // event that failed, on a line of its own after the script's output.
+    assert.ok(
+      ("\n" + r.stderr).endsWith(`\n${rootScriptFailedMarker} postinstall\n`),
+      r.stderr,
+    );
     assert.equal(readFileSync(order, "utf8").trim(), "root-postinstall");
     assert.equal(readFileSync(join(proj, "package.json"), "utf8"), manifest);
   },

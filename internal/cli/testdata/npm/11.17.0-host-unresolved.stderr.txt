@@ -1,0 +1,12 @@
+npm http cache leftpadx@https://registry.example.invalid/leftpadx/-/leftpadx-1.0.0.tgz 1ms (cache hit)
+npm http fetch GET https://registry.example.invalid/leftpadx/-/leftpadx-1.0.0.tgz attempt 1 failed with ENOTFOUND
+npm http fetch GET https://registry.example.invalid/leftpadx/-/leftpadx-1.0.0.tgz attempt 2 failed with ENOTFOUND
+npm error code ENOTFOUND
+npm error syscall getaddrinfo
+npm error errno ENOTFOUND
+npm error network request to https://registry.example.invalid/leftpadx/-/leftpadx-1.0.0.tgz failed, reason: getaddrinfo ENOTFOUND registry.example.invalid
+npm error network This is a problem related to network connectivity.
+npm error network In most cases you are behind a proxy or have bad network settings.
+npm error network
+npm error network If you are behind a proxy, please make sure that the 'proxy' config is set properly.  See: 'npm help config'
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_36_50_550Z-debug-0.log
