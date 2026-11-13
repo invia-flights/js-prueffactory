@@ -325,8 +325,8 @@ test("ESLint runs from node_modules with the project's config and its inline dir
   const cmd = (fake.commands.at(-1) ?? []).join(" ");
   assert.equal(
     cmd,
-    "node node_modules/eslint/bin/eslint.js --format json --output-file /jspf-lint/eslint.json .",
-    "the project's own ESLint from node_modules with JSON output in the tool's own folder",
+    "node node_modules/eslint/bin/eslint.js --format json --output-file /jspf-lint/eslint.json --no-error-on-unmatched-pattern .",
+    "the project's own ESLint from node_modules with JSON output in the tool's own folder, and no error for a pattern without a file",
   );
   for (const flag of [
     "--no-inline-config",

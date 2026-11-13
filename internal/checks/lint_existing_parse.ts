@@ -14,15 +14,19 @@ import { decodeRune } from "../gocompat/utf8.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   ConfidenceConfirmed,
+  ConfidenceLikely,
   type Finding,
   KindDefect,
+  KindHint,
   SeverityError,
+  SeverityWarning,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { redactedTail, redactedTitle } from "./cut_redacted.ts";
 import { type Input, untrusted } from "./input.ts";
 import { workPath } from "./package_install.ts";
 import { repoFinding } from "./repo_findings.ts";
+import { shownPath } from "./shown_text.ts";
 import { requireShape, shape, UnreadableOutput } from "./tool_output.ts";
 
 /** lintExistingID is defined here so that the parts of the Check need no cycle. */
@@ -647,6 +651,78 @@ export function lintProjectError(
         "tool_output",
         redactedTail(input.redactor, evidence, 4000),
         tool,
+      ),
+    ],
+    reproduction: input.reproduction(lintExistingID),
+    limitations: [],
+  });
+}
+
+/**
+ * eslintCrashWords are the words of a crash of a rule or parser that the
+ * trusted text of the Report may show: the rule and the file only when they
+ * look harmless (shown_text.ts), the file relative to the package when it lies
+ * in it, and path, the project file the warning points at (package.json when
+ * the file is not one of the Snapshot). rule is "" when ESLint named none.
+ */
+export function eslintCrashWords(
+  input: Input,
+  rule: string,
+  file: string,
+): { rule: string; file: string; path: string } {
+  const prefix = workPath(input.pkg()) + "/";
+  const inPackage = file.startsWith(prefix);
+  const rel = inPackage ? projectFile(input, file.slice(prefix.length)) : "";
+  return {
+    rule: rule === "" ? "a rule or parser" : `the rule ${shownPath(rule)}`,
+    file: shownPath(inPackage ? file.slice(prefix.length) : file),
+    path:
+      inPackage && input.fileSHA256(rel) !== null
+        ? rel
+        : projectFile(input, "package.json"),
+  };
+}
+
+/**
+ * eslintCrashWarning is the warning for a rule or parser that threw while
+ * ESLint linted a file: a bug of a plugin, which is no defect of the project's
+ * own files. ESLint's text is the untrusted Evidence. kept says whether the
+ * Findings that ESLint wrote before the crash are in the Report.
+ */
+export function eslintCrashWarning(
+  input: Input,
+  rule: string,
+  file: string,
+  stderr: string,
+  kept: boolean,
+): Finding {
+  const words = eslintCrashWords(input, rule, file);
+  return newFinding({
+    check_id: lintExistingID,
+    context_id: input.context.id,
+    rule_id: "eslint-rule-crashed",
+    fingerprint: newFingerprint(
+      lintExistingID,
+      "eslint-rule-crashed",
+      words.path,
+      redactedTitle(input.redactor, `${rule} ${file}`),
+    ),
+    kind: KindHint,
+    severity: SeverityWarning,
+    confidence: ConfidenceLikely,
+    gate: false,
+    title: "An ESLint rule or parser crashed",
+    message:
+      `${words.rule[0]?.toUpperCase() ?? ""}${words.rule.slice(1)} of the project's ESLint configuration threw an error while ESLint linted ${words.file}. ` +
+      (kept
+        ? "ESLint stopped there; this Check has the Findings that ESLint wrote before it."
+        : "ESLint stopped there and wrote no result, so this Check has no lint Finding for the package."),
+    locations: [input.location("primary", words.path, 0, 0)],
+    evidence: [
+      untrusted(
+        "tool_output",
+        redactedTail(input.redactor, stderr, 4000),
+        "eslint",
       ),
     ],
     reproduction: input.reproduction(lintExistingID),

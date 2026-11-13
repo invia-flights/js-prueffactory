@@ -1,0 +1,18 @@
+
+Oops! Something went wrong! :(
+
+ESLint: 8.57.1
+
+Error: boom in rule
+Occurred while linting /work/.eslintrc.js:1
+Rule: "boom"
+    at Program (/work/rules/boom.js:5:15)
+    at ruleErrorHandler (/work/node_modules/eslint/lib/linter/linter.js:1076:28)
+    at /work/node_modules/eslint/lib/linter/safe-emitter.js:45:58
+    at Array.forEach (<anonymous>)
+    at Object.emit (/work/node_modules/eslint/lib/linter/safe-emitter.js:45:38)
+    at NodeEventGenerator.applySelector (/work/node_modules/eslint/lib/linter/node-event-generator.js:297:26)
+    at NodeEventGenerator.applySelectors (/work/node_modules/eslint/lib/linter/node-event-generator.js:326:22)
+    at NodeEventGenerator.enterNode (/work/node_modules/eslint/lib/linter/node-event-generator.js:340:14)
+    at CodePathAnalyzer.enterNode (/work/node_modules/eslint/lib/linter/code-path-analysis/code-path-analyzer.js:803:23)
+    at /work/node_modules/eslint/lib/linter/linter.js:1111:32

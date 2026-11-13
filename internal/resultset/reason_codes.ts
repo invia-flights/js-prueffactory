@@ -64,6 +64,8 @@ export const reasonCodes = [
   "internal_error",
   "knip_failed",
   "kubernetes_schemas_unavailable",
+  "lint_failed_unrecognized",
+  "lint_no_files",
   "linter_could_not_run",
   "linter_crashed",
   "linter_failed",

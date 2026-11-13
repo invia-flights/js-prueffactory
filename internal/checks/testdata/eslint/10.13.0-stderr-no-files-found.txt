@@ -1,0 +1,8 @@
+
+Oops! Something went wrong! :(
+
+ESLint: 10.13.0
+
+No files matching the pattern "nothing/*.js" were found.
+Please check for typing mistakes in the pattern.
+

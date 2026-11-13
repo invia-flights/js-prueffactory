@@ -1,0 +1,21 @@
+
+Oops! Something went wrong! :(
+
+ESLint: 8.57.1
+
+Error: .eslintrc.json:
+	Configuration for rule "semi" is invalid:
+	Value "sometimes" should be equal to one of the allowed values.
+	Value "sometimes" should be equal to one of the allowed values.
+	Value ["sometimes"] should match some schema in anyOf.
+
+    at ConfigValidator.validateRuleOptions (/work/node_modules/@eslint/eslintrc/dist/eslintrc.cjs:2048:23)
+    at /work/node_modules/@eslint/eslintrc/dist/eslintrc.cjs:2103:18
+    at Array.forEach (<anonymous>)
+    at ConfigValidator.validateRules (/work/node_modules/@eslint/eslintrc/dist/eslintrc.cjs:2100:34)
+    at ConfigValidator.validateConfigArray (/work/node_modules/@eslint/eslintrc/dist/eslintrc.cjs:2226:18)
+    at CascadingConfigArrayFactory._finalizeConfigArray (/work/node_modules/@eslint/eslintrc/dist/eslintrc.cjs:3985:23)
+    at CascadingConfigArrayFactory.getConfigArrayForFile (/work/node_modules/@eslint/eslintrc/dist/eslintrc.cjs:3791:21)
+    at FileEnumerator._iterateFilesRecursive (/work/node_modules/eslint/lib/cli-engine/file-enumerator.js:450:49)
+    at _iterateFilesRecursive.next (<anonymous>)
+    at FileEnumerator.iterateFiles (/work/node_modules/eslint/lib/cli-engine/file-enumerator.js:299:49)

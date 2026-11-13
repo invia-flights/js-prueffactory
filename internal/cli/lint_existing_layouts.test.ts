@@ -278,11 +278,11 @@ test("an ESLint whose configuration throws is the Gate eslint-failed with ESLint
   assert.equal(f.severity, "error");
   assert.equal(f.title, "ESLint failed with the project's configuration");
   assert.equal(f.locations[0]?.path, "package.json");
-  // The message names the first line of ESLint's text that says something,
-  // not its "Oops!" banner.
+  // The message names ESLint's error line, not its "Oops!" banner and not its
+  // version line (spec 18, L4: it ended with "ESLint: 9.39.5" before).
   assert.ok(
-    f.message.includes(
-      "ESLint 9.39.5 exited with 2, its code for a configuration or internal error: ESLint: 9.39.5",
+    f.message.endsWith(
+      "ESLint 9.39.5 exited with 2, its code for a configuration or internal error: Error: Cannot find module './config/settings.json'",
     ),
     f.message,
   );
