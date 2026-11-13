@@ -168,3 +168,27 @@ for (const [what, files, summary] of [
     assert.equal(r.code, 2, r.stderr);
   });
 }
+
+test("a copy of the result file that never ends is stopped at the limit readResultFileMs: the result is unreadable, the Run goes on", async (t) => {
+  const original = copyProject(t, "eslint-config-prints");
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", lintExisting],
+    {
+      calls: [{ match: "cp *lintresult-*", hang: true }],
+      containers: eslintContainers(
+        "9.39.5",
+        {},
+        { [resultFile]: eslintResult },
+      ),
+    },
+    { limits: { readResultFileMs: 400 } },
+  );
+
+  const s = full(r);
+  const e = oneExecution(s, lintExisting);
+  assert.equal(e.status, "tool_error", e.reason ?? "");
+  assert.equal(e.reason_code, "tool_output_unreadable");
+  assert.match(e.reason ?? "", /left no result file/);
+  assert.equal(r.code, 2, r.stderr);
+});

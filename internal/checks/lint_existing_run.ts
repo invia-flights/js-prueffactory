@@ -6,7 +6,7 @@
 import { maxCapture } from "../docker/common.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { withTimeout } from "../gocompat/context.ts";
-import { second } from "../gocompat/time.ts";
+import { millisecond } from "../gocompat/time.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { join } from "../gocompat/path.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
@@ -229,7 +229,10 @@ async function readResultFile(
   if (docker === null) {
     return null;
   }
-  const r = withTimeout(signal, 60n * second);
+  const r = withTimeout(
+    signal,
+    BigInt(input.limits.readResultFileMs) * millisecond,
+  );
   const chunks: Buffer[] = [];
   const got = { kept: 0, cut: false };
   try {

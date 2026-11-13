@@ -631,6 +631,7 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 | Waiting time of the tool's test reporters before they end a run that does not end by itself (`reporterQuietMs`): the Mocha reporter ends a process 30 seconds after the last test, the `node:test` reporter writes its end event after 30 seconds without an event. The reporters have no other source for it than a settings file that the Run writes next to them; a variable in the project's environment changes nothing | 30 seconds |
 | Grace period of a test container after the end marker (`exitGraceMs`), after which the host stops a container whose process blocks its own exit | 40 seconds |
 | Registry data | 5 minutes |
+| Copy of ESLint's result file out of the tool's folder in `lint.existing` (`readResultFileMs`) | 1 minute |
 | Any other Check | 10 minutes |
 | Wait for a Service to become healthy | 60 seconds |
 | Reading the test events of a Suite run (`readEventsMs`, `readEventsAfterInterruptMs`, `readEventsAfterBudgetMs`) | 60 seconds; 10 seconds after Ctrl-C; 20 seconds after the end of the Budget (part of the 60 second reserve) |
