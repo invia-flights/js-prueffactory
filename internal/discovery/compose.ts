@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 
 import { errNotRegular, errTooLarge, readCapped } from "../checks/readcap.ts";
 import { formatFloatV } from "../gocompat/fmt.ts";
+import { clean as cleanPath } from "../gocompat/path.ts";
 import { GoError, readFailure } from "../gocompat/os.ts";
 import { serviceEnvironmentInvalid } from "../resultset/reason_codes.ts";
 import {
@@ -69,6 +70,16 @@ export interface ComposeService {
   alsoDefinedIn: string[];
   // build is true when the service has a `build` section.
   build: boolean;
+  // buildContext is the folder the `build` section builds, relative to the
+  // project root and cleaned ("." for the root), or null when the service has
+  // no `build` section or its context is no folder of the project (a URL, an
+  // absolute path, a path that leaves the project, a variable).
+  buildContext: string | null;
+  // commandFile and entrypointFile are the compose files whose definition
+  // gave `command` and `entrypoint` ("" when there is none): the last file of
+  // the base pair that sets it.
+  commandFile: string;
+  entrypointFile: string;
   // command and entrypoint are the service's `command` and `entrypoint`, or
   // null when the compose files name none. A later file replaces them.
   command: ComposeCommand | null;
@@ -369,8 +380,11 @@ export function readCompose(
           file: "",
           definedIn: name,
           build: false,
+          buildContext: null,
           command: null,
+          commandFile: "",
           entrypoint: null,
+          entrypointFile: "",
           dependsOn: new Set(),
           waitsForCompletion: new Set(),
           env: new Map(),
@@ -382,9 +396,20 @@ export function readCompose(
         m.image = def.image;
         m.file = name;
       }
-      if (def.build !== null) m.build = true;
-      m.command = composeCommand(def.command) ?? m.command;
-      m.entrypoint = composeCommand(def.entrypoint) ?? m.entrypoint;
+      if (def.build !== null) {
+        m.build = true;
+        m.buildContext = buildContextOf(def.build);
+      }
+      const command = composeCommand(def.command);
+      if (command !== null) {
+        m.command = command;
+        m.commandFile = name;
+      }
+      const entrypoint = composeCommand(def.entrypoint);
+      if (entrypoint !== null) {
+        m.entrypoint = entrypoint;
+        m.entrypointFile = name;
+      }
       for (const d of dependencyNames(def.depends_on)) m.dependsOn.add(d);
       for (const d of completionDependencies(def.depends_on)) {
         m.waitsForCompletion.add(d);
@@ -466,11 +491,31 @@ interface RawService {
   file: string;
   definedIn: string;
   build: boolean;
+  buildContext: string | null;
   command: ComposeCommand | null;
+  commandFile: string;
   entrypoint: ComposeCommand | null;
+  entrypointFile: string;
   dependsOn: Set<string>;
   waitsForCompletion: Set<string>;
   env: Map<string, EnvValue>;
+}
+
+// buildContextOf is the folder a `build` section builds: the string form or
+// the `context` of the map form (the current folder when it has none), cleaned.
+// It is null for a context that is no folder below the project root: a URL, an
+// absolute path, a path that leaves the project, a text with a variable.
+function buildContextOf(section: unknown): string | null {
+  let context: unknown = section;
+  if (section instanceof Map && !(section instanceof yaml.AnyMap)) {
+    context = (section as Map<string, unknown>).get("context") ?? ".";
+  }
+  if (typeof context !== "string" || context === "") return null;
+  if (context.includes("$") || context.includes("://")) return null;
+  if (context.startsWith("/") || context.startsWith("git@")) return null;
+  const cleaned = cleanPath(context);
+  if (cleaned === ".." || cleaned.startsWith("../")) return null;
+  return cleaned;
 }
 
 // composeCommand reads a `command` or `entrypoint` section. It is null when
@@ -601,6 +646,9 @@ function resolveService(
     decidedBy,
     alsoDefinedIn: sortStrings(namedIn.filter((f) => f !== decidedBy)),
     build: m.build,
+    buildContext: m.buildContext,
+    commandFile: m.commandFile,
+    entrypointFile: m.entrypointFile,
     command: m.command,
     entrypoint: m.entrypoint,
     dependsOn: sortStrings([...m.dependsOn]),
