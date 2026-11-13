@@ -211,6 +211,8 @@ export class RunState {
   constructor(cfg: Config) {
     this.cfg = cfg;
     this.log = cfg.log;
+    // From here on a progress line passes the redaction of the Report.
+    this.log.redactWith(this.redactText);
   }
 
   /** limits is the table of time limits of the Run. */

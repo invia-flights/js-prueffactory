@@ -7,6 +7,7 @@ import { ensureKubernetesSchemas } from "../toolvolume/kubernetesschemas.ts";
 import type { RunState } from "./engine.ts";
 import { runnable } from "./plan.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** needsKubernetesSchemas says whether any execution that will run validates with the Kubernetes schemas. */
 export function needsKubernetesSchemas(r: RunState): boolean {
@@ -54,14 +55,16 @@ export async function prepareKubernetesSchemas(
       throw contextError(signal);
     }
     const text = errorMessage(err);
-    r.log.print(`Kubernetes schema preparation failed: ${text}`);
+    const code: ReasonCode =
+      err instanceof LockBusyError
+        ? "cache_lock_busy"
+        : "kubernetes_schemas_unavailable";
+    // The text is the tool's output; the Report holds it.
+    r.log.print(`Kubernetes schema preparation failed: ${code}`);
     r.kubernetesSchemas = {
       volume: "",
       err: text,
-      errCode:
-        err instanceof LockBusyError
-          ? "cache_lock_busy"
-          : "kubernetes_schemas_unavailable",
+      errCode: code,
     };
   }
 }

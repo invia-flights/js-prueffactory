@@ -182,8 +182,11 @@ export function redactSet(r: RunState, s: ResultSet): void {
   const [reason] = r.redactor.string(r.scan.reason);
   s.report_completeness.redaction = redactionOutcome(r.scan, reason, count);
   if (!s.report_completeness.redaction.applied) {
+    // The Report's reason ends with the secret scan's own reason, which can
+    // hold what a tool printed; the progress line stops before it.
+    const outcome = redactionOutcome(r.scan, "", count);
     r.log.print(
-      `warning: secret redaction is incomplete: ${s.report_completeness.redaction.reason ?? ""}`,
+      `warning: secret redaction is incomplete: ${outcome.reason ?? ""}`,
     );
   }
 }
