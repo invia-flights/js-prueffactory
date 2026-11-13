@@ -1,0 +1,13 @@
+{
+  "name": "eslint-legacy-mode",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: ESLint 9 with a legacy .eslintrc.json and ESLINT_USE_FLAT_CONFIG=false in its lint script, which is how ESLint 9 reads a legacy config. One error-level rule hit in src/index.js.",
+  "main": "src/index.js",
+  "scripts": {
+    "lint": "ESLINT_USE_FLAT_CONFIG=false eslint ."
+  },
+  "devDependencies": {
+    "eslint": "^9.39.0"
+  }
+}
