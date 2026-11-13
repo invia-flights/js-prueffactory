@@ -85,15 +85,18 @@ test("classifyInstall: the lines of stdout decide nothing", () => {
   assert.equal(v.npmCode, "1");
 });
 
-test("classifyInstall: a failed command in the folder of a dependency, or with no folder known, keeps the mapping of its code", () => {
+test("classifyInstall: a failed command in the folder of a dependency is judged by what the script printed (ticket 13), and with no folder known the code of the block decides", () => {
   const dep = ownFolder
     .replace("code 1", "code E503")
     .replace("path /work", "path /work/node_modules/dep");
-  assert.equal(
-    classifyInstall(newRedactor(), 1, false, dep, { packageDir: "/work" })
-      .reasonCode,
-    "registry_unreachable",
-  );
+  const v = classifyInstall(newRedactor(), 1, false, dep, {
+    packageDir: "/work",
+  });
+  // A script that printed nothing about a tool or a connection: a Gate, whose
+  // message names the dependency, whatever code npm shows.
+  assert.equal(v.projectFault, true);
+  assert.equal(v.rule, "lifecycle-script-failed");
+  assert.equal(v.dependency, "dep");
   const own = dep.replace("/node_modules/dep", "");
   assert.equal(
     classifyInstall(newRedactor(), 1, false, own).reasonCode,
