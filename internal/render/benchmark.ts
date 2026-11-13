@@ -3,6 +3,7 @@
 
 import { formatFloatFixed } from "../gocompat/fmt.ts";
 import { formatFloatF } from "../gocompat/strconv.ts";
+import { hasLimitation, noPackageFound } from "../resultset/run_limitations.ts";
 import {
   type Benchmark,
   type BenchmarkPart,
@@ -82,11 +83,24 @@ export function benchmark(m: Md): void {
     );
     m.line("");
     const unknown = unknownParts(b);
-    if (unknown.length === 0) {
+    // A folder without package.json has areas that exist and parts that are
+    // measured: the Limitation, not a missing part, is why there is no score.
+    const noPackage = hasLimitation(m.s, noPackageFound);
+    if (noPackage) {
       m.line(
-        "There is no single score: no area has a part that applies to this project.",
+        `There is no single score: the project has no package.json, so no package was scored (${code(noPackageFound)}).`,
       );
+    }
+    if (unknown.length === 0) {
+      if (!noPackage) {
+        m.line(
+          "There is no single score: no area has a part that applies to this project.",
+        );
+      }
     } else {
+      if (noPackage) {
+        m.line("");
+      }
       m.line(
         `There is no single score: it needs every required area that exists (${text(listOf(requiredAreaLabels(b)))}) fully measured, and these parts are unknown:`,
       );

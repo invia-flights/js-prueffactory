@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { apply } from "../benchmark/score.ts";
 import { formatFloatFixed } from "../gocompat/fmt.ts";
 import { goldenScored } from "../resultset/helpers.testutil.ts";
+import { noPackageFound, runLimitation } from "../resultset/run_limitations.ts";
 import { minimal } from "../resultset/resultsettest/sample.testutil.ts";
 import {
   advisoryMods,
@@ -345,6 +346,37 @@ describe("the sentence under Score: none names the unknown parts", () => {
       "There is no single score: no area has a part that applies to this project.",
     ]);
     assert.ok(!got.includes("these parts are unknown"), got);
+  });
+
+  test("a folder without package.json names the Limitation, not a missing part", () => {
+    // Areas exist and every part is measured; the score is none because the
+    // Run examined no package (spec 20, review finding).
+    const p = scoredProject();
+    const s = p.done();
+    s.limitations.push(runLimitation(noPackageFound));
+    apply(s);
+    assert.equal(s.benchmark.score, null);
+    const got = benchmarkSection(s);
+    assertIncludesAll(got, [
+      "**Score: none**",
+      "There is no single score: the project has no package.json, so no package was scored (`no_package_found`).",
+    ]);
+    assert.ok(!got.includes("no area has a part"), got);
+    assert.ok(!got.includes("these parts are unknown"), got);
+  });
+
+  test("a folder without package.json and an unknown part names both reasons", () => {
+    const p = scoredProject();
+    p.deselect("lint.correctness");
+    const s = p.done();
+    s.limitations.push(runLimitation(noPackageFound));
+    apply(s);
+    const got = benchmarkSection(s);
+    assertIncludesAll(got, [
+      "the project has no package.json, so no package was scored (`no_package_found`).",
+      "these parts are unknown:",
+      "- Code correctness, Correctness lint:",
+    ]);
   });
 });
 
