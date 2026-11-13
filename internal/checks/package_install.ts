@@ -24,7 +24,7 @@ import { type Check, register } from "./check.ts";
 import {
   redactedCutBytes,
   redactedLastBuffer,
-  redactedTail,
+  redactedOneLineTail,
 } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
@@ -273,7 +273,7 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   if (v.exitCode !== 0 || npmVersion === "") {
     res.status = StatusToolError;
     res.reasonCode = "npm_missing";
-    res.reason = `\`npm --version\` exited with ${String(v.exitCode)} in the Node image: ${redactedTail(input.redactor, goString(v.stderr), 400)}`;
+    res.reason = `\`npm --version\` exited with ${String(v.exitCode)} in the Node image: ${redactedOneLineTail(input.redactor, goString(v.stderr), 400)}`;
     return res;
   }
   res.npmVersion = npmVersion;
