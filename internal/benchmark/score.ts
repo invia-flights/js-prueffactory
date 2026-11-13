@@ -17,7 +17,6 @@ import {
   PartUnknown,
   type Range,
   type Set,
-  type SideIndicator,
   VerdictFail,
   VerdictIncomplete,
   VerdictPass,
@@ -49,12 +48,14 @@ import {
 
 /**
  * Measured is what the Checks measured, read from a result set: how every
- * part ended and the side indicators. It holds numbers, state words and IDs
- * of the tool, and no text of the project.
+ * part ended. It holds numbers, state words and the tool's own fixed
+ * vocabulary (labels, units, reason codes), and no text of the project or of
+ * a tool. The side indicators are not in it: they quote Metric names, units
+ * and reasons, so compute builds them from the finished, redacted set, and
+ * they never change the score.
  */
 export interface Measured {
   readonly areas: readonly AreaResult[];
-  readonly sideIndicators: readonly SideIndicator[];
 }
 
 /**
@@ -130,7 +131,6 @@ export function measureWith(s: Set, p: Profile): Measured {
   const idx = indexSet(inReportOrder(s));
   return {
     areas: areaOrder.map((id) => scoreArea(idx, id, p.weights[id] ?? 0)),
-    sideIndicators: sideIndicators(idx),
   };
 }
 
@@ -208,7 +208,8 @@ export function computeWith(
     verdict,
     areas: areas.map((a) => reportArea(a, contributions)),
     gate_finding_ids: gateFindingIDs,
-    side_indicators: [...measured.sideIndicators],
+    // From the finished set: its texts are redacted and repaired already.
+    side_indicators: sideIndicators(indexSet(inReportOrder(s))),
     fingerprint: fingerprint(s, p.id),
   };
 }
