@@ -22,7 +22,7 @@ import {
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.10.0";
+export const SchemaVersion = "0.11.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
@@ -362,6 +362,18 @@ export interface Service {
   image: string | null;
   image_digest: string | null;
   declared_image: string;
+  /**
+   * compose_file is the compose file whose definition the Run uses for the
+   * Service, below the project root: the file that names its image, else the
+   * file that defines it.
+   */
+  compose_file: string;
+  /**
+   * other_compose_files lists the other compose files of the project root that
+   * also name the Service, sorted. Only the base file and its override file
+   * decide; the others change nothing about it.
+   */
+  other_compose_files: string[];
   context_ids: string[];
   status: string;
   reason: string | null;
@@ -1006,6 +1018,8 @@ export const ServiceShape = object<Service>([
   ["image", nullable(string), "identifier"],
   ["image_digest", nullable(string), "identifier"],
   ["declared_image", string, "identifier"],
+  ["compose_file", string, "identifier"],
+  ["other_compose_files", strings, "identifier"],
   ["context_ids", strings, "identifier"],
   ["status", string, "vocabulary"],
   ["reason", nullable(string)],

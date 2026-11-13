@@ -15,7 +15,7 @@ import * as yaml from "../yamlv3/yaml.ts";
 import { interpolate, readDotEnv } from "./compose_env.ts";
 import { cut } from "./nodetestargs.ts";
 import { splitSteps } from "./testchain.ts";
-import { shownEnvName } from "../checks/shown_text.ts";
+import { shownEnvName, shownPath } from "../checks/shown_text.ts";
 
 // ComposeService is one service of the project's compose files: either a
 // test Service the Run starts for its test suites, or one it never starts.
@@ -32,8 +32,8 @@ export interface ComposeService {
   // name is the compose service name. It is the host name tests reach the
   // Service under.
   name: string;
-  // file is the compose file whose entry names the image, relative to the
-  // project root.
+  // file is the compose file whose entry names the image the Run uses,
+  // relative to the project root. It is "" for a service without an image.
   file: string;
   // declared is the image as the compose file names it, interpolated as far
   // as the project's .env file allows.
@@ -54,9 +54,19 @@ export interface ComposeService {
   // versionDiffers is true when the compose file asks for another version
   // than the pinned one.
   versionDiffers: boolean;
-  // definedIn is the first compose file that names the service, relative to
-  // the project root. Unlike file it is set for a service without an image.
+  // definedIn is the first compose file that defines the service, relative to
+  // the project root: the base file or its override file for a service the
+  // base pair names, else the first other file that adds it. Unlike file it
+  // is set for a service without an image.
   definedIn: string;
+  // decidedBy is the file whose definition the Run uses for the service: the
+  // file that names its image, else definedIn.
+  decidedBy: string;
+  // alsoDefinedIn lists the other compose files of the project root that
+  // name the service, sorted: the other file of the base pair, files that
+  // only add Services and name it anyway, base file names that lost to the
+  // base file. Only the base pair decides anything about the service.
+  alsoDefinedIn: string[];
   // build is true when the service has a `build` section.
   build: boolean;
   // command and entrypoint are the service's `command` and `entrypoint`, or
@@ -100,13 +110,103 @@ export interface ComposeProblem {
 
 const maxComposeBytes = 1 << 20;
 
-// composeFile matches the compose files of the project root.
+// composeFile matches every file name that starts like a compose file. It is
+// the loose reading that repository.compose still uses (ticket 24 of spec 19
+// moves that Check to composeFileSet); discovery reads the files that
+// composeFileSet names.
 const composeFile = /^(docker-compose|compose)[^/]*\.ya?ml$/;
 
-// isComposeFile says whether a project root file name is one of the compose
-// files that discovery reads.
+// isComposeFile says whether a project root file name starts like a compose
+// file. Discovery itself reads only the files of composeFileSet.
 export function isComposeFile(name: string): boolean {
   return composeFile.test(name);
+}
+
+// baseCandidates are the file names `docker compose` looks for when it gets no
+// file flag, in the order of the spec: the first that exists is the base file.
+const baseCandidates = [
+  "compose.yaml",
+  "compose.yml",
+  "docker-compose.yaml",
+  "docker-compose.yml",
+];
+
+// additiveFile matches compose.<name>.<ext> and docker-compose.<name>.<ext>.
+// A name that only starts with "compose" (composer.yaml, compose-notes.yml)
+// does not match.
+const additiveFile = /^(?:docker-compose|compose)\.[^/]+\.ya?ml$/;
+
+/**
+ * ComposeFileSet are the compose files of the project root, by the role they
+ * play. base and override are the base pair `docker compose` loads when it
+ * gets no file flag; additive files only add the services the base pair does
+ * not define; ignored files are base file names that lost to the base file.
+ */
+export interface ComposeFileSet {
+  base: string | null;
+  override: string | null;
+  additive: string[];
+  ignored: string[];
+}
+
+/**
+ * composeFileSet sorts the file names of the project root into the roles of a
+ * compose file. The base file is the first that exists of compose.yaml,
+ * compose.yml, docker-compose.yaml and docker-compose.yml. Its override file
+ * has the same name with ".override" before the extension; as `docker compose`
+ * does, one with the other extension counts when there is none with the
+ * extension of the base file. Every other file named compose.<name>.<ext> or
+ * docker-compose.<name>.<ext> is additive. Names are exact, in lower case.
+ */
+export function composeFileSet(names: readonly string[]): ComposeFileSet {
+  const present = new Set(names);
+  const base = baseCandidates.find((n) => present.has(n)) ?? null;
+  let override: string | null = null;
+  if (base !== null) {
+    const stem = base.slice(0, base.lastIndexOf("."));
+    const ext = base.slice(base.lastIndexOf(".") + 1);
+    const other = ext === "yaml" ? "yml" : "yaml";
+    for (const e of [ext, other]) {
+      const candidate = `${stem}.override.${e}`;
+      if (present.has(candidate)) {
+        override = candidate;
+        break;
+      }
+    }
+  }
+  const additive = sortStrings(
+    names.filter((n) => additiveFile.test(n) && n !== override),
+  );
+  const ignored = sortStrings(
+    names.filter((n) => baseCandidates.includes(n) && n !== base),
+  );
+  return { base, override, additive, ignored };
+}
+
+// ComposeNotUsed is a compose-named file of the project root that contributed
+// nothing to the services: the Report names it in the Limitation
+// compose_files_not_used.
+export interface ComposeNotUsed {
+  path: string;
+  message: string;
+}
+
+// notUsedMessage is the text of the Limitation for a file that contributed
+// nothing. The words are fixed; the file name goes through the shown-text
+// helper.
+function notUsedMessage(
+  file: string,
+  role: "override" | "additive" | "ignored",
+  base: string | null,
+): string {
+  const named = `The compose file ${shownPath(file)}`;
+  if (role === "ignored") {
+    return `${named} is not used: the Run reads ${shownPath(base ?? "")} as the base file, and a second base file is not read for Services.`;
+  }
+  if (role === "override") {
+    return `${named} is not used: as the override file of the base file it names no service.`;
+  }
+  return `${named} is not used: another compose file only adds the Services that the base file and its override file do not define, and this file adds none.`;
 }
 
 const serviceName = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
@@ -161,39 +261,68 @@ interface RawDef {
   depends_on: unknown;
 }
 
-// readCompose reads the compose files in the project root, merges them the
-// way compose merges an override file and returns the services sorted by
-// name. Files in subfolders are not read, and neither is anything outside
-// root.
+// readCompose reads the compose files in the project root the way
+// `docker compose` loads them without a file flag: the base file (the first
+// that exists of compose.yaml, compose.yml, docker-compose.yaml and
+// docker-compose.yml) with its override file layered over it. The other files
+// named compose.<name>.<ext> or docker-compose.<name>.<ext> only add the
+// services the base pair does not define; a base file name that lost to the
+// base file is read for the files that also define a service, and decides
+// nothing. It returns the services sorted by name and the compose-named files
+// that contributed nothing. Files in subfolders are not read, and neither is
+// anything outside root.
 export function readCompose(
   root: string,
-): [ComposeService[], ComposeProblem[], ServiceEnvironment[]] {
+): [
+  ComposeService[],
+  ComposeProblem[],
+  ServiceEnvironment[],
+  ComposeNotUsed[],
+] {
   let entries;
   try {
     entries = readdirSync(root, { withFileTypes: true });
   } catch {
-    return [[], [], []];
+    return [[], [], [], []];
   }
-  const names = entries
-    .filter((e) => composeFile.test(e.name) && e.isFile())
-    .map((e) => e.name);
-  // Base files first, then override files, each sorted: later files win.
-  names.sort((a, b) => {
-    const oa = a.includes("override");
-    const ob = b.includes("override");
-    if (oa !== ob) return oa ? 1 : -1;
-    return compareBytes(a, b);
-  });
+  const rootFiles = entries.filter((e) => e.isFile()).map((e) => e.name);
+  const set = composeFileSet(rootFiles);
   const dotenv = readDotEnv(root, ".env");
+
+  // "redaction" is the role of a file that only starts like a compose file
+  // (composer.yaml, compose-notes.yml): it is no compose file, but its
+  // `environment` sections were always registered for Redaction, so they
+  // still are. It adds nothing else, and says nothing when it cannot be read.
+  type Role = "base" | "override" | "additive" | "ignored" | "redaction";
+  const ordered: [string, Role][] = [];
+  if (set.base !== null) ordered.push([set.base, "base"]);
+  if (set.override !== null) ordered.push([set.override, "override"]);
+  for (const name of set.additive) ordered.push([name, "additive"]);
+  for (const name of set.ignored) ordered.push([name, "ignored"]);
+  const inSet = new Set(ordered.map(([name]) => name));
+  for (const name of sortStrings(rootFiles.filter(isComposeFile))) {
+    if (!inSet.has(name)) ordered.push([name, "redaction"]);
+  }
 
   const problems: ComposeProblem[] = [];
   const merged = new Map<string, RawService>();
-  for (const name of names) {
+  // secrets holds the `environment` of every definition in every file, one
+  // entry per service and file, never layered over another: a file that
+  // decides nothing, or a value that a later file replaces, is still a value
+  // Redaction must know.
+  const secrets: [string, Map<string, EnvValue>][] = [];
+  // namedIn lists, per service, the files that name it.
+  const namedIn = new Map<string, string[]>();
+  const readable = new Set<string>();
+  const contributed = new Set<string>();
+  for (const [name, role] of ordered) {
     let data: Uint8Array;
     try {
       data = readComposeFile(root, name);
     } catch (e) {
-      problems.push({ path: name, reason: readFailure(e) });
+      if (role !== "redaction") {
+        problems.push({ path: name, reason: readFailure(e) });
+      }
       continue;
     }
     let doc: ComposeDoc;
@@ -201,18 +330,39 @@ export function readCompose(
       doc = yaml.unmarshal(data, composeSchema) as ComposeDoc;
     } catch (e) {
       if (e instanceof yaml.YAMLError || e instanceof yaml.YAMLTypeError) {
-        problems.push({
-          path: name,
-          reason:
-            "it is not valid YAML of the compose format: " +
-            firstLine(e.message),
-        });
+        if (role !== "redaction") {
+          problems.push({
+            path: name,
+            reason:
+              "it is not valid YAML of the compose format: " +
+              firstLine(e.message),
+          });
+        }
         continue;
       }
       throw e;
     }
+    readable.add(name);
+    if (role === "base") contributed.add(name);
     for (const [svc, def] of doc.services ?? []) {
+      if (def !== null) {
+        const env = new Map<string, EnvValue>();
+        mergeEnvironment(env, def.environment);
+        secrets.push([svc, env]);
+      }
+      if (role === "redaction") continue;
+      const files = namedIn.get(svc);
+      if (files === undefined) namedIn.set(svc, [name]);
+      else files.push(name);
       let m = merged.get(svc);
+      if (role === "additive" || role === "ignored") {
+        // Only the base pair decides. A file that only adds Services adds a
+        // service nobody defined before, and changes none.
+        if (m !== undefined || role === "ignored") continue;
+        contributed.add(name);
+      } else if (role === "override") {
+        contributed.add(name);
+      }
       if (!m) {
         m = {
           image: "",
@@ -243,15 +393,30 @@ export function readCompose(
     }
   }
 
-  const out = [...merged].map(([name, m]) => resolveService(m, name, dotenv));
+  const out = [...merged].map(([name, m]) =>
+    resolveService(m, name, dotenv, namedIn.get(name) ?? []),
+  );
   out.sort((a, b) => compareBytes(a.name, b.name));
-  const environments = [...merged]
-    .map(([service, m]): ServiceEnvironment => ({
+  const environments = secrets
+    .map(([service, env]): ServiceEnvironment => ({
       service,
-      env: serviceEnvironment(m, dotenv)[0],
+      env: serviceEnvironment(env, dotenv)[0],
     }))
     .sort((a, b) => compareBytes(a.service, b.service));
-  return [out, problems, environments];
+  const notUsed: ComposeNotUsed[] = [];
+  for (const [name, role] of ordered) {
+    if (
+      role === "base" ||
+      role === "redaction" ||
+      !readable.has(name) ||
+      contributed.has(name)
+    ) {
+      continue;
+    }
+    notUsed.push({ path: name, message: notUsedMessage(name, role, set.base) });
+  }
+  notUsed.sort((a, b) => compareBytes(a.path, b.path));
+  return [out, problems, environments, notUsed];
 }
 
 // ServiceEnvironment is the interpolated `environment` of one compose
@@ -420,7 +585,9 @@ function resolveService(
   m: RawService,
   name: string,
   dotenv: ReadonlyMap<string, string>,
+  namedIn: readonly string[],
 ): ComposeService {
+  const decidedBy = m.file !== "" ? m.file : m.definedIn;
   const s: ComposeService = {
     name,
     file: m.file,
@@ -431,6 +598,8 @@ function resolveService(
     unresolved: [],
     versionDiffers: false,
     definedIn: m.definedIn,
+    decidedBy,
+    alsoDefinedIn: sortStrings(namedIn.filter((f) => f !== decidedBy)),
     build: m.build,
     command: m.command,
     entrypoint: m.entrypoint,
@@ -483,7 +652,7 @@ function resolveService(
   s.family = family.name;
   s.versionDiffers = versionDiffers(ref, family);
 
-  const [env, unresolved] = serviceEnvironment(m, dotenv);
+  const [env, unresolved] = serviceEnvironment(m.env, dotenv);
   const broken = nulVariables(m, env);
   if (broken.length > 0) {
     return notStarted(
@@ -531,12 +700,12 @@ function nulVariables(
 // variables interpolated from the .env file, and the names that nothing
 // answers, sorted.
 function serviceEnvironment(
-  m: RawService,
+  raw: ReadonlyMap<string, EnvValue>,
   dotenv: ReadonlyMap<string, string>,
 ): [Map<string, string>, string[]] {
   const env = new Map<string, string>();
   const unresolved = new Set<string>();
-  for (const [k, v] of m.env) {
+  for (const [k, v] of raw) {
     if (!envName.test(k)) continue;
     if (v.fromEnvFile) {
       const val = dotenv.get(k);

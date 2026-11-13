@@ -84,7 +84,7 @@ test("services that are never started say why", () => {
   );
 });
 
-test("compose files are merged like an override and only the root is read", () => {
+test("the base file and its override file are merged, other root files only add Services", () => {
   const p = project({
     "docker-compose.yml": `services:
   redis:
@@ -93,7 +93,7 @@ test("compose files are merged like an override and only the root is read", () =
       A: base
       B: base
 `,
-    // Sorted before docker-compose.yml, but an override file still wins.
+    // The override file of the base file: it wins over the base file.
     "docker-compose.override.yml": `services:
   redis:
     ports: ["6379:6379"]
@@ -103,7 +103,7 @@ test("compose files are merged like an override and only the root is read", () =
     "sub/compose.yml": "services:\n  hidden:\n    image: redis:7\n",
     "docker-compose.txt": "services:\n  text:\n    image: redis:7\n",
     "my-compose.yml": "services:\n  mine:\n    image: redis:7\n",
-    "compose.override.yaml": "services:\n  extra:\n    image: postgres:16\n",
+    "compose.extra.yaml": "services:\n  extra:\n    image: postgres:16\n",
     "docker-compose.dev.yml": "services:\n  dev:\n    image: mongo:7\n",
   });
   const s = serviceOf(p, "redis");
@@ -114,6 +114,244 @@ test("compose files are merged like an override and only the root is read", () =
   const names = new Set(p.services.map((x) => x.name));
   for (const n of ["redis", "extra", "dev"]) assert.ok(names.has(n), n);
   for (const n of ["hidden", "text", "mine"]) assert.ok(!names.has(n), n);
+  assert.equal(s.decidedBy, "docker-compose.yml");
+  assert.deepEqual(s.alsoDefinedIn, ["docker-compose.override.yml"]);
+  assert.deepEqual(p.composeFilesNotUsed, []);
+});
+
+// Spec 19, finding G7. The Go build layered every file in name order, base
+// files first; the oracle case "compose problems" (dropped in the same commit)
+// recorded the order of its problems. These tests state the new answers.
+test("the base file is the first that exists of the four names", () => {
+  const names = [
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yaml",
+    "docker-compose.yml",
+  ];
+  for (let i = 0; i < names.length; i++) {
+    const files: Record<string, string> = {};
+    for (const n of names.slice(i)) {
+      files[n] = `services:\n  db:\n    image: postgres:${String(n.length)}\n`;
+    }
+    const s = serviceOf(project(files), "db");
+    assert.equal(s.decidedBy, names[i], `from ${String(names[i])} on`);
+    assert.equal(s.declared, `postgres:${String(names[i]?.length)}`);
+    assert.deepEqual(s.alsoDefinedIn, names.slice(i + 1).sort());
+  }
+});
+
+test("a stale base file name decides nothing and is not used", () => {
+  const p = project({
+    "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
+    "docker-compose.yml":
+      "services:\n  db:\n    image: postgres:13\n  stale:\n    image: redis:7\n",
+  });
+  assert.deepEqual(
+    p.services.map((s) => [s.name, s.decidedBy, s.declared]),
+    [["db", "compose.yaml", "postgres:16"]],
+  );
+  assert.deepEqual(p.composeFilesNotUsed, [
+    {
+      path: "docker-compose.yml",
+      message:
+        "The compose file docker-compose.yml is not used: the Run reads compose.yaml as the base file, and a second base file is not read for Services.",
+    },
+  ]);
+});
+
+test("the override file has the name of the base file with .override before the extension", () => {
+  // The other extension counts when there is none with the base file's own.
+  const other = project({
+    "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
+    "compose.override.yml": "services:\n  db:\n    image: redis:7\n",
+  });
+  assert.equal(serviceOf(other, "db").family, "redis");
+  assert.equal(serviceOf(other, "db").decidedBy, "compose.override.yml");
+
+  // The same extension wins; the other file is one that only adds.
+  const both = project({
+    "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
+    "compose.override.yaml": "services:\n  db:\n    image: redis:7\n",
+    "compose.override.yml": "services:\n  db:\n    image: mongo:7\n",
+  });
+  assert.equal(serviceOf(both, "db").declared, "redis:7");
+  assert.equal(both.composeFilesNotUsed.length, 1);
+  assert.equal(both.composeFilesNotUsed[0]?.path, "compose.override.yml");
+
+  // The override file of another base name is no override of this base file.
+  const foreign = project({
+    "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
+    "docker-compose.override.yml": "services:\n  db:\n    image: redis:7\n",
+  });
+  assert.equal(serviceOf(foreign, "db").declared, "postgres:16");
+  assert.equal(
+    foreign.composeFilesNotUsed[0]?.path,
+    "docker-compose.override.yml",
+  );
+});
+
+test("without a base file, the other compose files add their Services", () => {
+  const p = project({
+    "compose.override.yaml": "services:\n  a:\n    image: redis:7\n",
+    "compose.test.yml": "services:\n  b:\n    image: postgres:16\n",
+  });
+  assert.deepEqual(
+    p.services.map((s) => [s.name, s.decidedBy]),
+    [
+      ["a", "compose.override.yaml"],
+      ["b", "compose.test.yml"],
+    ],
+  );
+  assert.deepEqual(p.composeFilesNotUsed, []);
+});
+
+test("of two files that only add, the first in name order defines a Service", () => {
+  const p = project({
+    "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
+    "compose.b.yml": "services:\n  cache:\n    image: redis:6\n",
+    "compose.a.yml": "services:\n  cache:\n    image: redis:7\n",
+  });
+  const cache = serviceOf(p, "cache");
+  assert.equal(cache.declared, "redis:7");
+  assert.equal(cache.decidedBy, "compose.a.yml");
+  assert.equal(cache.definedIn, "compose.a.yml");
+  assert.deepEqual(cache.alsoDefinedIn, ["compose.b.yml"]);
+  assert.deepEqual(
+    p.composeFilesNotUsed.map((n) => n.path),
+    ["compose.b.yml"],
+  );
+});
+
+test("a file that only starts with compose is no compose file: no Service, no problem, no unused file", () => {
+  const p = project({
+    "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
+    "composer.yaml": "services:\n  leak:\n    image: redis:7\n",
+    "compose-notes.yml": "services: [this is: not valid",
+    "composeX.yml":
+      "services:\n  x:\n    image: redis:7\n    environment:\n      TOKEN: sk_prod_loose\n",
+    "compose..yml": "services:\n  y:\n    image: redis:7\n",
+  });
+  assert.deepEqual(
+    p.services.map((s) => s.name),
+    ["db"],
+  );
+  assert.deepEqual(p.composeProblems, []);
+  assert.deepEqual(p.composeFilesNotUsed, []);
+  // Their environment sections are still registered for Redaction.
+  assert.equal(
+    p.serviceEnvironments.find((e) => e.service === "x")?.env.get("TOKEN"),
+    "sk_prod_loose",
+  );
+  assert.equal(
+    p.serviceEnvironments.find((e) => e.service === "leak")?.env.size,
+    0,
+  );
+});
+
+test("every value of one variable of one service is registered, whichever file sets it", () => {
+  const set = (v: string): string =>
+    `services:\n  web:\n    image: redis:7\n    environment:\n      API_TOKEN: ${v}\n`;
+  const p = project({
+    "compose.yml": set("sk_prod_real"),
+    "compose.override.yml": set("sk_prod_override"),
+    "compose.ci.yml": set("sk_prod_added"),
+    "compose-notes.yml": set("sk_prod_decoy"),
+  });
+  assert.deepEqual(
+    p.serviceEnvironments
+      .filter((e) => e.service === "web")
+      .map((e) => e.env.get("API_TOKEN"))
+      .sort(),
+    ["sk_prod_added", "sk_prod_decoy", "sk_prod_override", "sk_prod_real"],
+  );
+  // The base pair decides: the override file's value wins.
+  assert.equal(serviceOf(p, "web").env?.get("API_TOKEN"), "sk_prod_override");
+});
+
+test("an override file that names no service is not used; an unreadable file is a problem, not an unused file", () => {
+  const p = project({
+    "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
+    "compose.override.yaml": "x-note: nothing\n",
+    "compose.broken.yml": "services: [this is: not valid",
+  });
+  assert.deepEqual(
+    p.composeFilesNotUsed.map((n) => [n.path, n.message]),
+    [
+      [
+        "compose.override.yaml",
+        "The compose file compose.override.yaml is not used: as the override file of the base file it names no service.",
+      ],
+    ],
+  );
+  assert.deepEqual(
+    p.composeProblems.map((x) => x.path),
+    ["compose.broken.yml"],
+  );
+});
+
+test("unreadable compose files are noted in the order they are read: base file, override file, the files that add, the base file names that lost", () => {
+  const p = project({
+    "compose.ctl.yml": 'services:\n  x:\n    image: "a\u0001"\n',
+    "compose.dev.yml": "services:\n  web: nginx\n",
+    "compose.override.yml":
+      "services:\n  redis:\n    image: redis:7\n    environment: [A=1, 5, B]\n",
+    "compose.tab.yml": "services:\n\tweb:\n",
+    "compose.yml": "services: [this is: not valid",
+    "docker-compose.yml":
+      "services:\n  a:\n    image: redis\n  a:\n    image: valkey\n",
+  });
+  assert.deepEqual(p.composeProblems, [
+    {
+      path: "compose.yml",
+      reason:
+        "it is not valid YAML of the compose format: yaml: line 1: did not find expected ',' or ']'",
+    },
+    {
+      path: "compose.ctl.yml",
+      reason:
+        "it is not valid YAML of the compose format: yaml: control characters are not allowed",
+    },
+    {
+      path: "compose.dev.yml",
+      reason:
+        "it is not valid YAML of the compose format: yaml: unmarshal errors:",
+    },
+    {
+      path: "compose.tab.yml",
+      reason:
+        "it is not valid YAML of the compose format: yaml: line 2: found character that cannot start any token",
+    },
+    {
+      path: "docker-compose.yml",
+      reason:
+        "it is not valid YAML of the compose format: yaml: unmarshal errors:",
+    },
+  ]);
+  const redis = serviceOf(p, "redis");
+  assert.equal(redis.decidedBy, "compose.override.yml");
+  assert.equal(redis.declared, "redis:7");
+  assert.deepEqual([...(redis.env ?? [])], [["A", "1"]]);
+});
+
+test("the environment of a file that decides nothing is still redacted", () => {
+  const p = project({
+    "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
+    "docker-compose.yml":
+      "services:\n  db:\n    environment:\n      DB_PASSWORD: sk_prod_stalepassword\n  gone:\n    image: redis:7\n    environment:\n      TOKEN: sk_prod_other\n",
+    "compose.ci.yml":
+      "services:\n  db:\n    environment:\n      CI_PASSWORD: sk_prod_ci\n",
+  });
+  const value = (service: string, name: string): (string | undefined)[] =>
+    p.serviceEnvironments
+      .filter((e) => e.service === service)
+      .map((e) => e.env.get(name))
+      .filter((v) => v !== undefined);
+  assert.deepEqual(value("db", "DB_PASSWORD"), ["sk_prod_stalepassword"]);
+  assert.deepEqual(value("db", "CI_PASSWORD"), ["sk_prod_ci"]);
+  assert.deepEqual(value("gone", "TOKEN"), ["sk_prod_other"]);
+  // What decides stays what the base pair says.
+  assert.equal(serviceOf(p, "db").env?.size, 0);
 });
 
 test("the environment is interpolated from the .env file the way compose does it", () => {
@@ -126,7 +364,7 @@ BASE=db
 COMBINED=\${BASE}-1
 EMPTY=
 `,
-    "docker-compose.yml": `services:
+    "compose.yaml": `services:
   db:
     image: postgres:16
     environment:
@@ -141,7 +379,7 @@ EMPTY=
       F: \${SINGLE}
       G: \${COMBINED}
 `,
-    "compose.yaml": `services:
+    "compose.other.yaml": `services:
   other:
     image: mysql:8.4
     environment:
