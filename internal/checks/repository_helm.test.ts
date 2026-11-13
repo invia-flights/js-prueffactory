@@ -247,6 +247,21 @@ test("a chart that fails to render is an error without a Gate", (t) => {
   assert.notDeepEqual(def.fingerprint, prod.fingerprint);
 });
 
+test("the message of a chart that fails to render is on one line, however many lines helm printed", (t) => {
+  const input = repoInput(t, { "web/Chart.yaml": v2Chart });
+  const f = helmRenderFailure(
+    input,
+    "web",
+    "",
+    "Error: template: web/templates/x.yaml:1:3: executing nil pointer\n\nUse --debug flag to render out invalid YAML\n",
+  );
+  assert.doesNotMatch(f.message, /[\r\n]/);
+  assert.match(
+    f.message,
+    /executing nil pointer Use --debug flag to render out invalid YAML$/,
+  );
+});
+
 test("Helm containers get only absolute paths so nothing reads as an option", () => {
   assert.deepEqual(helmLintCommand("."), [
     "/toolset/bin/helm",
