@@ -2,7 +2,7 @@
 // Checks that run or read the Suites go through the helpers here (Go:
 // test_suites.go): one Input is bound to one suite, and the results of the
 // suites are added up for the Checks that report the package as a whole.
-import type { Package } from "../discovery/discovery.ts";
+import type { LeftOutKind, Package } from "../discovery/discovery.ts";
 import { toLower, trim } from "../gocompat/strings.ts";
 import { fingerprintWithSuite } from "../resultset/fingerprint.ts";
 import { quote } from "../resultset/quote.ts";
@@ -153,9 +153,18 @@ export function nameSuite(input: Input, res: Result, qualify: boolean): void {
   }
 }
 
+const leftOutReasons = {
+  lint: "it is a linter, and lint.existing covers the project's linter.",
+  "type-check":
+    "it is a type check that writes no file, and the type Checks (types.strictness, lint.typed) cover the project's types.",
+  "format-check":
+    "it is a format check that changes no file, and no Check of this tool runs the project's formatter.",
+} as const satisfies Record<LeftOutKind, string>;
+
 /**
  * setupLimitations are the Limitations of how the project's test script was
- * read: a chain runs every step, and its lint steps are not run.
+ * read: a chain runs every step, and its lint, type check and format check
+ * steps are not run.
  */
 export function setupLimitations(input: Input): Limitation[] {
   const pkg = input.context.package;
@@ -174,7 +183,7 @@ export function setupLimitations(input: Input): Limitation[] {
   for (const l of pkg?.tests?.leftOut ?? []) {
     out.push({
       reason_code: "test_step_left_out",
-      message: `The step ${quote(l.step)} of the script ${quote(l.script)} is not run: it is a linter, and lint.existing covers the project's linter.`,
+      message: `The step ${quote(l.step)} of the script ${quote(l.script)} is not run: ${leftOutReasons[l.kind]}`,
       check_id: testsExistingID,
       path: manifest,
     });
