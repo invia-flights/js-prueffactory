@@ -219,11 +219,26 @@ function biomeShapeError(what: string): UnreadableOutput {
 }
 
 /**
+ * BiomeReport is what is read of the stdout of `biome lint --reporter=json`:
+ * the diagnostics it printed and the count of those it did not print.
+ */
+interface BiomeReport {
+  diagnostics: BiomeDiagnostic[];
+  /**
+   * notPrinted is summary.diagnosticsNotPrinted, the diagnostics that Biome
+   * found and left out of the list (its --max-diagnostics, 20 by default). A
+   * summary or a count that is missing reads as 0.
+   */
+  notPrinted: number;
+}
+
+/**
  * readBiomeDiagnostics decodes the stdout of `biome lint --reporter=json`. It
  * throws UnreadableOutput when it is not a JSON document with a list of
- * diagnostics in one of the two shapes above.
+ * diagnostics in one of the two shapes above, or when its count of diagnostics
+ * not printed is not a whole number of 0 or more.
  */
-function readBiomeDiagnostics(stdout: Uint8Array): BiomeDiagnostic[] {
+function readBiomeDiagnostics(stdout: Uint8Array): BiomeReport {
   const text = Buffer.from(stdout).toString("utf8");
   if (trimSpace(text) === "") {
     throw new UnreadableOutput(
@@ -241,11 +256,26 @@ function readBiomeDiagnostics(stdout: Uint8Array): BiomeDiagnostic[] {
       { cause: err },
     );
   }
-  const list = isRecord(doc) ? doc.diagnostics : undefined;
-  if (!Array.isArray(list)) {
+  if (!isRecord(doc) || !Array.isArray(doc.diagnostics)) {
     throw biomeShapeError("there is no list of diagnostics");
   }
-  return (list as unknown[]).map(readBiomeDiagnostic);
+  return {
+    diagnostics: (doc.diagnostics as unknown[]).map(readBiomeDiagnostic),
+    notPrinted: readBiomeNotPrinted(doc.summary),
+  };
+}
+
+function readBiomeNotPrinted(summary: unknown): number {
+  if (!isRecord(summary) || summary.diagnosticsNotPrinted == null) {
+    return 0;
+  }
+  const n = summary.diagnosticsNotPrinted;
+  if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) {
+    throw biomeShapeError(
+      "summary.diagnosticsNotPrinted is not a whole number of 0 or more",
+    );
+  }
+  return n;
 }
 
 function readBiomeDiagnostic(d: unknown, i: number): BiomeDiagnostic {
@@ -390,7 +420,19 @@ function isBiomeConfigCategory(category: string): boolean {
  * as unreadable instead of making a Finding of it.
  */
 export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
-  const diagnostics = readBiomeDiagnostics(stdout);
+  return biomeReport(input, stdout).findings;
+}
+
+/**
+ * biomeReport is biomeFindings with the count of diagnostics that Biome did
+ * not print: a list that Biome cut is no complete answer, and the caller says
+ * so when the count is above 0.
+ */
+export function biomeReport(
+  input: Input,
+  stdout: Uint8Array,
+): { findings: Finding[]; notPrinted: number } {
+  const { diagnostics, notPrinted } = readBiomeDiagnostics(stdout);
   const isSource = sourceFiles(input);
   const out: Finding[] = [];
   for (const d of diagnostics) {
@@ -431,7 +473,7 @@ export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
       }),
     );
   }
-  return out;
+  return { findings: out, notPrinted };
 }
 
 /**
