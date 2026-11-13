@@ -91,14 +91,14 @@ test("with both Checks selected the suite runs once and each reports its own", a
   assertNothingLeft(r);
 });
 
-test("a Mocha suite without exit that leaves a server open is stopped after the grace period", async (t) => {
+test("a Mocha suite without exit that leaves a server open is ended by the reporter after 30 seconds and keeps its coverage", async (t) => {
   const original = copyProject(t, "open-handles");
 
   const r = await realRun(t, [
     "test",
     original,
     "--only",
-    `${existing},${warnings}`,
+    `${existing},${warnings},tests.coverage`,
   ]);
 
   assert.equal(r.code, 0, `the hang is no Gate\n${r.stderr}`);
@@ -108,12 +108,11 @@ test("a Mocha suite without exit that leaves a server open is stopped after the 
   assert.equal(tests.outcome, "passed", "every result was recorded");
   assert.ok(
     tests.duration_ms !== null && tests.duration_ms >= 30_000,
-    `the suite took ${String(tests.duration_ms)} ms, it should have waited the 30 second grace period`,
+    `the suite took ${String(tests.duration_ms)} ms, it should have waited the 30 seconds of the reporter`,
   );
-  assert.ok(
-    tests.tool?.exit_code !== null && tests.tool?.exit_code !== 0,
-    `tool ${JSON.stringify(tests.tool)}: the exit code of a stopped container`,
-  );
+  // The reporter ended the process itself, with the runner's exit code, so
+  // the host's stop 10 seconds later did not happen (it would give 137).
+  assert.equal(tests.tool?.exit_code, 0, JSON.stringify(tests.tool));
   assert.equal(oneExecution(s, warnings).status, "completed");
   const fs = findingsOf(s, warnings);
   assert.equal(fs.length, 1, JSON.stringify(fs));
@@ -121,6 +120,17 @@ test("a Mocha suite without exit that leaves a server open is stopped after the 
   assert.equal(fs[0].title, "process did not exit after tests finished");
   assert.ok(fs[0].message.includes("TCPServerWrap"), fs[0].message);
   assert.equal(findingsOf(s, existing).length, 0);
+  // Node wrote the coverage data of the process that the reporter ended, so
+  // the package has real numbers and not 0 % for every file.
+  const coverage = oneExecution(s, "tests.coverage");
+  assert.equal(coverage.status, "completed", JSON.stringify(coverage));
+  const lines = s.metrics.find(
+    (m) => m.check_id === "tests.coverage" && m.name === "lines",
+  );
+  assert.ok(
+    lines?.value !== null && lines !== undefined && lines.value > 0,
+    `the coverage of lines: ${JSON.stringify(lines)}`,
+  );
   // The container's output has no trace of the marker.
   const log = artifactOf(s, tests, "test-output.log");
   assert.ok(log, "no test output artifact");
