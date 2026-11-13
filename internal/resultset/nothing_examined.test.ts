@@ -199,3 +199,15 @@ test("the validator rejects the status completed next to the Limitation no_packa
 
   assert.match(validate(s).join("\n"), /run\.status is "completed"/);
 });
+
+test("the validator rejects a Report with no package Context and no Limitation no_package_found", () => {
+  const s = folderSet(false);
+  s.checks.length = 1;
+  s.limitations = s.limitations.filter((l) => l.reason_code !== noPackageFound);
+  finalize(s);
+
+  assert.match(
+    validate(s).join("\n"),
+    /limitations: no Context is a package, but the Report has no Limitation no_package_found/,
+  );
+});

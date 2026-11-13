@@ -303,6 +303,11 @@ export function consistency(v: Validator, s: Set): void {
       `the Report has the Limitation ${noPackageFound}, but a Context is a package`,
     );
   }
+  if (!hasPackage(s) && !hasLimitation(s, noPackageFound)) {
+    v.add(
+      `limitations: no Context is a package, but the Report has no Limitation ${noPackageFound}`,
+    );
+  }
   for (const e of s.checks) {
     if (
       e.reason_code === ReasonDeselectedByFast &&
