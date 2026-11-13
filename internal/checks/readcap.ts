@@ -2,8 +2,11 @@
 //
 // The Snapshot is a copy of untrusted input. Every read of one of its files
 // by a native Check, by the reader of compose includes and by the file hash
-// goes through readGuarded (internal/safefile does the work): the reader
-// takes the Snapshot root and a path relative to it, resolves the path
+// goes through readGuarded (internal/safefile does the work), and so does
+// every read of Discovery (compose, .env, Node version files, Service
+// references, configs) and of redaction (.npmrc and env files); a test
+// (guarded_reader_rule.test.ts) fails for a module that reads a project file
+// with Node's file functions. The reader takes the Snapshot root and a path relative to it, resolves the path
 // (every link in it, not only the last element), refuses a result outside
 // the root, opens without following a link and without blocking, accepts a
 // regular file only and holds the caller's size cap. A link that stays inside

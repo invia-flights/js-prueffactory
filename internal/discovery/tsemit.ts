@@ -1,11 +1,9 @@
+import { readGuarded } from "../checks/readcap.ts";
 import { rel as filepathRel } from "../gocompat/filepath.ts";
 import { base, dir, join as joinPath } from "../gocompat/path.ts";
 import { compareBytes, fields, trim } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
-import {
-  type ReadOutcome,
-  readRegular as readSafely,
-} from "../safefile/safefile.ts";
+import type { ReadOutcome } from "../safefile/safefile.ts";
 import { stripJSONC } from "./jsonc.ts";
 
 // maxConfigBytes is the size above which Discovery does not read a
@@ -45,7 +43,8 @@ export function regularJSON(
 }
 
 // readConfig reads a file below root, up to maxConfigBytes, and says why when
-// it cannot (the guard is safefile's). Go reads these files with a plain
+// it cannot (through the guarded reader of internal/checks/readcap.ts, which
+// notes a refused read for the Report). Go reads these files with a plain
 // os.ReadFile, which follows every link and has no size limit; the port
 // follows a symbolic link, in the file name or in a folder on the way, only
 // when its real path stays inside root, and refuses one that leaves root
@@ -57,11 +56,7 @@ export function readConfig(root: string, file: string): ReadOutcome {
   if (rel === undefined || !isLocal(rel)) {
     return { kind: "outside", resolved: file };
   }
-  return readSafely(joinPath(root, rel), {
-    limit: maxConfigBytes,
-    over: "refuse",
-    root,
-  });
+  return readGuarded(root, rel, { limit: maxConfigBytes, over: "refuse" });
 }
 
 // readRegular is readConfig for callers that only need the content: null when

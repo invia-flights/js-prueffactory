@@ -1,8 +1,8 @@
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { join as joinPath } from "node:path";
+import { readdirSync } from "node:fs";
 
+import { errNotRegular, errTooLarge, readCapped } from "../checks/readcap.ts";
 import { formatFloatV } from "../gocompat/fmt.ts";
-import { GoError, pathError, readFailure } from "../gocompat/os.ts";
+import { GoError, readFailure } from "../gocompat/os.ts";
 import {
   compareBytes,
   sortStrings,
@@ -178,14 +178,14 @@ export function readCompose(
     if (oa !== ob) return oa ? 1 : -1;
     return compareBytes(a, b);
   });
-  const dotenv = readDotEnv(joinPath(root, ".env"));
+  const dotenv = readDotEnv(root, ".env");
 
   const problems: ComposeProblem[] = [];
   const merged = new Map<string, RawService>();
   for (const name of names) {
     let data: Uint8Array;
     try {
-      data = readComposeFile(joinPath(root, name));
+      data = readComposeFile(root, name);
     } catch (e) {
       problems.push({ path: name, reason: readFailure(e) });
       continue;
@@ -256,30 +256,26 @@ function firstLine(s: string): string {
   return cut(s, "\n")[0];
 }
 
-// readComposeFile reads a regular file of at most maxComposeBytes. A
-// symbolic link is refused, so that nothing outside the project is read. Its
-// errors carry Go's texts.
-export function readComposeFile(path: string): Uint8Array {
-  let info;
+// readComposeFile reads a regular file of at most maxComposeBytes below root
+// through the guarded reader (rel is the path below root). A link that leaves
+// root is refused, so that nothing outside the project is read. Its errors
+// carry Go's texts.
+export function readComposeFile(root: string, rel: string): Uint8Array {
   try {
-    info = lstatSync(path);
+    return readCapped(root, rel, maxComposeBytes);
   } catch (e) {
-    throw pathError("lstat", path, e);
-  }
-  if (!info.isFile())
-    throw new GoError(
-      "it is not a regular file",
-      false,
-      "it is not a regular file",
-    );
-  if (info.size > maxComposeBytes) {
-    const why = `it is larger than ${String(maxComposeBytes)} bytes`;
-    throw new GoError(why, false, why);
-  }
-  try {
-    return readFileSync(path);
-  } catch (e) {
-    throw pathError("open", path, e);
+    if (e === errNotRegular) {
+      throw new GoError(
+        "it is not a regular file",
+        false,
+        "it is not a regular file",
+      );
+    }
+    if (e === errTooLarge) {
+      const why = `it is larger than ${String(maxComposeBytes)} bytes`;
+      throw new GoError(why, false, why);
+    }
+    throw e;
   }
 }
 

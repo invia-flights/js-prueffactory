@@ -1,8 +1,9 @@
 // The credentials of .npmrc files.
 
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { readPrefix } from "../checks/readcap.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -311,16 +312,20 @@ function percentDecode(s: string): string {
   );
 }
 
+/** maxNpmrcBytes is how much of an .npmrc file is read; a longer file counts up to here. */
+const maxNpmrcBytes = 16 << 20;
+
 /**
  * snapshotNpmrcValues collects the secret values of every .npmrc file in the
  * host-side copy of the Snapshot, outside node_modules. It walks as Go's
  * filepath.WalkDir does: names in byte order, symbolic links not followed, an
- * unreadable corner skipped.
+ * unreadable corner skipped. It reads each file through the guarded reader.
  */
 export function snapshotNpmrcValues(dir: string): NpmrcValue[] {
   const out: NpmrcValue[] = [];
   const visit = (
     p: string,
+    rel: string,
     name: string,
     isDir: boolean,
     isFile: boolean,
@@ -337,7 +342,13 @@ export function snapshotNpmrcValues(dir: string): NpmrcValue[] {
       }
       entries.sort((a, b) => compareBytes(a.name, b.name));
       for (const e of entries) {
-        visit(join(p, e.name), e.name, e.isDirectory(), e.isFile());
+        visit(
+          join(p, e.name),
+          rel === "" ? e.name : `${rel}/${e.name}`,
+          e.name,
+          e.isDirectory(),
+          e.isFile(),
+        );
       }
       return;
     }
@@ -345,14 +356,14 @@ export function snapshotNpmrcValues(dir: string): NpmrcValue[] {
       return;
     }
     try {
-      appendAll(out, npmrcValues(readFileSync(p)));
+      appendAll(out, npmrcValues(readPrefix(dir, rel, maxNpmrcBytes)));
     } catch {
       // unreadable: nothing to collect
     }
   };
   try {
     const st = lstatSync(dir);
-    visit(dir, basename(dir), st.isDirectory(), st.isFile());
+    visit(dir, "", basename(dir), st.isDirectory(), st.isFile());
   } catch {
     // a missing Snapshot holds no credentials
   }
