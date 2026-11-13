@@ -152,6 +152,20 @@ ${postgres}  migrate:
   }
 });
 
+test("an npm option that takes a value does not hide the script: npm --loglevel silent run migrate", () => {
+  const p = project({
+    "package.json": '{"scripts": {"migrate": "knex migrate:latest"}}',
+    "docker-compose.yml": `services:
+${postgres}  migrate:
+    image: registry.example.invalid/team/unrelated:1
+    command: npm --loglevel silent run migrate
+    depends_on: [postgres]
+`,
+  });
+  assert.deepEqual(initNames(p), ["migrate"]);
+  assert.deepEqual(initOf(p, "migrate").criteria, ["package_command"]);
+});
+
 test("a command that runs a node file of a package is an Init service", () => {
   const p = project({
     "package.json": "{}",

@@ -1,8 +1,7 @@
 import { clean, ext } from "../gocompat/path.ts";
 import { compareBytes } from "../gocompat/strings.ts";
-import { cut } from "./nodetestargs.ts";
 import { splitSteps } from "./testchain.ts";
-import { assignment } from "./testcommand.ts";
+import { skipAssignments } from "./testcommand.ts";
 
 // GeneratorScript is a script of a package.json that schema.drift runs: a
 // generator-like name and a command that is a plain `node <file>` call.
@@ -66,11 +65,7 @@ function plainNodeCall(name: string, text: string): GeneratorScript | null {
   if (problem !== "" || steps.length !== 1 || !step) return null;
   const words = step.words;
   const g: GeneratorScript = { name, env: new Map(), file: "", args: [] };
-  let i = 0;
-  for (; i < words.length && assignment.test(words[i] ?? ""); i++) {
-    const [k, v] = cut(words[i] ?? "", "=");
-    g.env.set(k, v);
-  }
+  const i = skipAssignments(words, 0, g.env);
   // The first word after node is the file: an option such as -e or
   // --require would run other code than the file.
   if (i + 1 >= words.length || words[i] !== "node") return null;

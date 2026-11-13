@@ -5,11 +5,11 @@ import { appendAll } from "../gocompat/append.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { splitSteps } from "./testchain.ts";
 import {
-  assignment,
   CodeTestRunnerUnsupported,
   isMochaStart,
   isMochaWord,
   isNodeTest,
+  skipEnvWords,
   isWrapper,
   namedRunners,
   type Unsupported,
@@ -74,15 +74,7 @@ interface FoundRunnerName {
 // behind a wrapper (`c8`, `nyc`, `npx`, `npm exec`) the first runner word of
 // the step is.
 function stepRunner(words: readonly string[]): FoundRunnerName | null {
-  let i = 0;
-  const skipAssignments = () => {
-    while (i < words.length && assignment.test(words[i] ?? "")) i++;
-  };
-  skipAssignments();
-  if (words[i] === "cross-env") {
-    i++;
-    skipAssignments();
-  }
+  const i = skipEnvWords(words, 0);
   const first = words[i] ?? "";
   const wrapper =
     isWrapper(first) ||

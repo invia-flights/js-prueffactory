@@ -6,7 +6,7 @@ import type { Package, Project } from "./discovery.ts";
 import type { Steps } from "./steps.ts";
 import { readMain, readScripts } from "./testfiles.ts";
 import { splitSteps } from "./testchain.ts";
-import { assignment } from "./testcommand.ts";
+import { assignment, skipNPMOptions } from "./testcommand.ts";
 
 // An Init service is a compose service the Run does not start that prepares a
 // Service the Run does start (it creates the schema, loads seed data) with an
@@ -229,18 +229,13 @@ export function initCommandOf(
 }
 
 function npmCommand(words: readonly string[]): InitCommand | null {
-  let i = 1;
-  const skipOptions = () => {
-    while (words[i]?.startsWith("-") === true) i++;
-  };
-  skipOptions();
+  let i = skipNPMOptions(words, 1).next;
   const sub = words[i];
   if (sub === "start" || sub === "test") {
     return { kind: "npm-script", script: sub };
   }
   if (sub !== "run" && sub !== "run-script") return null;
-  i++;
-  skipOptions();
+  i = skipNPMOptions(words, i + 1).next;
   const script = words[i];
   if (script === undefined || script === "") return null;
   return { kind: "npm-script", script };
