@@ -165,11 +165,11 @@ test("artifacts.structured names an unreadable hostile file only by placeholder 
       }),
     );
     assert.equal(res.status, "partial");
-    // The reason starts with the placeholder; the operating system's error
-    // text after it still holds the path, as in Go (traps.md).
+    // The reason names the file by the placeholder and tells the cause
+    // without the operating system's error text, which holds the host's path.
     assert.match(
       res.reason ?? "",
-      /for example \(path with unusual characters\): open /,
+      /for example \(path with unusual characters\): permission denied$/,
     );
   } finally {
     chmodSync(file, 0o644);

@@ -2,7 +2,7 @@
 import type { Context, Package } from "../discovery/discovery.ts";
 import { type ContainerResult, NetworkNone } from "../docker/driver.ts";
 import { join } from "../gocompat/path.ts";
-import { toLower, trimSpace } from "../gocompat/strings.ts";
+import { toLower, trimSpace, utf8Length } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -17,9 +17,11 @@ import {
   StatusToolError,
   StatusUnsupported,
 } from "../resultset/types.ts";
+import { quote } from "../resultset/quote.ts";
 import { newArtifact, newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { redacted, redactedTail } from "./cut_redacted.ts";
+import { cutBytes } from "./cut_text.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -27,7 +29,7 @@ import {
   classifyLifecycleScripts,
   detailLines,
   type InstallVerdict,
-  orUnknown,
+  shownCode,
 } from "./package_install_npm.ts";
 import {
   addTestFileProbe,
@@ -108,6 +110,9 @@ const lifecycleScriptsShown = [
   "rebuild",
   "(then the root package's install scripts)",
 ];
+
+/** maxScriptBytes is the most of a failing script that the Gate's message quotes. */
+const maxScriptBytes = 200;
 
 /**
  * packageInstall installs a package's dependencies the way CI would, in a
@@ -497,6 +502,20 @@ function installFinding(
   const pkg = input.context.package;
   const manifest = join(pkg?.path ?? ".", "package.json");
   const detail = detailLines(v.evidence, 4);
+  // The tool's words, the error code when it looks like one, and the failing
+  // script as a code span of at most maxScriptBytes. npm's lines and the
+  // script's output are project text: they are Evidence.
+  const evidence = [untrusted("tool_output", v.evidence, "npm")];
+  let message = `${subject} failed with the npm error ${shownCode(v.npmCode)}.`;
+  if (v.script !== "") {
+    const cut = utf8Length(v.script) > maxScriptBytes;
+    message += ` The script ${quote(cutBytes(v.script, maxScriptBytes))}${cut ? " (cut)" : ""} failed.`;
+    evidence.push(untrusted("script", v.script, "npm"));
+  }
+  if (v.scriptOutput !== "") {
+    evidence.push(untrusted("script_output", v.scriptOutput, "npm"));
+  }
+  message += ` ${v.scriptOutput !== "" ? "npm's lines and the script's output are" : "npm's lines are"} in the Evidence.`;
   return newFinding({
     check_id: packageInstallID,
     context_id: input.context.id,
@@ -512,9 +531,9 @@ function installFinding(
     confidence: ConfidenceConfirmed,
     gate: true,
     title: v.title,
-    message: `${subject} failed with the npm error ${orUnknown(v.npmCode)}: ${detail}`,
+    message,
     locations: [input.location("primary", manifest, 0, 0)],
-    evidence: [untrusted("tool_output", v.evidence, "npm")],
+    evidence,
     reproduction: input.reproduction(packageInstallID),
     limitations: [],
   });

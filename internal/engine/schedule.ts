@@ -1,6 +1,6 @@
 // Running the executions (Go: schedule.go).
 import { Input, type Result } from "../checks/input.ts";
-import { applicabilityFailedReason } from "../checks/placement.ts";
+import { applicabilityFailedReason, classNameOf } from "../checks/placement.ts";
 import { projectWithProbedTestFiles } from "../checks/test_files_probe.ts";
 import { withDeadline, withTimeout } from "../gocompat/context.ts";
 import {
@@ -47,6 +47,15 @@ import { takeSecretScan } from "./redaction.ts";
 import { recordNPM, recordTools } from "./tools.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+
+/**
+ * executionFailedReason is the reason of an execution that threw: fixed words
+ * and the class name of the error. The message and the stack can carry text of
+ * the project or of a tool, so they go to stderr only.
+ */
+function executionFailedReason(err: unknown): string {
+  return `the execution failed inside the tool: ${classNameOf(err)}`;
+}
 
 /** usesDocker says whether an execution starts a container and so needs the Preparation phase. */
 export function usesDocker(p: Planned): boolean {
@@ -182,7 +191,7 @@ export async function executeAll(
         j.p,
         StatusToolError,
         "internal_error",
-        `the execution failed inside the tool: ${errorMessage(err)}`,
+        executionFailedReason(err),
       );
       r.finish(j.p, res);
       try {
@@ -554,7 +563,7 @@ async function safeRun(
     return {
       status: StatusToolError,
       reasonCode: "internal_error",
-      reason: `the Check panicked: ${errorMessage(v)}`,
+      reason: executionFailedReason(v),
     };
   }
 }
