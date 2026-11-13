@@ -1,0 +1,13 @@
+{
+  "name": "type-check-before-mocha",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: the test script runs a type check and a format check before Mocha, \"tsc --noEmit && prettier --check . && npx mocha\". The two checks are left out, Mocha runs.",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "tsc --noEmit && prettier --check . && npx mocha"
+  },
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}
