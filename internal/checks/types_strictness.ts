@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import type { ContainerResult, File } from "../docker/driver.ts";
 import { TestCode } from "../discovery/discovery.ts";
 import { clean, join } from "../gocompat/path.ts";
@@ -22,7 +24,7 @@ import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { cutList } from "./cut_text.ts";
 import { redactedTail } from "./cut_redacted.ts";
-import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
+import { fileListFiles } from "./file_list_tool.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { workMount, workPath } from "./package_install.ts";
@@ -68,6 +70,18 @@ const typeCoverageDir = "/jspf";
 // The names of the files type-coverage reads are a file of the container, one
 // per run, and not arguments of its command line.
 const typeCoverageFilesPath = "/jspf/typecoverage-files.json";
+// type-coverage starts through js/type-coverage-run.js, which switches off the
+// tool's ignore comments (`type-coverage:ignore-line` and
+// `type-coverage:ignore-next-line`: the pinned tool honours them and has no
+// option against it) and then hands over to js/file-list-tool.js. The comments
+// do not change the Type coverage part; they are Suppressions of the Inventory
+// (quality.suppressions).
+const typeCoverageRunPath = "/jspf/type-coverage-run.js";
+const typeCoverageRunHelper: File = {
+  path: typeCoverageRunPath,
+  mode: 0o644,
+  content: readFileSync(new URL("js/type-coverage-run.js", import.meta.url)),
+};
 
 // typesStrictness measures how much of a package's JavaScript TypeScript can
 // check, and what strict mode would add. It has two parts:
@@ -531,28 +545,26 @@ async function runTypesStrictness(
     config: string,
     targets: readonly string[],
   ): Promise<TypeCoverage | Result> => {
-    const cmd = fileListCommand(
+    const cmd = [
+      "node",
+      typeCoverageRunPath,
       typeCoverageFilesPath,
       ToolBin + "/type-coverage/bin/type-coverage",
-      [
-        "-p",
-        config,
-        "--strict",
-        "--ignore-catch",
-        "--json-output",
-        "--not-only-in-cwd",
-        "--",
-      ],
-    );
+      "-p",
+      config,
+      "--strict",
+      "--ignore-catch",
+      "--json-output",
+      "--not-only-in-cwd",
+      "--",
+    ];
     const names = targets.map(
       (f) => "../" + workPath(pkg).replace(/^\//, "") + "/" + f,
     );
-    const container = await start(
-      name,
-      typeCoverageDir,
-      cmd,
-      fileListFiles(typeCoverageFilesPath, names),
-    );
+    const container = await start(name, typeCoverageDir, cmd, [
+      typeCoverageRunHelper,
+      ...fileListFiles(typeCoverageFilesPath, names),
+    ]);
     if (!("exitCode" in container)) {
       return container;
     }

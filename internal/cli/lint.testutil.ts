@@ -20,6 +20,7 @@ export interface LintReport {
   contexts: {
     id: string;
     kind: string;
+    path: string;
     tools: { name: string; version: string; digest: string | null }[];
   }[];
   checks: Execution[];
@@ -38,6 +39,7 @@ export interface LintReport {
   };
   metrics: {
     check_id: string;
+    context_id: string;
     name: string;
     value: number | null;
     reason: string | null;

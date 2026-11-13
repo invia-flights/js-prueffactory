@@ -1,0 +1,10 @@
+{
+  "name": "type-coverage-ignore-comments-commented",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: the same source file as the package above, with six type-coverage ignore comments added.",
+  "main": "src/prices.js",
+  "scripts": {
+    "test": "mocha"
+  }
+}
