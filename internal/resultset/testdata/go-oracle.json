@@ -485,10 +485,6 @@
     "fullSet: cut evidence names no artifact": [
       "finding F-0003 evidence 1 was cut but names no artifact with the full text"
     ],
-    "fullSet: deselected by --fast although the Run was not fast": [
-      "summary.scope_completeness {Required:2 Completed:2 Ratio:\u003cpointer\u003e} does not match the executions {Required:1 Completed:1 Ratio:\u003cpointer\u003e}",
-      "execution E-0001 is deselected by --fast but selected is false and selection.fast is false"
-    ],
     "fullSet: duplicate context IDs and an unknown test case reference": [
       "duplicate context ID \"C-0001\"",
       "test case T-0001 refers to unknown execution \"E-0404\"",

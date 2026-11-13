@@ -245,6 +245,9 @@ function executions(v: Validator, s: Set): void {
             `execution ${e.id} has outcome passed with status ${quote(e.status)} and ${String(e.finding_ids.length)} Findings`,
           );
         }
+        if (!e.selected) {
+          v.add(`execution ${e.id} has outcome passed but was not selected`);
+        }
         break;
       case OutcomeFailed:
         if (e.gate === 0) {
@@ -255,6 +258,16 @@ function executions(v: Validator, s: Set): void {
         if (e.status !== StatusCompleted || e.gate > 0) {
           v.add(
             `execution ${e.id} has outcome observations_only with status ${quote(e.status)} and gate=${String(e.gate)}`,
+          );
+        }
+        if (e.finding_ids.length === 0) {
+          v.add(
+            `execution ${e.id} has outcome observations_only without a Finding`,
+          );
+        }
+        if (!e.selected) {
+          v.add(
+            `execution ${e.id} has outcome observations_only but was not selected`,
           );
         }
         break;
