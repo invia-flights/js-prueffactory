@@ -24,7 +24,11 @@ import {
 import { readDotEnv } from "./compose_env.ts";
 import type { GeneratorScript } from "./generators.ts";
 import { readInstallInfo } from "./install.ts";
-import { findInitServices, type InitService } from "./init_services.ts";
+import {
+  findInitServices,
+  type InitService,
+  type ServiceClassification,
+} from "./init_services.ts";
 import { movedTestFiles, type TestFile, withTestFiles } from "./loadedfiles.ts";
 import {
   type NodeChoice,
@@ -162,6 +166,10 @@ export class Project {
   // initServices are the services among them that the Run does not start
   // and that prepare a Service it does start, by name.
   initServices: InitService[] = [];
+  // serviceClasses are the classes of the compose services the Run does not
+  // start, by name: how Discovery read the command of each (see
+  // ServiceClass).
+  serviceClasses: ServiceClassification[] = [];
   // serviceEnvironments hold the `environment` of every service of the
   // compose files, started or not, for the redaction of its secrets.
   serviceEnvironments: ServiceEnvironment[] = [];
@@ -292,7 +300,9 @@ function* discovering(root: string): Steps<Project> {
   yield* readNodeInfo(root, proj.packages);
   yield* readTestInfo(root, proj);
   yield* readServiceRefs(root, proj);
-  proj.initServices = yield* findInitServices(root, proj);
+  const initAnalysis = yield* findInitServices(root, proj);
+  proj.initServices = initAnalysis.initServices;
+  proj.serviceClasses = initAnalysis.classes;
   yield* readInitServiceRefs(root, proj);
   for (const pkg of proj.packages) {
     pkg.buildStepReason = buildStepReason(root, pkg, pkg.files);
