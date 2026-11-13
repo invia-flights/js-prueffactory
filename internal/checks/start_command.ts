@@ -24,6 +24,9 @@ import { envAssignment } from "./quality_unused_mocha.ts";
 /** maxStartNesting is how many `sh -c` strings may sit inside each other. */
 export const maxStartNesting = 8;
 
+/** maxStartWrappers is how many wrappers (`exec`, `tini`, ...) may stand in front of each other in one step. */
+export const maxStartWrappers = 8;
+
 /** maxStartSteps is how many steps of one start command the parser looks at, the steps of the scripts it follows included. */
 export const maxStartSteps = 2000;
 
@@ -377,6 +380,15 @@ export function npmRunScript(words: readonly string[]): string {
   return "";
 }
 
+/** skipEnvironment returns the index of the first word from `from` on that is no `NAME=value` assignment. */
+function skipEnvironment(words: readonly string[], from: number): number {
+  let i = from;
+  while (i < words.length && envAssignment.test(words[i] ?? "")) {
+    i++;
+  }
+  return i;
+}
+
 /** skipOptions returns the index of the first word from `from` on that is no option; an option of `valueOptions` takes the next word, and `--` ends the options. */
 function skipOptions(
   words: readonly string[],
@@ -502,21 +514,24 @@ function readJob(st: State, job: Job): boolean {
 
 /** readStep reads the words of one command: looks through wrappers, opens a shell, and reads node and npm. */
 function readStep(st: State, input: readonly string[], nesting: number): void {
-  let words = withoutEnvAssignments(input);
-  // A wrapper is followed by the command it starts; at most one per word.
-  for (let guard = words.length; guard > 0; guard--) {
-    const first = words[0];
-    if (first === undefined) {
-      return;
-    }
-    const wrapper = wrappers.get(base(first));
+  // The words are walked with an index and sliced once, after the last
+  // wrapper: a slice per wrapper would be quadratic in the number of words.
+  let at = skipEnvironment(input, 0);
+  for (let layers = 0; ; layers++) {
+    const wrapper = wrappers.get(base(input[at] ?? ""));
     if (wrapper === undefined) {
       break;
     }
-    words = withoutEnvAssignments(
-      words.slice(skipOptions(words, 1, wrapper.valueOptions)),
+    if (layers >= maxStartWrappers) {
+      st.failed = true;
+      return;
+    }
+    at = skipEnvironment(
+      input,
+      skipOptions(input, at + 1, wrapper.valueOptions),
     );
   }
+  const words = input.slice(at);
   const first = words[0];
   if (first === undefined) {
     return;

@@ -906,6 +906,16 @@ const runs: readonly RunCase[] = [
     "(Dockerfile:2)",
   ),
   startCommandCase(
+    "a start script of 100,000 wrappers in front of node",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "exec ".repeat(100_000) + "node ./a.js" },
+      }),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
     "a start script with an unterminated quote",
     {
       "package.json": JSON.stringify({

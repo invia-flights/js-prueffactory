@@ -16,6 +16,7 @@ import {
 import { packageInput } from "./quality_unused.testutil.ts";
 import {
   maxStartNesting,
+  maxStartWrappers,
   parseStartCommand,
   parseStartScript,
   splitShell,
@@ -488,6 +489,36 @@ void test("a chain of 100,000 steps is cut and the command counts as not resolve
   const got = parseStartScript(text, ctx);
   assert.equal(got.unresolved, true);
   assert.deepEqual(got.files, ["server.js"]);
+});
+
+// A wrapper may stand in front of a wrapper: the parser walks the words with
+// an index, takes at most maxStartWrappers layers and counts the command as
+// not resolved after that. Re-slicing the words per layer would be quadratic.
+void test("100,000 wrapper words in front of node end fast, with the command not resolved", () => {
+  for (const wrapper of ["exec", "cross-env A=1", "tini --", "dotenv --"]) {
+    const text = `${wrapper} `.repeat(100_000) + "node server.js";
+    const started = Date.now();
+    const script = parseStartScript(text, ctx);
+    const exec = parseStartCommand(text.split(" "), ctx);
+    assert.ok(
+      Date.now() - started < 3000,
+      `${wrapper}: ${String(Date.now() - started)} ms`,
+    );
+    for (const got of [script, exec]) {
+      assert.equal(got.unresolved, true, wrapper);
+      assert.deepEqual(got.files, [], wrapper);
+    }
+  }
+});
+
+void test("as many wrapper layers as the limit are read, one more is not", () => {
+  const within = "exec ".repeat(maxStartWrappers) + "node server.js";
+  assert.deepEqual(parseStartScript(within, ctx).files, ["server.js"]);
+  const over = "exec ".repeat(maxStartWrappers + 1) + "node server.js";
+  assert.deepEqual(parseStartScript(over, ctx), {
+    files: [],
+    unresolved: true,
+  });
 });
 
 void test("sh -c a thousand times, nested and flat, ends", () => {
