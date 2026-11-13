@@ -1,0 +1,6 @@
+{
+  "name": "gitlab-ci-header",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: a GitLab CI file and a local include that both start with a spec header."
+}

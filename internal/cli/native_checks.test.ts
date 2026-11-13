@@ -218,6 +218,30 @@ test("a missing local include is an error and does not fail the Run", async (t) 
   assert.ok(missing[0].message.includes("ci/deployment.yml"));
 });
 
+test("a main file and an include with a spec header have their jobs checked, and a third document is a Limitation", async (t) => {
+  const original = copyProject(t, "gitlab-ci-header");
+
+  const r = await nativeRun(t, original, gitlabCI);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = fullReport(r);
+  // The job `build` extends .base, which the include defines after its header,
+  // so the only Finding is the typo in the configuration after the main
+  // file's header, at its line of the file.
+  const found = findingsOf(s, gitlabCI);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0]?.rule_id, "gitlab-ci.unknown-job");
+  assert.deepEqual([found[0].gate, found[0].severity], [false, "error"]);
+  assert.equal(found[0].locations[0]?.path, ".gitlab-ci.yml");
+  assert.equal(found[0].locations[0].start?.line, 22);
+  const limitations = limitationsOf(s, gitlabCI);
+  assert.equal(limitations.length, 1, JSON.stringify(limitations));
+  assert.equal(limitations[0]?.reason_code, "gitlab_ci_documents_ignored");
+  assert.equal(limitations[0].path, "ci/base.yml");
+  assert.ok(limitations[0].message.includes("1 YAML document"));
+  nothingLeft(r);
+});
+
 test("the Benchmark has a GitLab CI part and the schema hash in the fingerprint", async (t) => {
   const original = copyProject(t, "ci-files");
 
