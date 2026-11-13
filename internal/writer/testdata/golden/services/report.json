@@ -1,6 +1,6 @@
 {
   "format": "js-prueffactory.report",
-  "schema_version": "0.10.0",
+  "schema_version": "0.11.0",
   "producer": {
     "name": "js-prueffactory",
     "version": "test",
@@ -102,6 +102,10 @@
       "image": "mongo:8.0",
       "image_digest": "sha256:4a4ab5d4834207389e0d7270fac988e21ffedccecba77991a552f755df229907",
       "declared_image": "mongo:8",
+      "compose_file": "compose.override.yaml",
+      "other_compose_files": [
+        "compose.yaml"
+      ],
       "context_ids": [
         "C-0003"
       ],
@@ -114,6 +118,10 @@
       "image": null,
       "image_digest": null,
       "declared_image": "postgres:17",
+      "compose_file": "compose.yaml",
+      "other_compose_files": [
+        "docker-compose.yml"
+      ],
       "context_ids": [],
       "status": "not_started",
       "reason": "no test suite ran in this Run, so the Service was not needed"
@@ -124,6 +132,8 @@
       "image": "valkey/valkey:8.1-alpine",
       "image_digest": "sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507",
       "declared_image": "valkey/valkey:8",
+      "compose_file": "compose.yaml",
+      "other_compose_files": [],
       "context_ids": [
         "C-0002"
       ],

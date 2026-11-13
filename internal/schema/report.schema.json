@@ -12,7 +12,7 @@
   ],
   "properties": {
     "format": { "const": "js-prueffactory.report" },
-    "schema_version": { "const": "0.10.0" },
+    "schema_version": { "const": "0.11.0" },
     "producer": {
       "type": "object", "additionalProperties": false,
       "required": ["name", "version", "vcs_revision"],
@@ -552,13 +552,15 @@
     },
     "service": {
       "type": "object", "additionalProperties": false,
-      "required": ["family", "compose_service", "image", "image_digest", "declared_image", "context_ids", "status", "reason"],
+      "required": ["family", "compose_service", "image", "image_digest", "declared_image", "compose_file", "other_compose_files", "context_ids", "status", "reason"],
       "properties": {
         "family": { "type": "string" },
         "compose_service": { "type": "string" },
         "image": { "type": ["string", "null"] },
         "image_digest": { "type": ["string", "null"] },
         "declared_image": { "type": "string" },
+        "compose_file": { "type": "string" },
+        "other_compose_files": { "type": "array", "items": { "type": "string" } },
         "context_ids": { "type": "array", "items": { "$ref": "#/$defs/context_id" } },
         "status": { "type": "string" },
         "reason": { "type": ["string", "null"] }
