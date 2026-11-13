@@ -35,6 +35,7 @@ import {
   coverageMount,
   coverageSummaryFile,
   coverageTmp,
+  repeatCoverageTmp,
 } from "./tests_coverage_config.ts";
 import {
   type Coverage,
@@ -189,6 +190,15 @@ export function wantsCoverage(input: Input): boolean {
   if (input.repeat !== null) {
     return false; // a repeat run is never measured
   }
+  return selectedForCoverage(input);
+}
+
+/**
+ * selectedForCoverage says whether the first run is measured: tests.coverage
+ * is in the Selection. A Repeat run has the first run's environment (see
+ * addCoverage) when it is.
+ */
+function selectedForCoverage(input: Input): boolean {
   return input.selection === null || selected(input.selection, testsCoverageID);
 }
 
@@ -215,9 +225,18 @@ export function addCoverage(
   spec: ContainerSpec,
 ): [ContainerSpec, CoverageRun | null] {
   if (input.repeat !== null) {
-    // A Repeat run has the runner's own command, as the first run has it
-    // without coverage: no c8, no coverage volume.
-    return [spec, null];
+    // A Repeat run has the first run's environment, so that a test that
+    // fails only while V8 collects coverage is not called flaky (spec 17,
+    // decision 5): the same switch of Node, with a folder of its own inside
+    // the container that nobody reads. No coverage volume is mounted, and no
+    // c8 report is built for it.
+    if (!selectedForCoverage(input)) {
+      return [spec, null];
+    }
+    return [
+      { ...spec, env: { ...spec.env, [coverageEnvName]: repeatCoverageTmp } },
+      null,
+    ];
   }
   if (!wantsCoverage(input)) {
     return [spec, null];

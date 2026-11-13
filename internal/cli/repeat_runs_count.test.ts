@@ -277,7 +277,7 @@ test("a strict run that ended with a recorded failure counts even though the pro
 
 // The command of a run: no run has a c8 wrapper (ticket 09), so every Repeat
 // run has the runner's own command, as the first run has it, and none of them
-// writes into the volume of the raw coverage.
+// writes into the volume of the raw coverage; every run has the Node switch.
 
 function suiteCreates(r: StandInRun): Map<string, string> {
   const out = new Map<string, string>();
@@ -295,6 +295,12 @@ function afterTheImage(create: string): string {
   const i = create.indexOf(" node@sha256:");
   assert.notEqual(i, -1, create);
   return create.slice(i + 1).replace(/^\S+ /, "");
+}
+
+/** coverageEnvOf is the NODE_V8_COVERAGE setting of a create line, "" when it has none. */
+function coverageEnvOf(create: string): string {
+  const m = /(?:^| )(NODE_V8_COVERAGE=\S+)/.exec(create);
+  return m?.[1] ?? "";
 }
 
 test("the Repeat runs of tests.flaky have the first run's command, no c8 around it and no coverage volume, and one coverage report is built", async (t) => {
@@ -315,8 +321,19 @@ test("the Repeat runs of tests.flaky have the first run's command, no c8 around 
     (creates.get("run1") ?? "").includes(":/jspf-cov"),
     "the first run writes its raw coverage into the volume",
   );
+  // The same switch of Node on every run, so that a test that fails only
+  // when V8 collects coverage is not called flaky (spec 17, decision 5): the
+  // first run writes into the volume, the Repeat runs into a folder of their
+  // own that nobody reads.
+  const firstEnv = coverageEnvOf(creates.get("run1") ?? "");
+  assert.equal(firstEnv, "NODE_V8_COVERAGE=/jspf-cov/tmp");
   for (const run of ["run2", "run3"]) {
     const create = creates.get(run) ?? "";
+    assert.equal(
+      coverageEnvOf(create).split("=")[0],
+      firstEnv.split("=")[0],
+      `${run} has the same switch of Node as the first run`,
+    );
     assert.equal(afterTheImage(create), firstCmd, `the command of ${run}`);
     assert.ok(
       !create.includes(":/jspf-cov"),
@@ -362,4 +379,5 @@ test("the strict run of runtime.unhandled-rejections has its own flag and no c8,
   const strict = suiteCreates(r).get("run2") ?? "";
   assert.ok(strict.includes("--unhandled-rejections=strict"), strict);
   assert.ok(!afterTheImage(strict).includes("c8.js"), strict);
+  assert.equal(coverageEnvOf(strict).split("=")[0], "NODE_V8_COVERAGE");
 });
