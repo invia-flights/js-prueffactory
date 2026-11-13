@@ -197,6 +197,7 @@ export function populated(): Set {
             file: "test/a.js",
             full_title: "a b",
             native_command: ["mocha", "--fgrep", "a b"],
+            native_command_scope: "test",
           },
           verified_by: ["tests.existing"],
         },

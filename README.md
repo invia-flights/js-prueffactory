@@ -100,7 +100,7 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 
    The first Run is slow because it pulls images, installs the tool's own npm packages and downloads the vulnerability database. Later Runs reuse all of that, and `failing-test` then takes about 8 seconds. A real service takes longer, mostly for its own tests.
 
-3. Read `$dir/report.md`, or `$dir/report.json` from an agent. Each Gate shows the location, the evidence, a re-run command for the tool and the Checks that verify a fix. A failing test also gets the native command that runs just that test. Re-run commands call `js-prueffactory` as if it were on your `PATH`.
+3. Read `$dir/report.md`, or `$dir/report.json` from an agent. Each Gate shows the location, the evidence, a re-run command for the tool and the Checks that verify a fix. A failing test also gets the native command that re-runs it, and `native_command_scope` says what that command runs (see "The re-run command of a failing test" below). Re-run commands call `js-prueffactory` as if it were on your `PATH`.
 
 4. After a fix, run only the Checks that verify it:
 
@@ -247,6 +247,16 @@ The tool changes a few things and lists each change in the Report. Mocha and `no
 The Gate `test-failures-not-recorded` is titled "The test run failed, but no failing test was recorded". Its message states the exit code and that results were lost, for example because test code replaced the file system or the process crashed after the last test. Its Evidence is the tail of the command log, and its location is the package's manifest. The tests without a result stay `never_run`. A process that ends itself with exit code 0 before the runner reports its end, as a root `after` hook that calls `process.exit(0)` does, is not an aborted run when every announced test had passed. This holds for Mocha, which announces every test before the first one runs, and not in its parallel mode. `node:test` announces a test when it reaches it, so a `node --test` process that ends itself before the end event may have left tests that were never announced: it keeps the Gate `test-run-aborted`. The Limitation `test_process_exited_early` says that open resources are not known for that run. "Ended itself" excludes every stop by the tool: the stop 30 seconds after the last test, the time limit of the Suite and a kill for the memory limit keep the handling described elsewhere in this guide. The c8 wrapper hands on the exit code of the runner, and the tool's c8 configuration sets no threshold, so c8 never causes a non-zero code.
 
 A test that the runner reports without a test file, such as one that a Mocha root hook adds to the root suite while the Suite runs, counts in the results of the Suite but is in no row of the Inventory's list of test files, because a row needs a file name. The Report holds the Limitation `test_file_unknown` with the number of such tests, and the per-file counts of the Benchmark do not include them.
+
+**The re-run command of a failing test.** Every test Finding of `tests.existing`, `tests.flaky` and `runtime.unhandled-rejections` has `reproduction.test.native_command`, the project's own command for that test, and `native_command_scope` with what the command runs: `test`, `parent_test` or `file`. An exit code of 0 from the command then means that what it ran passes, and `report.md` says so next to the command when the scope is not `test`.
+
+| `native_command_scope` | The command runs | When |
+|---|---|---|
+| `test` | the one test | A Mocha test (`--fgrep` with the title) and a `node:test` test that has no test around it, also one inside a `describe` block (`--test-name-pattern` with the full title between `^` and `$`). |
+| `parent_test` | the outermost test around a subtest, with all its subtests | A `node:test` subtest (a test made with `t.test()`). No name pattern selects one subtest: a top level test whose name does not match is skipped with everything in it, and one that matches runs all its subtests. `internal/checks/node_test_patterns.test.ts` records this for the Node that runs the tests, and its Docker twin for every Node major the tool runs projects on. The command fails while the subtest fails. |
+| `file` | the whole test file | Two tests of a file have one full title, or the test around a subtest has a namesake, so no name selects one test. The command has no name filter, and so it is also the command of a failed hook. |
+
+A `node:test` test that fails only because a subtest failed has no Finding of its own, so one defect is one Gate: its test case stays `failed` and the Pass rate counts it as before, and the failing subtest carries the Gate. A test that also fails for a reason of its own, such as code after its subtests that throws, keeps its Finding.
 
 ### Services
 
@@ -440,7 +450,8 @@ A Finding, shortened:
     "rerun_command": ["js-prueffactory", "test", "/path/to/project", "--only", "tests.existing"],
     "test": {
       "runner": "mocha", "file": "test/add.test.js", "full_title": "add adds negative numbers",
-      "native_command": ["npx", "mocha", "--fgrep", "add adds negative numbers", "test/add.test.js"]
+      "native_command": ["npx", "mocha", "--fgrep", "add adds negative numbers", "test/add.test.js"],
+      "native_command_scope": "test"
     },
     "verified_by": ["tests.existing"]
   }

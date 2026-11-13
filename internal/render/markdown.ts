@@ -22,6 +22,7 @@ import {
   KindSuspicion,
   type Limitation,
   type Location,
+  type NativeCommandScope,
   NotApplicable,
   type Set,
   StatusBlocked,
@@ -178,6 +179,22 @@ function shellJoin(args: readonly string[]): string {
         : "'" + a.replaceAll("'", "'\\''") + "'",
     )
     .join(" ");
+}
+
+/**
+ * rerunSentence is the re-run line of a test Finding, up to the command. It
+ * says what the command runs when that is more than the one test, so that an
+ * exit code of 0 is read for what it covers.
+ */
+function rerunSentence(scope: NativeCommandScope, runner: string): string {
+  switch (scope) {
+    case "parent_test":
+      return `Re-run the test around this subtest with ${runner} (it runs all its subtests, because no name selects one subtest alone)`;
+    case "file":
+      return `Re-run the whole test file of this test with ${runner} (a name does not select this test alone)`;
+    default:
+      return `Re-run this test with ${runner}`;
+  }
 }
 
 /** Md collects report.md. benchmark.ts writes its section through it. */
@@ -541,7 +558,7 @@ export class Md {
     const t = f.reproduction.test;
     if (t !== null) {
       this.line(
-        `\nRe-run this test with ${text(t.runner)}: ${code(shellJoin(t.native_command))}`,
+        `\n${rerunSentence(t.native_command_scope, text(t.runner))}: ${code(shellJoin(t.native_command))}`,
       );
     }
     this.line(

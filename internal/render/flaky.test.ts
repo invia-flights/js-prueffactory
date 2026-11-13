@@ -50,6 +50,7 @@ function flakyFinding(f: Finding): void {
       "counter resets once",
       "test/counter.test.js",
     ],
+    native_command_scope: "test",
   };
 }
 

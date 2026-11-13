@@ -691,12 +691,13 @@
                 { "type": "null" },
                 {
                   "type": "object", "additionalProperties": false,
-                  "required": ["runner", "file", "full_title", "native_command"],
+                  "required": ["runner", "file", "full_title", "native_command", "native_command_scope"],
                   "properties": {
                     "runner": { "enum": ["mocha", "node:test"] },
                     "file": { "type": "string" },
                     "full_title": { "type": "string" },
-                    "native_command": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+                    "native_command": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                    "native_command_scope": { "enum": ["test", "parent_test", "file"] }
                   }
                 }
               ]

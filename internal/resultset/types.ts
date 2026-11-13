@@ -107,6 +107,17 @@ export const TestFailed = "failed";
 export const TestSkipped = "skipped";
 export const TestTodo = "todo";
 export const TestNeverRun = "never_run";
+
+/**
+ * NativeCommandScope says what the native command of a test Finding runs.
+ * `test` is the one test. When one test cannot be addressed, `parent_test`
+ * is the test around a subtest, with all its subtests, and `file` is the
+ * whole test file.
+ */
+export type NativeCommandScope = "test" | "parent_test" | "file";
+export const NativeScopeTest: NativeCommandScope = "test";
+export const NativeScopeParentTest: NativeCommandScope = "parent_test";
+export const NativeScopeFile: NativeCommandScope = "file";
 export type TestOutcome =
   | typeof TestPassed
   | typeof TestFailed
@@ -616,6 +627,7 @@ export interface TestRepro {
   file: string;
   full_title: string;
   native_command: string[];
+  native_command_scope: NativeCommandScope;
 }
 
 /** Metric is a measurement. */
@@ -1096,6 +1108,7 @@ export const TestReproShape = object<TestRepro>([
   ["file", string, "identifier"],
   ["full_title", string],
   ["native_command", strings],
+  ["native_command_scope", string, "vocabulary"],
 ]);
 
 export const ReproductionShape = object<Reproduction>([

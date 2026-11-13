@@ -278,6 +278,7 @@ export function services(): Set {
       "cache expires an entry after its ttl",
       "test/cache.test.js",
     ],
+    native_command_scope: "test",
   };
   s.findings = [fails];
   s.test_cases = [

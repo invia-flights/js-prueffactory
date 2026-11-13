@@ -74,6 +74,7 @@ export interface Finding {
       file: string;
       full_title: string;
       native_command: string[];
+      native_command_scope: string;
     } | null;
   };
 }

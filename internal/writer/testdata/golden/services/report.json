@@ -305,7 +305,8 @@
             "--fgrep",
             "cache expires an entry after its ttl",
             "test/cache.test.js"
-          ]
+          ],
+          "native_command_scope": "test"
         },
         "verified_by": [
           "tests.existing"
