@@ -215,3 +215,39 @@ test("an env file above 1 MiB is not read and counts in the same Limitation", as
   assertValuesInNoReportFile(r.reportDir, [small]);
   r.docker.assertNothingLeft();
 });
+
+test("an .npmrc above 16 MiB is read up to there and the Report says why a secret after the cut stays readable", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  const first = "sk_prod_f1a5d0c3";
+  const after = "sk_prod_a7e2b9d4";
+  const mib = 1024 * 1024;
+  writeFileSync(
+    join(original, ".npmrc"),
+    `//npm.example.test/:_authToken=${first}\n#${"x".repeat(16 * mib)}\n//npm.example.test/:_authToken=${after}\n`,
+  );
+  const r = await runWithOutput(t, original, [first, after]);
+
+  assert.ok(r.reportDir, r.stderr);
+  const got = limitations(r, "npmrc_not_fully_read");
+  assert.equal(got.length, 1);
+  assert.match(
+    got[0]?.message ?? "",
+    /\b1 \.npmrc file is larger than 16 MiB\b/,
+  );
+  assert.match(got[0]?.message ?? "", /only its first 16 MiB were read/);
+  // The value in the first MiB is replaced; the one after the cut is not
+  // known to the tool, so it is readable in the Suite's output.
+  assertValuesInNoReportFile(r.reportDir, [first]);
+  const logs = suiteLogs(r.reportDir);
+  assert.ok(logs.some((log) => log.includes(after)));
+  r.docker.assertNothingLeft();
+});
+
+test("an .npmrc of at most 16 MiB leaves no Limitation", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  const r = await runWithOutput(t, original, ["sk_prod_4f9a7c21"]);
+
+  assert.ok(r.reportDir, r.stderr);
+  assert.deepEqual(limitations(r, "npmrc_not_fully_read"), []);
+  r.docker.assertNothingLeft();
+});

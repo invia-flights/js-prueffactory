@@ -35,7 +35,13 @@ export {
   MinLength,
   selectEnv,
 } from "./envvalues.ts";
-export { type NpmrcValue, npmrcValues, snapshotNpmrcValues } from "./npmrc.ts";
+export {
+  MaxNpmrcBytes,
+  type NpmrcValue,
+  npmrcValues,
+  snapshotNpmrcFiles,
+  snapshotNpmrcValues,
+} from "./npmrc.ts";
 
 const strictUTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 

@@ -312,8 +312,15 @@ function percentDecode(s: string): string {
   );
 }
 
-/** maxNpmrcBytes is how much of an .npmrc file is read; a longer file counts up to here. */
-const maxNpmrcBytes = 16 << 20;
+/** MaxNpmrcBytes is how much of an .npmrc file is read; the rest of a longer file is not. */
+export const MaxNpmrcBytes = 16 << 20;
+
+/** NpmrcSnapshot is what snapshotNpmrcFiles found. */
+export interface NpmrcSnapshot {
+  values: NpmrcValue[];
+  /** cut is how many files were longer than MaxNpmrcBytes and read only up to there. */
+  cut: number;
+}
 
 /**
  * snapshotNpmrcValues collects the secret values of every .npmrc file in the
@@ -322,7 +329,13 @@ const maxNpmrcBytes = 16 << 20;
  * unreadable corner skipped. It reads each file through the guarded reader.
  */
 export function snapshotNpmrcValues(dir: string): NpmrcValue[] {
+  return snapshotNpmrcFiles(dir).values;
+}
+
+/** snapshotNpmrcFiles is snapshotNpmrcValues that also counts the files it read only in part. */
+export function snapshotNpmrcFiles(dir: string): NpmrcSnapshot {
   const out: NpmrcValue[] = [];
+  let cut = 0;
   const visit = (
     p: string,
     rel: string,
@@ -356,7 +369,12 @@ export function snapshotNpmrcValues(dir: string): NpmrcValue[] {
       return;
     }
     try {
-      appendAll(out, npmrcValues(readPrefix(dir, rel, maxNpmrcBytes)));
+      // One byte more than the cap shows that the file goes on.
+      const data = readPrefix(dir, rel, MaxNpmrcBytes + 1);
+      if (data.length > MaxNpmrcBytes) {
+        cut++;
+      }
+      appendAll(out, npmrcValues(data.subarray(0, MaxNpmrcBytes)));
     } catch {
       // unreadable: nothing to collect
     }
@@ -367,5 +385,5 @@ export function snapshotNpmrcValues(dir: string): NpmrcValue[] {
   } catch {
     // a missing Snapshot holds no credentials
   }
-  return out;
+  return { values: out, cut };
 }

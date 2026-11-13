@@ -203,6 +203,8 @@ export class RunState {
   readonly env: EnvRegistry = new EnvRegistry(this.redactor);
   /** envFilesNotRead counts the env files over the size cap, beyond the file cap or unreadable. */
   envFilesNotRead = 0;
+  /** npmrcNotFullyRead counts the .npmrc files longer than the cap, read only up to it. */
+  npmrcNotFullyRead = 0;
   prerequisites: string[] = [];
   /** limitations collects Run-level Limitations next to those of Checks. */
   limitations: Limitation[] = [];

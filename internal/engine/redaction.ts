@@ -12,7 +12,8 @@ import { sortStrings } from "../gocompat/strings.ts";
 import {
   EnvRule,
   MinLength,
-  snapshotNpmrcValues,
+  MaxNpmrcBytes,
+  snapshotNpmrcFiles,
   WholeWordBelow,
 } from "../redact/redact.ts";
 import {
@@ -91,8 +92,27 @@ export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
  */
 export function collectNpmrcSecrets(r: RunState): void {
   if (r.snap !== null) {
-    r.redactor.addAllFrom(npmrcSource, snapshotNpmrcValues(r.snap.dir));
+    const found = snapshotNpmrcFiles(r.snap.dir);
+    r.redactor.addAllFrom(npmrcSource, found.values);
+    r.npmrcNotFullyRead = found.cut;
   }
+}
+
+/** npmrcNotFullyReadLimitation tells the reader how many .npmrc files the tool read only in part, or null when it read all. */
+export function npmrcNotFullyReadLimitation(count: number): Limitation | null {
+  if (count === 0) {
+    return null;
+  }
+  const files =
+    count === 1
+      ? "1 .npmrc file is larger than 16 MiB; only its first 16 MiB were"
+      : `${String(count)} .npmrc files are larger than 16 MiB; only the first 16 MiB of each were`;
+  return {
+    reason_code: "npmrc_not_fully_read",
+    message: `${files} read for secret values, so a secret after that point may be readable in the Report. The tool reads at most ${String(MaxNpmrcBytes >> 20)} MiB of an .npmrc file.`,
+    check_id: null,
+    path: null,
+  };
 }
 
 /**
@@ -326,6 +346,7 @@ export async function redactSet(
   }
   for (const l of [
     envFilesNotReadLimitation(r.envFilesNotRead),
+    npmrcNotFullyReadLimitation(r.npmrcNotFullyRead),
     envRuleLimitation({
       left: r.env.left,
       capped: r.env.cappedValues,
