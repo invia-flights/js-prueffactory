@@ -286,13 +286,16 @@ test(
       executionOf(r, "syntax.parse")?.reason_code,
       "budget_exhausted",
     );
-    assert.equal(
-      executionOf(r, "security.secrets")?.status,
-      "budget_exhausted",
-    );
+    // The secret scan runs before every other Check (spec 21, ticket 09), so
+    // it is not one of those behind the hung one: it finished first.
+    assert.equal(executionOf(r, "security.secrets")?.status, "completed");
+    const behind = ended.find((c) => c.check_id !== "syntax.parse");
+    assert.ok(behind !== undefined, "no Check was left behind");
     assert.match(
       r.stderr,
-      /not started security\.secrets in .*: budget_exhausted/,
+      new RegExp(
+        `not started ${behind.check_id.replace(".", "\\.")} in .*: budget_exhausted`,
+      ),
     );
     assert.deepEqual(
       ended.filter((c) => c.reason_code !== "budget_exhausted"),

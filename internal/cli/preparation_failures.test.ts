@@ -126,13 +126,19 @@ test("a Working copy that cannot be made gives every container Check an infrastr
     preparation,
   );
 
+  // The secret scan runs before the Working copy is made and needs none: it
+  // completes (spec 21, ticket 09). Every other container Check fails.
   assertPreparationFailed(
     r,
-    containerChecks,
+    containerChecks.filter((id) => id !== "security.secrets"),
     /cannot create the Working copy: cp exited with 1: cp: write error: No space left on device/,
   );
-  // The Run did not get as far as its network or the toolset.
-  assert.deepEqual(r.docker.created().networks, []);
+  assert.equal(checkOf(r, "security.secrets").status, "completed");
+  // The Run did not get as far as the toolset.
+  assert.deepEqual(
+    r.docker.created().volumes.filter((v) => v.includes("-toolset")),
+    [],
+  );
 });
 
 test("a Snapshot that cannot be copied into its container gives every container Check an infrastructure error and writes the Report", async (t) => {

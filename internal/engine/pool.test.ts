@@ -316,3 +316,46 @@ test(
     }
   },
 );
+
+test("a container job with `early` waits for the first part of the Preparation only", async () => {
+  // Spec 21, ticket 09: the secret scan starts when the first part of the
+  // Preparation phase ended, the other container jobs when the whole has.
+  let releaseEarly = (): void => undefined;
+  const earlyReady = new Promise<void>((resolve) => {
+    releaseEarly = resolve;
+  });
+  let releaseAll = (): void => undefined;
+  const ready = new Promise<void>((resolve) => {
+    releaseAll = resolve;
+  });
+  const order: number[] = [];
+  const start = (j: Job) => {
+    order.push(j.index);
+    return Promise.resolve(tag(j, StatusCompleted));
+  };
+  const jobs = jobsOf(3, (i) => i >= 1); // 0 is native, 1 and 2 need Docker
+  const early = jobs[1];
+  assert.ok(early !== undefined);
+  early.early = true;
+  const done = pool(
+    background(),
+    jobs,
+    3,
+    ready,
+    start,
+    noSkip,
+    () => {
+      throw new Error("no job fails");
+    },
+    earlyReady,
+  );
+  await sleep(30);
+  assert.deepEqual(order, [0], "only the native job may have started");
+  releaseEarly();
+  await sleep(30);
+  assert.deepEqual(order, [0, 1], "the early job starts, the other waits");
+  releaseAll();
+  const results = await done;
+  assert.equal(results.length, 3);
+  assert.deepEqual(order, [0, 1, 2]);
+});

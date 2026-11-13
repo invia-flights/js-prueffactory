@@ -42,15 +42,14 @@ export interface SecretScan {
 }
 
 /**
- * takeSecretScan collects what redaction needs from the secret scan's
- * result. The scan runs whether or not security.secrets is selected, because
- * redaction depends on the values it finds. When the Check is deselected it
- * is only a prerequisite: its Findings, Metrics and Limitations are dropped
- * and the Report shows it as deselected, as for any Check left out.
+ * registerSecretScan records how the secret scan went and hands the values it
+ * found to the Redactor. The engine calls it the moment the scan ended, before
+ * any other Check starts, so that a Check which redacts before it cuts knows
+ * every value. It does nothing for another Check and when it ran before.
  */
-export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
-  if (res.p.entry.id !== SecretsCheckID) {
-    return res;
+export function registerSecretScan(r: RunState, res: ExecResult): void {
+  if (res.p.entry.id !== SecretsCheckID || r.scan.seen) {
+    return;
   }
   r.scan = {
     seen: true,
@@ -59,6 +58,20 @@ export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
     unread: res.unreadValues,
   };
   r.redactor.addAllFrom(gitleaksSource, res.redact);
+}
+
+/**
+ * takeSecretScan finishes the scan's result once the Execution phase is over.
+ * The scan runs whether or not security.secrets is selected, because
+ * redaction depends on the values it finds. When the Check is deselected it
+ * is only a prerequisite: its Findings, Metrics and Limitations are dropped
+ * and the Report shows it as deselected, as for any Check left out.
+ */
+export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
+  if (res.p.entry.id !== SecretsCheckID) {
+    return res;
+  }
+  registerSecretScan(r, res);
   if (!res.p.prerequisite) {
     return res;
   }

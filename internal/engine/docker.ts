@@ -1,4 +1,5 @@
-// The Preparation phase (Go: docker.go).
+// The Preparation phase (Go: docker.go), in two parts: what the secret scan
+// needs, and the rest, which starts when the scan has ended.
 import { sortStrings } from "../gocompat/strings.ts";
 import type { RunState } from "./engine.ts";
 import { probeIsolation } from "./isolation.ts";
@@ -11,13 +12,29 @@ import { makeWorkingCopy } from "./workingcopy.ts";
 import { pullImages } from "./images.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
+/** FirstPart is what the first part of the Preparation phase hands to the second. */
+export interface FirstPart {
+  /** workImage is the pulled image the Working copy is made with, or "" for no Working copy. */
+  workImage: string;
+}
+
 /**
- * prepare is the Preparation phase for the Execution phase's containers: it
- * pulls the pinned images, streams the Snapshot into a run-owned volume as a
- * tar stream, and creates the Run's internal network.
- * It does nothing when no planned Check needs a container.
+ * prepareForTheScan is the first part of the Preparation phase, the part the
+ * secret scan needs: it pulls the pinned images, streams the Snapshot into a
+ * run-owned volume as a tar stream, creates the Run's internal network and
+ * proves that it is closed. It returns null, having done nothing, when no
+ * planned Check needs a container.
+ *
+ * Nothing here runs a Check, and nothing puts the text of a project or of a
+ * tool into the Report but the daemon's lines about a pull. Every step that
+ * can (the Working copy, the toolset, the advisory database, the Kubernetes
+ * schemas) is in prepareTheRest, which starts after the secret scan ended, so
+ * that every value the scan finds is known before they write.
  */
-export async function prepare(r: RunState, signal: AbortSignal): Promise<void> {
+export async function prepareForTheScan(
+  r: RunState,
+  signal: AbortSignal,
+): Promise<FirstPart | null> {
   const images = new Set<string>();
   // the images of the Checks that use the Working copy: it is made with one of them
   const workImages = new Set<string>();
@@ -33,7 +50,7 @@ export async function prepare(r: RunState, signal: AbortSignal): Promise<void> {
     }
   }
   if (images.size === 0) {
-    return;
+    return null;
   }
   if (r.proj !== null) {
     for (const img of serviceImages(r.planned, r.proj)) {
@@ -69,14 +86,28 @@ export async function prepare(r: RunState, signal: AbortSignal): Promise<void> {
       },
     );
   }
-  if (workImage !== "") {
-    await makeWorkingCopy(r, signal, workImage);
-  }
   r.network = await drv.createNetwork(signal, "net", true);
+  // The Execution phase starts here: its first step proves the network is
+  // closed, before the first container, the scan's, runs on it.
+  await probeIsolation(r, signal);
+  return { workImage };
+}
+
+/**
+ * prepareTheRest is the second part of the Preparation phase: the Working
+ * copy, the toolset volume, the advisory database and the Kubernetes schemas.
+ * It runs after the secret scan ended and before any other Check starts.
+ */
+export async function prepareTheRest(
+  r: RunState,
+  signal: AbortSignal,
+  first: FirstPart,
+): Promise<void> {
+  if (first.workImage !== "") {
+    await makeWorkingCopy(r, signal, first.workImage);
+  }
   await prepareToolset(r, signal);
   await prepareAdvisoryDB(r, signal);
   await prepareKubernetesSchemas(r, signal);
-  // The Execution phase starts here: its first step proves the network is closed.
-  await probeIsolation(r, signal);
   r.dockerReady = true;
 }
