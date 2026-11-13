@@ -46,7 +46,9 @@ import { packageInstallID, workMount, workPath } from "./package_install.ts";
 import type { Shared } from "./shared.ts";
 import { shownPath } from "./shown_text.ts";
 import type { SuiteEvents } from "./test_events.ts";
-import { oneLine, projectRel } from "./test_report.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedOneLine } from "./cut_redacted.ts";
+import { projectRel } from "./test_report.ts";
 import { unsupportedTests } from "./tests_existing.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { outputCut, tooLargeSummary } from "./tool_output.ts";
@@ -211,7 +213,10 @@ export class MochaProbeAnswer {
  * that says the probe could not load Mocha's files is an error with the
  * reason.
  */
-export function parseMochaProbe(out: Uint8Array): MochaProbeAnswer {
+export function parseMochaProbe(
+  redactor: Redactor,
+  out: Uint8Array,
+): MochaProbeAnswer {
   const marker = Buffer.from(probeMarker);
   let line: Uint8Array | null = null;
   for (const l of splitLines(out)) {
@@ -232,10 +237,12 @@ export function parseMochaProbe(out: Uint8Array): MochaProbeAnswer {
   if (!a.ok) {
     if (a.code === "no_loader") {
       throw new Error(
-        `this version of Mocha has none of the loader files the probe expects: ${oneLine(a.error, 300)}`,
+        `this version of Mocha has none of the loader files the probe expects: ${redactedOneLine(redactor, a.error, 300)}`,
       );
     }
-    throw new Error(`Mocha's option loader failed: ${oneLine(a.error, 500)}`);
+    throw new Error(
+      `Mocha's option loader failed: ${redactedOneLine(redactor, a.error, 500)}`,
+    );
   }
   return new MochaProbeAnswer(a);
 }
@@ -330,11 +337,11 @@ async function runMochaProbe(
     throw new Error(`the Mocha probe failed: ${tooLargeSummary}`);
   }
   try {
-    return parseMochaProbe(c.stdout);
+    return parseMochaProbe(input.redactor, c.stdout);
   } catch (perr) {
     if (c.exitCode !== 0) {
       throw new Error(
-        `${(perr as Error).message} (exit code ${String(c.exitCode)}): ${oneLine(goString(c.stderr), 300)}`,
+        `${(perr as Error).message} (exit code ${String(c.exitCode)}): ${redactedOneLine(input.redactor, goString(c.stderr), 300)}`,
         { cause: perr },
       );
     }
@@ -514,7 +521,7 @@ export function testFilesNotResolvedLimitation(
   return {
     reason_code: testFilesNotResolved,
     message:
-      `The test files of the suite ${suiteLabel(s)} could not be read from the project's own Mocha (${oneLine(err, 600)}), so its files keep the classes folder names and the static reading of the config give them. ` +
+      `The test files of the suite ${suiteLabel(s)} could not be read from the project's own Mocha (${redactedOneLine(input.redactor, err, 600)}), so its files keep the classes folder names and the static reading of the config give them. ` +
       "Specs outside folders named test, tests, __tests__ or spec may count as Source code.",
     check_id: packageInstallID,
     path: input.manifestPath(),

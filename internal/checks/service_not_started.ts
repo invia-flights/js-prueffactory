@@ -40,7 +40,7 @@ import {
 } from "../resultset/types.ts";
 import type { Input, Result } from "./input.ts";
 import { shownName } from "./shown_text.ts";
-import { oneLine } from "./test_report.ts";
+import { redactedOneLine } from "./cut_redacted.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 export const serviceNotStarted = "service_not_started";
@@ -302,7 +302,7 @@ function notStartedMarks(input: Input, res: Result): ServiceMark[] {
             " for " +
             shownService(name) +
             " in the failing test or hook: " +
-            quote(oneLine(f.title, 120)),
+            quote(redactedOneLine(input.redactor, f.title, 120)),
         });
       }
     }

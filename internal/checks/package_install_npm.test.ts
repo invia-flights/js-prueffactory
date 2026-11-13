@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { newRedactor } from "../redact/redact.ts";
+
 import {
   type ExecStatus,
   StatusBlocked,
@@ -259,7 +261,7 @@ test("classifyInstall maps npm results to status, reason code and fault", async 
     wantInTitle,
   ] of cases) {
     await t.test(name, () => {
-      const v = classifyInstall(exit, false, output);
+      const v = classifyInstall(newRedactor(), exit, false, output);
       assert.equal(v.status, status);
       assert.equal(v.reasonCode, reasonCode);
       assert.equal(v.projectFault, project);
@@ -274,24 +276,24 @@ test("classifyInstall maps npm results to status, reason code and fault", async 
 });
 
 test("classifyInstall says who is at fault in the reason", () => {
-  let v = classifyInstall(1, false, npmOut401);
+  let v = classifyInstall(newRedactor(), 1, false, npmOut401);
   assert.ok(
     v.reason.includes("401") && v.reason.toLowerCase().includes("credentials"),
     v.reason,
   );
-  v = classifyInstall(1, false, npmOutDNS);
+  v = classifyInstall(newRedactor(), 1, false, npmOutDNS);
   assert.ok(v.reason.includes("EAI_AGAIN"), v.reason);
 });
 
 test("classifyInstall: an out-of-memory kill is the Run's problem", () => {
-  const v = classifyInstall(137, true, "Killed\n");
+  const v = classifyInstall(newRedactor(), 137, true, "Killed\n");
   assert.equal(v.status, StatusInfrastructureError);
   assert.equal(v.projectFault, false);
   assert.equal(v.reasonCode, "install_out_of_memory");
 });
 
 test("classifyInstall: the evidence drops the usage dump", () => {
-  const v = classifyInstall(1, false, npmOutEUSAGE);
+  const v = classifyInstall(newRedactor(), 1, false, npmOutEUSAGE);
   assert.ok(
     v.evidence.includes("Missing: left-pad@1.3.0 from lock file"),
     v.evidence,
@@ -311,7 +313,12 @@ test("classifyInstall: the evidence drops the usage dump", () => {
 
 test("classifyLifecycleScripts: a script that fails is the project's fault, whatever code npm names", () => {
   // No code at all: the script's own output is the evidence.
-  let v = classifyLifecycleScripts(1, false, "Error: boom\n\n  at x.js:1\n");
+  let v = classifyLifecycleScripts(
+    newRedactor(),
+    1,
+    false,
+    "Error: boom\n\n  at x.js:1\n",
+  );
   assert.equal(v.status, StatusCompleted);
   assert.equal(v.projectFault, true);
   assert.equal(v.rule, "lifecycle-script-failed");
@@ -319,6 +326,7 @@ test("classifyLifecycleScripts: a script that fails is the project's fault, what
   assert.equal(v.reasonCode, "");
   // A code classifyInstall does not know.
   v = classifyLifecycleScripts(
+    newRedactor(),
     7,
     false,
     "npm error code EWHATEVER\nnpm error something odd\n",
@@ -329,6 +337,7 @@ test("classifyLifecycleScripts: a script that fails is the project's fault, what
   assert.equal(v.evidence, "code EWHATEVER\nsomething odd");
   // A long output keeps its last lines only.
   v = classifyLifecycleScripts(
+    newRedactor(),
     1,
     false,
     Array.from({ length: 50 }, (_, i) => `line ${String(i)}`).join("\n"),
@@ -339,6 +348,7 @@ test("classifyLifecycleScripts: a script that fails is the project's fault, what
 
 test("classifyLifecycleScripts: a failure rebranded from an unknown code still gets the script span, the script output and a reason of fixed words", () => {
   const v = classifyLifecycleScripts(
+    newRedactor(),
     7,
     false,
     [
@@ -362,12 +372,19 @@ test("classifyLifecycleScripts: a failure rebranded from an unknown code still g
 });
 
 test("classifyLifecycleScripts: what classifyInstall knows keeps its meaning", () => {
-  assert.equal(classifyLifecycleScripts(0, false, "").status, StatusCompleted);
-  assert.equal(classifyLifecycleScripts(0, false, "").projectFault, false);
-  const oom = classifyLifecycleScripts(137, true, "");
+  assert.equal(
+    classifyLifecycleScripts(newRedactor(), 0, false, "").status,
+    StatusCompleted,
+  );
+  assert.equal(
+    classifyLifecycleScripts(newRedactor(), 0, false, "").projectFault,
+    false,
+  );
+  const oom = classifyLifecycleScripts(newRedactor(), 137, true, "");
   assert.equal(oom.status, StatusInfrastructureError);
   assert.equal(oom.reasonCode, "install_out_of_memory");
   const refused = classifyLifecycleScripts(
+    newRedactor(),
     1,
     false,
     "npm error code E401\nnpm error Unable to authenticate\n",
@@ -375,6 +392,7 @@ test("classifyLifecycleScripts: what classifyInstall knows keeps its meaning", (
   assert.equal(refused.status, StatusBlocked);
   assert.equal(refused.reasonCode, "missing_registry_credentials");
   const lifecycle = classifyLifecycleScripts(
+    newRedactor(),
     1,
     false,
     "npm error code ELIFECYCLE\nnpm error command failed\n",
@@ -388,10 +406,10 @@ test("classifyLifecycleScripts: what classifyInstall knows keeps its meaning", (
 // only at Go's ASCII spaces.
 test("classifyInstall reads npm's lines as Go does", () => {
   // A \r inside a line does not start a new one, so no code is read.
-  let v = classifyInstall(1, false, "x\rnpm error code E401\n");
+  let v = classifyInstall(newRedactor(), 1, false, "x\rnpm error code E401\n");
   assert.equal(v.reasonCode, "npm_failed");
   // A vertical tab is no space for RE2: it belongs to the code.
-  v = classifyInstall(1, false, "npm error code E401\v\n");
+  v = classifyInstall(newRedactor(), 1, false, "npm error code E401\v\n");
   assert.equal(v.reasonCode, "npm_failed");
   assert.ok(v.reason.includes("(code with unusual characters)"), v.reason);
   assert.ok(!v.reason.includes("E401"), v.reason);

@@ -28,7 +28,7 @@ import { newFinding } from "../resultset/zero.ts";
 import { Gitleaks } from "../toolset/gitleaks.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { openGuarded } from "./readcap.ts";
@@ -159,7 +159,7 @@ async function runSecrets(signal: AbortSignal, input: Input): Promise<Result> {
   if (exit !== 0 && exit !== gitleaksLeaksFound) {
     res.status = StatusToolError;
     res.reasonCode = "tool_failed";
-    res.reason = `gitleaks exited with ${String(exit)}: ${tail(goString(container.stderr), 400)}`;
+    res.reason = `gitleaks exited with ${String(exit)}: ${redactedTail(input.redactor, goString(container.stderr), 400)}`;
     return res;
   }
 

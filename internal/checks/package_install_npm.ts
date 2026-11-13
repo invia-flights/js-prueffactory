@@ -14,7 +14,8 @@ import {
   StatusToolError,
 } from "../resultset/types.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
-import { lastBytes } from "./cut_text.ts";
+import { redacted, redactedLastBytes } from "./cut_redacted.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { shownWord } from "./shown_text.ts";
 
 /**
@@ -99,6 +100,7 @@ const projectCodes = new Set([
  * something it cannot tell: an unknown failure is a tool_error and no Gate.
  */
 export function classifyInstall(
+  redactor: Redactor,
   exitCode: number,
   oomKilled: boolean,
   output: string,
@@ -118,6 +120,8 @@ export function classifyInstall(
   if (exitCode === 0 && !oomKilled) {
     return v;
   }
+  // Redacted whole, before npm's error lines are picked and cut.
+  output = redacted(redactor, output);
   if (oomKilled) {
     v.status = StatusInfrastructureError;
     v.reasonCode = "install_out_of_memory";
@@ -186,7 +190,7 @@ export function classifyInstall(
     v.reason = `npm failed with ${shownCode(code)}. Its lines are in the Evidence of the Finding.`;
     if (v.rule === "lifecycle-script-failed") {
       v.script = scriptOf(evidence);
-      v.scriptOutput = scriptOutputOf(output);
+      v.scriptOutput = scriptOutputOf(redactor, output);
     }
   }
   return v;
@@ -201,11 +205,12 @@ export function classifyInstall(
  * calls npm, keeps its meaning. The out-of-memory stop is the Run's.
  */
 export function classifyLifecycleScripts(
+  redactor: Redactor,
   exitCode: number,
   oomKilled: boolean,
   output: string,
 ): InstallVerdict {
-  const v = classifyInstall(exitCode, oomKilled, output);
+  const v = classifyInstall(redactor, exitCode, oomKilled, output);
   if (v.status !== StatusToolError) {
     return v;
   }
@@ -214,24 +219,25 @@ export function classifyLifecycleScripts(
   v.projectFault = true;
   v.rule = "lifecycle-script-failed";
   v.title = "A lifecycle script failed during the install";
+  output = redacted(redactor, output);
   if (v.evidence === "") {
-    v.evidence = outputTail(output);
+    v.evidence = outputTail(redactor, output);
   }
   v.reason = `a lifecycle script failed with exit code ${String(exitCode)}. Its lines are in the Evidence of the Finding.`;
   // classifyInstall fills the script and its output only for the codes it
   // calls a lifecycle failure; this verdict was rebranded from another one.
   v.script = scriptOf(v.evidence);
-  v.scriptOutput = scriptOutputOf(output);
+  v.scriptOutput = scriptOutputOf(redactor, output);
   return v;
 }
 
 /** outputTail is the last lines of a script's output, without empty ones. */
-function outputTail(output: string): string {
+function outputTail(redactor: Redactor, output: string): string {
   const lines = output
     .split("\n")
     .map((l) => trimSpace(l))
     .filter((l) => l !== "");
-  return lines.slice(-10).join("\n").slice(-2000);
+  return redactedLastBytes(redactor, lines.slice(-10).join("\n"), 2000);
 }
 
 /** orUnknown names an npm error code, or says that there was none. */
@@ -275,7 +281,7 @@ const maxScriptOutput = 2000;
  * scriptOutputOf is the end of what the failed script wrote: the last lines
  * of npm's output that are not npm's own and not empty.
  */
-function scriptOutputOf(output: string): string {
+function scriptOutputOf(redactor: Redactor, output: string): string {
   const lines: string[] = [];
   for (const l of output.split("\n")) {
     const t = trimRight(l, "\r");
@@ -283,7 +289,11 @@ function scriptOutputOf(output: string): string {
       lines.push(t);
     }
   }
-  return lastBytes(lines.slice(-20).join("\n"), maxScriptOutput);
+  return redactedLastBytes(
+    redactor,
+    lines.slice(-20).join("\n"),
+    maxScriptOutput,
+  );
 }
 
 /**

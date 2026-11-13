@@ -3,6 +3,8 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { newRedactor } from "../redact/redact.ts";
+
 import { readProjectFile } from "../checks/readcap.ts";
 import { apply as applyBenchmark } from "../benchmark/benchmark.ts";
 import {
@@ -490,7 +492,7 @@ test("Services of several suites are merged with the worst status", () => {
     },
     e,
   ];
-  const [services, limits] = reportServices(results, proj);
+  const [services, limits] = reportServices(results, proj, newRedactor());
   const by = (name: string) => services.find((s) => s.compose_service === name);
   const redis = by("redis");
   assert.equal(redis?.status, ServiceInfrastructureError);
@@ -553,7 +555,7 @@ test("an Init service is listed as not started, with the Service it prepares and
     },
   ];
 
-  const [services] = reportServices([], proj);
+  const [services] = reportServices([], proj, newRedactor());
 
   const migrate = services.find((s) => s.compose_service === "migrate");
   assert.equal(migrate?.status, ServiceNotStarted);

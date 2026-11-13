@@ -20,7 +20,11 @@ import {
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { eslintMaxFindings } from "./lint_correctness.ts";
-import { shorten, tail } from "./cut_text.ts";
+import {
+  redactedTail,
+  redactedTitle,
+  redactedShorten,
+} from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -33,7 +37,6 @@ import {
 } from "./lint_existing_parse.ts";
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
 import { workMount, workPath } from "./package_install.ts";
-import { cutTitle } from "./repo_findings.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -328,7 +331,7 @@ async function installedVersion(
   if (c.oomKilled || c.exitCode > 1) {
     return {
       installed: false,
-      failed: brokenRun(t.name, "the version query", c, null),
+      failed: brokenRun(input, t.name, "the version query", c, null),
     };
   }
   const version = trimSpace(goString(c.stdout));
@@ -343,14 +346,15 @@ async function installedVersion(
  * project's files.
  */
 function brokenRun(
+  input: Input,
   tool: string,
   what: string,
   c: ContainerResult,
   cmd: string[] | null,
 ): Result {
-  let reason = `${tool}: ${what} exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), 800)}`;
+  let reason = `${tool}: ${what} exited with ${String(c.exitCode)}: ${redactedTail(input.redactor, goString(c.stderr), 800)}`;
   if (c.oomKilled) {
-    reason = `${tool}: ${what} ran out of memory: ${tail(goString(c.stderr), 800)}`;
+    reason = `${tool}: ${what} ran out of memory: ${redactedTail(input.redactor, goString(c.stderr), 800)}`;
   }
   const res: Result = {
     status: StatusToolError,
@@ -445,23 +449,23 @@ async function runESLint(
         t.name,
         "eslint-failed",
         "ESLint failed with the project's configuration",
-        `ESLint ${shownWord(version, "version")} exited with 2, its code for a configuration or internal error: ${firstLine(stderr)}`,
+        `ESLint ${shownWord(version, "version")} exited with 2, its code for a configuration or internal error: ${firstLine(input, stderr)}`,
         stderr,
         "package.json",
       ),
     ];
     return out;
   }
-  out.failed = brokenRun(t.name, "the lint run", c, cmd);
+  out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
   return out;
 }
 
 /** firstLine is the first line of the text that says something. */
-function firstLine(s: string): string {
+function firstLine(input: Input, s: string): string {
   for (const raw of s.split("\n")) {
     const line = trimSpace(raw);
     if (line !== "" && !line.startsWith("Oops!")) {
-      return cutTitle(line);
+      return redactedTitle(input.redactor, line);
     }
   }
   return "no message";
@@ -544,7 +548,7 @@ async function runBiome(
   };
   const out = outcome({ record });
   if (c.oomKilled || c.exitCode > 1) {
-    out.failed = brokenRun(t.name, "the lint run", c, cmd);
+    out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
     return out;
   }
 
@@ -575,7 +579,7 @@ async function runBiome(
     record.command = retryCmd;
     record.exit_code = c.exitCode;
     if (c.oomKilled || c.exitCode > 1) {
-      out.failed = brokenRun(t.name, "the lint run", c, retryCmd);
+      out.failed = brokenRun(input, t.name, "the lint run", c, retryCmd);
       return out;
     }
     call = "lint-biome-novcs";
@@ -598,9 +602,9 @@ async function runBiome(
         t.name,
         "biome-config-error",
         "Biome failed with the project's configuration",
-        `Biome ${shownWord(version, "version")} exited with ${String(c.exitCode)} before it could lint: ${firstBiomeError(goString(c.stderr))}`,
+        `Biome ${shownWord(version, "version")} exited with ${String(c.exitCode)} before it could lint: ${firstBiomeError(input, goString(c.stderr))}`,
         // The diagnostic is at the start; a long list of known keys follows.
-        shorten(trimSpace(goString(c.stderr)), 3900),
+        redactedShorten(input.redactor, trimSpace(goString(c.stderr)), 3900),
         biomeConfigFile(input),
       ),
     ];
@@ -637,12 +641,12 @@ async function runBiome(
 }
 
 /** firstBiomeError is the first line of Biome's stderr that names the error. */
-function firstBiomeError(stderr: string): string {
+function firstBiomeError(input: Input, stderr: string): string {
   for (const raw of stderr.split("\n")) {
     const line = trimSpace(raw);
     if (line.startsWith("×")) {
-      return cutTitle(trimSpace(line.slice(1)));
+      return redactedTitle(input.redactor, trimSpace(line.slice(1)));
     }
   }
-  return firstLine(stderr);
+  return firstLine(input, stderr);
 }

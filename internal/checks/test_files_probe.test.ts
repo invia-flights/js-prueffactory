@@ -9,6 +9,7 @@ import {
   type Suite,
 } from "../discovery/testcommand.ts";
 import { background } from "../gocompat/context.ts";
+import { newRedactor } from "../redact/redact.ts";
 import { type Limitation, StatusCompleted } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { writeTree } from "./checks.testutil.ts";
@@ -66,7 +67,7 @@ test("the Mocha probe answer becomes project paths of the loaded files", (t) => 
       "\n",
   );
 
-  const got = parseMochaProbe(out).testFiles(pkg, "test:unit");
+  const got = parseMochaProbe(newRedactor(), out).testFiles(pkg, "test:unit");
 
   const id = pkg.contextID;
   assert.deepEqual(got, [
@@ -95,7 +96,10 @@ test("a package below the root gets project paths with its folder", (t) => {
       `{"ok":true,"spec":["/work/svc/src/a.spec.js","/work/other/b.spec.js"],"file":[],"require":[],"import":[]}`,
   );
 
-  const got = parseMochaProbe(out).testFiles(pkg, "scripts.test");
+  const got = parseMochaProbe(newRedactor(), out).testFiles(
+    pkg,
+    "scripts.test",
+  );
 
   assert.deepEqual(
     got.map((f) => f.path),
@@ -114,7 +118,7 @@ test("a Mocha probe that gave no readable answer says so", () => {
   ];
   for (const [name, out, wantErr] of cases) {
     assert.throws(
-      () => parseMochaProbe(enc(out)),
+      () => parseMochaProbe(newRedactor(), enc(out)),
       (err: Error) => err.message.includes(wantErr),
       name,
     );

@@ -6,9 +6,10 @@
 // ShellCheck and Redocly examine do not run in the service, so none of their
 // errors is.
 import { quoteJSONString } from "../gocompat/json.ts";
-import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
-import { fields, trimSpace } from "../gocompat/strings.ts";
+import { goString } from "../gocompat/utf8.ts";
+import { trimSpace } from "../gocompat/strings.ts";
 import { type Schema, type GoSlice, unmarshal } from "../gocompat/unmarshal.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   ConfidenceConfirmed,
@@ -22,7 +23,11 @@ import {
   SeverityWarning,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { cutBytes, shorten } from "./cut_text.ts";
+import {
+  redactedCutBytes,
+  redactedHead,
+  redactedTitle,
+} from "./cut_redacted.ts";
 import { type Input, untrusted } from "./input.ts";
 import type { ParseError } from "./artifacts_structured.ts";
 import type { OpenAPITarget } from "./repo_targets.ts";
@@ -78,7 +83,7 @@ export function repoFinding(
     kind: KindDefect,
     severity: SeverityNote,
     confidence: ConfidenceSuspected,
-    title: cutTitle(p.rule + ": " + p.message),
+    title: redactedTitle(input.redactor, p.rule + ": " + p.message),
     message: `${p.tool} reports ${levelWord(p.level)} ${p.rule}: ${p.message}`,
     locations: [input.location("primary", p.path, p.line, p.column)],
     evidence: [untrusted("tool_output", p.raw, p.tool)],
@@ -104,43 +109,6 @@ export function repoFinding(
 
 function levelWord(level: string): string {
   return level === "warn" ? "warning" : level;
-}
-
-/** cutTitle collapses white space and cuts a title to about 120 bytes. */
-export function cutTitle(s: string): string {
-  return shorten(fields(s).join(" "), 120);
-}
-
-/** outputHead returns the first 200 bytes of the first non-empty output. */
-export function outputHead(...outputs: string[]): string {
-  for (const o of outputs) {
-    const t = trimSpace(o);
-    if (t !== "") {
-      return cutBytes(t, 200);
-    }
-  }
-  return "";
-}
-
-/**
- * outputHeadBytes is outputHead of raw tool output: trimmed and cut as bytes,
- * as Go does, and only then decoded, so that invalid UTF-8 counts one byte
- * each.
- */
-export function outputHeadBytes(...outputs: Uint8Array[]): string {
-  for (const o of outputs) {
-    const t = trimSpaceBytes(o);
-    if (t.length > 0) {
-      let n = Math.min(t.length, 200);
-      if (t.length > 200) {
-        while (n > 0 && ((t[n] ?? 0) & 0xc0) === 0x80) {
-          n--;
-        }
-      }
-      return goString(t.subarray(0, n));
-    }
-  }
-  return "";
 }
 
 // --- hadolint ---
@@ -402,6 +370,7 @@ const redoclyPosition = /\(([0-9]+):([0-9]+)\)[.:]?$/;
  * message in what it printed, on either stream. Any other text is not it.
  */
 export function redoclyParseFailure(
+  redactor: Redactor,
   ...outputs: Uint8Array[]
 ): RedoclyParseFailure | null {
   for (const out of outputs) {
@@ -417,7 +386,7 @@ export function redoclyParseFailure(
     const reason = message[1];
     const m = reason === undefined ? null : redoclyPosition.exec(reason);
     return {
-      message: cutBytes(message.join("\n"), 400),
+      message: redactedCutBytes(redactor, message.join("\n"), 400),
       line: m === null ? 0 : atoiClamped(m[1] ?? "0"),
       column: m === null ? 0 : atoiClamped(m[2] ?? "0"),
     };
@@ -619,8 +588,8 @@ export function redoclyFindings(
     problems = (doc.problems?.items() ?? []) as RedoclyProblem[];
   } catch {
     throw new RedoclyNoJSON(
-      outputHeadBytes(stderr, stdout),
-      redoclyParseFailure(stderr, stdout),
+      redactedHead(input.redactor, stderr, stdout),
+      redoclyParseFailure(input.redactor, stderr, stdout),
     );
   }
   requireShape("redocly", stdout, redoclyShape);

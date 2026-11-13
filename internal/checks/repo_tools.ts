@@ -11,7 +11,7 @@ import {
 } from "../resultset/types.ts";
 import type { PinnedTool } from "../toolset/pinnedtool.ts";
 import { imageRef } from "../toolset/toolset.ts";
-import { tail } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import type { ToolOutputs } from "./tool_output.ts";
@@ -142,7 +142,7 @@ export async function runChunks<T>(
     if (c.exitCode > 1) {
       res.status = StatusToolError;
       res.reasonCode = "tool_failed";
-      res.reason = `${t.name} exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), 400)}`;
+      res.reason = `${t.name} exited with ${String(c.exitCode)}: ${redactedTail(input.redactor, goString(c.stderr), 400)}`;
       return false;
     }
     outputs.read(t.name, container.name ?? `${t.name}-${String(n)}`, c, () => {

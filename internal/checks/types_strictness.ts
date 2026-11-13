@@ -20,7 +20,8 @@ import { newArtifact, newLimitation, newMetric } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
+import { cutList } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
 import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
@@ -466,7 +467,9 @@ async function runTypesStrictness(
         status: StatusToolError,
         reasonCode: "tsc_failed",
         reason:
-          name + " ran out of memory: " + tail(goString(container.stderr), 400),
+          name +
+          " ran out of memory: " +
+          redactedTail(input.redactor, goString(container.stderr), 400),
       };
     }
     return container;
@@ -592,7 +595,8 @@ async function runTypesStrictness(
         reason:
           errorMessage(err) +
           ": " +
-          tail(
+          redactedTail(
+            input.redactor,
             goString(container.stderr) + "\n" + goString(container.stdout),
             800,
           ),

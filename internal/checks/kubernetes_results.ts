@@ -20,7 +20,7 @@ import { newFinding } from "../resultset/zero.ts";
 import { KubernetesVersion } from "../toolset/kubeconform.ts";
 import { cutList } from "./cut_text.ts";
 import { type Input, untrusted } from "./input.ts";
-import { cutTitle, outputHead } from "./repo_findings.ts";
+import { redactedTitle } from "./cut_redacted.ts";
 import { looksLikeWord, shownPath, shownWord } from "./shown_text.ts";
 import { requireShape, shape, UnreadableOutput } from "./tool_output.ts";
 import { ruleKubernetesInvalid } from "./names.ts";
@@ -177,7 +177,7 @@ export class KubeAnalysis {
       resources = (doc.resources?.items() ?? []) as KubeRecord[];
     } catch {
       throw new UnreadableOutput(
-        `kubeconform printed no JSON, it said: ${outputHead(goString(stdout))}`,
+        "kubeconform printed no JSON",
         "it is not valid JSON of the expected kind",
       );
     }
@@ -250,7 +250,7 @@ export class KubeAnalysis {
 
   /** findings returns the Findings in the order the invalid resources were seen. */
   findings(
-    input: Pick<Input, "context" | "location" | "reproduction">,
+    input: Pick<Input, "context" | "location" | "reproduction" | "redactor">,
   ): Finding[] {
     return this.#order.flatMap((key) => {
       const inv = this.#invalid.get(key);
@@ -304,7 +304,7 @@ export function newKubeAnalysis(): KubeAnalysis {
 }
 
 function invalidResourceFinding(
-  input: Pick<Input, "context" | "location" | "reproduction">,
+  input: Pick<Input, "context" | "location" | "reproduction" | "redactor">,
   inv: KubeInvalid,
 ): Finding {
   const invalid = inv.status === "statusInvalid";
@@ -337,13 +337,17 @@ function invalidResourceFinding(
     limitations: [],
   });
   if (invalid) {
-    f.title = cutTitle("Invalid Kubernetes resource " + resource);
+    f.title = redactedTitle(
+      input.redactor,
+      "Invalid Kubernetes resource " + resource,
+    );
     f.message = `kubeconform reports the resource ${resource} in ${where} as invalid against the Kubernetes ${KubernetesVersion} schema, so a cluster would reject it. The validation errors are in the Evidence.`;
   } else {
     f.kind = KindHint;
     f.severity = SeverityWarning;
     f.confidence = ConfidenceSuspected;
-    f.title = cutTitle(
+    f.title = redactedTitle(
+      input.redactor,
       "Kubernetes resource " + resource + " could not be validated",
     );
     f.message = `kubeconform could not validate the resource ${resource} in ${where}. What it said is in the Evidence.`;

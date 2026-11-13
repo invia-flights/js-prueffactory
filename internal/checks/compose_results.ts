@@ -1,5 +1,6 @@
 // This file turns what `docker compose config` printed into Findings (Go:
 // compose_results.go).
+import { redactedTitle } from "./cut_redacted.ts";
 import { sortStrings, trimSpace } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -14,7 +15,6 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import type { ComposeSet } from "./compose_sets.ts";
 import { type Input, untrusted } from "./input.ts";
-import { cutTitle } from "./repo_findings.ts";
 import { snapshotMount, snapshotPath } from "./repo_tools.ts";
 import { composeID } from "./repository_compose.ts";
 import { shownEnvName, shownPath } from "./shown_text.ts";
@@ -147,7 +147,7 @@ function composeInvalid(
     kind: KindDefect,
     severity: SeverityError,
     confidence: ConfidenceConfirmed,
-    title: cutTitle("Invalid compose set " + label),
+    title: redactedTitle(input.redactor, "Invalid compose set " + label),
     message: `docker compose config rejects the compose set ${label}, so docker compose cannot start it. Compose's message is in the Evidence.`,
     locations: [input.location("primary", at, 0, 0)],
     evidence: [untrusted("tool_output", text, "docker compose")],
@@ -183,7 +183,10 @@ function composeVariable(
     kind: KindHint,
     severity: SeverityWarning,
     confidence: ConfidenceSuspected,
-    title: cutTitle("Compose variable " + shown + " has no value"),
+    title: redactedTitle(
+      input.redactor,
+      "Compose variable " + shown + " has no value",
+    ),
     message: msg,
     locations: [input.location("primary", first, 0, 0)],
     evidence: [untrusted("tool_output", composeText([line]), "docker compose")],

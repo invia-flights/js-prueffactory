@@ -42,7 +42,9 @@ import {
   type Tool,
 } from "../resultset/types.ts";
 import { newLimitation, newMetric } from "../resultset/zero.ts";
-import { cutList, shorten } from "./cut_text.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedShorten } from "./cut_redacted.ts";
+import { cutList } from "./cut_text.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -164,6 +166,10 @@ export function metric(name: string, value: number, unit: string): Metric {
  * what the registry said about them, or why the data cannot be used.
  */
 export class RegistryData {
+  readonly redactor: Redactor;
+  constructor(redactor: Redactor) {
+    this.redactor = redactor;
+  }
   versions: LockedVersion[] = [];
   asked: RegistryRequestPackage[] = [];
   answers: RegistryAnswers = new RegistryAnswers(null, []);
@@ -243,7 +249,7 @@ export class RegistryData {
    * valid one, which were never asked about.
    */
   unknownNamed(): [string[], string] {
-    return unknownList([
+    return unknownList(this.redactor, [
       ...this.answers.unknownNames(this.asked),
       ...this.rejected,
     ]);
@@ -264,7 +270,7 @@ export class RegistryData {
    * that only cares about some of them.
    */
   unknownMetricOf(names: string[]): Metric {
-    const [sorted, list] = unknownList(names);
+    const [sorted, list] = unknownList(this.redactor, names);
     const m = metric("registry_unknown", sorted.length, "packages");
     if (sorted.length > 0) {
       m.reason = list;
@@ -287,7 +293,7 @@ export class RegistryData {
     names: string[],
     cause: string,
   ): Limitation[] {
-    const [sorted, list] = unknownList(names);
+    const [sorted, list] = unknownList(this.redactor, names);
     if (sorted.length === 0) {
       return [];
     }
@@ -315,9 +321,12 @@ const unknownCause =
  * maxUnknownNamed of them. The names are text of the project: each goes
  * into the list as quoted text (resultset quote), cut to a sensible length.
  */
-export function unknownList(names: string[]): [string[], string] {
+export function unknownList(
+  redactor: Redactor,
+  names: string[],
+): [string[], string] {
   sortStrings(names);
-  const quoted = names.map((n) => quote(shorten(n, 100)));
+  const quoted = names.map((n) => quote(redactedShorten(redactor, n, 100)));
   return [names, cutList(quoted, maxUnknownNamed).join(", ")];
 }
 
@@ -348,7 +357,7 @@ async function fetchRegistryData(
   signal: AbortSignal,
   input: Input,
 ): Promise<RegistryData> {
-  const d = new RegistryData();
+  const d = new RegistryData(input.redactor);
   const pkg = input.context.package;
   if (pkg === null) {
     throw new Error("the registry-data step needs a package Context");

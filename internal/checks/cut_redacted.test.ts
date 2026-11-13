@@ -4,6 +4,9 @@ import { test } from "node:test";
 import { newRedactor, type Redactor } from "../redact/redact.ts";
 import {
   redacted,
+  redactedAroundColumn,
+  redactedHead,
+  redactedTitle,
   redactedCutBytes,
   redactedLastBytes,
   redactedErrorText,
@@ -196,4 +199,68 @@ test("a known value with a zero-width or a control character inside it is not jo
   // Text without a hidden character, and one without a known value, stays.
   assert.equal(redacted(r, "plain\ttext\n"), "plain\ttext\n");
   assert.equal(redacted(r, "a\u200bb"), "a\u200bb");
+});
+
+test("cuts end between characters whatever the cut point", () => {
+  const redactor = newRedactor();
+  const text = "a€b".repeat(40); // 3-byte characters at every offset
+  const bytes = Buffer.byteLength(text);
+  for (let n = 0; n < bytes; n++) {
+    for (const [name, got] of [
+      ["redactedCutBytes", redactedCutBytes(redactor, text, n)],
+      ["redactedShorten", redactedShorten(redactor, text, n)],
+      ["redactedLastBytes", redactedLastBytes(redactor, text, n)],
+      ["redactedTail", redactedTail(redactor, text, n)],
+    ] as const) {
+      assert.ok(!got.includes("�"), `${name}(${String(n)}) = ${got}`);
+      assert.ok(Buffer.byteLength(got) <= n + 3, `${name}(${String(n)})`);
+    }
+    assert.ok(Buffer.byteLength(redactedCutBytes(redactor, text, n)) <= n);
+    assert.ok(Buffer.byteLength(redactedLastBytes(redactor, text, n)) <= n);
+  }
+  assert.equal(redactedShorten(redactor, "short", 10), "short");
+  assert.equal(redactedShorten(redactor, "abcdef", 3), "abc...");
+  assert.equal(redactedTail(redactor, "  abcdef  ", 3), "...def");
+});
+
+test("a value that only the collapsing of white space joins together is hidden in a one-line text", () => {
+  const redactor = newRedactor();
+  redactor.add("zk4 jq9 vx2 qw7 pm3");
+  const text = "key: zk4 jq9\n vx2   qw7 \tpm3 end";
+  for (const got of [
+    redactedOneLine(redactor, text, 200),
+    redactedErrorText(redactor, text, 200),
+    redactedQuotedTitle(redactor, text),
+  ]) {
+    assert.ok(!got.includes("jq9"), got);
+    assert.ok(got.includes("[REDACTED]"), got);
+  }
+});
+
+test("a long line of a compiler message is cut around the column after the known values are replaced", () => {
+  const redactor = newRedactor();
+  const value = "sk_prod_Zq8vK3mXw9TnB2pL7dRf";
+  redactor.add(value);
+  const lead = "x".repeat(40);
+  const source = lead + value + "y".repeat(2000);
+  const text = ["a.js:1", source, " ".repeat(lead.length) + "^"].join("\n");
+
+  const got = redactedAroundColumn(redactor, text, lead.length + 5, 30);
+
+  assert.ok(!got.includes("Zq8vK3"), got);
+  assert.ok(got.split("\n")[1]?.endsWith("..."), got);
+});
+
+test("the head of an output and a title are redacted before they are cut", () => {
+  const redactor = newRedactor();
+  const value = "sk_prod_Zq8vK3mXw9TnB2pL7dRf";
+  redactor.add(value);
+  const around = "ab ".repeat(33) + value + " tail";
+  assert.ok(
+    !redactedHead(redactor, Buffer.from("  \n"), Buffer.from(around)).includes(
+      "Zq8vK3",
+    ),
+  );
+  assert.ok(!redactedTitle(redactor, around).includes("Zq8vK3"));
+  assert.equal(redactedHead(redactor, Buffer.from(" "), Buffer.alloc(0)), "");
 });

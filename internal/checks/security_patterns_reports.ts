@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import type { Redactor } from "../redact/redact.ts";
+import { redactedShortenByteString, redactedTitle } from "./cut_redacted.ts";
 import { clean, join } from "../gocompat/path.ts";
 import { compareBytes, isSpace, sortStrings } from "../gocompat/strings.ts";
 import { GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
@@ -15,7 +17,6 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Input, untrusted } from "./input.ts";
 import { readProjectFile } from "./readcap.ts";
-import { cutTitle } from "./repo_findings.ts";
 import { unmarshalText } from "./security_dependencies_osv.ts";
 import { shape } from "./tool_output.ts";
 import {
@@ -72,7 +73,7 @@ function unparsedPaths(
     if (p !== undefined) {
       paths.push(p);
     } else if (e.message !== "") {
-      notes.push(cutTitle(e.message));
+      notes.push(redactedTitle(input.redactor, e.message));
     }
   }
   return [mergeSorted(paths), mergeSorted(notes)];
@@ -181,7 +182,7 @@ export function patternFinding(
     kind: KindSuspicion,
     severity: SeverityWarning,
     confidence: ConfidenceLikely,
-    title: cutTitle(h.rule + ": " + h.description),
+    title: redactedTitle(input.redactor, h.rule + ": " + h.description),
     message: h.message,
     locations: [loc],
     evidence: [],
@@ -673,18 +674,26 @@ function fillMatched(input: Input, hits: readonly PatternHit[]): void {
       // An unreadable file gives no matched text.
     }
     for (const h of group) {
-      h.matched = lines === null ? "" : linesText(lines, h.line, h.endLine);
+      h.matched =
+        lines === null
+          ? ""
+          : linesText(input.redactor, lines, h.line, h.endLine);
     }
   }
 }
 
-function linesText(lines: readonly string[], from: number, to: number): string {
+function linesText(
+  redactor: Redactor,
+  lines: readonly string[],
+  from: number,
+  to: number,
+): string {
   if (from < 1 || to < from || from > lines.length) {
     return "";
   }
   to = Math.min(to, lines.length, from + 9);
   const text = trimEndNewlines(lines.slice(from - 1, to).join("\n"));
-  return shortenBytes(text, 400);
+  return redactedShortenByteString(redactor, text, 400);
 }
 
 // trimEndNewlines is strings.TrimRight(s, "\r\n"), in a single pass.
@@ -692,17 +701,4 @@ function trimEndNewlines(s: string): string {
   let end = s.length;
   while (end > 0 && (s[end - 1] === "\n" || s[end - 1] === "\r")) end--;
   return s.slice(0, end);
-}
-
-// shortenBytes is shorten over a byte string: cut back to the start of a
-// UTF-8 sequence, as Go's cutBytes does.
-function shortenBytes(s: string, n: number): string {
-  if (s.length <= n) {
-    return s;
-  }
-  let cut = n;
-  while (cut > 0 && (s.charCodeAt(cut) & 0xc0) === 0x80) {
-    cut--;
-  }
-  return s.slice(0, cut) + "...";
 }

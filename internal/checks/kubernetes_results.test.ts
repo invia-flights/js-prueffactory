@@ -346,8 +346,7 @@ test("output that is not kubeconform JSON or names a file it was not given is an
       a.add(new Map(), Buffer.from("usage: kubeconform [OPTION]..."));
     },
     {
-      message:
-        "kubeconform printed no JSON, it said: usage: kubeconform [OPTION]...",
+      message: "kubeconform printed no JSON",
     },
   );
   assert.throws(

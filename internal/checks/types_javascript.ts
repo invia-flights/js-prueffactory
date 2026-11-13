@@ -30,7 +30,8 @@ import { npmTool } from "../toolset/npmtools.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
+import { cutList } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
 import { eslintCandidate, packageRel } from "./eslint_run.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
@@ -642,7 +643,8 @@ async function runTypesJavascript(
     res.status = StatusToolError;
     res.reasonCode = "tsc_failed";
     res.reason =
-      "tsc ran out of memory: " + tail(goString(container.stderr), 400);
+      "tsc ran out of memory: " +
+      redactedTail(input.redactor, goString(container.stderr), 400);
     return res;
   }
   const info: Result = {
@@ -682,7 +684,11 @@ async function runTypesJavascript(
     out.reason =
       (out.reason ?? "") +
       ": " +
-      tail(goString(container.stderr) + "\n" + goString(container.stdout), 800);
+      redactedTail(
+        input.redactor,
+        goString(container.stderr) + "\n" + goString(container.stdout),
+        800,
+      );
   }
   out.artifacts = [
     ...(out.artifacts ?? []),
