@@ -5,21 +5,10 @@ import { join as osJoin } from "node:path";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import type { Input } from "./input.ts";
+import { knipConfigNames } from "./knip_config_names.ts";
 import { globCharacters } from "./modules_cycles.ts";
 import { correctKnip } from "./quality_unused_mocha.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
-
-/** knipConfigNames are the files Knip reads its configuration from, in the package folder. */
-const knipConfigNames = new Set([
-  "knip.json",
-  "knip.jsonc",
-  ".knip.json",
-  ".knip.jsonc",
-  "knip.ts",
-  "knip.js",
-  "knip.config.ts",
-  "knip.config.js",
-]);
 
 const knipKeySchema: Schema = {
   kind: "struct",
@@ -28,16 +17,20 @@ const knipKeySchema: Schema = {
 };
 
 /**
- * hasOwnKnipConfig says whether the package has a Knip configuration of its
- * own: a config file in the package folder, or a "knip" key in package.json.
+ * ownKnipConfig is the file that holds the Knip configuration of the package,
+ * relative to the package folder, or undefined when the package has none. It
+ * is the config file in the package folder that Knip tries first, or
+ * package.json when that has a "knip" key and no config file exists.
  */
-export function hasOwnKnipConfig(input: Input): boolean {
+export function ownKnipConfig(input: Input): string | undefined {
   const pkg = input.context.package;
   if (pkg === null) {
-    return false;
+    return undefined;
   }
-  if (pkg.files.some((f) => knipConfigNames.has(f.packageRel))) {
-    return true;
+  const present = new Set(pkg.files.map((f) => f.packageRel));
+  const file = knipConfigNames.find((name) => present.has(name));
+  if (file !== undefined) {
+    return file;
   }
   let data: Uint8Array;
   try {
@@ -47,18 +40,26 @@ export function hasOwnKnipConfig(input: Input): boolean {
       maxProjectFileBytes,
     );
   } catch {
-    return false;
+    return undefined;
   }
   try {
     const m = unmarshal(data, knipKeySchema) as { knip: Uint8Array | null };
-    return (
-      m.knip !== null &&
+    return m.knip !== null &&
       m.knip.length > 0 &&
       Buffer.from(m.knip).toString("latin1") !== "null"
-    );
+      ? "package.json"
+      : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/**
+ * hasOwnKnipConfig says whether the package has a Knip configuration of its
+ * own: a config file in the package folder, or a "knip" key in package.json.
+ */
+export function hasOwnKnipConfig(input: Input): boolean {
+  return ownKnipConfig(input) !== undefined;
 }
 
 /**
