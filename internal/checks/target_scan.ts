@@ -5,6 +5,7 @@
 // target index the questions they will ask, file by file, so that the index
 // holds the answers and the Checks only look them up.
 import type { Project } from "../discovery/discovery.ts";
+import { scanKustomize } from "./kustomize.ts";
 import { candidates, inNodeModules } from "./repo_targets.ts";
 import { structuredKindOf } from "./structured_parse.ts";
 import { targetIndex } from "./target_index.ts";
@@ -34,4 +35,5 @@ export async function scanTargets(
     await turns.next();
     index.shebang(f.path);
   }
+  await scanKustomize(p, turns);
 }

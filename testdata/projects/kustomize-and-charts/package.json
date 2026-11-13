@@ -1,0 +1,6 @@
+{
+  "name": "kustomize-and-charts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: Kustomize patches and Helm charts that cannot stand alone must not be judged as complete files."
+}
