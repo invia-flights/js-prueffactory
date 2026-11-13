@@ -6,7 +6,9 @@
 // no network. A file that Redocly cannot parse but that artifacts.structured's
 // native parser accepts is a warning, not a tool error. A file of OpenAPI 3.0
 // or Swagger 2.0 without `paths` is linted as a fragment: Redocly reads a copy
-// with an empty `paths` map (see api_fragments.ts).
+// with an empty `paths` map (see api_fragments.ts). A file whose name Redocly
+// would read as a glob pattern is linted as a copy under a plain name (see
+// plain_names.ts).
 import { readFileSync } from "node:fs";
 
 import {
@@ -38,14 +40,19 @@ import { redactedOneLineTail } from "./cut_redacted.ts";
 import { tooDeepLimitation } from "./document_depth.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { tooLargeLimitation } from "./readcap.ts";
+import { needsPlainName, plainName } from "./plain_names.ts";
+import { maxProjectFileBytes, tooLargeLimitation } from "./readcap.ts";
 import {
   RedoclyNoJSON,
   redoclyFindings,
   redoclyParseErrorFinding,
   unparseableFinding,
 } from "./repo_findings.ts";
-import { type OpenAPITarget, openAPITargets } from "./repo_targets.ts";
+import {
+  type OpenAPITarget,
+  openAPITargets,
+  readRegular,
+} from "./repo_targets.ts";
 import {
   projectImages,
   snapshotMount,
@@ -144,6 +151,18 @@ function fragmentOf(input: Input, rel: string): Uint8Array | null {
     : null;
 }
 
+/** projectFiles is the set of the paths of the files of the project. */
+function projectFiles(input: Input): ReadonlySet<string> {
+  let files = filesOf.get(input);
+  if (files === undefined) {
+    files = new Set(input.project.files.map((f) => f.path));
+    filesOf.set(input, files);
+  }
+  return files;
+}
+
+const filesOf = new WeakMap<Input, ReadonlySet<string>>();
+
 /** workDirIn is the folder of a file below the mount of a volume. */
 function workDirIn(mount: string, dir: string): string {
   return dir === ""
@@ -239,9 +258,16 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     }
     // Redocly expands every argument that has glob characters, so a path is
     // never passed: the container starts in the file's own folder and gets
-    // the bare file name, which it opens literally.
+    // the bare file name. A bare name with a glob character is expanded too
+    // (`api[v1].yaml` lints `apiv.yaml` and `api1.yaml`), so a file with such
+    // a name is linted as a copy under a plain name, in the tree of links to
+    // the Snapshot. The Findings keep the committed path.
     const [dir, name] = split(target.path);
-    const file = name.startsWith("-") ? "./" + name : name;
+    const special = needsPlainName(name);
+    const placed = special
+      ? plainName(target.path, i + 1, projectFiles(input))
+      : name;
+    const file = placed.startsWith("-") ? "./" + placed : placed;
     const cmd = [
       "lint",
       "--config",
@@ -270,12 +296,26 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
       env,
       config,
     );
-    const copy = fragmentOf(input, target.path);
+    const fragment = fragmentOf(input, target.path);
+    // What Redocly reads in the tree of links: the copy of a fragment, or
+    // the file itself under its plain name.
+    const copy =
+      fragment ??
+      (special
+        ? readRegular(input.project.root, target.path, maxProjectFileBytes + 1)
+        : null);
+    if (copy === undefined) {
+      failed.push(
+        `${shownPath(target.path)}: the file could not be read to lint it under a plain name`,
+      );
+      continue;
+    }
     if (copy !== null) {
-      // A fragment is linted as a copy in a tree of links to the Snapshot,
-      // made once when the first fragment needs it. The copy replaces the
-      // file's link there, so that its relative references still resolve to
-      // the files of the project.
+      // A fragment and a file with a name that Redocly reads as a pattern
+      // are linted as a copy in a tree of links to the Snapshot, made once
+      // when the first of them needs it. The copy replaces the file's link
+      // there, or is the plain-named link of the file, so that relative
+      // references still resolve to the files of the project.
       let volume: SnapshotLinks;
       try {
         snapshotLinks ??= await linkSnapshot(signal, input, docker);
@@ -297,7 +337,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
           env,
           config,
           {
-            path: fragmentMount + "/" + target.path,
+            path: fragmentMount + "/" + dir + placed,
             mode: 0o644,
             content: copy,
           },
@@ -366,7 +406,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     }
     appendAll(findings, found);
 
-    if (copy !== null) {
+    if (fragment !== null) {
       limitations.push({
         reason_code: reasonFragment,
         message:
