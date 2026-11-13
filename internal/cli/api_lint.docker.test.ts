@@ -329,6 +329,32 @@ test("a remote ref makes an OpenAPI file partial with a Limitation", async (t) =
   assertNothingLeft(r);
 });
 
+test("a problem in a path file that the entry file points at is located in that file", async (t) => {
+  // openapi-split-files: api/openapi.yaml (7 lines) points with $ref at
+  // api/paths/items.yaml, whose parameter `itemId` is no part of its path
+  // (path-parameters-defined, line 12). The line is a line of the path file.
+  const original = copyProject(t, "openapi-split-files");
+
+  const r = await realRun(t, ["test", original, "--only", "api.lint"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = parseReport(r);
+  const found = findingsIn(s, "api.lint");
+  assert.equal(found.length, 1, JSON.stringify(found));
+  const f = found[0];
+  assert.ok(f);
+  assert.equal(f.rule_id, "path-parameters-defined");
+  assert.deepEqual(
+    f.locations.map((l) => [l.role, l.path, l.start?.line ?? null]),
+    [
+      ["primary", "api/paths/items.yaml", 12],
+      ["related", "api/openapi.yaml", null],
+    ],
+  );
+  assert.equal(gatesIn(s, "api.lint").size, 0);
+  assertNothingLeft(r);
+});
+
 test("a project without OpenAPI files has nothing to lint", async (t) => {
   // Go: the api.lint part of TestAProjectWithoutRepositoryFilesHasNothingToLint
   const original = copyProject(t, "clean-mocha");
