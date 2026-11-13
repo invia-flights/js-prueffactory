@@ -86,10 +86,8 @@ const isFileLevel = (e: Seen, file: string): boolean =>
   e.nesting === 0 &&
   e.line === 1 &&
   e.column === 1 &&
-  e.file !== undefined &&
-  e.file.endsWith(file) &&
-  e.name !== undefined &&
-  e.name.endsWith(file);
+  e.file?.endsWith(file) === true &&
+  e.name?.endsWith(file) === true;
 
 const finished = new Set(["test:pass", "test:fail", "test:complete"]);
 

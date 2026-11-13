@@ -33,21 +33,21 @@ export interface Watched {
   child: ChildProcess;
   /** exited resolves with the exit code when the main process ends. */
   exited: Promise<number | null>;
-  stderr(): string;
-  stdout(): string;
+  stderr: () => string;
+  stdout: () => string;
   /** markerSeen says whether the end marker has been printed on stderr. */
-  markerSeen(): boolean;
+  markerSeen: () => boolean;
   /** lines are the events written so far, as they are in the file. */
-  lines(): Record<string, unknown>[];
+  lines: () => Record<string, unknown>[];
   /** events is the real reader's view of the file as it is now. */
-  events(): SuiteEvents;
+  events: () => SuiteEvents;
   /**
    * waitFor polls until check says true and returns the time it took in
    * milliseconds, or null when the limit passed first.
    */
   waitFor(check: () => boolean, limitMs: number): Promise<number | null>;
   /** stop ends the run and everything it started. */
-  stop(): void;
+  stop: () => void;
 }
 
 /**

@@ -3,7 +3,8 @@
 // js-prueffactory's node:test reporter. `node --test` loads it with
 // --test-reporter, and it learns where to write from the JSPF_EVENTS
 // environment variable, the same one the Mocha reporter reads. It reads
-// JSPF_EVENTS and JSPF_END_MARKER once, when it loads, and never again.
+// JSPF_EVENTS, JSPF_END_MARKER and JSPF_EXIT_GRACE_MS once, when it loads, and
+// never again.
 //
 // It appends one JSON event per line and writes each line before it returns,
 // so the results survive a crash or a timeout. A write that fails, as it does
@@ -22,7 +23,8 @@
 //   hook_fail  a hook that threw, with its scope
 //   file_fail  a test file whose process failed as a whole: it did not load,
 //              or it stopped before it was finished
-//   end        the run finished
+//   end        the run finished; `alive` lists the test files whose process
+//              was still running when the reporter ended the run itself
 //
 // Every text of an event, such as a test title, a full title, an error message
 // or a stack, is cut to 16 KiB (cap), so that one line stays far below what the
@@ -33,9 +35,30 @@
 // known. The reporter yields only what the tests wrote to stdout, because the
 // destination ends up in the suite's log; stderr goes to stderr.
 //
+// A test file that keeps a handle open, such as a server, keeps its process
+// alive after its tests, and `node --test` waits for that process for ever, so
+// the event stream would never end. The reporter therefore ends the run
+// itself: when every test the runner announced has finished, no event came for
+// JSPF_EXIT_GRACE_MS milliseconds (30 seconds in a Run) and at least one test
+// file's process is still running, it writes the end event, with the files
+// that are still alive, and the end marker. The host stops the container after
+// its own grace period. A test that is still running, and a test file that has
+// announced no test yet, because its import is slow, are never cut: the stop
+// waits for them and then for the waiting time again.
+//
+// The runner sends the events of a test file to its reporter in the order of
+// the files, so the end of a test file behind one that is still running can
+// arrive late or never. Where the runner also sends test:dequeue and
+// test:complete, which come at once, the reporter takes the start and the
+// result of a test from whichever event of the pair arrives first, so that a
+// file behind the hung one keeps its results.
+//
 // It supports Node 22, 24 and 26: it uses only the events test:enqueue,
-// test:start, test:pass, test:fail, test:stdout and test:stderr, and reads no
-// field that the oldest of them lacks.
+// test:dequeue, test:start, test:pass, test:fail, test:complete, test:stdout and
+// test:stderr, and reads no field that the oldest of them lacks. The rule for
+// the stop needs only test:enqueue and test:pass or test:fail, and the
+// announcement of each file at file level; a runner that sends fewer events
+// ends the run when its stream ends, as it did before.
 
 const fs = require("fs");
 const path = require("path");
@@ -50,6 +73,14 @@ const MAX_QUEUE = 16 * 1024 * 1024;
 // that must not hide the end of the run.
 const eventsPath = process.env.JSPF_EVENTS || "";
 const endMarker = process.env.JSPF_END_MARKER || "";
+// How long the run may be quiet, with every announced test finished and a test
+// file's process still running, before the reporter ends it. The default is
+// the one of a Run; a test of this helper passes a shorter time.
+const configuredGrace = Number(process.env.JSPF_EXIT_GRACE_MS);
+const idleMs =
+  Number.isFinite(configuredGrace) && configuredGrace > 0
+    ? configuredGrace
+    : 30000;
 
 let fd = -1;
 function openEvents() {
@@ -250,25 +281,270 @@ function hookTypeOf(message) {
 
 async function* JspfReporter(source) {
   // What each file has started, by nesting, so that a test knows the names of
-  // the suites around it. Tests of one file run one after the other, and
-  // events of different files do not share a stack.
+  // the suites around it. The runner sends start, pass and fail in the order of
+  // the tests, and tests of one file run one after the other, so events of
+  // different files do not share a stack.
   const stacks = new Map();
   const kinds = new Map(); // keyOf -> 'test' | 'suite', from test:enqueue
   const stderrOf = new Map(); // absolute file -> the tail of its stderr
 
-  function pathOf(data) {
-    const stack = stacks.get(absolute(data.file)) || [];
+  // What the stop of a run needs to know. The runner holds back the start, pass
+  // and fail of the files behind a file whose process is still running, but it
+  // sends enqueue, dequeue and complete at once, so the stop is decided from
+  // those, and complete keeps the results of the held-back tests.
+  //
+  // Per test file: whether its process is alive (the runner announced the file
+  // and has not reported its end), how many tests it announced and how many of
+  // them have not finished.
+  const fileStates = new Map();
+  // Per test, by keyOf, so that twins of one name and position count twice:
+  // the announcements and ends, and how many of the paired events arrived
+  // (complete, and pass or fail; the first of a pair counts).
+  const counts = new Map();
+  const finishes = new Map();
+  // The names around each test as they were when it began to run, in the order
+  // the file runs its tests: the held-back start events cannot give them.
+  const liveStacks = new Map();
+  const liveInfos = new Map(); // keyOf -> infos of tests that began, in order
+  // Tests that completed and whose pass or fail has not arrived, by arrival.
+  // The results of these are written when the reporter ends the run itself.
+  const unreported = new Map(); // id -> { data, passed, info, nth }
+  const unreportedOf = new Map(); // keyOf -> ids, oldest first
+  const completed = new Map(); // keyOf -> how many completed
+  const startsSeen = new Map(); // keyOf -> how many start events arrived
+  let nextId = 0;
+  let lastEvent = Date.now();
+  let timer = null;
+  let ended = false;
+
+  function stateOf(data) {
+    const file = absolute(data.file);
+    let state = fileStates.get(file);
+    if (state === undefined) {
+      state = { alive: false, over: false, announced: 0, pending: 0 };
+      fileStates.set(file, state);
+    }
+    return state;
+  }
+
+  function count(map, key) {
+    let value = map.get(key);
+    if (value === undefined) {
+      value = { announced: 0, finished: 0 };
+      map.set(key, value);
+    }
+    return value;
+  }
+
+  // first says whether this event is the first of its pair, side 0 or 1: the
+  // runner sends the end of a test twice, once at once and once in the order of
+  // the tests, and only one of the two may count.
+  function first(key, side) {
+    let seen = finishes.get(key);
+    if (seen === undefined) {
+      seen = [0, 0];
+      finishes.set(key, seen);
+    }
+    seen[side]++;
+    return seen[side] > seen[1 - side];
+  }
+
+  function announce(data) {
+    const state = stateOf(data);
+    if (isFileTest(data)) {
+      if (!state.over) state.alive = true;
+      return;
+    }
+    const c = count(counts, keyOf(data));
+    c.announced++;
+    state.announced++;
+    if (c.announced > c.finished) state.pending++;
+  }
+
+  function conclude(data) {
+    const state = stateOf(data);
+    if (isFileTest(data)) {
+      state.alive = false;
+      state.over = true;
+      return;
+    }
+    const c = count(counts, keyOf(data));
+    c.finished++;
+    if (c.finished <= c.announced) state.pending--;
+  }
+
+  // aliveFiles are the test files whose process is running although every test
+  // they announced has finished, or null while something is still going on:
+  // a test that runs, a file that has announced no test, or no file at all
+  // whose process is known to be alive.
+  function aliveFiles() {
+    const alive = [];
+    for (const [file, state] of fileStates) {
+      if (!state.alive) continue;
+      if (state.announced === 0 || state.pending > 0) return null;
+      alive.push(file);
+    }
+    return alive.length > 0 ? alive : null;
+  }
+
+  function pathIn(from, data) {
+    const stack = from.get(absolute(data.file)) || [];
     return stack.slice(0, data.nesting || 0).filter((n) => n !== undefined);
   }
 
-  function describe(data) {
-    const suitePath = pathOf(data);
+  function describeIn(from, data) {
+    const suitePath = pathIn(from, data);
     return {
       file: absolute(data.file),
       title: cap(data.name),
       fullTitle: cap(suitePath.concat(data.name).join(" ")),
       suitePath: suitePath.map(cap),
     };
+  }
+
+  function describe(data) {
+    return describeIn(stacks, data);
+  }
+
+  function push(map, key, value) {
+    const list = map.get(key);
+    if (list === undefined) map.set(key, [value]);
+    else list.push(value);
+  }
+
+  function shift(map, key) {
+    const list = map.get(key);
+    if (list === undefined) return undefined;
+    const value = list.shift();
+    if (list.length === 0) map.delete(key);
+    return value;
+  }
+
+  // began notes the names around a test that starts to run, from the order in
+  // which the file runs its tests.
+  function began(data) {
+    if (isFileTest(data)) return;
+    const file = absolute(data.file);
+    if (!liveStacks.has(file)) liveStacks.set(file, []);
+    const stack = liveStacks.get(file);
+    stack.length = data.nesting || 0;
+    stack[data.nesting || 0] = data.name;
+    const info = safe(() => describeIn(liveStacks, data), null);
+    if (info !== null) push(liveInfos, keyOf(data), info);
+  }
+
+  // done notes a test that completed. Its pass or fail may be held back behind
+  // a file that is still running, so what it needs is kept until then.
+  function done(data) {
+    const key = keyOf(data);
+    const info = shift(liveInfos, key);
+    if (!first(key, 0)) return;
+    conclude(data);
+    const id = nextId++;
+    const nth = (completed.get(key) || 0) + 1;
+    completed.set(key, nth);
+    unreported.set(id, {
+      data,
+      passed: Boolean(data.details && data.details.passed),
+      info: info || null,
+      nth,
+    });
+    push(unreportedOf, key, id);
+  }
+
+  // reported notes that the runner sent the pass or fail of a test in the
+  // order of the tests, which makes what was kept for it unnecessary.
+  function reported(data) {
+    const key = keyOf(data);
+    if (first(key, 1)) conclude(data);
+    const id = shift(unreportedOf, key);
+    if (id !== undefined) unreported.delete(id);
+  }
+
+  // flush writes the results of the tests whose pass or fail the runner is
+  // still holding back, so that a file that keeps its process alive does not
+  // cost the results of the files behind it.
+  function flush() {
+    for (const entry of unreported.values()) {
+      const { data, passed, info, nth } = entry;
+      if (
+        !isFileTest(data) &&
+        kinds.get(keyOf(data)) !== "suite" &&
+        nth > (startsSeen.get(keyOf(data)) || 0)
+      ) {
+        found(data, info);
+      }
+      finish(data, passed, info);
+    }
+    unreported.clear();
+    unreportedOf.clear();
+  }
+
+  // writeEnd writes the end event and tells the host that every result is
+  // written. It does so once, and nothing follows it in the file.
+  function writeEnd(alive) {
+    if (ended) return;
+    ended = true;
+    emit(
+      () =>
+        alive
+          ? { ev: "end", alive: alive.sort().slice(0, 100).map(cap) }
+          : { ev: "end" },
+      () => ({ ev: "end" }),
+      true,
+    );
+    if (endMarker !== "") {
+      // Tells the Go side that all results are written: from now on the
+      // process has a grace period to exit.
+      try {
+        fs.writeSync(2, endMarker + "\n");
+      } catch {
+        try {
+          // A mocked file system refuses the write above; the stream may not.
+          process.stderr.write(endMarker + "\n");
+        } catch {
+          // The grace period is a safeguard and must not turn into a failure.
+        }
+      }
+    }
+  }
+
+  // A quiet run is looked at when the waiting time since the last event is
+  // over. The timer does not keep the process alive.
+  function watch() {
+    lastEvent = Date.now();
+    if (timer !== null || ended) return;
+    arm(idleMs);
+  }
+
+  function arm(ms) {
+    timer = setTimeout(() => {
+      timer = null;
+      const left = lastEvent + idleMs - Date.now();
+      if (left > 0) {
+        arm(left);
+        return;
+      }
+      const alive = safe(aliveFiles, null);
+      // Nothing is re-armed when a test still runs: its end is an event.
+      if (alive === null) return;
+      safe(flush, undefined);
+      writeEnd(alive);
+    }, ms);
+    if (typeof timer.unref === "function") timer.unref();
+  }
+
+  function found(data, info) {
+    emit(
+      () => Object.assign({ ev: "found" }, info || describe(data)),
+      () => ({
+        ev: "found",
+        file: safe(() => absolute(data.file), ""),
+        title: safe(() => cap(data.name), ""),
+        fullTitle: "",
+        suitePath: [],
+      }),
+    );
   }
 
   function start(data) {
@@ -278,17 +554,9 @@ async function* JspfReporter(source) {
     const stack = stacks.get(file);
     stack.length = data.nesting || 0;
     stack[data.nesting || 0] = data.name;
+    startsSeen.set(keyOf(data), (startsSeen.get(keyOf(data)) || 0) + 1);
     if (kinds.get(keyOf(data)) === "suite") return;
-    emit(
-      () => Object.assign({ ev: "found" }, describe(data)),
-      () => ({
-        ev: "found",
-        file: safe(() => absolute(data.file), ""),
-        title: safe(() => cap(data.name), ""),
-        fullTitle: "",
-        suitePath: [],
-      }),
-    );
+    found(data, null);
   }
 
   function fileResult(data, details) {
@@ -336,7 +604,7 @@ async function* JspfReporter(source) {
     return type;
   }
 
-  function finish(data, passed) {
+  function finish(data, passed, given) {
     const details = data.details || {};
     if (isFileTest(data)) {
       if (!passed) fileResult(data, details);
@@ -345,11 +613,15 @@ async function* JspfReporter(source) {
     const failure = passed ? null : details.error;
     if (details.type === "suite") {
       if (failure && failure.failureType === "hookFailed") {
-        hookFailure(data, failure, describe(data).suitePath.concat(data.name));
+        hookFailure(
+          data,
+          failure,
+          (given || describe(data)).suitePath.concat(data.name),
+        );
       }
       return;
     }
-    const info = describe(data);
+    const info = given || describe(data);
     // The error is read inside the event, so that one that cannot be read
     // costs the details of one test and no more.
     const result = (outcome, errorOf) =>
@@ -396,17 +668,29 @@ async function* JspfReporter(source) {
     for await (const event of source) {
       try {
         const data = event.data;
+        watch();
+        // Nothing follows the end event in the file.
+        if (ended && !/^test:std(out|err)$/.test(event.type)) continue;
         switch (event.type) {
           case "test:enqueue":
             kinds.set(keyOf(data), data.type);
+            announce(data);
+            break;
+          case "test:dequeue":
+            began(data);
             break;
           case "test:start":
             start(data);
             break;
+          case "test:complete":
+            done(data);
+            break;
           case "test:pass":
+            reported(data);
             finish(data, true);
             break;
           case "test:fail":
+            reported(data);
             finish(data, false);
             break;
           case "test:stdout":
@@ -430,21 +714,8 @@ async function* JspfReporter(source) {
   } finally {
     // No list of open resources: every test file runs in its own process, and
     // this one is only the parent.
-    emit(() => ({ ev: "end" }), undefined, true);
-    if (endMarker !== "") {
-      // Tells the Go side that all results are written: from now on the
-      // process has a grace period to exit.
-      try {
-        fs.writeSync(2, endMarker + "\n");
-      } catch {
-        try {
-          // A mocked file system refuses the write above; the stream may not.
-          process.stderr.write(endMarker + "\n");
-        } catch {
-          // The grace period is a safeguard and must not turn into a failure.
-        }
-      }
-    }
+    if (timer !== null) clearTimeout(timer);
+    writeEnd(null);
   }
 }
 

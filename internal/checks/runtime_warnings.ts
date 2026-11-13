@@ -43,6 +43,7 @@ import {
   projectFrames,
   relativeStack,
   runnerName,
+  testFile,
 } from "./test_report.ts";
 import { perSuite, SuiteLimitations, suiteCount } from "./test_suites.ts";
 import { sharedSuite, testsCoverageID } from "./tests_coverage.ts";
@@ -345,6 +346,9 @@ export function addWarningsEnv(
   }
   const marker = "@@jspf-end-" + randomBytes(12).toString("hex") + "@@";
   env.JSPF_END_MARKER = marker;
+  // The node:test reporter ends a run whose test file keeps its process alive
+  // after this much quiet; the host's grace period then follows.
+  env.JSPF_EXIT_GRACE_MS = String(input.limits.exitGraceMs);
   return { text: marker, graceMs: input.limits.exitGraceMs };
 }
 
@@ -739,6 +743,22 @@ const resourceKinds = new Map<string, string>([
  */
 const safeResourceName = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 
+/** maxAliveFilesShown is how many test files the Finding names. */
+const maxAliveFilesShown = 10;
+
+/**
+ * aliveFilesText names the test files whose process was still running, as
+ * project paths. A path with unusual characters shows as a placeholder; the
+ * names come from the project, so no other text of them reaches the message.
+ */
+function aliveFilesText(files: readonly string[]): string {
+  const shown = files
+    .slice(0, maxAliveFilesShown)
+    .map((f) => shownPath(testFile(f)));
+  const more = files.length - shown.length;
+  return shown.join(", ") + (more > 0 ? ` and ${String(more)} more` : "");
+}
+
 /**
  * describeResources turns the list of open resources into counted names, in
  * the order they first appear, and says what the usual ones are.
@@ -802,7 +822,10 @@ export function suiteHealthFindings(
     rule = "process-did-not-exit";
     title = "process did not exit after tests finished";
     message = `The test process was still running 30 seconds after the ${runner} reporter wrote its end event, so the tool stopped the container. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit.`;
-    if (!ev.resourcesKnown) {
+    if (ev.aliveFiles.length > 0) {
+      const seconds = String(input.limits.exitGraceMs / 1000);
+      message = `The ${runner} reporter saw no event for ${seconds} seconds after the last test finished, while the process of a test file was still running, so it wrote its end event, and the tool stopped the container ${seconds} seconds later. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit. Still running: ${aliveFilesText(ev.aliveFiles)}.`;
+    } else if (!ev.resourcesKnown) {
       message += " This runner does not list the resources that were open.";
     } else if (counted === "") {
       message +=
