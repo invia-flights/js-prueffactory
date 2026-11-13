@@ -28,7 +28,12 @@ import {
   SeverityNote,
   TrustUntrusted,
 } from "../resultset/types.ts";
-import { newEvidence, newFinding, newLocation } from "../resultset/zero.ts";
+import {
+  newEvidence,
+  newFinding,
+  newLocation,
+  newMetric,
+} from "../resultset/zero.ts";
 import { report, validate } from "../schema/schema.ts";
 import { InvalidReportError, JSONFile, MarkdownFile, write } from "./writer.ts";
 
@@ -169,6 +174,37 @@ test("a Report with a negative duration is refused, for the Run and for an execu
     write(dir2, exec, { json: true, markdown: true });
   });
   assert.match(err2.message, /duration_ms: minimum: got -1, want 0/);
+});
+
+// Spec 20, ticket 10: a NaN cannot be encoded as JSON. The rules run first and
+// name the field, so the Report fails its own validation (exit code 3) and the
+// encoder's message does not replace it.
+test("a NaN Metric is refused by the validator, which names the field, before the writer encodes", (t) => {
+  const s = minimal();
+  const first = s.contexts[0];
+  assert.ok(first !== undefined);
+  s.metrics.push(
+    newMetric({
+      id: "M-0001",
+      check_id: "types.strictness",
+      context_id: first.id,
+      name: "strict_gap_errors",
+      unit: "errors",
+      value: Number.NaN,
+    }),
+  );
+  const dir = join(tempDir(t), "run");
+  const err = invalidError(() => {
+    write(dir, s, { json: true, markdown: true });
+  });
+  assert.equal(
+    err.problems[0],
+    "/metrics/0/value: metric strict_gap_errors of types.strictness is NaN, not a finite number",
+  );
+  assert.doesNotMatch(err.message, /cannot render/);
+  assert.match(err.message, /^the Report failed its own validation:\n/);
+  assert.equal(ExitInternalError, 3);
+  assert.equal(existsSync(dir), false, "no folder is left behind");
 });
 
 // Go: TestTheMessageOfAnInvalidReportIsShortAndCarriesNotes.

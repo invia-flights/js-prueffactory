@@ -61,7 +61,8 @@ const maxShownProblems = 20;
 
 /**
  * InvalidReportError is thrown when the result set fails the schema or the
- * consistency rules. The set was kept as report.invalid.json at path.
+ * consistency rules. The set was kept as report.invalid.json at path, or not
+ * kept (path is empty) when it does not encode.
  */
 export class InvalidReportError extends Error {
   /** problems holds every problem found, one per violation. */
@@ -96,7 +97,8 @@ export class InvalidReportError extends Error {
       more = `\n  ... and ${String(shown.length - maxShownProblems)} more problems`;
       shown = shown.slice(0, maxShownProblems);
     }
-    let msg = `the Report failed its own validation (kept as ${this.path}):\n  ${shown.join("\n  ")}${more}`;
+    const kept = this.path === "" ? "" : ` (kept as ${this.path})`;
+    let msg = `the Report failed its own validation${kept}:\n  ${shown.join("\n  ")}${more}`;
     if (this.notes.length > 0) {
       msg += "\n" + this.notes.join("\n");
     }
@@ -187,13 +189,20 @@ class Created {
  */
 export function write(dir: string, s: Set, f: Formats): void {
   normalize(s);
-  let doc: Uint8Array;
+  // The rules run before the encoder: a value that cannot be encoded, such as
+  // a NaN Metric, is named by its rule and not by the encoder's message.
+  const rules = validateRules(s);
+  let doc: Uint8Array | null = null;
+  let encodeError = "";
   try {
     doc = json(s);
   } catch (err) {
-    throw new GoError(`cannot render report.json: ${errorMessage(err)}`);
+    if (rules.length === 0) {
+      throw new GoError(`cannot render report.json: ${errorMessage(err)}`);
+    }
+    encodeError = errorMessage(err);
   }
-  const problems = [...validateSchema(doc), ...validateRules(s)];
+  const problems = [...(doc === null ? [] : validateSchema(doc)), ...rules];
 
   const made = new Created();
   try {
@@ -202,7 +211,13 @@ export function write(dir: string, s: Set, f: Formats): void {
     made.undo(dir);
     throw new GoError(`cannot create the report folder: ${errorMessage(err)}`);
   }
-  if (problems.length > 0) {
+  if (problems.length > 0 || doc === null) {
+    if (doc === null) {
+      // Nothing to keep: the set does not encode, and the folder stays as it was.
+      made.undo(dir);
+      problems.push(`the invalid report cannot be encoded: ${encodeError}`);
+      throw new InvalidReportError(problems, "");
+    }
     const path = join(dir, InvalidFile);
     try {
       writeAtomic(path, doc);
