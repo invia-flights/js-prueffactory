@@ -5,7 +5,7 @@
 import { RunnerMocha, RunnerNodeTest } from "../discovery/discovery.ts";
 import { clean, ext, isAbs, join } from "../gocompat/path.ts";
 import { quoteMeta } from "../gocompat/quotemeta.ts";
-import { compareBytes, fields, trimSpace } from "../gocompat/strings.ts";
+import { compareBytes, trimSpace } from "../gocompat/strings.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -31,7 +31,6 @@ import {
   redactedQuotedTitle,
   redactedTail,
 } from "./cut_redacted.ts";
-import { shorten } from "./cut_text.ts";
 import { shownPath } from "./shown_text.ts";
 import { type Input, type SuiteTestCase, untrusted } from "./input.ts";
 import { workMount } from "./package_install.ts";
@@ -52,11 +51,6 @@ const ruleTestFileUnknown = "test_file_unknown";
 import { appendAll } from "../gocompat/append.ts";
 
 const testsExistingID = "tests.existing";
-
-/** oneLine is s on one line, its runs of white space as one space, cut to about n bytes. */
-export function oneLine(s: string, n: number): string {
-  return shorten(fields(s).join(" "), n);
-}
 
 /**
  * SuiteResults is what the events of one suite turn into: the test cases,

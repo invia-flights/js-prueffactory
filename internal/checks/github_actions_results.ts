@@ -23,9 +23,10 @@ import {
   SeverityWarning,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { shorten } from "./cut_text.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedShorten, redactedTitle } from "./cut_redacted.ts";
 import { type Input, untrusted } from "./input.ts";
-import { cutTitle, rawJSON } from "./repo_findings.ts";
+import { rawJSON } from "./repo_findings.ts";
 import { snapshotMount } from "./repo_tools.ts";
 import { shownPath } from "./shown_text.ts";
 import { requireShape, shape, UnreadableOutput } from "./tool_output.ts";
@@ -153,7 +154,10 @@ export function actionlintFindings(
       kind: KindDefect,
       severity: SeverityWarning,
       confidence: ConfidenceLikely,
-      title: cutTitle(`actionlint ${kind} problem in ${shownPath(path)}`),
+      title: redactedTitle(
+        input.redactor,
+        `actionlint ${kind} problem in ${shownPath(path)}`,
+      ),
       locations: [input.location("primary", path, line, Number(r.column))],
       evidence: [
         untrusted(
@@ -419,13 +423,16 @@ export function zizmorFindings(input: Input, stdout: Uint8Array): Finding[] {
         kind,
         severity,
         confidence: ConfidenceLikely,
-        title: cutTitle(`zizmor ${audit} in ${shownPath(path)}`),
+        title: redactedTitle(
+          input.redactor,
+          `zizmor ${audit} in ${shownPath(path)}`,
+        ),
         message: `zizmor reports ${what} in ${shownPath(path)}, line ${String(line)}, with severity ${ghaLevel(r.determinations.severity)} and confidence ${ghaLevel(r.determinations.confidence)}. What it said is in the Evidence.`,
         locations: [input.location("primary", path, line, column)],
         evidence: [
           untrusted(
             "tool_output",
-            zizmorEvidence(r.ident, r.desc, locations),
+            zizmorEvidence(input.redactor, r.ident, r.desc, locations),
             "zizmor",
           ),
         ],
@@ -452,13 +459,18 @@ function primaryZizmorLocation(
  * text it points at.
  */
 function zizmorEvidence(
+  redactor: Redactor,
   ident: string,
   desc: string,
   locations: readonly ZizmorLocation[],
 ): string {
   let b = `${ident}: ${desc}`;
   for (const l of locations) {
-    const feature = shorten(trimSpace(l.concrete.feature), maxFeatureBytes);
+    const feature = redactedShorten(
+      redactor,
+      trimSpace(l.concrete.feature),
+      maxFeatureBytes,
+    );
     b += `\n${l.symbolic.kind} (line ${String(Number(l.concrete.location.start_point.row) + 1)}): ${l.symbolic.annotation}\n${feature}`;
   }
   return b;

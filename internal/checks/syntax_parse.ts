@@ -36,7 +36,8 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { aroundColumn } from "./cut_text.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedAroundColumn } from "./cut_redacted.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { shownPath } from "./shown_text.ts";
@@ -415,7 +416,13 @@ async function runSyntaxParse(
       title: "JavaScript file does not parse",
       message: "node --check reports a syntax error in this file.",
       locations: [input.location("primary", f.path, f.line, f.column)],
-      evidence: [untrusted("tool_output", evidenceText(f), "node --check")],
+      evidence: [
+        untrusted(
+          "tool_output",
+          evidenceText(input.redactor, f),
+          "node --check",
+        ),
+      ],
       reproduction: input.reproduction(syntaxParseID),
       limitations: [],
     });
@@ -475,11 +482,11 @@ function couldNotRun(out: SyntaxLines, total: number): string {
  * cut around the column here, so that the snippet shows the error and not the
  * start of a minified line.
  */
-function evidenceText(f: SyntaxFailure): string {
+function evidenceText(redactor: Redactor, f: SyntaxFailure): string {
   if (utf8Length(f.output) <= MaxEvidenceBytes) {
     return f.output;
   }
-  return aroundColumn(f.output, f.column, 800);
+  return redactedAroundColumn(redactor, f.output, f.column, 800);
 }
 
 /**

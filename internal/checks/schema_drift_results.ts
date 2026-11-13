@@ -8,6 +8,7 @@ import { base, clean, isAbs, join } from "../gocompat/path.ts";
 import { compareBytes, trimRight } from "../gocompat/strings.ts";
 import { checkValid, unquote } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   type Artifact,
@@ -24,6 +25,11 @@ import {
   StatusPartial,
 } from "../resultset/types.ts";
 import { newArtifact, newFinding } from "../resultset/zero.ts";
+import {
+  redactedByteString,
+  redactedCutByteString,
+  redactedLastBytes,
+} from "./cut_redacted.ts";
 import { cutList } from "./cut_text.ts";
 import { unifiedDiff } from "./schema_drift_diff.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
@@ -140,7 +146,13 @@ export function driftResult(
       cut++;
       continue;
     }
-    const artifact = driftDiffArtifact(input.context.id, f.path, diff, used);
+    const artifact = driftDiffArtifact(
+      input.redactor,
+      input.context.id,
+      f.path,
+      diff,
+      used,
+    );
     artifacts.push(artifact);
     findings.push(driftChangedFinding(input, f.path, names, artifact));
   }
@@ -578,22 +590,6 @@ function canonicalJSON(v: JSONValue): string {
 
 // --- artifacts and Findings ---
 
-/** byteRuneStart is utf8.RuneStart. */
-function byteRuneStart(c: number): boolean {
-  return (c & 0xc0) !== 0x80;
-}
-
-/** cutByteString is cutBytes on a byte string. */
-function cutByteString(s: string, n: number): string {
-  if (s.length <= n) {
-    return s;
-  }
-  while (n > 0 && !byteRuneStart(s.charCodeAt(n))) {
-    n--;
-  }
-  return s.slice(0, n);
-}
-
 /**
  * driftDiffArtifact is the diff of one file as an artifact. Its path is made
  * of a hash of the file's path and a cleaned-up file name, so that no
@@ -603,6 +599,7 @@ function cutByteString(s: string, n: number): string {
  * string.
  */
 export function driftDiffArtifact(
+  redactor: Redactor,
   contextID: string,
   rel: string,
   diff: string,
@@ -619,7 +616,7 @@ export function driftDiffArtifact(
   }
   const key = hash.slice(0, n);
   used.add(key);
-  const [content, truncated] = capDiff(diff);
+  const [content, truncated] = capDiff(redactedByteString(redactor, diff));
   return newArtifact({
     id: "diff-" + key,
     path: `artifacts/${schemaDriftID}/${contextID}/${key}-${name}.diff`,
@@ -656,12 +653,15 @@ export const driftContinues = "\n[the diff continues in the artifact]\n";
  * before the Report is finished, and the Report's validation compares the
  * two.
  */
-export function driftEvidence(a: Artifact): Evidence {
+export function driftEvidence(redactor: Redactor, a: Artifact): Evidence {
   let text = Buffer.from(a.content ?? new Uint8Array()).toString("latin1");
   if (text.length > MaxEvidenceBytes) {
     text =
-      cutByteString(text, MaxEvidenceBytes - driftContinues.length) +
-      driftContinues;
+      redactedCutByteString(
+        redactor,
+        text,
+        MaxEvidenceBytes - driftContinues.length,
+      ) + driftContinues;
   }
   const ev = untrusted(
     "diff",
@@ -705,7 +705,7 @@ function driftChangedFinding(
   const f = driftFinding(input, ruleDriftChanged, rel, "");
   f.title = "Committed file differs from what its generator produces";
   f.message = `Running the generator script(s) ${scripts} of this package in a separate copy changes the content of ${shownPath(rel)}, so the committed file was not regenerated after its source changed. JSON files are compared as parsed values, so formatting and key order are not the cause. The unified diff is in the Evidence.`;
-  f.evidence = [driftEvidence(diff)];
+  f.evidence = [driftEvidence(input.redactor, diff)];
   return f;
 }
 
@@ -730,17 +730,6 @@ function driftCreatedFinding(
   return f;
 }
 
-/** lastBytesOf is lastBytes on raw bytes, decoded as Go's JSON encoder does. */
-function lastBytesOf(b: Uint8Array, n: number): string {
-  let start = Math.max(b.length - n, 0);
-  if (b.length > n) {
-    while (start < b.length && !byteRuneStart(b[start] ?? 0)) {
-      start++;
-    }
-  }
-  return goString(b.subarray(start));
-}
-
 function driftFailedFinding(input: Input, fl: DriftFailure): Finding {
   const f = driftFinding(
     input,
@@ -754,7 +743,11 @@ function driftFailedFinding(input: Input, fl: DriftFailure): Finding {
     : `exited with code ${String(fl.exitCode)}`;
   f.message = `The generator script ${shownWord(fl.script.name, "script name")} ${how}, so its files could not be compared with the committed ones. The Run gives its generators no network and no credentials, which is a likely cause. The last 4 KiB of its output is in the Evidence.`;
   f.evidence = [
-    untrusted("tool_output", lastBytesOf(fl.output, driftOutputTail), "node"),
+    untrusted(
+      "tool_output",
+      redactedLastBytes(input.redactor, goString(fl.output), driftOutputTail),
+      "node",
+    ),
   ];
   return f;
 }

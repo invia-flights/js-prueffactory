@@ -11,8 +11,10 @@
 // snippet's text, a test case's full title and an attempt's error) are not
 // trusted. They are capped and cleaned of control characters, which does not
 // count as a repair.
+import { redacted } from "../checks/cut_redacted.ts";
 import { cutUTF8, utf8Length } from "../gocompat/strings.ts";
 import type { Logger } from "../progress/progress.ts";
+import type { Redactor } from "../redact/redact.ts";
 import {
   MaxProjectTextBytes,
   MaxTrustedTextBytes,
@@ -33,13 +35,23 @@ const printableAscii = /^[\x20-\x7e]*$/u;
 
 /**
  * trustedText makes a trusted field safe: line breaks become spaces, control
- * and format characters are dropped and the text is cut to cap bytes at a
- * character boundary.
+ * and format characters are dropped, the known secrets are replaced again,
+ * and the text is cut to cap bytes at a character boundary. Dropping a
+ * character can join a secret that the first redaction did not match (a
+ * zero-width space inside it), so the text is redacted once more after it
+ * changed, and always before the cut.
  */
-export function trustedText(text: string, cap: number): string {
+export function trustedText(
+  redactor: Redactor,
+  text: string,
+  cap: number,
+): string {
   let out = text;
   if (!printableAscii.test(out)) {
     out = out.replace(lineBreaks, " ").replace(controlAndFormat, "");
+    if (out !== text) {
+      out = redacted(redactor, out);
+    }
   }
   return utf8Length(out) > cap ? cutUTF8(out, cap) : out;
 }
@@ -49,8 +61,16 @@ export function trustedText(text: string, cap: number): string {
  * characters except line breaks and tabs are dropped, and the text is cut to
  * cap bytes at a character boundary.
  */
-export function projectText(text: string, cap: number): string {
-  const out = text.replace(controlsButBreaksAndTabs, "");
+export function projectText(
+  redactor: Redactor,
+  text: string,
+  cap: number,
+): string {
+  let out = text.replace(controlsButBreaksAndTabs, "");
+  if (out !== text) {
+    // Dropping a character can join a value that was not matched before.
+    out = redacted(redactor, out);
+  }
   return utf8Length(out) > cap ? cutUTF8(out, cap) : out;
 }
 
@@ -61,7 +81,11 @@ export function projectText(text: string, cap: number): string {
  * also bounds the fields that are project text by definition, without
  * counting them.
  */
-export function repairTrustedText(s: ResultSet, log: Logger): number {
+export function repairTrustedText(
+  s: ResultSet,
+  log: Logger,
+  redactor: Redactor,
+): number {
   let repaired = 0;
   const trust = (
     owner: string,
@@ -69,7 +93,7 @@ export function repairTrustedText(s: ResultSet, log: Logger): number {
     text: string,
     cap: number,
   ): string => {
-    const fixed = trustedText(text, cap);
+    const fixed = trustedText(redactor, text, cap);
     if (fixed !== text) {
       repaired++;
       log.print(`warning: repaired trusted text of ${owner}: field ${field}`);
@@ -97,14 +121,18 @@ export function repairTrustedText(s: ResultSet, log: Logger): number {
       MaxTrustedTextBytes,
     );
     if (f.expected !== null) {
-      f.expected = projectText(f.expected, MaxProjectTextBytes);
+      f.expected = projectText(redactor, f.expected, MaxProjectTextBytes);
     }
     if (f.actual !== null) {
-      f.actual = projectText(f.actual, MaxProjectTextBytes);
+      f.actual = projectText(redactor, f.actual, MaxProjectTextBytes);
     }
     for (const l of f.locations) {
       if (l.snippet !== null) {
-        l.snippet.text = projectText(l.snippet.text, MaxProjectTextBytes);
+        l.snippet.text = projectText(
+          redactor,
+          l.snippet.text,
+          MaxProjectTextBytes,
+        );
       }
     }
   }
@@ -127,10 +155,10 @@ export function repairTrustedText(s: ResultSet, log: Logger): number {
     );
   }
   for (const tc of s.test_cases) {
-    tc.full_title = projectText(tc.full_title, MaxProjectTextBytes);
+    tc.full_title = projectText(redactor, tc.full_title, MaxProjectTextBytes);
     for (const a of tc.attempts) {
       if (a.error !== null) {
-        a.error = projectText(a.error, MaxProjectTextBytes);
+        a.error = projectText(redactor, a.error, MaxProjectTextBytes);
       }
     }
   }

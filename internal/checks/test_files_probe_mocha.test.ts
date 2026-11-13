@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { discover } from "../discovery/discovery.ts";
+import { newRedactor } from "../redact/redact.ts";
 import { tempDir, writeFiles } from "../testkit/fs.testutil.ts";
 import {
   mochaDir,
@@ -49,7 +50,10 @@ function probe(
 function testFilesOf(p: Probed) {
   const pkg = discover(p.root).packages.find((x) => x.path === ".");
   assert.ok(pkg);
-  return parseMochaProbe(Buffer.from(p.stdout)).testFiles(pkg, "scripts.test");
+  return parseMochaProbe(newRedactor(), Buffer.from(p.stdout)).testFiles(
+    pkg,
+    "scripts.test",
+  );
 }
 
 const baseProject: Record<string, string> = {

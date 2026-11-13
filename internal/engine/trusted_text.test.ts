@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import { background } from "../gocompat/context.ts";
 import { utf8Length } from "../gocompat/strings.ts";
 import { Logger } from "../progress/progress.ts";
+import { newRedactor } from "../redact/redact.ts";
 import { finalize } from "../resultset/finalize.ts";
 import {
   type Set as ResultSet,
@@ -340,6 +341,7 @@ test("the validator accepts the repaired Report and both files show the counter"
   set.report_completeness.trusted_text_repaired = repairTrustedText(
     set,
     new Logger(lines),
+    newRedactor(),
   );
   finalize(set);
   const dir = join(tempDir(t), "report");
@@ -353,4 +355,49 @@ test("the validator accepts the repaired Report and both files show the counter"
       "trusted fields repaired: 2",
     ),
   );
+});
+
+test("a known value that a zero-width or control character hid is not joined again by the repair", () => {
+  // The value is invented (the prefix is the one this repository uses).
+  const secret = "sk_prod_" + "Zq8vK3mXw9TnB2pL7dRf";
+  const redactor = newRedactor();
+  redactor.add(secret);
+  for (const hidden of ["\u200b", "\u202e", "\u0007", "\u001b"]) {
+    const set = minimal();
+    const bad = finding("src/a.js", "a title", true);
+    bad.message = `token ${secret.slice(0, 14)}${hidden}${secret.slice(14)} found`;
+    bad.title = `title ${secret.slice(0, 11)}${hidden}${secret.slice(11)}`;
+    set.findings = [bad];
+    const lines = new Lines();
+
+    const repaired = repairTrustedText(set, new Logger(lines), redactor);
+
+    assert.ok(repaired > 0, JSON.stringify(hidden));
+    const f = set.findings[0];
+    assert.ok(f, "the Finding is kept");
+    for (const text of [f.message, f.title]) {
+      assert.ok(!text.includes("Zq8vK3"), `${JSON.stringify(hidden)}: ${text}`);
+      assert.ok(text.includes("[REDACTED]"), text);
+    }
+  }
+});
+
+test("a known value that a control character hid in project text is not joined again when the control character is dropped", () => {
+  const secret = "sk_prod_" + "Zq8vK3mXw9TnB2pL7dRf";
+  const redactor = newRedactor();
+  redactor.add(secret);
+  const set = minimal();
+  const f = finding("src/a.js", "a title", true);
+  f.expected = `want ${secret.slice(0, 12)}\u0007${secret.slice(12)}`;
+  f.actual = `got ${secret.slice(0, 9)}\u0001${secret.slice(9)}`;
+  set.findings = [f];
+
+  repairTrustedText(set, new Logger(new Lines()), redactor);
+
+  const got = set.findings[0];
+  assert.ok(got, "the Finding is kept");
+  for (const text of [got.expected ?? "", got.actual ?? ""]) {
+    assert.ok(!text.includes("Zq8vK3"), text);
+    assert.ok(text.includes("[REDACTED]"), text);
+  }
 });

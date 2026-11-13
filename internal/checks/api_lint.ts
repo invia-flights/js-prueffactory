@@ -34,7 +34,7 @@ import {
   structuredTargets,
 } from "./artifacts_structured.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
 import { tooDeepLimitation } from "./document_depth.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
@@ -185,7 +185,7 @@ async function linkSnapshot(
   const c = await docker.runContainer(signal, spec);
   if (c.exitCode !== 0) {
     return {
-      failure: `linking the Snapshot for the fragments failed with exit code ${String(c.exitCode)}: ${tail(goString(c.stderr), 200)}`,
+      failure: `linking the Snapshot for the fragments failed with exit code ${String(c.exitCode)}: ${redactedTail(input.redactor, goString(c.stderr), 200)}`,
     };
   }
   return { volume };
@@ -320,7 +320,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
 
     if (c.exitCode > 1) {
       failed.push(
-        `${shownPath(target.path)}: redocly exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), 200)}`,
+        `${shownPath(target.path)}: redocly exited with ${String(c.exitCode)}: ${redactedTail(input.redactor, goString(c.stderr), 200)}`,
       );
       continue;
     }

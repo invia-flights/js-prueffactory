@@ -17,7 +17,7 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -150,7 +150,7 @@ export const depsTree: Check = {
       // (traps.md: Go bug for a later spec, untrusted text in trusted field).
       res.status = StatusToolError;
       res.reasonCode = "npm_ls_failed";
-      res.reason = `${errorMessage(err)}: ${tail(goString(c.stderr), 400)}`;
+      res.reason = `${errorMessage(err)}: ${redactedTail(input.redactor, goString(c.stderr), 400)}`;
       return res;
     }
     res.findings = problems.map((p) => depsTreeFinding(input, p));

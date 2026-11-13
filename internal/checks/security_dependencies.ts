@@ -34,7 +34,8 @@ import {
   AdvisoryMountPath,
 } from "../toolvolume/advisorydb.ts";
 import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
+import { cutList } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -266,7 +267,7 @@ async function runDependencies(
   ) {
     res.status = StatusToolError;
     res.reasonCode = "tool_failed";
-    res.reason = `osv-scanner exited with ${String(exit)}: ${tail(goString(c.stderr), 400)}`;
+    res.reason = `osv-scanner exited with ${String(exit)}: ${redactedTail(input.redactor, goString(c.stderr), 400)}`;
     return res;
   }
 

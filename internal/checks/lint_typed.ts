@@ -53,7 +53,8 @@ import { npmTool } from "../toolset/npmtools.ts";
 import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
 import { TestCode } from "../discovery/discovery.ts";
 import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
+import { cutList } from "./cut_text.ts";
+import { redactedTail, redactedTitle } from "./cut_redacted.ts";
 import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
 import {
   eslintMaxFileBytes,
@@ -65,7 +66,7 @@ import type { Input, Result } from "./input.ts";
 import { eslintMaxFindings, plural } from "./lint_correctness.ts";
 import { workMount, workPath } from "./package_install.ts";
 import { regularSize } from "./readcap.ts";
-import { cutTitle, repoFinding } from "./repo_findings.ts";
+import { repoFinding } from "./repo_findings.ts";
 import { shownPath } from "./shown_text.ts";
 import {
   parseTSC,
@@ -662,7 +663,7 @@ export function interpretTypedLint(input: Input, run: TypedLintRun): Result {
     });
     // What the tool says about the project's code is evidence; the words of
     // the Finding are ours.
-    f.title = cutTitle(m.rule_id + ": " + what);
+    f.title = redactedTitle(input.redactor, m.rule_id + ": " + what);
     f.message = `typescript-eslint reports warning ${m.rule_id}: ${what}`;
     if (tests.has(m.path)) {
       f.in_test_code = true;
@@ -876,9 +877,10 @@ async function runLintTyped(
   });
   if (container.oomKilled) {
     run.failed =
-      "ESLint ran out of memory: " + tail(goString(container.stderr), 400);
+      "ESLint ran out of memory: " +
+      redactedTail(input.redactor, goString(container.stderr), 400);
   } else if (container.exitCode < 0 || container.exitCode > 1) {
-    run.failed = `ESLint exited with ${String(container.exitCode)}: ${tail(goString(container.stderr), 800)}`;
+    run.failed = `ESLint exited with ${String(container.exitCode)}: ${redactedTail(input.redactor, goString(container.stderr), 800)}`;
   } else if (outputCut(container)) {
     // What ESLint printed beyond the limit is not all there.
     run.unreadable = { summary: tooLargeSummary, raw: container };

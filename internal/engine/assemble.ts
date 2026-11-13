@@ -180,7 +180,7 @@ export async function assemble(
     }
   }
   markFileClasses(proj, probedTestFilesOf(r, proj), s.findings);
-  const [services, serviceLimits] = reportServices(r.results, proj);
+  const [services, serviceLimits] = reportServices(r.results, proj, r.redactor);
   s.services = services;
   appendAll(s.limitations, serviceLimits);
   // The Snapshot keeps no link out of the project, so a read that the
@@ -199,6 +199,10 @@ export async function assemble(
   recordContextTools(s.contexts, r.results);
   // Redaction comes first: a secret is replaced whole before any text is cut.
   await redactSet(r, s, signal);
-  s.report_completeness.trusted_text_repaired = repairTrustedText(s, r.log);
+  s.report_completeness.trusted_text_repaired = repairTrustedText(
+    s,
+    r.log,
+    r.redactor,
+  );
   return s;
 }

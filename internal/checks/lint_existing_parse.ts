@@ -19,10 +19,10 @@ import {
   SeverityError,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { tail } from "./cut_text.ts";
+import { redactedTail, redactedTitle } from "./cut_redacted.ts";
 import { type Input, untrusted } from "./input.ts";
 import { workPath } from "./package_install.ts";
-import { cutTitle, repoFinding } from "./repo_findings.ts";
+import { repoFinding } from "./repo_findings.ts";
 import { requireShape, shape, UnreadableOutput } from "./tool_output.ts";
 
 /** lintExistingID is defined here so that the parts of the Check need no cycle. */
@@ -409,7 +409,7 @@ export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
           "biome",
           "biome-config-error",
           "Biome failed with the project's configuration",
-          `Biome reports an error in its configuration: ${cutTitle(d.description)}`,
+          `Biome reports an error in its configuration: ${redactedTitle(input.redactor, d.description)}`,
           raw,
           d.file === "" ? biomeConfigFile(input) : d.file,
         ),
@@ -557,7 +557,7 @@ export function lintProjectError(
   file: string,
 ): Finding {
   const rel = projectFile(input, file);
-  const detail = cutTitle(evidence);
+  const detail = redactedTitle(input.redactor, evidence);
   return newFinding({
     check_id: lintExistingID,
     context_id: input.context.id,
@@ -570,7 +570,13 @@ export function lintProjectError(
     title,
     message,
     locations: [input.location("primary", rel, 0, 0)],
-    evidence: [untrusted("tool_output", tail(evidence, 4000), tool)],
+    evidence: [
+      untrusted(
+        "tool_output",
+        redactedTail(input.redactor, evidence, 4000),
+        tool,
+      ),
+    ],
     reproduction: input.reproduction(lintExistingID),
     limitations: [],
   });

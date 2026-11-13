@@ -13,6 +13,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { newRedactor } from "../redact/redact.ts";
+
 import { discover } from "../discovery/discovery.ts";
 import { parseLock } from "../lockfile/lockfile.ts";
 import type { Finding } from "../resultset/types.ts";
@@ -234,6 +236,10 @@ test("sbom.generate counts no incomplete component in any of the three lockfiles
     const lock = lockOf(dir);
 
     assert.deepEqual(incompleteLockEntries(lock), [0, []], dir);
-    assert.deepEqual(sbomLimitations(lock, "package-lock.json"), [], dir);
+    assert.deepEqual(
+      sbomLimitations(newRedactor(), lock, "package-lock.json"),
+      [],
+      dir,
+    );
   }
 });

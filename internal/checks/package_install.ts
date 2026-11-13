@@ -20,8 +20,7 @@ import {
 import { quote } from "../resultset/quote.ts";
 import { newArtifact, newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { redacted, redactedTail } from "./cut_redacted.ts";
-import { cutBytes } from "./cut_text.ts";
+import { redactedCutBytes, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -304,10 +303,10 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   res.artifacts = [installLogArtifact(input.context.id, cmd, c)];
 
   const verdict = classifyInstall(
+    input.redactor,
     c.exitCode,
     c.oomKilled,
-    // Redacted whole, before npm's error lines are picked and cut.
-    redacted(input.redactor, goString(c.stderr) + "\n" + goString(c.stdout)),
+    goString(c.stderr) + "\n" + goString(c.stdout),
   );
   res.status = verdict.status;
   res.reasonCode = verdict.reasonCode;
@@ -348,12 +347,10 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
     ),
   );
   const scriptsVerdict = classifyLifecycleScripts(
+    input.redactor,
     scripts.exitCode,
     scripts.oomKilled,
-    redacted(
-      input.redactor,
-      goString(scripts.stderr) + "\n" + goString(scripts.stdout),
-    ),
+    goString(scripts.stderr) + "\n" + goString(scripts.stdout),
   );
   if (
     scriptsVerdict.status !== StatusCompleted ||
@@ -509,7 +506,7 @@ function installFinding(
   let message = `${subject} failed with the npm error ${shownCode(v.npmCode)}.`;
   if (v.script !== "") {
     const cut = utf8Length(v.script) > maxScriptBytes;
-    message += ` The script ${quote(cutBytes(v.script, maxScriptBytes))}${cut ? " (cut)" : ""} failed.`;
+    message += ` The script ${quote(redactedCutBytes(input.redactor, v.script, maxScriptBytes))}${cut ? " (cut)" : ""} failed.`;
     evidence.push(untrusted("script", v.script, "npm"));
   }
   if (v.scriptOutput !== "") {

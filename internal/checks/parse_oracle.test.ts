@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { quoteJSONString } from "../gocompat/json.ts";
+import { newRedactor } from "../redact/redact.ts";
 import { parseStructured } from "./artifacts_structured.ts";
 import { repoInput } from "./checks.testutil.ts";
 import { redoclyFindings } from "./repo_findings.ts";
@@ -114,7 +115,7 @@ test("diff artifacts and their Evidence match the Go build", () => {
       c.diff === null
         ? longLine.repeat(40000)
         : bytes(c.diff).toString("latin1");
-    const a = driftDiffArtifact(c.context_id, c.rel, diff, used);
+    const a = driftDiffArtifact(newRedactor(), c.context_id, c.rel, diff, used);
     const what = `case ${String(i)}: ${c.rel}`;
     assert.equal(a.id, c.id, what);
     assert.equal(a.path, c.path, what);
@@ -137,7 +138,7 @@ test("diff artifacts and their Evidence match the Go build", () => {
     // Go 1.27's encoder writes invalid UTF-8 as the character U+FFFD, as the
     // port's encoder does for its text.
     assert.equal(
-      quoteJSONString(driftEvidence(a).text, true),
+      quoteJSONString(driftEvidence(newRedactor(), a).text, true),
       c.evidence,
       what,
     );
