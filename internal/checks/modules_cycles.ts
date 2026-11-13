@@ -1,5 +1,6 @@
 // modules.cycles runs dependency-cruiser from the toolset volume on the
-// Source code of a package, after the install, with a rule file of our own:
+// JavaScript and TypeScript files of a package (the toolset's own TypeScript
+// reads the TypeScript ones), after the install, with a rule file of our own:
 // the project's dependency-cruiser configuration is never read. The two rules
 // are no-circular and not-to-dev-dep. Their hits are warnings and never
 // Gates. Imports the cruiser cannot resolve, such as path aliases that only a
@@ -9,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join as osJoin } from "node:path";
 
 import type { Context } from "../discovery/discovery.ts";
-import { Source } from "../discovery/discovery.ts";
+import { Source, TestCode } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { appendAll } from "../gocompat/append.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
@@ -101,7 +102,7 @@ export const cycles: Check = {
     if (targets.length + held.length === 0) {
       return [
         NotApplicable,
-        "the package has no JavaScript files in Source code",
+        "the package has no JavaScript or TypeScript files in Source code or Test code",
       ];
     }
     return [Applicable, unsupportedInstallReason(c)];
@@ -141,11 +142,8 @@ function cyclesImages(c: Context): string[] {
   return [toolImage()];
 }
 
-/**
- * cruiseExtension says whether dependency-cruiser parses a file in a plain
- * install: TypeScript needs a compiler that milestone 1 does not install.
- */
-export function cruiseExtension(rel: string): boolean {
+/** isJavaScript says whether a file name has a JavaScript extension. */
+function isJavaScript(rel: string): boolean {
   switch (ext(rel)) {
     case ".js":
     case ".cjs":
@@ -157,6 +155,29 @@ export function cruiseExtension(rel: string): boolean {
 }
 
 /**
+ * isTypeScript says whether a file name has a TypeScript extension:
+ * dependency-cruiser reads these files with the TypeScript of the toolset.
+ */
+export function isTypeScript(rel: string): boolean {
+  switch (ext(rel)) {
+    case ".ts":
+    case ".mts":
+    case ".cts":
+    case ".tsx":
+      return true;
+  }
+  return false;
+}
+
+/** cruiseClass says whether a file of the File class is cruised. */
+function cruiseClass(fileClass: string, rel: string): boolean {
+  if (isTypeScript(rel)) {
+    return fileClass === Source || fileClass === TestCode;
+  }
+  return fileClass === Source && isJavaScript(rel);
+}
+
+/**
  * globCharacters are the characters with which dependency-cruiser would read
  * a file name as a glob; a file that has one is not passed at all. The names
  * come from the project.
@@ -164,16 +185,17 @@ export function cruiseExtension(rel: string): boolean {
 export const globCharacters = /[*?[\]{}()!\\]/;
 
 /**
- * cruiseTargets returns the package-relative JavaScript files of Source code
- * to cruise, sorted, and the ones held back because their names read as
- * globs. Test code is not production code, and Test data and Build output are
- * not the project's own.
+ * cruiseTargets returns the package-relative files to cruise, sorted, and the
+ * ones held back because their names read as globs. They are the JavaScript
+ * files of Source code and the TypeScript files of Source code and of Test
+ * code. JavaScript test code is not production code, and Test data and Build
+ * output are not the project's own.
  */
 export function cruiseTargets(c: Context): [targets: string[], held: string[]] {
   const targets: string[] = [];
   const held: string[] = [];
   for (const f of c.package?.files ?? []) {
-    if (f.class !== Source || !cruiseExtension(f.packageRel)) {
+    if (!cruiseClass(f.class, f.packageRel)) {
       continue;
     }
     if (globCharacters.test(f.packageRel)) {
@@ -213,6 +235,13 @@ export interface CruiseResult {
    * requires inside functions included.
    */
   edges: Map<string, string[]>;
+  /**
+   * unparsed are the TypeScript files, at most 500, that the parser could not
+   * read to the end or that could not be read at all, and unparsed_total is
+   * how many there are: what they import may be missing from the graph.
+   */
+  unparsed: string[];
+  unparsed_total: number;
   error: string;
 }
 
@@ -263,6 +292,8 @@ const cruiseSchema: Schema = {
       name: "edges",
       schema: { kind: "map", type: "map[string][]string", elem: strings },
     },
+    { name: "unparsed", schema: strings },
+    { name: "unparsed_total", schema: { kind: "int" } },
     { name: "error", schema: str },
   ],
 };
@@ -289,6 +320,8 @@ const cruiseOutputShape = shape.object(
   },
   {
     edges: shape.mapOf(shape.nullable(shape.array(shape.string))),
+    unparsed: shape.nullable(shape.array(shape.string)),
+    unparsed_total: shape.number,
     error: shape.string,
   },
 );
@@ -310,6 +343,8 @@ export function parseCruiseResult(stdout: Uint8Array): CruiseResult {
     > | null;
     unresolved: RawList<CruiseUnresolved> | null;
     edges: Map<string, RawList<string> | null> | null;
+    unparsed: RawList<string> | null;
+    unparsed_total: bigint;
     error: string;
   };
   const edges = new Map<string, string[]>();
@@ -325,6 +360,8 @@ export function parseCruiseResult(stdout: Uint8Array): CruiseResult {
     })),
     unresolved: raw.unresolved?.items() ?? [],
     edges,
+    unparsed: raw.unparsed?.items() ?? [],
+    unparsed_total: Number(raw.unparsed_total),
     error: raw.error,
   };
 }
@@ -551,6 +588,14 @@ export function interpretCycles(
     reached = reachedFrom(entries.files, out.edges);
   }
 
+  // Test code is cruised for its imports, but a test may use devDependencies.
+  const testFiles = new Set<string>();
+  for (const f of pkg.files) {
+    if (f.class === TestCode) {
+      testFiles.add(f.packageRel);
+    }
+  }
+
   const seen = new Set<string>();
   let findings: Finding[] = [];
   for (const v of out.violations) {
@@ -560,6 +605,9 @@ export function interpretCycles(
         f = cycleFinding(input, pkgPath, v, seen);
         break;
       case "not-to-dev-dep": {
+        if (testFiles.has(v.from)) {
+          continue;
+        }
         const entry = reached?.get(v.from);
         if (reached !== null && entry === undefined) {
           continue;
@@ -629,12 +677,35 @@ export function interpretCycles(
       ),
     );
   }
+  if (out.unparsed_total > 0) {
+    const names = out.unparsed.map((p) => shownPath(inProject(pkgPath, p)));
+    const shown = names.slice(0, maxUnparsedShown);
+    const more = out.unparsed_total - shown.length;
+    limitations.push(
+      limitation(
+        "files_not_parsed",
+        "dependency-cruiser could not read these TypeScript files to the end, so what they import may be missing from the module graph and a cycle through them is not seen: " +
+          shown.join(", ") +
+          (more > 0 ? `, and ${String(more)} more` : ""),
+      ),
+    );
+    // A file nobody read is not a measurement: the Check is partial, and the
+    // Findings of the files that were read stay. A findings cut says so first.
+    if (res.status === StatusCompleted) {
+      res.status = StatusPartial;
+      res.reasonCode = "files_not_parsed";
+      res.reason = `${String(out.unparsed_total)} TypeScript file${out.unparsed_total === 1 ? "" : "s"} could not be parsed, so what ${out.unparsed_total === 1 ? "it holds was" : "they hold were"} not checked; see the Limitation files_not_parsed`;
+    }
+  }
   res.findings = findings;
   if (limitations.length > 0) {
     res.limitations = limitations;
   }
   return res;
 }
+
+/** maxUnparsedShown is how many TypeScript files that could not be parsed the Limitation names. */
+export const maxUnparsedShown = 20;
 
 /** maxUnresolvedStarts is how many start commands that did not resolve the Limitation lists. */
 export const maxUnresolvedStarts = 10;

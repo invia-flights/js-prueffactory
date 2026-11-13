@@ -1,0 +1,13 @@
+{
+  "name": "plugin-peer-dev",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: a plugin that lists mocha under peerDependencies and under devDependencies, and loads it from the file that main names.",
+  "main": "src/index.js",
+  "peerDependencies": {
+    "mocha": "^10.8.2"
+  },
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}

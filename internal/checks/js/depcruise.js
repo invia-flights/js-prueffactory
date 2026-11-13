@@ -6,7 +6,13 @@
 //
 // Input:  { depcruise, config, root, files: [relative path] }
 // Output: { version, total_cruised, violations: [{ rule, from, to, specifier, cycle: [path] }],
-//           unresolved: [{ from, module }], edges: { from: [to] }, error? }
+//           unresolved: [{ from, module }], edges: { from: [to] },
+//           unparsed: [path], unparsed_total, error? }
+//
+// dependency-cruiser reads a TypeScript file with the toolset's TypeScript,
+// whose parser recovers from a syntax error and returns the imports it still
+// saw. A file that the parser had to recover in, or that cannot be read, is
+// in `unparsed`: what it imports may be missing from the graph.
 //
 // The names in `files` come from the project. dependency-cruiser reads its
 // arguments as globs, and the Go side only passes names that are not globs. The
@@ -28,6 +34,9 @@ const outFile = path.join(work, "report.json");
 
 // Unresolved imports are reported once per specifier, and at most this many.
 const maxUnresolved = 500;
+// The files that could not be parsed are named up to this many; the count is
+// complete.
+const maxUnparsed = 500;
 
 function finish(doc) {
   fs.rmSync(work, { recursive: true, force: true });
@@ -134,10 +143,55 @@ for (const m of report.modules || []) {
   }
 }
 
+// unparsedTypeScript parses the TypeScript files of the list with the
+// TypeScript that dependency-cruiser itself uses (the one next to it in the
+// toolset) and returns the ones with a syntax error or that cannot be read,
+// the first maxUnparsed of them, and how many there are. Without that
+// TypeScript, none of them was read.
+function unparsedTypeScript(list) {
+  let ts = null;
+  try {
+    ts = require("node:module").createRequire(input.depcruise)("typescript");
+  } catch {
+    // Every TypeScript file counts as not parsed below.
+  }
+  const found = [];
+  let total = 0;
+  for (const f of list) {
+    if (!/\.(ts|mts|cts|tsx)$/.test(f)) continue;
+    let bad = ts === null;
+    if (!bad) {
+      try {
+        const text = fs.readFileSync(path.join(input.root, f), "utf8");
+        const source = ts.createSourceFile(
+          f,
+          text,
+          ts.ScriptTarget.Latest,
+          false,
+        );
+        // parseDiagnostics is not in the public typings of TypeScript; the
+        // toolset test of this helper fails for a TypeScript that has none.
+        bad = (source.parseDiagnostics || []).length > 0;
+      } catch {
+        bad = true;
+      }
+    }
+    if (bad) {
+      total++;
+      if (found.length < maxUnparsed) found.push(f);
+    }
+  }
+  return [found, total];
+}
+
+const [unparsed, unparsedTotal] = unparsedTypeScript(files);
+
 finish({
   version: (summary.environment && summary.environment.version) || "",
   total_cruised: summary.totalCruised || 0,
   violations,
   unresolved,
   edges,
+  unparsed,
+  unparsed_total: unparsedTotal,
 });
