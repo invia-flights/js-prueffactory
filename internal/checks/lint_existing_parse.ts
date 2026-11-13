@@ -382,18 +382,54 @@ function isBiomeConfigCategory(category: string): boolean {
 }
 
 /**
- * biomeFindings reads the stdout of `biome lint --reporter=json`, in either
- * shape. A diagnostic of error level in one of Biome's own configuration
- * categories is the project's configuration error; every other diagnostic is
- * a Finding of its rule. Output that is no such report throws
- * UnreadableOutput: it says nothing about the code, and the caller records it
- * as unreadable instead of making a Finding of it.
+ * isBiomeCrash says whether a diagnostic is Biome's own report that it
+ * failed: an error of the internal error category (`internalError/io`,
+ * `internalError/panic`, ...), whether or not it names a file. It says
+ * nothing about the project's code or configuration, so it is never a
+ * Finding. A warning of that category, such as the note about a dereferenced
+ * symbolic link, is not a failure of Biome.
+ */
+function isBiomeCrash(d: BiomeDiagnostic): boolean {
+  return (
+    d.category.startsWith("internalError/") &&
+    biomeLevel(d.severity) === "error"
+  );
+}
+
+/** BiomeReport is what biomeReport made of Biome's JSON report. */
+export interface BiomeReport {
+  findings: Finding[];
+  /** crashes is how many diagnostics were Biome's own report that it failed. */
+  crashes: number;
+}
+
+/**
+ * biomeFindings is the Findings of biomeReport, for a caller that does not
+ * care whether Biome crashed.
  */
 export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
+  return biomeReport(input, stdout).findings;
+}
+
+/**
+ * biomeReport reads the stdout of `biome lint --reporter=json`, in either
+ * shape. A diagnostic of error level in one of Biome's own configuration
+ * categories is the project's configuration error; an error of the internal
+ * error category is a crash of Biome, counted in crashes and no Finding; every
+ * other diagnostic is a Finding of its rule. Output that is no such report
+ * throws UnreadableOutput: it says nothing about the code, and the caller
+ * records it as unreadable instead of making a Finding of it.
+ */
+export function biomeReport(input: Input, stdout: Uint8Array): BiomeReport {
   const diagnostics = readBiomeDiagnostics(stdout);
   const isSource = sourceFiles(input);
   const out: Finding[] = [];
+  let crashes = 0;
   for (const d of diagnostics) {
+    if (isBiomeCrash(d)) {
+      crashes++;
+      continue;
+    }
     const file =
       d.file === "" ? "" : `"file":${quoteJSONString(d.file, true)},`;
     // Go's json.Marshal of a map: the keys come out sorted.
@@ -431,7 +467,7 @@ export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
       }),
     );
   }
-  return out;
+  return { findings: out, crashes };
 }
 
 /**
