@@ -300,6 +300,121 @@ describe("the validator rejects a score outside its range", () => {
   });
 });
 
+// A NaN is not a number a score or a range can have. The comparisons of the
+// range rule are written so that NaN fails them (positive tests on finite
+// numbers); `s < low || s > high` is false for NaN and would let it through.
+describe("the validator rejects a NaN in a score or a range", () => {
+  const messages = (s: Set, what: string): string[] =>
+    validate(s).filter((m) => m.includes(what));
+
+  test("a NaN score", () => {
+    const s = goldenScored(clean);
+    s.benchmark.range = { low: 60, high: 100 };
+    s.benchmark.score = NaN;
+    assert.deepEqual(messages(s, "benchmark score NaN"), [
+      "benchmark score NaN is outside 0 to 100",
+      "benchmark score NaN is outside its range 60.0 to 100.0",
+    ]);
+  });
+
+  test("a NaN at the low end of the range", () => {
+    const s = goldenScored(clean);
+    s.benchmark.score = 99;
+    s.benchmark.range = { low: NaN, high: 100 };
+    assert.deepEqual(messages(s, "NaN"), [
+      "benchmark range NaN to 100 is not inside 0 to 100 or is upside down",
+      "benchmark score 99.0 is outside its range NaN to 100.0",
+    ]);
+  });
+
+  test("a NaN at the high end of the range", () => {
+    const s = goldenScored(clean);
+    s.benchmark.score = 99;
+    s.benchmark.range = { low: 60, high: NaN };
+    assert.deepEqual(messages(s, "NaN"), [
+      "benchmark range 60 to NaN is not inside 0 to 100 or is upside down",
+      "benchmark score 99.0 is outside its range 60.0 to NaN",
+    ]);
+  });
+
+  test("a NaN area score", () => {
+    const s = goldenScored(clean);
+    const a = at(s.benchmark.areas, 0);
+    a.range = { low: 60, high: 100 };
+    a.score = NaN;
+    assert.deepEqual(messages(s, "NaN"), [
+      `benchmark area ${a.id} score NaN is outside its range 60.0 to 100.0`,
+      `/benchmark/areas/0/score: area ${a.id} has the score NaN, outside 0 to 100`,
+    ]);
+  });
+
+  test("a NaN at the low end of an area range", () => {
+    const s = goldenScored(clean);
+    const a = at(s.benchmark.areas, 0);
+    a.score = 80;
+    a.range = { low: NaN, high: 100 };
+    assert.deepEqual(messages(s, "NaN"), [
+      `benchmark area ${a.id} score 80.0 is outside its range NaN to 100.0`,
+      `/benchmark/areas/0/range: area ${a.id} has the range NaN to 100, which is not inside 0 to 100 or is upside down`,
+    ]);
+  });
+
+  test("a NaN at the high end of an area range", () => {
+    const s = goldenScored(clean);
+    const a = at(s.benchmark.areas, 1);
+    a.score = 80;
+    a.range = { low: 50, high: NaN };
+    assert.deepEqual(messages(s, "NaN"), [
+      `benchmark area ${a.id} score 80.0 is outside its range 50.0 to NaN`,
+      `/benchmark/areas/1/range: area ${a.id} has the range 50 to NaN, which is not inside 0 to 100 or is upside down`,
+    ]);
+  });
+});
+
+describe("the validator rejects an area range that is upside down or outside 0 to 100", () => {
+  test("a range with its low end above its high end", () => {
+    const s = goldenScored(clean);
+    const a = at(s.benchmark.areas, 0);
+    a.score = 87.5;
+    a.range = { low: 87.5, high: 1 };
+    assert.deepEqual(
+      validate(s).filter((m) => m.startsWith("/benchmark/areas/0/range")),
+      [
+        `/benchmark/areas/0/range: area ${a.id} has the range 87.5 to 1, which is not inside 0 to 100 or is upside down`,
+      ],
+    );
+  });
+
+  test("a range below 0 or above 100", () => {
+    const s = goldenScored(clean);
+    const a = at(s.benchmark.areas, 2);
+    a.score = null;
+    a.fully_measured = false;
+    a.range = { low: -1, high: 50 };
+    assert.deepEqual(
+      validate(s).filter((m) => m.startsWith("/benchmark/areas/2/range")),
+      [
+        `/benchmark/areas/2/range: area ${a.id} has the range -1 to 50, which is not inside 0 to 100 or is upside down`,
+      ],
+    );
+    a.range = { low: 50, high: 100.5 };
+    assert.deepEqual(
+      validate(s).filter((m) => m.startsWith("/benchmark/areas/2/range")),
+      [
+        `/benchmark/areas/2/range: area ${a.id} has the range 50 to 100.5, which is not inside 0 to 100 or is upside down`,
+      ],
+    );
+  });
+
+  test("a valid range of an area gives no message", () => {
+    const s = goldenScored(clean);
+    assert.deepEqual(
+      validate(s).filter((m) => m.includes("/range")),
+      [],
+    );
+  });
+});
+
 // The Go build recorded its only Benchmark profile ID in a few messages; the
 // scored baselines of this build carry the ID of the profile of this build.
 function inThisProfile(message: string): string {

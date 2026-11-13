@@ -388,6 +388,11 @@ function areaBounds(v: Validator, s: Set): void {
         `${area}/score: area ${a.id} has the score ${formatFloatV(a.score)}, outside 0 to 100`,
       );
     }
+    if (a.range !== null && !rangeIsValid(a.range)) {
+      v.add(
+        `${area}/range: area ${a.id} has the range ${formatFloatV(a.range.low)} to ${formatFloatV(a.range.high)}, which is not inside 0 to 100 or is upside down`,
+      );
+    }
     a.parts.forEach((p, j) => {
       const part = `${area}/parts/${String(j)}`;
       if (p.score !== null && !inScoreRange(p.score)) {
@@ -407,8 +412,14 @@ function areaBounds(v: Validator, s: Set): void {
   });
 }
 
+/** inScoreRange is true for a finite number from 0 to 100; NaN is not. */
 function inScoreRange(x: number): boolean {
-  return x >= 0 && x <= 100;
+  return Number.isFinite(x) && x >= 0 && x <= 100;
+}
+
+/** rangeIsValid says both ends lie from 0 to 100 and the low end is not above the high end. */
+function rangeIsValid(r: { low: number; high: number }): boolean {
+  return inScoreRange(r.low) && inScoreRange(r.high) && r.low <= r.high;
 }
 
 function benchmark(v: Validator, s: Set): void {
@@ -473,7 +484,15 @@ function scoreInRange(
   const s = rounded1(score);
   const low = rounded1(range.low);
   const high = rounded1(range.high);
-  if (s < low || s > high) {
+  // A positive test: every comparison with a NaN is false, so a test written
+  // as "outside" would let a NaN through.
+  if (!(
+    inScoreRange(s) &&
+    inScoreRange(low) &&
+    inScoreRange(high) &&
+    low <= s &&
+    s <= high
+  )) {
     v.add(
       `${what} score ${formatFloatFixed(s, 1)} is outside its range ${formatFloatFixed(low, 1)} to ${formatFloatFixed(high, 1)}`,
     );
@@ -523,16 +542,12 @@ function benchmarkScore(v: Validator, s: Set): void {
   } else if (b.status === BenchmarkComputed && b.score === null) {
     v.add("benchmark is computed but has no score");
   }
-  if (b.score !== null && (b.score < 0 || b.score > 100)) {
+  if (b.score !== null && !inScoreRange(b.score)) {
     v.add(`benchmark score ${formatFloatV(b.score)} is outside 0 to 100`);
   }
   if (b.range === null) {
     v.add("benchmark has no range, which is always computed");
-  } else if (
-    b.range.low < 0 ||
-    b.range.high > 100 ||
-    b.range.low > b.range.high
-  ) {
+  } else if (!rangeIsValid(b.range)) {
     v.add(
       `benchmark range ${formatFloatV(b.range.low)} to ${formatFloatV(b.range.high)} is not inside 0 to 100 or is upside down`,
     );
