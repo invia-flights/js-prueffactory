@@ -33,6 +33,7 @@ import {
   biomeLineAndColumn,
   projectESLintFindings,
 } from "./lint_existing_parse.ts";
+import { asFileRun } from "./lint_existing.testutil.ts";
 import { useLintContainer } from "./lint_existing_run.ts";
 import {
   interpretTypedLint,
@@ -537,6 +538,85 @@ test("the exact Node version given to the plugin is Go's", (t) => {
   });
 });
 
+// ESLint's command line, as Go recorded it in every lint case that runs
+// ESLint, and as the tool runs it since spec 18 (finding L2): ESLint writes its
+// JSON result to a file in the tool's own folder, so a line the project's
+// configuration prints to stdout cannot hide the result. This is the one field
+// that changed; the oracle file is not edited. The command appears in three
+// places of an answer: the commands the container step was asked to run, the
+// command of the execution and the lint record artifact. withOldESLintCommand
+// asserts the new command in each of them, and puts the recorded command in
+// its place, so that everything else of the answer is compared as before.
+const eslintCommand = [
+  "node",
+  "node_modules/eslint/bin/eslint.js",
+  "--format",
+  "json",
+  "--output-file",
+  "/jspf-lint/eslint.json",
+  ".",
+];
+const recordedESLintCommand = [
+  "node",
+  "node_modules/eslint/bin/eslint.js",
+  "--format",
+  "json",
+  ".",
+];
+
+/** swapCommand replaces the ESLint command in a command or in a list of commands joined by "&&". */
+function swapCommand(cmd: string[], from: string[], to: string[]): string[] {
+  const at = cmd.findIndex((_, i) =>
+    from.every((word, k) => cmd[i + k] === word),
+  );
+  return at < 0
+    ? cmd
+    : [...cmd.slice(0, at), ...to, ...cmd.slice(at + from.length)];
+}
+
+function withOldESLintCommand(got: Record<string, unknown>): void {
+  const commands = got.commands as string[][] | null;
+  got.commands =
+    commands === null
+      ? null
+      : commands.map((c) => {
+          if (c.includes("node_modules/eslint/bin/eslint.js")) {
+            assert.deepEqual(c, eslintCommand);
+          }
+          return swapCommand(c, eslintCommand, recordedESLintCommand);
+        });
+  if (got.command !== null) {
+    got.command = swapCommand(
+      got.command as string[],
+      eslintCommand,
+      recordedESLintCommand,
+    );
+  }
+  const artifacts = got.artifacts as { path: string; content: string }[] | null;
+  for (const a of artifacts ?? []) {
+    if (!a.path.endsWith("/linters.json")) {
+      continue;
+    }
+    const doc = JSON.parse(a.content) as {
+      linters: { name: string; command: string[] }[];
+    };
+    for (const l of doc.linters) {
+      if (l.name === "eslint") {
+        assert.deepEqual(l.command, eslintCommand);
+      }
+    }
+    // The two words are lines of their own in the indented document.
+    a.content = a.content
+      .split("\n")
+      .filter(
+        (line) =>
+          line.trim() !== '"--output-file",' &&
+          line.trim() !== '"/jspf-lint/eslint.json",',
+      )
+      .join("\n");
+  }
+}
+
 describe("lint.existing runs the project's linters as Go does", () => {
   cases.existing.forEach((c, i) => {
     test(c.name, async (t) => {
@@ -585,7 +665,7 @@ describe("lint.existing runs the project's linters as Go does", () => {
             stderr: Buffer.from(a.stderr ?? ""),
             stoppedAfterGrace: false,
           };
-          return Promise.resolve(result);
+          return Promise.resolve(asFileRun(cmd, result));
         }),
       );
 
@@ -605,6 +685,7 @@ describe("lint.existing runs the project's linters as Go does", () => {
       }
       const got = resultOf(res);
       got.commands = commands.length === 0 ? null : commands;
+      withOldESLintCommand(got);
       same(got, oracle.existing?.[i], c.name);
     });
   });

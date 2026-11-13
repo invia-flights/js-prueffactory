@@ -42,7 +42,7 @@ test("lint.existing runs ESLint and Biome of one package, and each Finding carri
   // The two commands are one execution's command, ESLint first.
   assert.equal(
     exec.command.join(" "),
-    "node node_modules/eslint/bin/eslint.js --format json . && node node_modules/@biomejs/biome/bin/biome lint --reporter=json .",
+    "node node_modules/eslint/bin/eslint.js --format json --output-file /jspf-lint/eslint.json . && node node_modules/@biomejs/biome/bin/biome lint --reporter=json .",
   );
   assert.equal(exec.tool?.name, "eslint");
   const linters = artifactOf(s, exec, "linters.json");

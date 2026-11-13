@@ -104,7 +104,7 @@ interface ESLintJSONMessage {
 }
 
 /**
- * projectESLintFindings reads the stdout of `eslint --format json`, a list of
+ * projectESLintFindings reads the result file of `eslint --format json`, a list of
  * files with their messages. Messages the project's own directives suppressed
  * are listed apart by ESLint and are no findings. Files outside the package,
  * such as a config the project extends from a parent folder, cannot be placed

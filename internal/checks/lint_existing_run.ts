@@ -3,13 +3,17 @@
 // only path they hold is ".", so nothing the project names can be read as an
 // option or a glob. Both run from the package's own node_modules, so the
 // version is the one the lockfile locked.
+import { maxCapture } from "../docker/common.ts";
 import type { ContainerResult } from "../docker/driver.ts";
+import { withTimeout } from "../gocompat/context.ts";
+import { second } from "../gocompat/time.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { join } from "../gocompat/path.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
 import { toLower, trimSpace } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
 import {
+  type Artifact,
   type Finding,
   type Limitation,
   SeverityError,
@@ -36,9 +40,9 @@ import {
   projectESLintFindings,
 } from "./lint_existing_parse.ts";
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
-import { workMount, workPath } from "./package_install.ts";
+import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
-import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
+import { ToolOutputs, UnreadableOutput, type RawFile } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 interface LintTool {
@@ -49,11 +53,21 @@ interface LintTool {
   args: string[];
 }
 
+/**
+ * lintOutMount is the folder of the container that the tool owns: a volume of
+ * its own, mounted for writing next to the Working copy, which is read-only.
+ * ESLint writes its JSON result to eslintResultFile there, so that what the
+ * project's configuration prints on stdout cannot mix with the result, and
+ * the project's code has no path to it through the Working copy.
+ */
+export const lintOutMount = "/jspf-lint";
+export const eslintResultFile = lintOutMount + "/eslint.json";
+
 const eslintTool: LintTool = {
   name: "eslint",
   module: "eslint",
   bin: "node_modules/eslint/bin/eslint.js",
-  args: ["--format", "json", "."],
+  args: ["--format", "json", "--output-file", eslintResultFile, "."],
 };
 const biomeTool: LintTool = {
   name: "biome",
@@ -77,20 +91,50 @@ const versionQuery = (t: LintTool): string[] => [
   `require('./node_modules/${t.module}/package.json').version`,
 ];
 
-/** LintContainer runs one command of the Check in the package's folder of the Working copy. */
+/**
+ * ResultFile is what a linter wrote to its result file: the bytes, and
+ * whether they are the start of a longer file that was cut at the limit of
+ * what a container's output may hold.
+ */
+export interface ResultFile {
+  readonly bytes: Buffer;
+  readonly cut: boolean;
+}
+
+/**
+ * LintRun is a finished lint container. resultFile is what it left in the
+ * tool's folder: null when no file was there or it could not be copied out.
+ */
+export interface LintRun extends ContainerResult {
+  readonly resultFile?: ResultFile | null;
+}
+
+/**
+ * LintContainer runs one command of the Check in the package's folder of the
+ * Working copy. resultFile is the path of the file the command writes its
+ * result to, or null for a command that prints it; the container then has the
+ * tool's folder mounted and the run carries the file's content.
+ */
 export type LintContainer = (
   signal: AbortSignal,
   input: Input,
   name: string,
   cmd: string[],
-) => Promise<ContainerResult>;
+  resultFile?: string | null,
+) => Promise<LintRun>;
 
 /**
  * The linters read the project's configuration, which is JavaScript, so the
  * container is as closed as one that runs tests: the Run's internal network,
  * the Working copy mounted read-only and no environment from the host.
  */
-const defaultRunLintContainer: LintContainer = (signal, input, name, cmd) => {
+const defaultRunLintContainer: LintContainer = async (
+  signal,
+  input,
+  name,
+  cmd,
+  resultFile = null,
+) => {
   const pkg = input.context.package;
   const docker = input.docker;
   const node = input.context.node;
@@ -98,16 +142,90 @@ const defaultRunLintContainer: LintContainer = (signal, input, name, cmd) => {
     // Go dereferenced the nil driver or Node runtime here and panicked.
     throw new Error("no Docker driver or Node image is configured");
   }
-  return docker.runContainer(signal, {
-    name: name + "-" + toLower(input.context.id),
+  const suffix = name + "-" + toLower(input.context.id);
+  const mounts = [
+    { volume: input.workVolume, path: workMount, readOnly: true },
+  ];
+  let out = "";
+  if (resultFile !== null) {
+    out = await docker.createVolume(signal, "out-" + suffix);
+    mounts.push({ volume: out, path: lintOutMount, readOnly: false });
+  }
+  const c = await docker.runContainer(signal, {
+    name: suffix,
     image: node.image,
     cmd,
     env: { NO_COLOR: "1", FORCE_COLOR: "0", CI: "true" },
     workDir: workPath(pkg),
     network: input.network,
-    mounts: [{ volume: input.workVolume, path: workMount, readOnly: true }],
+    mounts,
   });
+  // A run that ended with a code above 1 wrote no result; nothing is copied.
+  if (resultFile === null || c.oomKilled || c.exitCode > 1) {
+    return c;
+  }
+  return {
+    ...c,
+    resultFile: await readResultFile(
+      signal,
+      input,
+      node.image,
+      "lintresult-" + suffix,
+      out,
+      resultFile,
+    ),
+  };
 };
+
+/**
+ * readResultFile copies the result file out of the tool's folder as a stream,
+ * with a time limit of a minute. It is null when the file is not there or the
+ * copy did not work. A file longer than a container's output may be is cut at
+ * that limit and says so.
+ */
+async function readResultFile(
+  signal: AbortSignal,
+  input: Input,
+  image: string,
+  name: string,
+  volume: string,
+  path: string,
+): Promise<ResultFile | null> {
+  const docker = input.docker;
+  if (docker === null) {
+    return null;
+  }
+  const r = withTimeout(signal, 60n * second);
+  const chunks: Buffer[] = [];
+  const got = { kept: 0, cut: false };
+  try {
+    const size = await docker.streamVolumeFile(
+      r.signal,
+      { name, image, volume, path },
+      (bytes) => {
+        const room = maxCapture - got.kept;
+        if (bytes.length > room) {
+          chunks.push(bytes.subarray(0, room));
+          got.kept += room;
+          got.cut = true;
+          return false;
+        }
+        chunks.push(bytes);
+        got.kept += bytes.length;
+        return true;
+      },
+    );
+    // A copy that ended early is no file: it is not read as a short one.
+    if (size === null || (!got.cut && got.kept !== size)) {
+      return null;
+    }
+  } catch {
+    return null;
+  } finally {
+    r.cancel();
+  }
+  return { bytes: Buffer.concat(chunks), cut: got.cut };
+}
 
 let runLintContainer: LintContainer = defaultRunLintContainer;
 
@@ -140,6 +258,8 @@ interface LintOutcome {
    * project's: the Run's fault, or ours.
    */
   failed: Result | null;
+  /** artifacts are the logs of runs whose stdout holds more than the result. */
+  artifacts: Artifact[];
 }
 
 const outcome = (o: Partial<LintOutcome>): LintOutcome => ({
@@ -147,6 +267,7 @@ const outcome = (o: Partial<LintOutcome>): LintOutcome => ({
   findings: [],
   limitations: [],
   failed: null,
+  artifacts: [],
   ...o,
 });
 
@@ -235,6 +356,9 @@ export async function runLintExisting(
         content: Buffer.from(doc + "\n"),
       }),
     ];
+    for (const o of outcomes) {
+      appendAll(res.artifacts, o.artifacts);
+    }
   }
 
   const [kept, cut] = capFindings(res.findings ?? [], eslintMaxFindings);
@@ -401,9 +525,15 @@ async function runESLint(
   }
   const version = v.version;
   const cmd = command(t);
-  let c: ContainerResult;
+  let c: LintRun;
   try {
-    c = await runLintContainer(signal, input, "lint-eslint", cmd);
+    c = await runLintContainer(
+      signal,
+      input,
+      "lint-eslint",
+      cmd,
+      eslintResultFile,
+    );
   } catch (err) {
     return outcome({ failed: failedToRun({ status: StatusToolError }, err) });
   }
@@ -418,10 +548,19 @@ async function runESLint(
   const stderr = goString(c.stderr);
 
   if (!c.oomKilled && c.exitCode <= 1) {
-    out.findings =
-      outputs.read("eslint", "lint-eslint", c, () =>
-        projectESLintFindings(input, c.stdout),
-      ) ?? [];
+    const found = readESLintResult(input, outputs, c);
+    out.findings = found ?? [];
+    if (found !== undefined && trimSpaceBytes(c.stdout).length > 0) {
+      // What the project's configuration printed while ESLint loaded it.
+      out.artifacts.push(
+        commandLogArtifact(
+          input.redactor,
+          join("artifacts", lintExistingID, input.context.id, "eslint.log"),
+          cmd,
+          c,
+        ),
+      );
+    }
     return out;
   }
   if (!c.oomKilled && c.exitCode === 2) {
@@ -458,6 +597,50 @@ async function runESLint(
   }
   out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
   return out;
+}
+
+/**
+ * readESLintResult reads the result file of a run that ended with 0 or 1. It
+ * records a result that cannot be read in outputs, with the raw streams of
+ * the run and the file, and returns undefined then. A file that is not there
+ * is as unreadable as one that is no JSON list: ESLint writes it for every
+ * run that ends with 0 or 1.
+ */
+function readESLintResult(
+  input: Input,
+  outputs: ToolOutputs,
+  c: LintRun,
+): Finding[] | undefined {
+  const file = c.resultFile ?? null;
+  if (file === null) {
+    outputs.reject("eslint", "lint-eslint", c, "ESLint left no result file");
+    return undefined;
+  }
+  if (file.cut) {
+    // The start of the file is what the raw output of the call keeps.
+    outputs.rejectTooLarge("eslint", "lint-eslint", {
+      stdout: file.bytes,
+      stderr: c.stderr,
+      stdoutTruncated: true,
+    });
+    return undefined;
+  }
+  try {
+    const found = projectESLintFindings(input, file.bytes);
+    outputs.answered();
+    return found;
+  } catch (err) {
+    if (!(err instanceof UnreadableOutput)) {
+      // A defect of the reader: the execution ends internal_error.
+      throw err;
+    }
+    const raw: RawFile[] =
+      file.bytes.length > 0
+        ? [{ name: "result.json", content: file.bytes }]
+        : [];
+    outputs.reject("eslint", "lint-eslint", c, err.summary, "", raw);
+    return undefined;
+  }
 }
 
 /** firstLine is the first line of the text that says something. */
