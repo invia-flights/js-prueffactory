@@ -15,7 +15,7 @@ import {
 
 const existing = "tests.existing";
 
-test("c8 passes the exit code of the runner through: a failing test under the wrapper ends the container with Mocha's own code, and no Gate says that results were lost", async (t) => {
+test("a failing test under tests.coverage ends the container with Mocha's own code, and no Gate says that results were lost", async (t) => {
   const original = copyProject(t, "failing-test");
 
   const r = await realRun(t, [
@@ -29,10 +29,11 @@ test("c8 passes the exit code of the runner through: a failing test under the wr
   const s = full(r);
   const e = oneExecution(s, existing);
   assert.ok(
-    e.command.some((word) => word.endsWith("/c8/bin/c8.js")),
-    `the run is not wrapped by c8: ${e.command.join(" ")}`,
+    e.command.every((word) => !word.endsWith("/c8/bin/c8.js")),
+    `the run is wrapped by c8: ${e.command.join(" ")}`,
   );
-  // Mocha exits with the number of failed tests, and c8 hands that on.
+  // Mocha exits with the number of failed tests, and nothing stands between
+  // Mocha and the container.
   assert.equal(e.tool?.exit_code, 1);
   assert.equal(e.status, "completed");
   const rules = findingsOf(s, existing).map((f) => f.rule_id);

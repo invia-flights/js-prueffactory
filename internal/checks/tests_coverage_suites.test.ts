@@ -156,27 +156,25 @@ test("when no suite reached its tests there is no report to build", async (t) =>
   allNullWithReason(res.metrics, "did not run");
 });
 
-test("addCoverage wraps the runner and mounts c8 and the shared volume only for a first run", (t) => {
+test("addCoverage lets Node write the raw coverage into the shared volume, with no c8 around the runner, only for a first run", (t) => {
   const input = twoSuiteInput(t);
   input.toolsetVolume = "toolset-volume";
   input.coverageVolume = "coverage-volume";
-  const spec: ContainerSpec = { image: "x", cmd: ["node", "runner.js"] };
+  const spec: ContainerSpec = {
+    image: "x",
+    cmd: ["node", "runner.js"],
+    env: { A: "1" },
+  };
 
   const [wrapped, cov] = addCoverage(input, spec);
 
   assert.deepEqual(cov, measured);
-  assert.deepEqual(wrapped.cmd?.slice(0, 5), [
-    "node",
-    "/toolset/node_modules/c8/bin/c8.js",
-    "--config",
-    "/jspf/c8.json",
-    "--",
-  ]);
+  assert.deepEqual(wrapped.cmd, ["node", "runner.js"]);
+  assert.deepEqual(wrapped.env, { A: "1", NODE_V8_COVERAGE: "/jspf-cov/tmp" });
   assert.deepEqual(wrapped.mounts, [
-    { volume: "toolset-volume", path: "/toolset", readOnly: true },
     { volume: "coverage-volume", path: "/jspf-cov" },
   ]);
-  assert.equal(wrapped.files?.[0]?.path, "/jspf/c8.json");
+  assert.equal(wrapped.files, undefined);
 
   const repeated = input.forSuite(0);
   repeated.repeat = { checkID: "tests.flaky", number: 2, nodeOptions: "" };
@@ -185,7 +183,20 @@ test("addCoverage wraps the runner and mounts c8 and the shared volume only for 
   assert.equal(same, spec);
 });
 
-test("addCoverage says why c8 cannot wrap the run", (t) => {
+test("a NODE_V8_COVERAGE of the project's own test environment does not move the raw coverage", (t) => {
+  const input = twoSuiteInput(t);
+  input.toolsetVolume = "toolset-volume";
+  input.coverageVolume = "coverage-volume";
+
+  const [wrapped] = addCoverage(input, {
+    image: "x",
+    env: { NODE_V8_COVERAGE: "/somewhere/else" },
+  });
+
+  assert.equal(wrapped.env?.NODE_V8_COVERAGE, "/jspf-cov/tmp");
+});
+
+test("addCoverage says why the run cannot be measured", (t) => {
   const input = twoSuiteInput(t);
   const spec: ContainerSpec = { image: "x" };
 

@@ -28,11 +28,11 @@ import {
   c8Bin,
   c8ConfigPath,
   coverageConfig,
+  coverageEnvName,
   coverageFilesFile,
   coverageMount,
   coverageSummaryFile,
-  suiteCoverageConfig,
-  wrapWithC8,
+  coverageTmp,
 } from "./tests_coverage_config.ts";
 import {
   type Coverage,
@@ -194,11 +194,13 @@ function unavailable(why: string, code: ReasonCode | "" = ""): CoverageRun {
 }
 
 /**
- * addCoverage puts c8 around the runner of a suite container when the run is
- * to be measured. The c8 of every suite adds its raw coverage to the
- * package's one coverage volume (see withCoverageLocation). It returns the
- * spec to run with what the run needs to remember (null when the run is not
- * measured).
+ * addCoverage makes a suite container write raw V8 coverage when the run is
+ * to be measured: Node itself writes it, into the package's one coverage
+ * volume (see withCoverageLocation), when its process ends by itself. No c8
+ * stands around the runner, so nothing but the project's process runs
+ * between the end of the runner and the end of the container (ticket 09,
+ * finding T12). It returns the spec to run with what the run needs to
+ * remember (null when the run is not measured).
  */
 export function addCoverage(
   input: Input,
@@ -224,26 +226,18 @@ export function addCoverage(
         : input.coverageError;
     return [spec, unavailable(why, "coverage_location_unavailable")];
   }
-  const pkg = input.context.package;
-  if (pkg === null) {
+  if (input.context.package === null) {
     return [spec, unavailable("the Context has no package")];
   }
   return [
     {
       ...spec,
-      cmd: wrapWithC8(spec.cmd ?? []),
+      // Set after the project's own variables: the raw coverage of every
+      // suite goes to the one directory the report reads.
+      env: { ...spec.env, [coverageEnvName]: coverageTmp },
       mounts: [
         ...(spec.mounts ?? []),
-        { volume: input.toolsetVolume, path: MountPath, readOnly: true },
         { volume: input.coverageVolume, path: coverageMount },
-      ],
-      files: [
-        ...(spec.files ?? []),
-        {
-          path: c8ConfigPath,
-          mode: 0o644,
-          content: suiteCoverageConfig(input.project, pkg),
-        },
       ],
     },
     { unavailable: "", unavailableCode: "", summary: null, perFile: null },
