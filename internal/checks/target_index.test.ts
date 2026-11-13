@@ -111,6 +111,32 @@ test("a link out of the project, a folder and a missing file get their own answe
   releaseTargetIndex(proj);
 });
 
+// Spec 19, finding N5: the port reads a scalar and a key as yaml.v3 does, and
+// the JSON of a YAML schema that the compile helper gets follows. A timestamp
+// is written as Go prints a time.Time, also when two spaces separate date and
+// time; a tab does not make a timestamp. A key -0.0 keeps its sign, and 0.0
+// and -0.0 are one key whose name is the sign of the last one.
+test("the JSON of a YAML schema holds a timestamp as Go prints it and a float key with its sign", (t) => {
+  const draft = "$schema: http://json-schema.org/draft-07/schema#\n";
+  const proj = tree(t, {
+    "times.yaml": `${draft}examples:\n  - 2001-12-14  21:59:43\n  - 2001-12-14 21:59:43\n  - 2001-12-14 \t21:59:43\n`,
+    "keys.yaml": `{"$schema": "http://json-schema.org/draft-07/schema#", 0.0: a, -0.0: b, 1: c, 0x1: d}\n`,
+  });
+  const index = targetIndex(proj);
+  const json = (rel: string): string =>
+    Buffer.from(index.schemaJson(rel)).toString("utf8");
+
+  assert.equal(
+    json("times.yaml"),
+    '{"$schema":"http://json-schema.org/draft-07/schema#","examples":["2001-12-14 21:59:43 +0000 UTC","2001-12-14 21:59:43 +0000 UTC","2001-12-14 \\t21:59:43"]}',
+  );
+  assert.equal(
+    json("keys.yaml"),
+    '{"$schema":"http://json-schema.org/draft-07/schema#","-0":"b","1":"d"}',
+  );
+  releaseTargetIndex(proj);
+});
+
 test("the index holds JSON and YAML files only", (t) => {
   const proj = tree(t, { "a.txt": "x" });
 
