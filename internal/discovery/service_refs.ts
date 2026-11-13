@@ -42,9 +42,10 @@ const maxServiceRefFileBytes = 512 << 10;
 
 // readServiceRefs marks every package whose env files or Test code refer to
 // a compose Service that is not started: a URL host (`://name:`, `://name/`
-// or the name at the end of the URL) or, in an env file, an exact value. It
-// reads files as text only. It is a heuristic: a name found in a comment or
-// an unrelated string counts too, and a reference built in code is missed.
+// or the name at the end of the URL) or, in an env file, a value that names a
+// host (see lineRefersTo). It reads files as text only. It is a heuristic: a
+// name found in a comment or an unrelated string counts too, and a reference
+// built in code is missed.
 //
 // Env files are `.env*` and `*.env` at any depth of the package outside
 // node_modules, Test code folders included. Test code is searched for URL
@@ -168,8 +169,21 @@ export function readSearchable(root: string, rel: string): string | null {
   }
 }
 
-// lineRefersTo says whether a line names the Service as a URL host, or, in
-// an env file, as the whole value of a variable.
+// hostVariable matches the names of the variables that hold a host: the name
+// ends in HOST, HOSTNAME, ADDR, ADDRESS, SERVER, ENDPOINT, URL or URI, in any
+// letter case.
+const hostVariable = /(?:HOST|HOSTNAME|ADDR|ADDRESS|SERVER|ENDPOINT|URL|URI)$/i;
+
+// portSuffix matches `:<port>`, what follows the name in a value name:<port>.
+const portSuffix = /^:[0-9]{1,5}$/;
+
+// lineRefersTo says whether a line names the Service as a host, which is one
+// of these evidence kinds and nothing else (spec honest-test-results,
+// "Service marks"): a URL host; in an env file the value `name` or
+// `name:<port>` of a variable whose name ends in a host word (HOST, HOSTNAME,
+// ADDR, ADDRESS, SERVER, ENDPOINT, URL, URI); in an env file the value
+// `name:<port>` of any variable. A value that only equals the name under
+// another variable (POSTGRES_USER=app, NODE_ENV=test) is no evidence.
 function lineRefersTo(
   line0: string,
   name: string,
@@ -181,9 +195,11 @@ function lineRefersTo(
   const line = trimSpace(line0);
   if (line === "" || line.startsWith("#")) return false;
   const stripped = trimSpace(line.startsWith("export ") ? line.slice(7) : line);
-  const [, value, ok] = cut(stripped, "=");
+  const [key, value, ok] = cut(stripped, "=");
   if (!ok) return false;
-  return dotEnvValue(trimSpace(value), new Map()) === name;
+  const v = dotEnvValue(trimSpace(value), new Map());
+  if (v === name) return hostVariable.test(trimSpace(key));
+  return v.startsWith(name) && portSuffix.test(v.slice(name.length));
 }
 
 // urlHost matches `://name` or `://user:password@name` followed by the end of

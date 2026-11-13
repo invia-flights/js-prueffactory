@@ -289,6 +289,15 @@ When the Run does not start an Init service, the Suites that may use the Service
 
 A service that might prepare a Service while the tool could not tell is named in the Report. When a compose service the Run does not start has the project's own image, `depends_on` a Service the Run starts, and is either `not_classified` or has a readable command without evidence (`no_evidence`), the Report has one Limitation `possible_init_service` for it, once per service however many packages the project has: "The compose service <name> may prepare the Service <name>, but its command gives no sign that it ends by itself, so it was not treated as an Init service." Such a service marks nothing, and failing tests stay Gates. A service of the class `application` or `test_runner` gets no such Limitation: the tool classified it, and the usual app service would otherwise put a Limitation into nearly every Report. If the service does prepare a Service, the tests that need what it prepares fail as Gates in this build, because the Run does not run the preparation and no setting names its script yet; read those failures with that in mind. If it prepares nothing, ignore the Limitation.
 
+**What counts as naming a service as a host.** A package is marked only for evidence that it uses the service's name as a host. There are four kinds:
+
+1. a URL host `://name`, with or without credentials, in an env file (`.env`, `.env.*`, `*.env`) or in Test code, such as `postgres://user:secret@db:5432/app`;
+2. a line of an env file whose value is the name or `name:<port>` and whose variable name ends in `HOST`, `HOSTNAME`, `ADDR`, `ADDRESS`, `SERVER`, `ENDPOINT`, `URL` or `URI` (`REDIS_HOST=cache`, `DB_ADDR=db:5432`);
+3. a line of an env file whose value is `name:<port>`, under any variable name (`QUEUE=broker:5672`);
+4. a failed test or hook whose error is a lookup or connection error that names the host: `ENOTFOUND` or `EAI_AGAIN` with the name as the looked-up host (`getaddrinfo ENOTFOUND search`), or `ECONNREFUSED`, `EHOSTUNREACH` or `ETIMEDOUT` with the name as the address (`connect ECONNREFUSED search:9200`).
+
+A value that only equals the name under another variable is no evidence: `POSTGRES_USER=app` next to a compose service `app`, or `NODE_ENV=test` next to a service `test`, marks nothing. Neither does a path segment in a stack trace (a folder `app/`), a name in a comment line, or a longer name that starts the same way. Without evidence the failing tests of the Suite stay Gates. `list-checks` shows the evidence before a Run: in the table of compose services (`Used as a host by package ... (file line N)`) and in the JSON form as `used_as_host`, one entry per package with the file and line of the first evidence, for every service the Run does not start.
+
 `report.md` lists the Init service with the Services, as not started, with the Service it prepares. A one-off compose service that does not `depends_on` a Service the Run starts is no Init service and marks nothing. A test that fails for another reason in an unmarked Suite stays a Gate.
 
 ### File classes
