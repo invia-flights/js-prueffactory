@@ -483,6 +483,7 @@ Rules for processing the file automatically:
 - Fields that are project text by definition are not trusted fields: `expected`, `actual`, a snippet's text, a test case's `full_title` and an attempt's `error`. They are cut to 4 KiB and lose control characters except line breaks and tabs. That is not a repair and is not counted.
 - Findings sort by Gate, severity, Check ID, path, line and rule, and get their IDs after sorting. Two Runs with the same results give the same order.
 - `in_test_code` is true when the Finding's primary location is Test code, and `in_documentation` when it is Documentation, whatever Check made the Finding. `in_test_data` is true when the Check treated the file as Test data.
+- A Finding of `security.dependencies` has two fields with a closed vocabulary, `advisory_severity` (`critical`, `high`, `moderate`, `low` or `unknown`) and `dependency_scope` (`prod`, `dev` or `unknown`); both are `null` on every other Finding. `unknown` stands for a severity word the Check does not know, an advisory that states no severity, or a package whose scope the lockfile does not tell. The schema fixes the values, so redaction never rewrites them and the validator rejects any other word. The Vulnerabilities part of the Benchmark reads these two fields and nothing else, so a reader who recomputes it from `report.json` gets the tool's number. The Evidence items `advisory_severity` and `dependency_scope` stay on the Finding as the advisory data worded them, for human readers.
 
 ### Status, Outcome and severity
 
@@ -547,7 +548,7 @@ How the numbers combine:
 
 1. A count-based part scores `100 · 2^(−x / x50)`, where `x50` is the count that halves the score. The constants are in [`internal/benchmark/profile.ts`](internal/benchmark/profile.ts) and in every Report.
 2. Repeated hits of one rule count as `1 + log2(count)`, so 200 copies of one warning don't outweigh ten different problems.
-3. Vulnerabilities are weighted by severity and by whether the package is a production or a dev dependency.
+3. Vulnerabilities are weighted by the `advisory_severity` and the `dependency_scope` of each `security.dependencies` Finding. An `unknown` severity counts as moderate and an `unknown` scope as production (`unknownSeverityCountsAs` and `unknownScopeCountsAs` in the profile module).
 4. An area scores its worst part. Excellent linting can't hide a leaked secret.
 5. The total is the weighted mean of the areas. Counts are absolute, not scaled by project size.
 6. The pass rate is the mean over (Suite, test file) pairs of passed divided by found. Skipped, todo and never-run tests count as not passed. A project without tests gets 0.

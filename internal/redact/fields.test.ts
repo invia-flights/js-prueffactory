@@ -164,8 +164,16 @@ describe("the string fields of the Report", () => {
 
   test("the closed paths are the ones the Go build read from the schema, and the ones added since", () => {
     // Fields that the schema closed after the Go build (spec 17, ticket 11:
-    // what the native command of a test runs).
-    const added = ["findings.reproduction.test.native_command_scope"];
+    // what the native command of a test runs; spec 20, ticket 04: the advisory
+    // severity and the dependency scope of a Finding, and check_id, which the
+    // schema's rule "only security.dependencies has them" names by a const;
+    // check_id has the vocabulary tag as well and was never rewritten).
+    const added = [
+      "findings.reproduction.test.native_command_scope",
+      "findings.advisory_severity",
+      "findings.dependency_scope",
+      "findings.check_id",
+    ];
     for (const p of added) {
       assert.ok(closedPaths().has(p), `${p} is not closed`);
     }
