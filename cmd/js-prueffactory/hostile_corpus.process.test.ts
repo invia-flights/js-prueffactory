@@ -395,6 +395,35 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "G6: a package.json of 10 MiB with a list nested 5,000,000 levels deep",
+    files: {
+      "package.json": `{"name":"demo","scripts":{"test":"mocha"},"deep":${brackets(5_000_000)}}`,
+    },
+    check: (l) => {
+      // Strict JSON stops at 10,000 levels: the manifest cannot be read, and
+      // nothing was parsed into memory.
+      const c = l.contexts.find((x) => x.kind === "package");
+      assert.ok(c);
+      assert.deepEqual(
+        c.limitations.map((x) => x.reason_code),
+        ["package_json_unreadable"],
+      );
+      assert.ok(c.limitations[0]?.message.includes("not_json"));
+    },
+  },
+  {
+    name: "G6: a package.json with a byte order mark and a list nested 9,000 levels deep",
+    files: {
+      "package.json": `\uFEFF{"name":"demo","scripts":{"test":"mocha"},"deep":${brackets(9_000)}}`,
+    },
+    check: (l) => {
+      const c = l.contexts.find((x) => x.kind === "package");
+      assert.ok(c);
+      assert.deepEqual(c.limitations, []);
+      assert.equal(c.tests?.suites.length, 1);
+    },
+  },
+  {
     name: "G3: a pnpm-workspace.yaml whose packages list is nested 5,000 levels",
     files: {
       "package.json": JSON.stringify({ name: "demo" }),

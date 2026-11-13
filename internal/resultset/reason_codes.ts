@@ -96,6 +96,7 @@ export const reasonCodes = [
   "npm_missing",
   "npm_sbom_failed",
   "out_of_memory",
+  "package_json_unreadable",
   "package_manager_unsupported",
   possibleInitService,
   "read_failed",

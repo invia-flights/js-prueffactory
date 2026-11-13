@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info:
+  title: Version one
+  version: "1.0.0"
+paths:
+  /ones:
+    get:
+      operationId: listOnes
+      responses:
+        "200":
+          description: ok
