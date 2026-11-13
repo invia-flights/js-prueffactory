@@ -9,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
@@ -56,13 +57,13 @@ test(
         ["src/locked-too.js", "unreadable_path"],
       ]),
     );
-    // Go's texts: os.Open's error and the type of the special file.
+    // The reason without the path of the machine, and the type of the special file.
     assert.deepEqual(
       s.limitations.map((l) => l.message),
       [
-        `cannot read locked.js: open ${root}/locked.js: permission denied`,
+        `cannot read locked.js: permission denied`,
         "pipe is a special file (p---------) and was left out",
-        `cannot read src/locked-too.js: open ${root}/src/locked-too.js: permission denied`,
+        `cannot read src/locked-too.js: permission denied`,
       ],
     );
     assert.equal(s.fileCount, 1, "left-out files do not count");
@@ -91,8 +92,40 @@ test(
     assert.equal(limitedPaths(s).get("private"), "unreadable_path");
     assert.deepEqual(
       s.limitations.map((l) => l.message),
-      [`cannot read private: open ${root}/private: permission denied`],
+      [`cannot read private: permission denied`],
     );
+  },
+);
+
+test(
+  "no Limitation names a path of the machine, not for a file, a folder or a link",
+  { skip: isRoot ? "root can read every file" : false },
+  async (t) => {
+    const root = tempDir(t);
+    write(root, "secret.js", "x");
+    chmodSync(join(root, "secret.js"), 0);
+    write(root, "closed/inside.js", "x");
+    symlinkSync("closed/inside.js", join(root, "into"));
+    chmodSync(join(root, "closed"), 0);
+    let s;
+    try {
+      s = await takeIn(t, root);
+    } finally {
+      chmodSync(join(root, "closed"), 0o755);
+    }
+
+    assert.deepEqual(
+      s.limitations.map((l) => l.message).sort(),
+      [
+        "cannot read closed: permission denied",
+        "cannot read secret.js: permission denied",
+        "symlink into cannot be resolved: lstat closed/inside.js: permission denied and was left out",
+      ].sort(),
+    );
+    for (const l of s.limitations) {
+      assert.ok(!l.message.includes(root), l.message);
+      assert.ok(!l.message.includes(tmpdir()), l.message);
+    }
   },
 );
 

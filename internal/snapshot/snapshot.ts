@@ -40,6 +40,7 @@ import {
   GoError,
   isNotExist,
   pathError,
+  readFailure,
 } from "../gocompat/os.ts";
 import { rel } from "../gocompat/filepath.ts";
 import { clean, dir, isAbs, join } from "../gocompat/path.ts";
@@ -298,9 +299,13 @@ async function scan(
     await pacer.next();
     const r = rel(root, path) ?? path;
     if (err !== null) {
-      // err names the path it failed on, as the system call wrote it.
-      const text = err.message.split(path).join(shownAt(root, path));
-      limit("unreadable_path", `cannot read ${shownRel(r)}: ${text}`, r);
+      // err names the path it failed on, as the system call wrote it; the
+      // Limitation names the path below the root and the reason only.
+      limit(
+        "unreadable_path",
+        `cannot read ${shownRel(r)}: ${readFailure(err)}`,
+        r,
+      );
       return d?.dir ? skipDir : undefined;
     }
     if (r === "." || d === null) return undefined;
@@ -510,13 +515,11 @@ async function addFile(
   limit: (code: string, message: string, path: string) => void,
   pacer: Pace,
 ): Promise<void> {
-  // A name that is not harmless stands in no message, also not in the path
-  // that a failed system call names: the path ends in r, in the Original and
-  // in the copy alike.
-  const harmless = shownPath(r) === r;
-  const named = (p: string): string => (harmless ? p : unusualPath);
-  const failed = (op: string, p: string, err: unknown): GoError =>
-    new GoError(`${op} ${named(p)}: ${errnoText(err)}`, isNotExist(err));
+  // No message names a path of the machine, the Original's or the copy's: a
+  // Limitation shows the path below the root, as shownRel shows it, and the
+  // reason of the failed system call without its path.
+  const failed = (err: unknown): GoError =>
+    new GoError(readFailure(err), isNotExist(err), readFailure(err));
   const unreadable = (err: GoError) => {
     limit("unreadable_path", `cannot read ${shownRel(r)}: ${err.message}`, r);
   };
@@ -524,14 +527,14 @@ async function addFile(
   try {
     st = statSync(fsPath(path));
   } catch (err) {
-    unreadable(failed("stat", path, err));
+    unreadable(failed(err));
     return;
   }
   let fd: number;
   try {
     fd = openSync(fsPath(path), "r");
   } catch (err) {
-    unreadable(failed("open", path, err));
+    unreadable(failed(err));
     return;
   }
   try {
@@ -559,7 +562,7 @@ async function addFile(
       try {
         n = readSync(fd, buf);
       } catch (err) {
-        copyErr = failed("read", path, err);
+        copyErr = failed(err);
         break;
       }
       if (n === 0) break;
@@ -569,7 +572,7 @@ async function addFile(
         try {
           for (let off = 0; off < n;) off += writeSync(out, buf, off, n - off);
         } catch (err) {
-          copyErr = failed("write", outPath, err);
+          copyErr = failed(err);
           break;
         }
       }
@@ -578,7 +581,7 @@ async function addFile(
       try {
         closeSync(out);
       } catch (err) {
-        copyErr ??= failed("close", outPath, err);
+        copyErr ??= failed(err);
       }
       // openSync applies the umask, so set the bits explicitly.
       try {
@@ -774,13 +777,14 @@ function shownRel(r: string): string {
   return shownPath(r) === r ? r : unusualPath;
 }
 
-// shownAt is the absolute path p as a message may show it: as it is when its
-// path below the root looks harmless, otherwise a placeholder. A path outside
-// the root has no harmless name: it comes from the text of a link.
+// shownAt is the absolute path p as a message may show it: its path below the
+// root when that looks harmless, otherwise a placeholder, never a path of the
+// machine. A path outside the root has no harmless name: it comes from the
+// text of a link.
 function shownAt(root: string, p: string): string {
   const r = rel(root, p);
   return r !== undefined && within(root, p) && shownPath(r) === r
-    ? p
+    ? r
     : unusualPath;
 }
 
@@ -792,7 +796,7 @@ function shownError(
   err: unknown,
 ): GoError {
   return new GoError(
-    `${op} ${shownAt(root, p)}: ${errnoText(err)}`,
+    `${op} ${shownAt(root, p)}: ${readFailure(err)}`,
     isNotExist(err),
   );
 }
