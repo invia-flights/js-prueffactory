@@ -59,6 +59,11 @@ test("the helper with the Check's rules finds a cycle and an import of a package
   const out = parseCruiseResult(answer.stdout);
 
   assert.equal(out.error, "");
+  assert.equal(
+    out.unreadable,
+    "",
+    "the real report has the shape the helper checks",
+  );
   assert.equal(out.version, npmTool("dependency-cruiser")?.version);
   // The three files and the one module that did not resolve.
   assert.equal(out.total_cruised, 4);

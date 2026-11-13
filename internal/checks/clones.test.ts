@@ -125,6 +125,8 @@ function helperOutput(sourcePct: number): CloneOutput {
           },
         ],
         error: "",
+        unreadable: "",
+        raw: "",
       },
       {
         name: "test",
@@ -134,6 +136,8 @@ function helperOutput(sourcePct: number): CloneOutput {
         lines: 0,
         clones: [],
         error: "",
+        unreadable: "",
+        raw: "",
       },
     ],
   };
@@ -197,6 +201,8 @@ void test("a clone title says duplicated code without the File class", () => {
     duplicated_lines: 0,
     lines: 0,
     error: "",
+    unreadable: "",
+    raw: "",
     clones: [
       {
         first: { path: "test/index.test.js", start: 1, end: 8 },

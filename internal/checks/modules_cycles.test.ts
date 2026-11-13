@@ -49,6 +49,8 @@ function cruise(fields: Partial<CruiseResult>): CruiseResult {
     unresolved: [],
     edges: new Map(),
     error: "",
+    unreadable: "",
+    raw: "",
     ...fields,
   };
 }

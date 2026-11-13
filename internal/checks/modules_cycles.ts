@@ -76,6 +76,7 @@ import { maxProjectFileBytes, readCapped, regularSize } from "./readcap.ts";
 import {
   requireShape,
   shape,
+  ToolOutputs,
   UnreadableOutput,
   unreadableResult,
   tooLargeResult,
@@ -214,6 +215,13 @@ export interface CruiseResult {
    */
   edges: Map<string, string[]>;
   error: string;
+  /**
+   * unreadable is "not_json" or "other_shape" when the run ended cleanly but
+   * wrote a report that cannot be read, and raw is the start of that report.
+   * Both are "" otherwise.
+   */
+  unreadable: string;
+  raw: string;
 }
 
 const str: Schema = { kind: "string" };
@@ -264,6 +272,8 @@ const cruiseSchema: Schema = {
       schema: { kind: "map", type: "map[string][]string", elem: strings },
     },
     { name: "error", schema: str },
+    { name: "unreadable", schema: str },
+    { name: "raw", schema: str },
   ],
 };
 
@@ -290,6 +300,8 @@ const cruiseOutputShape = shape.object(
   {
     edges: shape.mapOf(shape.nullable(shape.array(shape.string))),
     error: shape.string,
+    unreadable: shape.oneOf("not_json", "other_shape"),
+    raw: shape.string,
   },
 );
 
@@ -311,6 +323,8 @@ export function parseCruiseResult(stdout: Uint8Array): CruiseResult {
     unresolved: RawList<CruiseUnresolved> | null;
     edges: Map<string, RawList<string> | null> | null;
     error: string;
+    unreadable: string;
+    raw: string;
   };
   const edges = new Map<string, string[]>();
   for (const [k, v] of raw.edges ?? []) {
@@ -326,6 +340,8 @@ export function parseCruiseResult(stdout: Uint8Array): CruiseResult {
     unresolved: raw.unresolved?.items() ?? [],
     edges,
     error: raw.error,
+    unreadable: raw.unreadable,
+    raw: raw.raw,
   };
 }
 
@@ -410,6 +426,11 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
         : "it is not the document the helper writes",
     );
   }
+  if (out.unreadable !== "") {
+    // The helper ran, but the report of dependency-cruiser is no report: the
+    // tool's answer says nothing about the package.
+    return rawReportResult(res, input.context.id, out);
+  }
   const r = interpretCycles(
     input,
     out,
@@ -418,6 +439,30 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
   );
   r.command = res.command ?? [];
   return r;
+}
+
+/**
+ * rawReportResult is the Result of a cruise whose report cannot be read: the
+ * status tool_error with the reason code tool_output_unreadable and the raw
+ * report kept as `cruise.report.json`.
+ */
+function rawReportResult(
+  res: Result,
+  contextID: string,
+  out: CruiseResult,
+): Result {
+  const outputs = new ToolOutputs(cyclesID, contextID);
+  outputs.rejectFiles(
+    "dependency-cruiser",
+    "cruise",
+    [{ name: "report.json", content: Buffer.from(out.raw, "utf8") }],
+    out.unreadable === "not_json"
+      ? "its report is not valid JSON"
+      : "its report does not have the shape dependency-cruiser documents",
+  );
+  const result: Result = { ...res, status: StatusCompleted };
+  outputs.apply(result);
+  return result;
 }
 
 /** ProductionEntries are the production entry points of a package. */
