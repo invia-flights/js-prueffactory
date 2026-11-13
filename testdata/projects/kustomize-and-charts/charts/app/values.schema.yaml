@@ -1,0 +1,5 @@
+$comment: a values schema is not a values file
+type: object
+properties:
+  replicas:
+    type: integer

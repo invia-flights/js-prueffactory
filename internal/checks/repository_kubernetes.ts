@@ -36,7 +36,11 @@ import {
 } from "./helm_render.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { kubernetesManifests } from "./kubernetes_manifests.ts";
+import {
+  kubernetesManifests,
+  kubernetesSelection,
+} from "./kubernetes_manifests.ts";
+import { kustomizePatchesLimitation } from "./kustomize.ts";
 import {
   type KubeSource,
   kubernetesID,
@@ -179,7 +183,9 @@ async function runKubernetes(
   }
 
   const charts = helmCharts(input.project);
-  const [manifests, tooLarge, tooDeep] = kubernetesManifests(input.project);
+  const { manifests, tooLarge, tooDeep, patches } = kubernetesSelection(
+    input.project,
+  );
   const inputs: KubeFile[] = manifests.map((rel) => ({
     file: snapshotPath(rel),
     content: null,
@@ -227,6 +233,7 @@ async function runKubernetes(
   }
   appendAll(limitations, tooLargeLimitation(kubernetesID, tooLarge));
   appendAll(limitations, tooDeepLimitation(kubernetesID, tooDeep));
+  appendAll(limitations, kustomizePatchesLimitation(kubernetesID, patches));
 
   const analysis = newKubeAnalysis();
   const outputs = new ToolOutputs(kubernetesID, input.context.id);
@@ -316,6 +323,11 @@ export function renderedInputs(
   };
   let n = 0;
   for (const chart of charts) {
+    // A library chart is not rendered and a subchart is rendered by its
+    // parent: neither is left out for a reason that repository.helm reports.
+    if (chart.library || chart.subchart) {
+      continue;
+    }
     if (chart.missing.length > 0) {
       leftOut(
         chart,
