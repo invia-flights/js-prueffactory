@@ -43,7 +43,7 @@ import {
 import { imageRef } from "../toolset/toolset.ts";
 import { failedToRun } from "./helper_result.ts";
 import { shownService } from "./service_not_started.ts";
-import { shownEnvName, shownImage } from "./shown_text.ts";
+import { shownEnvName, shownImage, shownPath } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";
 
 /**
@@ -63,6 +63,20 @@ function serviceImage(f: ServiceFamily): [string, string] {
   return [f.image.repo + ":" + f.image.tag, f.image.digest];
 }
 
+/**
+ * composeFiles are the two Report fields that name the compose files of a
+ * Service: the one whose definition the Run uses and the others that also
+ * define it. The names go through the shown-text helper.
+ */
+export function composeFiles(
+  s: ComposeService,
+): Pick<Service, "compose_file" | "other_compose_files"> {
+  return {
+    compose_file: shownPath(s.decidedBy),
+    other_compose_files: s.alsoDefinedIn.map(shownPath),
+  };
+}
+
 function serviceReport(
   ctxID: string,
   s: ComposeService,
@@ -75,6 +89,7 @@ function serviceReport(
     image: null,
     image_digest: null,
     declared_image: shownImage(s.declared),
+    ...composeFiles(s),
     context_ids: [ctxID],
     status,
     reason: reason === "" ? null : reason,

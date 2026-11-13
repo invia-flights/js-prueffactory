@@ -20,6 +20,14 @@ export const serviceEnvironmentInvalid = "service_environment_invalid";
 export const possibleInitService = "possible_init_service";
 
 /**
+ * composeFilesNotUsed is the code of the Limitation that names a compose-named
+ * file of the project root that contributed nothing: the base file decides,
+ * its override file layers over it, and every other compose file only adds the
+ * Services they do not define.
+ */
+export const composeFilesNotUsed = "compose_files_not_used";
+
+/**
  * repeatRunIncomplete is the code of a Check that left a run out of its
  * comparison (tests.flaky, runtime.unhandled-rejections), and
  * suiteNotRepeated of one that did not run a Suite again.
@@ -50,6 +58,7 @@ export const reasonCodes = [
   "cancelled",
   "chart_dependencies_not_vendored",
   "check_could_not_run_on_some_files",
+  composeFilesNotUsed,
   "container_output_lost",
   "coverage_location_unavailable",
   "coverage_not_written",

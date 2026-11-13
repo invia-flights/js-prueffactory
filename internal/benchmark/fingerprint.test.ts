@@ -29,6 +29,8 @@ function service(digest: string, name = "cache"): Service {
     image: null,
     image_digest: digest,
     declared_image: "valkey/valkey:8",
+    compose_file: "compose.yaml",
+    other_compose_files: [],
     context_ids: [],
     status: ServiceStarted,
     reason: null,

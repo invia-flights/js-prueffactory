@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -47,8 +47,12 @@ function run(
   t: TestContext,
   scenario: Scenario,
   limits: Partial<Limits> = {},
+  extraFiles: Readonly<Record<string, string>> = {},
 ): Promise<StandInRun> {
   const original = copyProject(t, "node-test-service");
+  for (const [name, content] of Object.entries(extraFiles)) {
+    writeFileSync(join(original, name), content);
+  }
   return standInRun(
     t,
     ["test", original, "--only", "tests.existing"],
@@ -64,6 +68,8 @@ interface ServiceEntry {
   image: string | null;
   image_digest: string | null;
   declared_image: string;
+  compose_file: string;
+  other_compose_files: string[];
   context_ids: string[];
   status: string;
   reason: string | null;
@@ -166,6 +172,8 @@ test("a Service that starts and answers its probe is shown as started, and its S
       image_digest:
         "sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507",
       declared_image: "valkey/valkey:8.1-alpine",
+      compose_file: "docker-compose.yml",
+      other_compose_files: [],
       context_ids: [suite.context_id],
       status: "started",
       reason: null,
@@ -186,6 +194,120 @@ test("a Service that starts and answers its probe is shown as started, and its S
   assert.ok(started < probed, lines.join("\n"));
   assert.ok(probed < suiteCreated, lines.join("\n"));
   assertServiceGone(r);
+});
+
+// Spec 19, finding G7: the base file decides, its override file layers over it,
+// and a file that only adds starts the Services the base pair lacks. The Report
+// names the file that decides for every Service and the other files that also
+// define it, and a compose-named file that contributed nothing in the
+// Limitation compose_files_not_used.
+test("the Report names the deciding compose file of each Service, and a file that contributed nothing", async (t) => {
+  const r = await run(
+    t,
+    {
+      containers: [
+        {
+          match: { name: "events-c-0002" },
+          files: { "/jspf-out/events.jsonl": passingEvents },
+        },
+      ],
+    },
+    {},
+    {
+      // The base file is the project's docker-compose.yml, which defines
+      // redis. This file only adds: its own redis changes nothing, its cache
+      // is a Service of the Run.
+      "docker-compose.test.yml":
+        "services:\n  cache:\n    image: redis:7\n  redis:\n    image: redis:6\n",
+      // A file that only starts with "compose" is no compose file.
+      "composer.yaml": "services:\n  stray:\n    image: redis:7\n",
+      "compose-notes.yml": "services: [this is: not valid",
+    },
+  );
+
+  assert.equal(r.code, 0, r.stderr);
+  const services = servicesOf(r);
+  assert.deepEqual(
+    services.map((s) => [
+      s.compose_service,
+      s.compose_file,
+      s.other_compose_files,
+      s.declared_image,
+    ]),
+    [
+      ["cache", "docker-compose.test.yml", [], "redis:7"],
+      [
+        "redis",
+        "docker-compose.yml",
+        ["docker-compose.test.yml"],
+        "valkey/valkey:8.1-alpine",
+      ],
+    ],
+  );
+  // The Service only the second file defines is a container of the Run.
+  assert.ok(
+    r.docker.created().containers.some((n) => n.endsWith("-cache")),
+    r.docker.created().containers.join(),
+  );
+  const limits = (
+    JSON.parse(readFileSync(join(r.reportDir, "report.json"), "utf8")) as {
+      limitations: { reason_code: string; path: string | null }[];
+    }
+  ).limitations.filter((l) =>
+    ["compose_files_not_used", "compose_file_unreadable"].includes(
+      l.reason_code,
+    ),
+  );
+  assert.deepEqual(limits, [], "the second file added cache, so it is used");
+  const md = readFileSync(join(r.reportDir, "report.md"), "utf8");
+  assert.ok(
+    md.includes("compose file `docker-compose.test.yml`"),
+    "report.md names the file of cache",
+  );
+  assert.ok(
+    md.includes("also defined in `docker-compose.test.yml`"),
+    "report.md names the other file of redis",
+  );
+});
+
+test("a compose file that adds no Service is named in the Limitation compose_files_not_used", async (t) => {
+  const r = await run(
+    t,
+    {
+      containers: [
+        {
+          match: { name: "events-c-0002" },
+          files: { "/jspf-out/events.jsonl": passingEvents },
+        },
+      ],
+    },
+    {},
+    {
+      "compose.yaml":
+        "services:\n  redis:\n    image: valkey/valkey:8.1-alpine\n",
+    },
+  );
+
+  assert.equal(r.code, 0, r.stderr);
+  const report = JSON.parse(
+    readFileSync(join(r.reportDir, "report.json"), "utf8"),
+  ) as {
+    limitations: {
+      reason_code: string;
+      path: string | null;
+      message: string;
+    }[];
+  };
+  const unused = report.limitations.filter(
+    (l) => l.reason_code === "compose_files_not_used",
+  );
+  // compose.yaml is now the base file, so docker-compose.yml is the stale one.
+  assert.equal(unused.length, 1, JSON.stringify(unused));
+  assert.equal(unused[0]?.path, "docker-compose.yml");
+  assert.ok(
+    unused[0].message.includes("compose.yaml as the base file"),
+    unused[0].message,
+  );
 });
 
 test("the Service container gets 1 CPU and 1024 MB, where a Suite container gets 2 CPUs and 4096 MB", async (t) => {
@@ -239,6 +361,8 @@ test(
       image_digest:
         "sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507",
       declared_image: "valkey/valkey:8.1-alpine",
+      compose_file: "docker-compose.yml",
+      other_compose_files: [],
       context_ids: [suite.context_id],
       status: "infrastructure_error",
       reason: why,

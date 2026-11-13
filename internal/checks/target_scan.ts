@@ -6,6 +6,7 @@
 // holds the answers and the Checks only look them up.
 import type { Project } from "../discovery/discovery.ts";
 import { base } from "../gocompat/path.ts";
+import { scanKustomize } from "./kustomize.ts";
 import { candidates, dockerfileName, inNodeModules } from "./repo_targets.ts";
 import { structuredKindOf } from "./structured_parse.ts";
 import { targetIndex } from "./target_index.ts";
@@ -38,4 +39,5 @@ export async function scanTargets(
       index.isDockerfile(f.path);
     }
   }
+  await scanKustomize(p, turns);
 }

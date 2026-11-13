@@ -15,7 +15,11 @@ import {
 } from "../discovery/discovery.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { quote } from "../resultset/quote.ts";
-import { possibleInitService } from "../resultset/reason_codes.ts";
+import {
+  composeFilesNotUsed,
+  possibleInitService,
+} from "../resultset/reason_codes.ts";
+import { composeFiles } from "../checks/services.ts";
 import type { Limitation, Service } from "../resultset/types.ts";
 import {
   ServiceBlocked,
@@ -135,6 +139,7 @@ export function reportServices(
       image: null,
       image_digest: null,
       declared_image: shownImage(s.declared),
+      ...composeFiles(s),
       context_ids: [],
       status: ServiceNotStarted,
       reason: notStartedReason(s.notStarted?.reason, inits.get(s.name)),
@@ -159,6 +164,14 @@ export function reportServices(
       check_id: null,
       path: p.path,
       message: `The compose file ${shownPath(p.path)} was not read: ${composeProblemText(redactor, p.reason)}. Services it declares are missing from this Run.`,
+    });
+  }
+  for (const n of proj.composeFilesNotUsed) {
+    limits.push({
+      reason_code: composeFilesNotUsed,
+      check_id: null,
+      path: n.path,
+      message: n.message,
     });
   }
   return [services, limits];
