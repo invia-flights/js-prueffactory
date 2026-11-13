@@ -37,6 +37,7 @@ import {
   rootScriptFailedMarker,
   shownCode,
 } from "./package_install_npm.ts";
+import { projectRegistry } from "./package_install_registry.ts";
 import { shownPackage } from "./shown_text.ts";
 import {
   addTestFileProbe,
@@ -304,7 +305,11 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
     c.exitCode,
     c.oomKilled,
     goString(c.stderr),
-    { stdout: goString(c.stdout), packageDir: workPath(pkg) },
+    {
+      stdout: goString(c.stdout),
+      packageDir: workPath(pkg),
+      registry: projectRegistry(input),
+    },
   );
   res.status = verdict.status;
   res.reasonCode = verdict.reasonCode;
@@ -350,7 +355,11 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
     scripts.exitCode,
     scripts.oomKilled,
     goString(scripts.stderr),
-    { stdout: goString(scripts.stdout), packageDir: workPath(pkg) },
+    {
+      stdout: goString(scripts.stdout),
+      packageDir: workPath(pkg),
+      registry: projectRegistry(input),
+    },
   );
   if (
     scriptsVerdict.status !== StatusCompleted ||

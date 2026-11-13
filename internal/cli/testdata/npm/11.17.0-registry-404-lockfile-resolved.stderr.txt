@@ -1,0 +1,10 @@
+npm http cache jspf-internal-lib@https://registry.corp.example.invalid/jspf-internal-lib/-/jspf-internal-lib-1.0.0.tgz 0ms (cache hit)
+npm http fetch GET 404 https://registry.corp.example.invalid/jspf-internal-lib/-/jspf-internal-lib-1.0.0.tgz 11ms (cache skip)
+npm error code E404
+npm error 404 Not Found - GET https://registry.corp.example.invalid/jspf-internal-lib/-/jspf-internal-lib-1.0.0.tgz - Not found
+npm error 404
+npm error 404  The requested resource 'jspf-internal-lib@https://registry.corp.example.invalid/jspf-internal-lib/-/jspf-internal-lib-1.0.0.tgz' could not be found or you do not have permission to access it.
+npm error 404
+npm error 404 Note that you can also install from a
+npm error 404 tarball, folder, http url, or git url.
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T12_23_10_482Z-debug-0.log
