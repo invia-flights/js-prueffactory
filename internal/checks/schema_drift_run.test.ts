@@ -106,7 +106,7 @@ test("generators run one after another in name order in their own copy on the in
   stubDriftContainers(t, s);
   const input = driftRunInput(
     t,
-    '"swagger2schema":"node b.js --x","codegen":"API=1 node a.js","gen:schema":"node c.cjs"',
+    '"swagger:update":"node b.js --x","codegen":"API=1 node a.js","gen:schema":"node c.cjs"',
   );
 
   const res = await run(input);
@@ -143,7 +143,7 @@ test("generators run one after another in name order in their own copy on the in
       `${cmd.join(" ")} has outbound access`,
     );
   }
-  // Name order: codegen, gen:schema, swagger2schema.
+  // Name order: codegen, gen:schema, swagger:update.
   assert.deepEqual(ran, ["a.js", "c.cjs", "b.js --x"]);
   assert.equal(s.volumes.length, 1, "one copy for the package");
   const a = s.specs.find((x) => x.cmd?.[0] === "node" && x.cmd[1] === "a.js");

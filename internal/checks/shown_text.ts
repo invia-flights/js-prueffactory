@@ -64,6 +64,8 @@ const shownIdentifierPattern = /^[A-Za-z_$][A-Za-z0-9_$.]{0,199}$/;
 // like: words of path and option characters separated by single spaces.
 const shownCommandPattern =
   /^[A-Za-z0-9_@+.,:=/~%-]+(?: [A-Za-z0-9_@+.,:=/~%-]+){0,40}$/;
+// shownArgumentPattern is what one argument of a script may look like.
+const shownArgumentPattern = /^[A-Za-z0-9_@+.,:=/~%-]{1,200}$/;
 // shownProblemPattern is what a problem line of `npm ls` looks like: a kind,
 // package names, versions, ranges and paths, separated by spaces and commas.
 // No backtick, quote, bracket, hash, control character or line break.
@@ -133,6 +135,17 @@ export function shownURL(s: string, what: string): string {
  */
 export function shownImage(s: string): string {
   return s === "" ? "" : shownURL(s, "image");
+}
+
+/**
+ * shownArgument is an argument of a command line from a package.json script
+ * when it is a plain word of path and option characters, otherwise a
+ * placeholder.
+ */
+export function shownArgument(s: string): string {
+  return shownArgumentPattern.test(s)
+    ? s
+    : "(argument with unusual characters)";
 }
 
 /** shownEnvName is s when it looks like the name of an environment variable, otherwise a placeholder. */
