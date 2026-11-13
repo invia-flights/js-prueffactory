@@ -25,6 +25,7 @@ import {
   markServicesNotStarted,
   type ServiceNeed,
   serviceNotStartedStatus,
+  suiteFailed,
 } from "./service_not_started.ts";
 import { sharedCoverage, withCoverageLocation } from "./tests_coverage.ts";
 import { unsupportedTests } from "./tests_existing.ts";
@@ -97,7 +98,11 @@ export async function runSuites(
     const services = markServicesNotStarted(bound, part);
     const origin = bound.suite()?.origin ?? "";
     if (services.length > 0) {
-      marked.set(origin, services);
+      // A marked suite in which nothing failed has nothing for the mark to
+      // excuse: it does not make the package partial.
+      if (suiteFailed(part)) {
+        marked.set(origin, services);
+      }
       part.mayNeed = services;
     }
     parts.push(part);
