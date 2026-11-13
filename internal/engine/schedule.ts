@@ -26,7 +26,7 @@ import {
   reserveStart,
   timeLimit,
 } from "./budget.ts";
-import { prepare } from "./docker.ts";
+import { type FirstPart, prepareForTheScan, prepareTheRest } from "./docker.ts";
 import { failedImage, imagePullFailed } from "./images.ts";
 import type { RunState } from "./engine.ts";
 import {
@@ -43,7 +43,9 @@ import {
   blockedByPrerequisite,
   reasonPrerequisiteFailedProject,
 } from "./prerequisites.ts";
-import { takeSecretScan } from "./redaction.ts";
+import { appendAll } from "../gocompat/append.ts";
+import { registerSecretScan, takeSecretScan } from "./redaction.ts";
+import { SecretsCheckID } from "../checks/security_secrets.ts";
 import { recordNPM, recordTools } from "./tools.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
@@ -55,6 +57,29 @@ import type { ReasonCode } from "../resultset/reason_codes.ts";
  */
 function executionFailedReason(err: unknown): string {
   return `the execution failed inside the tool: ${classNameOf(err)}`;
+}
+
+/** isTheScan says whether the execution is the secret scan, which runs before every other Check. */
+function isTheScan(p: Planned): boolean {
+  return p.entry.id === SecretsCheckID;
+}
+
+/**
+ * linkTheScanFirst makes every job but the secret scan wait for the scan, so
+ * that the values it finds are registered before another Check writes text.
+ * What became of the scan does not matter: a scan that failed or ran into its
+ * time limit ends too, and the Report says that redaction is incomplete.
+ */
+export function linkTheScanFirst(jobs: Job[]): void {
+  const scans = jobs.flatMap((j, i) => (isTheScan(j.p) ? [i] : []));
+  if (scans.length === 0) {
+    return;
+  }
+  for (const j of jobs) {
+    if (!isTheScan(j.p)) {
+      appendAll(j.after, scans);
+    }
+  }
 }
 
 /** usesDocker says whether an execution starts a container and so needs the Preparation phase. */
@@ -140,25 +165,69 @@ export async function executeAll(
         results[i] = execResult(p, e);
         return;
       }
-      jobs.push({ index: i, p, needsDocker: usesDocker(p), after: [] });
+      jobs.push({
+        index: i,
+        p,
+        needsDocker: usesDocker(p),
+        early: isTheScan(p),
+        after: [],
+      });
     });
     orderJobs(jobs);
+    linkAfter(jobs);
+    linkTheScanFirst(jobs);
+
+    // The secret scan runs first, alone: every value it finds is registered
+    // before any other Check writes text that is cut or reshaped. Docker
+    // executions wait for the first part of the Preparation phase (the scan's)
+    // and then for the second, which starts when the scan has ended.
+    let scanLeft = jobs.filter((j) => isTheScan(j.p)).length;
+    let scanEnded: () => void = () => undefined;
+    const scanFinished = new Promise<void>((resolve) => {
+      scanEnded = resolve;
+    });
+    if (scanLeft === 0) {
+      scanEnded();
+    }
+    const scanJobEnded = (j: Job): void => {
+      if (isTheScan(j.p)) {
+        scanLeft--;
+        if (scanLeft === 0) {
+          scanEnded();
+        }
+      }
+    };
 
     let ready: Promise<void> | null = null;
+    let earlyReady: Promise<void> | null = null;
     let prepareErr: unknown = null;
     if (jobs.some((j) => j.needsDocker)) {
-      ready = prepare(r, budget.signal).then(
-        () => undefined,
+      let first: FirstPart | null = null;
+      earlyReady = prepareForTheScan(r, budget.signal).then(
+        (done) => {
+          first = done;
+        },
         (err: unknown) => {
           prepareErr = err;
         },
       );
+      ready = earlyReady
+        .then(() => scanFinished)
+        .then(async () => {
+          if (prepareErr !== null || first === null) {
+            return;
+          }
+          try {
+            await prepareTheRest(r, budget.signal, first);
+          } catch (err) {
+            prepareErr = err;
+          }
+        });
     }
 
     const workers = announceParallelism(r);
-    linkAfter(jobs);
     let executionsStarted = 0;
-    const start = async (j: Job): Promise<ExecResult> => {
+    const startJob = async (j: Job): Promise<ExecResult> => {
       let res = blockedByPrerequisite(r, j.p);
       // The Preparation phase has finished when a Docker execution starts.
       const lostImage = j.needsDocker ? failedImage(r, j.p) : undefined;
@@ -176,11 +245,6 @@ export async function executeAll(
         executionsStarted++;
         res = await execute(r, signal, budget.signal, j.p, j.needsDocker);
       }
-      r.finish(j.p, res);
-      return res;
-    };
-    const skip = (j: Job): ExecResult => {
-      const res = notStarted(r, signal, j.p);
       r.finish(j.p, res);
       return res;
     };
@@ -204,6 +268,27 @@ export async function executeAll(
       }
       return res;
     };
+    // What the secret scan found is registered the moment it ended, whichever
+    // way it ended, and only then does anything else start.
+    const scanSettled = (j: Job, res: ExecResult): ExecResult => {
+      registerSecretScan(r, res);
+      scanJobEnded(j);
+      return res;
+    };
+    const start = async (j: Job): Promise<ExecResult> => {
+      let res: ExecResult;
+      try {
+        res = await startJob(j);
+      } catch (err) {
+        res = failed(j, err);
+      }
+      return scanSettled(j, res);
+    };
+    const skip = (j: Job): ExecResult => {
+      const res = notStarted(r, signal, j.p);
+      r.finish(j.p, res);
+      return scanSettled(j, res);
+    };
     const out = await schedule(
       budget.signal,
       jobs,
@@ -212,7 +297,11 @@ export async function executeAll(
       start,
       skip,
       failed,
+      earlyReady,
     );
+    // Whatever became of the scan, the rest of the Preparation phase is not
+    // kept waiting for it.
+    scanEnded();
     if (
       jobs.length > 0 &&
       executionsStarted === 0 &&
