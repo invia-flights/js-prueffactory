@@ -405,6 +405,33 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "X14: a version 1 lockfile that nests 9,000 levels deep and holds a 12 MiB string is read for its version alone",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "package-lock.json": `{"lockfileVersion": 1, "padding": "${"a".repeat(12 << 20)}", "dependencies": ${brackets(9000)}}`,
+    },
+    check: (l) => {
+      assert.ok(
+        applicabilityAt(l, "security.integrity", "package")[1].startsWith(
+          "unsupported: package-lock.json: lockfileVersion 1",
+        ),
+      );
+    },
+  },
+  {
+    name: "X14: a lockfile whose version comes after 9,000 levels of nesting lists its Checks as before",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "package-lock.json": `{"dependencies": ${brackets(9000)}, "lockfileVersion": 1}`,
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "security.integrity", "package")[0],
+        "applicable",
+      );
+    },
+  },
+  {
     name: "L1: a package.json of 17 MiB",
     files: {
       "package.json": JSON.stringify({
