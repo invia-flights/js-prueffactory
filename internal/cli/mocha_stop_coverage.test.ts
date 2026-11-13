@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { describe, test, type TestContext } from "node:test";
 
 import { check } from "../../dev/reportcheck/main.ts";
 import type { Limits } from "../limits/limits.ts";
@@ -156,189 +156,193 @@ const stoppedSuite = {
   stdout: "  1 passing\n",
 };
 
-test(
-  "a process that the host had to stop has no coverage numbers: tests.coverage is partial with coverage_not_written, names the Suite and lists no file",
-  { timeout: testTimeout },
-  async (t) => {
-    const r = await run(
-      t,
-      [
-        stoppedSuite,
-        ...eventsAnswer(eventFile({ ev: "end", resources: ["Timeout"] })),
-        ...coverageAnswers,
-      ],
-      shortGrace,
-    );
-
-    const s = reportOf(r);
-    const coverage = s.checks.find((c) => c.check_id === "tests.coverage");
-    assert.equal(coverage?.status, "partial", r.stderr);
-    assert.equal(coverage.reason_code, "coverage_not_written");
-    assert.equal(
-      coverage.reason,
-      "the test process of Suite scripts.test was stopped from outside, and Node writes coverage data only when a process ends by itself",
-    );
-    const metrics = s.metrics.filter((m) => m.check_id === "tests.coverage");
-    assert.deepEqual(metrics.map((m) => m.name).sort(), [
-      "branches",
-      "functions",
-      "lines",
-    ]);
-    for (const m of metrics) {
-      assert.equal(m.value, null, m.name);
-      assert.equal(m.reason, coverage.reason, m.name);
-    }
-    assert.deepEqual(
-      s.artifacts.filter((a) => a.path.includes("tests.coverage")),
-      [],
-      "no file list for a package that was not measured",
-    );
-    // The tests themselves ran and passed.
-    assert.equal(
-      s.checks.find((c) => c.check_id === "tests.existing")?.status,
-      "completed",
-    );
-    assert.deepEqual(check(r.reportDir), []);
-    r.docker.assertNothingLeft();
-  },
-);
-
-test(
-  "a test process that died has no coverage numbers either",
-  { timeout: testTimeout },
-  async (t) => {
-    const r = await run(t, [
-      // SIGKILL, as the kernel's out-of-memory killer or a crash ends it.
-      { match: { cmd: "mocha.js --reporter" }, exit: 137 },
-      // The reporter never got to its end event.
-      ...eventsAnswer(eventFile()),
-      ...coverageAnswers,
-    ]);
-
-    const s = reportOf(r);
-    const coverage = s.checks.find((c) => c.check_id === "tests.coverage");
-    assert.equal(coverage?.status, "partial", r.stderr);
-    assert.equal(coverage.reason_code, "coverage_not_written");
-    assert.match(coverage.reason ?? "", /Suite scripts\.test /);
-    for (const m of s.metrics.filter((m) => m.check_id === "tests.coverage")) {
-      assert.equal(m.value, null, m.name);
-    }
-    assert.deepEqual(
-      s.artifacts.filter((a) => a.path.includes("tests.coverage")),
-      [],
-    );
-  },
-);
-
-test(
-  "a process that exits by itself keeps its coverage numbers, also when the reporter ended it",
-  { timeout: testTimeout },
-  async (t) => {
-    const r = await run(t, [
-      { match: { cmd: "mocha.js --reporter" }, exit: 0 },
-      ...eventsAnswer(
-        eventFile(
-          { ev: "end", resources: ["Timeout"] },
-          { ev: "forced_exit", resources: ["Timeout"] },
-        ),
-      ),
-      ...coverageAnswers,
-    ]);
-
-    const s = reportOf(r);
-    const coverage = s.checks.find((c) => c.check_id === "tests.coverage");
-    assert.equal(coverage?.status, "completed", r.stderr);
-    assert.equal(coverage.reason_code, null);
-    assert.equal(
-      s.metrics.filter((m) => m.check_id === "tests.coverage").length,
-      3,
-    );
-    assert.equal(
-      s.artifacts.filter((a) => a.path.includes("tests.coverage")).length,
-      1,
-    );
-  },
-);
-
-test(
-  "the reporter's stop and the host's stop both give process-did-not-exit in runtime.warnings",
-  { timeout: testTimeout },
-  async (t) => {
-    const byReporter = await run(t, [
-      { match: { cmd: "mocha.js --reporter" }, exit: 0 },
-      ...eventsAnswer(
-        eventFile(
-          { ev: "end", resources: ["Timeout"] },
-          { ev: "forced_exit", resources: ["Timeout"] },
-        ),
-      ),
-      ...coverageAnswers,
-    ]);
-    const byHost = await run(
-      t,
-      [
-        stoppedSuite,
-        ...eventsAnswer(eventFile({ ev: "end", resources: ["Timeout"] })),
-        ...coverageAnswers,
-      ],
-      shortGrace,
-    );
-
-    for (const [who, r] of [
-      ["the reporter", byReporter],
-      ["the host", byHost],
-    ] as const) {
-      const warnings = reportOf(r).findings.filter(
-        (f) => f.check_id === "runtime.warnings",
+describe("a Mocha process that is stopped", { concurrency: 4 }, () => {
+  test(
+    "a process that the host had to stop has no coverage numbers: tests.coverage is partial with coverage_not_written, names the Suite and lists no file",
+    { timeout: testTimeout },
+    async (t) => {
+      const r = await run(
+        t,
+        [
+          stoppedSuite,
+          ...eventsAnswer(eventFile({ ev: "end", resources: ["Timeout"] })),
+          ...coverageAnswers,
+        ],
+        shortGrace,
       );
+
+      const s = reportOf(r);
+      const coverage = s.checks.find((c) => c.check_id === "tests.coverage");
+      assert.equal(coverage?.status, "partial", r.stderr);
+      assert.equal(coverage.reason_code, "coverage_not_written");
+      assert.equal(
+        coverage.reason,
+        "the test process of Suite scripts.test was stopped from outside, and Node writes coverage data only when a process ends by itself",
+      );
+      const metrics = s.metrics.filter((m) => m.check_id === "tests.coverage");
+      assert.deepEqual(metrics.map((m) => m.name).sort(), [
+        "branches",
+        "functions",
+        "lines",
+      ]);
+      for (const m of metrics) {
+        assert.equal(m.value, null, m.name);
+        assert.equal(m.reason, coverage.reason, m.name);
+      }
       assert.deepEqual(
-        warnings.map((f) => f.rule_id),
-        ["process-did-not-exit"],
-        `stopped by ${who}: ${r.stderr}`,
+        s.artifacts.filter((a) => a.path.includes("tests.coverage")),
+        [],
+        "no file list for a package that was not measured",
       );
-      assert.match(warnings[0]?.message ?? "", /Open at the end: Timeout\./);
-    }
-    // The messages say who ended the process.
-    const message = (r: StandInRun): string =>
-      reportOf(r).findings.find((f) => f.rule_id === "process-did-not-exit")
-        ?.message ?? "";
-    assert.match(message(byReporter), /the reporter ended the process/);
-    assert.match(message(byHost), /the tool stopped the container/);
-  },
-);
+      // The tests themselves ran and passed.
+      assert.equal(
+        s.checks.find((c) => c.check_id === "tests.existing")?.status,
+        "completed",
+      );
+      assert.deepEqual(check(r.reportDir), []);
+      r.docker.assertNothingLeft();
+    },
+  );
 
-test(
-  "an exit code above 128 after the end event is Mocha's own count of failed tests, so its coverage stays",
-  { timeout: testTimeout },
-  async (t) => {
-    const r = await run(t, [
-      { match: { cmd: "mocha.js --reporter" }, exit: 130 },
-      ...eventsAnswer(eventFile({ ev: "end" })),
-      ...coverageAnswers,
-    ]);
+  test(
+    "a test process that died has no coverage numbers either",
+    { timeout: testTimeout },
+    async (t) => {
+      const r = await run(t, [
+        // SIGKILL, as the kernel's out-of-memory killer or a crash ends it.
+        { match: { cmd: "mocha.js --reporter" }, exit: 137 },
+        // The reporter never got to its end event.
+        ...eventsAnswer(eventFile()),
+        ...coverageAnswers,
+      ]);
 
-    const coverage = reportOf(r).checks.find(
-      (c) => c.check_id === "tests.coverage",
-    );
-    assert.equal(coverage?.status, "completed", r.stderr);
-    assert.equal(coverage.reason_code, null);
-  },
-);
+      const s = reportOf(r);
+      const coverage = s.checks.find((c) => c.check_id === "tests.coverage");
+      assert.equal(coverage?.status, "partial", r.stderr);
+      assert.equal(coverage.reason_code, "coverage_not_written");
+      assert.match(coverage.reason ?? "", /Suite scripts\.test /);
+      for (const m of s.metrics.filter(
+        (m) => m.check_id === "tests.coverage",
+      )) {
+        assert.equal(m.value, null, m.name);
+      }
+      assert.deepEqual(
+        s.artifacts.filter((a) => a.path.includes("tests.coverage")),
+        [],
+      );
+    },
+  );
 
-test(
-  "a test process that the kernel killed for its memory has no coverage numbers",
-  { timeout: testTimeout },
-  async (t) => {
-    const r = await run(t, [
-      { match: { cmd: "mocha.js --reporter" }, exit: 137, oomKilled: true },
-      ...eventsAnswer(eventFile({ ev: "end" })),
-      ...coverageAnswers,
-    ]);
+  test(
+    "a process that exits by itself keeps its coverage numbers, also when the reporter ended it",
+    { timeout: testTimeout },
+    async (t) => {
+      const r = await run(t, [
+        { match: { cmd: "mocha.js --reporter" }, exit: 0 },
+        ...eventsAnswer(
+          eventFile(
+            { ev: "end", resources: ["Timeout"] },
+            { ev: "forced_exit", resources: ["Timeout"] },
+          ),
+        ),
+        ...coverageAnswers,
+      ]);
 
-    const coverage = reportOf(r).checks.find(
-      (c) => c.check_id === "tests.coverage",
-    );
-    assert.equal(coverage?.status, "partial", r.stderr);
-    assert.equal(coverage.reason_code, "coverage_not_written");
-  },
-);
+      const s = reportOf(r);
+      const coverage = s.checks.find((c) => c.check_id === "tests.coverage");
+      assert.equal(coverage?.status, "completed", r.stderr);
+      assert.equal(coverage.reason_code, null);
+      assert.equal(
+        s.metrics.filter((m) => m.check_id === "tests.coverage").length,
+        3,
+      );
+      assert.equal(
+        s.artifacts.filter((a) => a.path.includes("tests.coverage")).length,
+        1,
+      );
+    },
+  );
+
+  test(
+    "the reporter's stop and the host's stop both give process-did-not-exit in runtime.warnings",
+    { timeout: testTimeout },
+    async (t) => {
+      const byReporter = await run(t, [
+        { match: { cmd: "mocha.js --reporter" }, exit: 0 },
+        ...eventsAnswer(
+          eventFile(
+            { ev: "end", resources: ["Timeout"] },
+            { ev: "forced_exit", resources: ["Timeout"] },
+          ),
+        ),
+        ...coverageAnswers,
+      ]);
+      const byHost = await run(
+        t,
+        [
+          stoppedSuite,
+          ...eventsAnswer(eventFile({ ev: "end", resources: ["Timeout"] })),
+          ...coverageAnswers,
+        ],
+        shortGrace,
+      );
+
+      for (const [who, r] of [
+        ["the reporter", byReporter],
+        ["the host", byHost],
+      ] as const) {
+        const warnings = reportOf(r).findings.filter(
+          (f) => f.check_id === "runtime.warnings",
+        );
+        assert.deepEqual(
+          warnings.map((f) => f.rule_id),
+          ["process-did-not-exit"],
+          `stopped by ${who}: ${r.stderr}`,
+        );
+        assert.match(warnings[0]?.message ?? "", /Open at the end: Timeout\./);
+      }
+      // The messages say who ended the process.
+      const message = (r: StandInRun): string =>
+        reportOf(r).findings.find((f) => f.rule_id === "process-did-not-exit")
+          ?.message ?? "";
+      assert.match(message(byReporter), /the reporter ended the process/);
+      assert.match(message(byHost), /the tool stopped the container/);
+    },
+  );
+
+  test(
+    "an exit code above 128 after the end event is Mocha's own count of failed tests, so its coverage stays",
+    { timeout: testTimeout },
+    async (t) => {
+      const r = await run(t, [
+        { match: { cmd: "mocha.js --reporter" }, exit: 130 },
+        ...eventsAnswer(eventFile({ ev: "end" })),
+        ...coverageAnswers,
+      ]);
+
+      const coverage = reportOf(r).checks.find(
+        (c) => c.check_id === "tests.coverage",
+      );
+      assert.equal(coverage?.status, "completed", r.stderr);
+      assert.equal(coverage.reason_code, null);
+    },
+  );
+
+  test(
+    "a test process that the kernel killed for its memory has no coverage numbers",
+    { timeout: testTimeout },
+    async (t) => {
+      const r = await run(t, [
+        { match: { cmd: "mocha.js --reporter" }, exit: 137, oomKilled: true },
+        ...eventsAnswer(eventFile({ ev: "end" })),
+        ...coverageAnswers,
+      ]);
+
+      const coverage = reportOf(r).checks.find(
+        (c) => c.check_id === "tests.coverage",
+      );
+      assert.equal(coverage?.status, "partial", r.stderr);
+      assert.equal(coverage.reason_code, "coverage_not_written");
+    },
+  );
+});
