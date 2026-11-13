@@ -14,6 +14,7 @@ The rules for tests and the commands are in [AGENTS.md](../../AGENTS.md).
 | `clean-mocha` | Every applicable Check completes, nothing fires, exit 0, no leftovers |
 | `failing-test` | One failing test gives one Gate with file, title, expected, actual and re-run command |
 | `failing-root-hook` | A failing root `before` hook gives one hook Finding, the other tests are `never_run` |
+| `exit-in-root-hook` | Every Mocha test passes and a root `after` hook ends the process with exit code 0 before Mocha reports the end of the run: the Suite is `completed` with no Gate and the Limitation `test_process_exited_early` (the agreement rule of `tests.existing`) |
 | `bail-and-retries` | `bail` is switched off, all failures are recorded, retries and the flaky flag |
 | `flaky-test` | A test that fails only in the second run (it counts the runs in a file of its package folder), reported by `tests.flaky` with all three outcomes; a test that fails in every run is a failed test and not a Flaky test |
 | `unhandled-rejection` | A test whose floating promise rejects passes normally and fails with `--unhandled-rejections=strict`, on Mocha 10 (root package) and Mocha 11 (nested package `mocha11`), reported by `runtime.unhandled-rejections`; with `tests.flaky` deselected, the `flakiness_not_excluded` Limitation |
