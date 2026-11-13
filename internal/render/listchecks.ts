@@ -8,7 +8,12 @@ import type {
   Listing,
 } from "../checks/listing.ts";
 import { ListingShape } from "../checks/listing.ts";
-import { initCriterionText } from "../discovery/init_services.ts";
+import type { InitEvidence } from "../discovery/init_services.ts";
+import {
+  initClassText,
+  initCriterionText,
+  initEvidenceText,
+} from "../discovery/init_services.ts";
 import { marshal } from "../gocompat/json.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { cell, cellCode, code, joinCode, reasonCell, yesNo } from "./escape.ts";
@@ -70,20 +75,26 @@ function listedServices(services: readonly ListedService[]): string {
     let note = s.reason === "" ? "-" : reasonCell(s.reason);
     if (s.init_service !== null) {
       // The reason it is not started says the same as the criteria.
-      note = initServiceNote(s.init_service);
+      note = initServiceNote(s.init_service, s.evidence);
+    } else if (s.class !== "") {
+      note = `${note === "-" ? "" : note + ". "}${initClassText(s.class)}.`;
     }
     b += `| ${cellCode(s.name)} | ${cellCode(s.file)} | ${family} | ${status} | ${note} |\n`;
   }
   return b;
 }
 
-// initServiceNote says what an Init service runs and prepares, and why its
-// image counts as the project's own.
-function initServiceNote(i: ListedInitService): string {
+// initServiceNote says what an Init service runs and prepares, why its image
+// counts as the project's own and why its command ends by itself.
+function initServiceNote(
+  i: ListedInitService,
+  evidence: readonly InitEvidence[],
+): string {
   const command = i.command === "" ? "no command" : cellCode(i.command);
   const prepares = i.prepares.map(cellCode).join(", ");
   const because = i.criteria.map(initCriterionText).join(" and ");
-  return `Init service: runs ${command} and prepares ${prepares}. Its image is the project's own: ${because}.`;
+  const ends = evidence.map(initEvidenceText).join("; ");
+  return `Init service: runs ${command} and prepares ${prepares}. Its image is the project's own: ${because}. Evidence that its command ends by itself: ${ends}.`;
 }
 
 // listedContexts is the table of Contexts with their Node runtime. Paths,

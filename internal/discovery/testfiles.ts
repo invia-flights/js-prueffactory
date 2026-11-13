@@ -11,6 +11,7 @@ import { generatorScripts } from "./generators.ts";
 import { cut } from "./nodetestargs.ts";
 import { nodeTestPatternsTooComplex } from "./nodetestfiles.ts";
 import type { Steps } from "./steps.ts";
+import { findOtherRunners, otherRunnersUnsupported } from "./runner_search.ts";
 import { resolveTestScript } from "./testchain.ts";
 import {
   placeholderTest,
@@ -43,7 +44,9 @@ export function* readTestInfo(root: string, proj: Project): Steps<void> {
   for (const pkg of proj.packages) {
     yield;
     const dir = joinPath(root, pkg.path);
-    pkg.tests = testCommandOf(root, dir, pkg);
+    const keys = readManifestKeys(root, dir);
+    pkg.mochaKey = keys.mocha !== null;
+    pkg.tests = testCommandOf(root, dir, pkg, keys);
     pkg.mochaDependency = readMochaDependency(root, dir);
     pkg.generatorScripts = generatorScripts(readScripts(root, dir));
     if (pkg.tests?.unsupported !== null) continue;
@@ -80,13 +83,17 @@ export function* readTestInfo(root: string, proj: Project): Steps<void> {
 }
 
 // testCommandOf decides how a package runs its tests: its `scripts.test`, or
-// Mocha when a `.mocharc.*` file sits in the package folder and the script
-// is missing or only npm's placeholder. It returns null for a package
-// without tests.
+// Mocha when a `.mocharc.*` file sits in the package folder or the manifest
+// has a `mocha` key and the script is missing or only npm's placeholder.
+// Without either it looks for a runner in the other places of the package
+// (see findOtherRunners): tests the tool does not run make the package
+// unsupported, and the Report says where they are. It returns null for a
+// package without tests.
 function testCommandOf(
   root: string,
   dir: string,
   pkg: Package,
+  keys: ManifestKeys,
 ): TestSetup | null {
   const scripts = readScripts(root, dir);
   const script = trimSpace(scripts.get("test") ?? "");
@@ -95,15 +102,31 @@ function testCommandOf(
     return resolveTestScript(scripts);
   }
   const name = mochaConfigName(pkg);
-  if (name !== "") {
+  if (name !== "" || keys.mocha !== null) {
     return {
-      suites: [newSuite({ runner: RunnerMocha, origin: name })],
+      suites: [
+        newSuite({
+          runner: RunnerMocha,
+          origin: name !== "" ? name : "package.json",
+        }),
+      ],
       script: "",
       unsupported: null,
       leftOut: [],
     };
   }
-  return null;
+  const rootFiles: string[] = [];
+  for (const f of pkg.files) {
+    if (!f.packageRel.includes("/")) rootFiles.push(f.packageRel);
+  }
+  const found = findOtherRunners(scripts, rootFiles, keys.jest);
+  if (found.length === 0) return null;
+  return {
+    suites: [],
+    script: "",
+    unsupported: otherRunnersUnsupported(found),
+    leftOut: [],
+  };
 }
 
 // readManifest reads the package's package.json, or null when it is
@@ -145,6 +168,44 @@ export function readScripts(root: string, dir: string): Map<string, string> {
     if (typeof v === "string") scripts.set(k, v);
   }
   return scripts;
+}
+
+const keysSchema: json.Schema = {
+  kind: "struct",
+  type: 'struct { Jest interface {} "json:\\"jest\\""; Mocha interface {} "json:\\"mocha\\"" }',
+  fields: [
+    { name: "jest", schema: { kind: "any" } },
+    { name: "mocha", schema: { kind: "any" } },
+  ],
+};
+
+// ManifestKeys are the keys of the manifest that configure a test runner.
+interface ManifestKeys {
+  // jest is true when the manifest has a `jest` key that holds a value.
+  jest: boolean;
+  // mocha is the object of the `mocha` key, null when there is none or it is
+  // no object.
+  mocha: Map<string, json.AnyValue> | null;
+}
+
+// readManifestKeys reads the `jest` and `mocha` keys of the package's
+// manifest. A manifest that is missing or not JSON has neither.
+function readManifestKeys(root: string, dir: string): ManifestKeys {
+  const none = { jest: false, mocha: null };
+  const data = readManifest(root, dir);
+  if (data === null) return none;
+  try {
+    const m = json.unmarshal(data, keysSchema) as {
+      jest: json.AnyValue;
+      mocha: json.AnyValue;
+    };
+    return {
+      jest: m.jest !== null,
+      mocha: m.mocha instanceof Map ? m.mocha : null,
+    };
+  } catch {
+    return none;
+  }
 }
 
 const mainSchema: json.Schema = {
@@ -202,13 +263,13 @@ function readMochaDependency(root: string, dir: string): boolean {
 
 // usesMocha is the one decision "the package uses Mocha": its test command
 // runs Mocha, or `mocha` is a dependency or devDependency, or a `.mocharc.*`
-// file sits in the package root. It holds however the test script is
+// file sits in the package root, or the manifest has a `mocha` key. It holds however the test script is
 // written, also when the script is one the tool does not run.
 export function usesMocha(p: Package): boolean {
   if (p.tests !== null) {
     for (const s of p.tests.suites) if (s.runner === RunnerMocha) return true;
   }
-  return p.mochaDependency || mochaConfigName(p) !== "";
+  return p.mochaDependency || p.mochaKey || mochaConfigName(p) !== "";
 }
 
 export function mochaConfigName(pkg: Package): string {
@@ -352,6 +413,12 @@ class MochaSelection {
     } catch {
       return;
     }
+    this.addKeys(cfg);
+  }
+
+  // addKeys reads the keys of a decoded config, a file's or the `mocha` key
+  // of the manifest.
+  addKeys(cfg: ReadonlyMap<string, unknown> | null): void {
     const get = (k: string) => cfg?.get(k);
     appendAll(this.specs, stringsOf(get("spec")));
     for (const k of ["require", "import", "file"]) {
@@ -383,6 +450,7 @@ function loadedByMocha(
     const data = readRegular(root, joinPath(dir, name));
     if (data !== null) sel.addConfig(data, name);
   }
+  if (pkg.mochaKey) sel.addKeys(readManifestKeys(root, dir).mocha);
   const rels = pkg.files.map((f) => f.packageRel);
   const files: string[] = [];
   let tooComplex = false;
