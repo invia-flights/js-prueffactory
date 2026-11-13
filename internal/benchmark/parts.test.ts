@@ -18,7 +18,8 @@ import {
   score,
   wantScore,
 } from "./benchmark.testutil.ts";
-import { helmChartInMessage } from "./parts.ts";
+import { helmChartInMessage, weightOf } from "./parts.ts";
+import { scopeWeightOf, severityWeightOf } from "./profile_constants.ts";
 
 // Every expected score below was worked out by hand from the spec's formula
 // S = 100 * 2^(-x / x50), not by calling the scorer's own code.
@@ -645,4 +646,15 @@ describe("the chart name is read from the Helm message as Go's pattern reads it"
       assert.equal(helmChartInMessage(message), want);
     });
   }
+});
+
+test("a word without a weight counts as the profile's fallback, and a fallback without a weight is an internal error", () => {
+  assert.equal(weightOf(severityWeightOf, "critical", "moderate"), 10);
+  assert.equal(weightOf(severityWeightOf, null, "moderate"), 2);
+  assert.equal(weightOf(scopeWeightOf, "unknown", "prod"), 1);
+  assert.equal(weightOf(severityWeightOf, "bogus", "moderate"), 2);
+  assert.throws(
+    () => weightOf(severityWeightOf, "critical", "bogus"),
+    /internal error: the profile counts an unknown word as bogus/,
+  );
 });

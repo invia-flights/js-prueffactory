@@ -6,6 +6,7 @@ import { canonical, derefString, sortLists } from "./order.ts";
 import { movePassedTestCases } from "./passedtests.ts";
 import {
   addRunLimitations,
+  hasIncompleteCheck,
   incompleteByLimitation,
 } from "./run_limitations.ts";
 import {
@@ -385,17 +386,10 @@ function ratio(c: Completeness): number | null {
 
 function fillRunStatus(s: Set): void {
   if (s.run.status !== RunCancelled) {
-    s.run.status = incompleteByLimitation(s) ? RunIncomplete : RunCompleted;
-    for (const e of s.checks) {
-      if (
-        e.selected &&
-        e.applicability !== NotApplicable &&
-        e.status !== StatusCompleted
-      ) {
-        s.run.status = RunIncomplete;
-        break;
-      }
-    }
+    s.run.status =
+      incompleteByLimitation(s) || hasIncompleteCheck(s)
+        ? RunIncomplete
+        : RunCompleted;
   }
   s.run.exit_code = exitCode(s);
 }

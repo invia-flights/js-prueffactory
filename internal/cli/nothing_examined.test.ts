@@ -192,6 +192,15 @@ test("benchmark on a folder without package.json ends incomplete with exit code 
   assert.ok(result?.includes("exit code 2") ?? false, result);
   assert.ok(result !== undefined);
   assert.ok(result.includes(noPackageText), result);
+  // The Benchmark section says why there is no score; areas do exist here.
+  const md = reportMd(r);
+  assert.ok(
+    md.includes(
+      "There is no single score: the project has no package.json, so no package was scored (`no_package_found`).",
+    ),
+    md,
+  );
+  assert.ok(!md.includes("no area has a part"), md);
 });
 
 test("the Findings of the Checks that ran in a folder without package.json are in the Report", async (t) => {

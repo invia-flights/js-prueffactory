@@ -268,3 +268,25 @@ test("a registered token in the reason of a Metric reaches no file through the s
   assert.deepEqual(withToken.benchmark.areas, plain.benchmark.areas);
   assert.equal(withToken.benchmark.verdict, plain.benchmark.verdict);
 });
+
+test("finishReport of a benchmark Run that never measured ends as an internal error, not as a score from the redacted set", async (t) => {
+  const r = runState(t, { command: "benchmark" });
+  if (r.snap === null || r.proj === null) {
+    throw new Error("runState gives a Snapshot and a Project");
+  }
+  const snap = {
+    algorithm: "test",
+    dir: r.snap.dir,
+    hash: "0".repeat(64),
+    fileCount: 0,
+    excluded: [],
+  } as unknown as Snapshot;
+  const set = await assemble(r, background(), snap, r.proj, selection({}));
+  assert.notEqual(r.measured, null, "assemble measures a benchmark Run");
+
+  r.measured = null;
+
+  assert.throws(() => {
+    finishReport(r, set);
+  }, /internal error: the benchmark Run has no measured parts/);
+});

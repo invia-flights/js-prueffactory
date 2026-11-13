@@ -11,6 +11,7 @@ import { base, dir, join } from "../gocompat/path.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import type { Manager } from "../lockfile/detect.ts";
 import { NPM } from "../lockfile/detect.ts";
+import { ContextPackage, ContextProject } from "../resultset/types.ts";
 import type * as resultset from "../resultset/types.ts";
 import { ContainerCPUs, ContainerMemoryMB } from "../toolset/toolset.ts";
 import { buildStepReason } from "./buildstep.ts";
@@ -267,7 +268,7 @@ function* discovering(root: string): Steps<Project> {
 
   proj.contexts.push({
     id: "C-0001",
-    kind: "project",
+    kind: ContextProject,
     path: ".",
     node: null,
     npm_version: null,
@@ -311,7 +312,7 @@ function* discovering(root: string): Steps<Project> {
     pkg.buildStepReason = buildStepReason(root, pkg, pkg.files);
     proj.contexts.push({
       id: pkg.contextID,
-      kind: "package",
+      kind: ContextPackage,
       path: pkg.path,
       node: nodeRuntimeFor(pkg),
       npm_version: null,

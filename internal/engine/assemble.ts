@@ -13,6 +13,7 @@ import { outsideReadLimitations } from "../checks/readcap.ts";
 import type { Selection } from "../checks/selection.ts";
 import type { Project } from "../discovery/discovery.ts";
 import { second } from "../gocompat/time.ts";
+import { findingsCut } from "../resultset/reason_codes.ts";
 import {
   hasPackage,
   noPackageFound,
@@ -197,7 +198,7 @@ export async function assemble(
   // A Check that cut its Findings at its cap says so with the Limitation
   // findings_cut, so the Report does not hold every Finding the Run found.
   s.report_completeness.all_findings_included = !r.results.some((res) =>
-    res.limitations.some((l) => l.reason_code === "findings_cut"),
+    res.limitations.some((l) => l.reason_code === findingsCut),
   );
   markFileClasses(proj, probedTestFilesOf(r, proj), s.findings);
   const [services, serviceLimits] = reportServices(r.results, proj, r.redactor);
@@ -246,6 +247,13 @@ export function finishReport(r: RunState, s: ResultSet): void {
   if (r.cfg.command === "benchmark") {
     // The score reads the finished Report and changes nothing in it but
     // the benchmark section. The exit code stays what the Checks decided.
-    applyBenchmark(s, r.measured ?? undefined);
+    if (r.measured === null) {
+      // assemble measures every benchmark Run before redaction. Scoring the
+      // redacted set instead would let project text move a part.
+      throw new Error(
+        "internal error: the benchmark Run has no measured parts",
+      );
+    }
+    applyBenchmark(s, r.measured);
   }
 }
