@@ -260,6 +260,36 @@ const cases: Case[] = [
     incomplete: 0,
   },
   {
+    name: "an entry that a link points at and that downloads from a registry stays downloaded code",
+    manifest: { dependencies: { a: "file:packages/b" } },
+    packages: {
+      "packages/b": {
+        version: "1.0.0",
+        resolved: "https://registry.npmjs.org/b/-/b-1.0.0.tgz",
+        license: "MIT",
+      },
+      "node_modules/a": { resolved: "packages/b", link: true },
+    },
+    integrity: [["integrity-missing", "packages/b"]],
+    licenses: { "license:MIT": 1 },
+    incomplete: 1,
+  },
+  {
+    name: "an entry below node_modules that a link points at and that downloads stays downloaded code",
+    manifest: { dependencies: { a: "file:node_modules/b" } },
+    packages: {
+      "node_modules/b": {
+        version: "1.0.0",
+        resolved: "https://registry.npmjs.org/b/-/b-1.0.0.tgz",
+        license: "MIT",
+      },
+      "node_modules/a": { resolved: "node_modules/b", link: true },
+    },
+    integrity: [["integrity-missing", "b"]],
+    licenses: { "license:MIT": 1 },
+    incomplete: 1,
+  },
+  {
     name: "a link that points at a link, or at itself, makes no loop",
     manifest: { dependencies: { a: "file:b" } },
     packages: {

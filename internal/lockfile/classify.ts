@@ -13,10 +13,13 @@ import type { Entry, Lock } from "./lockfile.ts";
  *   workspace member).
  * - "local": a local package, the project's own code: an entry whose key is
  *   not below a `node_modules` folder (`libs/shared-lib`, `packages/app`,
- *   `../shared`) or that a link entry points at. Nothing was downloaded for
- *   it, so it has no `resolved` and no `integrity`.
- * - "git-or-url": a package below `node_modules` that npm fetches from a git
- *   repository, a file or a URL outside the registry shape.
+ *   `../shared`) or that a link entry points at, and that records nothing
+ *   npm downloads: no `resolved` URL, git reference or tarball and no
+ *   `integrity`. An entry that records a download is never local, wherever
+ *   its key is and whatever points at it; it is a registry or a git or URL
+ *   package, so no link can hide a download from a Check.
+ * - "git-or-url": a package that npm fetches from a git repository, a file or
+ *   a URL outside the registry shape.
  *
  * The root package, the entry with the key "", has no class.
  */
@@ -57,7 +60,11 @@ export function classifyEntries(lock: Lock): ReadonlyMap<string, EntryClass> {
       continue;
     }
     const path = normalizedPath(key);
-    if (!belowNodeModules(path) || targets.has(path.join("/"))) {
+    const named = !belowNodeModules(path) || targets.has(path.join("/"));
+    // An entry that npm downloads is never local, whatever its key or the
+    // links that point at it: a lockfile must not hide a download from the
+    // Checks by putting a link in front of it.
+    if (named && !downloads(e)) {
       out.set(key, "local");
     } else {
       out.set(
@@ -112,6 +119,23 @@ function belowNodeModules(path: readonly string[]): boolean {
     }
   }
   return false;
+}
+
+/** tarballPattern is the end of the path of a tarball that npm unpacks. */
+const tarballPattern = /\.(?:tgz|tar|tar\.gz)$/i;
+
+/**
+ * downloads says whether the entry records something that npm fetches and
+ * unpacks: a `resolved` with a scheme (a URL or a git reference) or one that
+ * names a tarball, or an integrity hash, which only a fetched archive has.
+ * The folder of a local package has none of them.
+ */
+function downloads(e: Entry): boolean {
+  return (
+    hasScheme(e.resolved) ||
+    tarballPattern.test(e.resolved) ||
+    e.integrity.trim() !== ""
+  );
 }
 
 /** schemePattern is the start of a URL: a scheme and its colon. */

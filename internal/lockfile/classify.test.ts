@@ -149,6 +149,36 @@ const cases: {
     want: { "node_modules/m": "registry", "node_modules/n": "registry" },
   },
   {
+    name: "an entry that a link points at but that downloads something is no local package",
+    packages: {
+      "": {},
+      "packages/b": {
+        version: "1.0.0",
+        resolved: "https://registry.npmjs.org/b/-/b-1.0.0.tgz",
+      },
+      "node_modules/a": { resolved: "packages/b", link: true },
+      "node_modules/store/c": {
+        version: "1.0.0",
+        resolved: "git+ssh://git@github.com/acme/c.git#0123456789abcdef",
+      },
+      "node_modules/d": { resolved: "node_modules/store/c", link: true },
+      "node_modules/store/e": { version: "1.0.0", integrity: "sha512-x" },
+      "node_modules/f": { resolved: "node_modules/store/e", link: true },
+      "vendor/g": { version: "1.0.0", resolved: "vendor/g-1.0.0.tgz" },
+      "node_modules/h": { resolved: "vendor/g", link: true },
+    },
+    want: {
+      "packages/b": "registry",
+      "node_modules/a": "link",
+      "node_modules/store/c": "git-or-url",
+      "node_modules/d": "link",
+      "node_modules/store/e": "registry",
+      "node_modules/f": "link",
+      "vendor/g": "registry",
+      "node_modules/h": "link",
+    },
+  },
+  {
     name: "a folder named node_modules as the last segment is no package below node_modules",
     packages: { "": {}, "libs/node_modules": { version: "1.0.0" } },
     want: { "libs/node_modules": "local" },
