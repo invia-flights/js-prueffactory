@@ -228,7 +228,8 @@ test("a file that only starts with compose is no compose file: no Service, no pr
     "compose.yaml": "services:\n  db:\n    image: postgres:16\n",
     "composer.yaml": "services:\n  leak:\n    image: redis:7\n",
     "compose-notes.yml": "services: [this is: not valid",
-    "composeX.yml": "services:\n  x:\n    image: redis:7\n",
+    "composeX.yml":
+      "services:\n  x:\n    image: redis:7\n    environment:\n      TOKEN: sk_prod_loose\n",
     "compose..yml": "services:\n  y:\n    image: redis:7\n",
   });
   assert.deepEqual(
@@ -237,6 +238,15 @@ test("a file that only starts with compose is no compose file: no Service, no pr
   );
   assert.deepEqual(p.composeProblems, []);
   assert.deepEqual(p.composeFilesNotUsed, []);
+  // Their environment sections are still registered for Redaction.
+  assert.equal(
+    p.serviceEnvironments.find((e) => e.service === "x")?.env.get("TOKEN"),
+    "sk_prod_loose",
+  );
+  assert.equal(
+    p.serviceEnvironments.find((e) => e.service === "leak")?.env.size,
+    0,
+  );
 });
 
 test("an override file that names no service is not used; an unreadable file is a problem, not an unused file", () => {

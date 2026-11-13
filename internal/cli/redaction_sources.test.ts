@@ -162,6 +162,40 @@ test("the environment of every compose service is redacted, also of one the Run 
   r.docker.assertNothingLeft();
 });
 
+// Spec 19, finding G7: a root file that only starts with "compose" is no
+// compose file for Discovery, but its environment sections were read for
+// secrets before and still are.
+test("the environment of a root file that only starts with compose is redacted although it is no compose file", async (t) => {
+  const original = copyProject(t, "redaction-sources");
+  const secrets = ["sk_prod_b9d4c2e1", "sk_prod_6a3f8d05"];
+  writeFileSync(
+    join(original, "compose-notes.yml"),
+    `services:\n  notes:\n    image: redis:7\n    environment:\n      NOTES_TOKEN: ${secrets[0] ?? ""}\n`,
+  );
+  writeFileSync(
+    join(original, "composer.yaml"),
+    `services:\n  composer:\n    environment:\n      - COMPOSER_TOKEN=${secrets[1] ?? ""}\n`,
+  );
+  const r = await runWithOutput(t, original, secrets);
+
+  assert.ok(r.reportDir, r.stderr);
+  assertValuesInNoReportFile(r.reportDir, secrets);
+  for (const log of suiteLogs(r.reportDir)) {
+    assert.match(log, /connecting with \[REDACTED\] attempt 0/);
+    assert.match(log, /connecting with \[REDACTED\] attempt 1/);
+  }
+  // They are no Services, and no compose problem or unused file is reported.
+  assert.deepEqual(
+    r.report.limitations.filter((l) =>
+      ["compose_file_unreadable", "compose_files_not_used"].includes(
+        l.reason_code,
+      ),
+    ),
+    [],
+  );
+  r.docker.assertNothingLeft();
+});
+
 // withoutEnvFiles removes the env files of the copy so that a test controls
 // how many there are.
 function withoutEnvFiles(project: string): void {

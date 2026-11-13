@@ -285,17 +285,24 @@ export function readCompose(
   } catch {
     return [[], [], [], []];
   }
-  const set = composeFileSet(
-    entries.filter((e) => e.isFile()).map((e) => e.name),
-  );
+  const rootFiles = entries.filter((e) => e.isFile()).map((e) => e.name);
+  const set = composeFileSet(rootFiles);
   const dotenv = readDotEnv(root, ".env");
 
-  type Role = "base" | "override" | "additive" | "ignored";
+  // "redaction" is the role of a file that only starts like a compose file
+  // (composer.yaml, compose-notes.yml): it is no compose file, but its
+  // `environment` sections were always registered for Redaction, so they
+  // still are. It adds nothing else, and says nothing when it cannot be read.
+  type Role = "base" | "override" | "additive" | "ignored" | "redaction";
   const ordered: [string, Role][] = [];
   if (set.base !== null) ordered.push([set.base, "base"]);
   if (set.override !== null) ordered.push([set.override, "override"]);
   for (const name of set.additive) ordered.push([name, "additive"]);
   for (const name of set.ignored) ordered.push([name, "ignored"]);
+  const inSet = new Set(ordered.map(([name]) => name));
+  for (const name of sortStrings(rootFiles.filter(isComposeFile))) {
+    if (!inSet.has(name)) ordered.push([name, "redaction"]);
+  }
 
   const problems: ComposeProblem[] = [];
   const merged = new Map<string, RawService>();
@@ -311,7 +318,9 @@ export function readCompose(
     try {
       data = readComposeFile(root, name);
     } catch (e) {
-      problems.push({ path: name, reason: readFailure(e) });
+      if (role !== "redaction") {
+        problems.push({ path: name, reason: readFailure(e) });
+      }
       continue;
     }
     let doc: ComposeDoc;
@@ -319,12 +328,14 @@ export function readCompose(
       doc = yaml.unmarshal(data, composeSchema) as ComposeDoc;
     } catch (e) {
       if (e instanceof yaml.YAMLError || e instanceof yaml.YAMLTypeError) {
-        problems.push({
-          path: name,
-          reason:
-            "it is not valid YAML of the compose format: " +
-            firstLine(e.message),
-        });
+        if (role !== "redaction") {
+          problems.push({
+            path: name,
+            reason:
+              "it is not valid YAML of the compose format: " +
+              firstLine(e.message),
+          });
+        }
         continue;
       }
       throw e;
@@ -332,9 +343,6 @@ export function readCompose(
     readable.add(name);
     if (role === "base") contributed.add(name);
     for (const [svc, def] of doc.services ?? []) {
-      const files = namedIn.get(svc);
-      if (files === undefined) namedIn.set(svc, [name]);
-      else files.push(name);
       if (def !== null) {
         let env = secrets.get(svc);
         if (env === undefined) {
@@ -343,6 +351,10 @@ export function readCompose(
         }
         mergeEnvironment(env, def.environment);
       }
+      if (role === "redaction") continue;
+      const files = namedIn.get(svc);
+      if (files === undefined) namedIn.set(svc, [name]);
+      else files.push(name);
       let m = merged.get(svc);
       if (role === "additive" || role === "ignored") {
         // Only the base pair decides. A file that only adds Services adds a
@@ -394,7 +406,12 @@ export function readCompose(
     .sort((a, b) => compareBytes(a.service, b.service));
   const notUsed: ComposeNotUsed[] = [];
   for (const [name, role] of ordered) {
-    if (role === "base" || !readable.has(name) || contributed.has(name)) {
+    if (
+      role === "base" ||
+      role === "redaction" ||
+      !readable.has(name) ||
+      contributed.has(name)
+    ) {
       continue;
     }
     notUsed.push({ path: name, message: notUsedMessage(name, role, set.base) });
