@@ -11,7 +11,11 @@
 //
 // ESLint prints a banner first: an empty line, "Oops! Something went wrong!
 // :(", an empty line, "ESLint: <version>" and an empty line. The message is
-// what follows, and its first line is the one the Gate shows.
+// what follows, and its first line is the one the Gate shows. What the
+// project's configuration printed to stderr before ESLint failed stands
+// before the banner and is the project's text, not ESLint's: only the lines
+// after the last banner are read, and stderr without a banner is unrecognized
+// (every sample in testdata/eslint has one).
 
 /** ESLintExit2 is the cause of an exit code 2. */
 export type ESLintExit2 =
@@ -32,18 +36,24 @@ export function isVersionLine(line: string): boolean {
 }
 
 /**
- * messageLines are the lines of stderr that say something: not empty, not the
- * "Oops!" line and not the version line, each without its surrounding space.
+ * messageLines are the lines of ESLint's message: the lines after the last
+ * banner (the "Oops!" line followed by the version line), not empty, each
+ * without its surrounding space. Stderr without a banner has no message.
  */
 export function messageLines(stderr: string): string[] {
-  const out: string[] = [];
-  for (const raw of stderr.split("\n")) {
-    const line = raw.trim();
-    if (line !== "" && !line.startsWith("Oops!") && !isVersionLine(line)) {
-      out.push(line);
+  const lines = stderr.split("\n").map((raw) => raw.trim());
+  let after = -1;
+  let previous = "";
+  for (const [i, line] of lines.entries()) {
+    if (line === "") {
+      continue;
     }
+    if (previous.startsWith("Oops!") && isVersionLine(line)) {
+      after = i + 1;
+    }
+    previous = line;
   }
-  return out;
+  return after < 0 ? [] : lines.slice(after).filter((line) => line !== "");
 }
 
 const crashMarker = "Occurred while linting ";
@@ -113,13 +123,12 @@ function errorHead(line: string): {
 }
 
 /**
- * namesConfigFile says whether a stack frame of stderr is in a configuration
- * file. A configuration that throws while ESLint loads it is a configuration
- * that cannot be loaded, whatever it throws.
+ * stackNamesConfigFile says whether a stack frame of ESLint's message is in a
+ * configuration file. A configuration that throws while ESLint loads it is a
+ * configuration that cannot be loaded, whatever it throws.
  */
-function stackNamesConfigFile(stderr: string): boolean {
-  for (const raw of stderr.split("\n")) {
-    const line = raw.trim();
+function stackNamesConfigFile(lines: readonly string[]): boolean {
+  for (const line of lines) {
     if (
       line.startsWith("at ") &&
       (line.includes("/eslint.config.") || line.includes("/.eslintrc"))
@@ -130,8 +139,8 @@ function stackNamesConfigFile(stderr: string): boolean {
   return false;
 }
 
-/** loadsNoConfig says whether the first line of ESLint's message is about a configuration it could not load. */
-function configLoadFailed(first: string, stderr: string): boolean {
+/** configLoadFailed says whether ESLint's message, its first line and all its lines, is about a configuration it could not load. */
+function configLoadFailed(first: string, lines: readonly string[]): boolean {
   const e = errorHead(first);
   if (e !== null) {
     if (e.cls === "SyntaxError" || moduleLoadCodes.includes(e.code)) {
@@ -144,7 +153,7 @@ function configLoadFailed(first: string, stderr: string): boolean {
   if (configStarts.some((s) => first.startsWith(s))) {
     return true;
   }
-  return stackNamesConfigFile(stderr);
+  return stackNamesConfigFile(lines);
 }
 
 /** crash reads the file and the rule that ESLint names after a crash, or null when it names no crash. */
@@ -182,7 +191,7 @@ export function classifyESLintExit2(stderr: string): ESLintExit2 {
   if (noFilesStarts.some((s) => first.startsWith(s))) {
     return { cause: "no_files" };
   }
-  if (configLoadFailed(first, stderr)) {
+  if (configLoadFailed(first, lines)) {
     return { cause: "config", line: first };
   }
   return { cause: "unrecognized" };

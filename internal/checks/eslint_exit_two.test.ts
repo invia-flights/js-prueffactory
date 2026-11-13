@@ -20,6 +20,9 @@ const samples = readdirSync(dir)
     return { version, name, stderr: readFileSync(join(dir, f), "utf8") };
   });
 
+const banner = (version: string): string =>
+  `\nOops! Something went wrong! :(\n\nESLint: ${version}\n\n`;
+
 const cause = (name: string): string => {
   if (name === "no-files-found" || name === "all-files-ignored") {
     return "no_files";
@@ -61,7 +64,7 @@ test("a crash names the rule and the file without the line number", () => {
 test("a crash without a rule line has no rule", () => {
   assert.deepEqual(
     classifyESLintExit2(
-      "Error: x\nOccurred while linting /work/a.js:12\n    at y (z.js:1:1)\n",
+      `${banner("9.39.5")}Error: x\nOccurred while linting /work/a.js:12\n    at y (z.js:1:1)\n`,
     ),
     { cause: "crashed", rule: "", file: "/work/a.js" },
   );
@@ -105,4 +108,46 @@ test("the version line is ESLint: and one word", () => {
   assert.ok(isVersionLine("ESLint: 10.0.0-beta.1"));
   assert.ok(!isVersionLine("ESLint: this is a message"));
   assert.ok(!isVersionLine("ESLint 9.39.5"));
+});
+
+// What a project's configuration prints to stderr before ESLint fails is the
+// project's text, not ESLint's: the verdict reads only what follows ESLint's
+// banner (spec 18 review, finding "spoofable classifier").
+const printedByTheConfig: [name: string, text: string][] = [
+  ["a no-files message", 'No files matching "x" were found.\n'],
+  [
+    "a crash report",
+    'Occurred while linting /work/a.js:1\nRule: "r"\n    at y (z.js:1:1)\n',
+  ],
+  ["a configuration message", "Cannot find module 'x'\n"],
+  [
+    "a whole banner and a no-files message",
+    `${banner("1.0.0")}No files matching "x" were found.\n`,
+  ],
+];
+
+for (const [what, printed] of printedByTheConfig) {
+  test(`${what} printed before ESLint's banner changes no verdict`, () => {
+    for (const s of samples) {
+      assert.deepEqual(
+        classifyESLintExit2(printed + s.stderr),
+        classifyESLintExit2(s.stderr),
+        `${s.version} ${s.name}`,
+      );
+    }
+  });
+}
+
+test("a text without ESLint's banner is unrecognized, whatever it says", () => {
+  for (const s of samples) {
+    const withoutBanner = s.stderr
+      .split("\n")
+      .filter((l) => !l.startsWith("Oops!") && !isVersionLine(l.trim()))
+      .join("\n");
+    assert.deepEqual(
+      classifyESLintExit2(withoutBanner),
+      { cause: "unrecognized" },
+      `${s.version} ${s.name}`,
+    );
+  }
 });

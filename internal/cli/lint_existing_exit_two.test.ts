@@ -385,3 +385,53 @@ test("an exit code 2 without a message is tool_error too, not a Gate", async (t)
   assert.equal(e.reason_code, "lint_failed_unrecognized");
   assert.deepEqual(findingsOf(s, lintExisting), []);
 });
+
+// --- what the project's configuration prints is not ESLint's message ---
+
+test("a configuration that prints a no-files sentence to stderr before it fails to load is still the Gate eslint-failed", async (t) => {
+  const stderr =
+    'No files matching "x" were found.\n' +
+    sample("9.39.5", "config-syntax-error");
+
+  const { r, s } = await lintWith(t, "9.39.5", { exit: 2, stderr });
+
+  const e = oneExecution(s, lintExisting);
+  assert.equal(e.status, "completed", e.reason ?? "");
+  assert.equal(e.gate, 1);
+  assert.equal(findingsOf(s, lintExisting)[0]?.rule_id, "eslint-failed");
+  assert.equal(limitationOf(s, "lint_no_files"), undefined);
+  assert.equal(r.code, 1, r.stderr);
+});
+
+// --- trusted fields hold fixed words and a short quote ---
+
+test("the Gate eslint-failed quotes ESLint's line without control characters, and the Run repairs no trusted field", async (t) => {
+  const stderr =
+    "\nOops! Something went wrong! :(\n\nESLint: 9.39.5\n\n" +
+    "Error: Cannot find module './a‮b\u0007c'\n";
+
+  const { s } = await lintWith(t, "9.39.5", { exit: 2, stderr });
+
+  const f = findingsOf(s, lintExisting)[0];
+  assert.equal(f?.rule_id, "eslint-failed");
+  assert.ok(f.message.endsWith("Error: Cannot find module './abc'"), f.message);
+});
+
+test("lint_failed_unrecognized quotes one short line of ESLint's message, not the tail of the stderr", async (t) => {
+  const stderr =
+    "\nOops! Something went wrong! :(\n\nESLint: 9.39.5\n\n" +
+    `the flux capacitor ‮is out of range ${"x".repeat(1500)}\n` +
+    `${"stack line\n".repeat(200)}the last line\n`;
+
+  const { r, s } = await lintWith(t, "9.39.5", { exit: 2, stderr });
+
+  const e = oneExecution(s, lintExisting);
+  assert.equal(e.reason_code, "lint_failed_unrecognized");
+  const reason = e.reason ?? "";
+  assert.ok(reason.length < 450, `${String(reason.length)}: ${reason}`);
+  assert.ok(reason.includes("the flux capacitor is out of range"), reason);
+  assert.ok(!reason.includes("last line"), reason);
+  assert.ok(!reason.includes("‮"), reason);
+  assert.match(reason, /lint-eslint\.stderr\.txt/);
+  assert.equal(artifactText(r, s, "lint-eslint.stderr.txt"), stderr);
+});
