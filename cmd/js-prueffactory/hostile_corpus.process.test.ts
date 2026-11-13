@@ -354,6 +354,58 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "G3: a pnpm-workspace.yaml whose packages list is nested 5,000 levels",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "pnpm-workspace.yaml": `packages:\n  - ${brackets(5000)}\n  - "a/*"\n`,
+      "a/b/package.json": JSON.stringify({ name: "b" }),
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "package.install", "package", "a/b")[0],
+        "applicable",
+      );
+    },
+  },
+  {
+    name: "G3: a pnpm-workspace.yaml of 2 MiB",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "pnpm-workspace.yaml": `packages:\n  - "a/*"\n# ${"x".repeat(2 << 20)}\n`,
+      "a/b/package.json": JSON.stringify({ name: "b" }),
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "package.install", "package", "a/b")[1],
+        "",
+      );
+      const c = l.contexts.find((x) => x.path === "a/b");
+      assert.deepEqual(
+        c?.limitations.map((x) => x.reason_code),
+        ["files_too_large_to_read"],
+      );
+    },
+  },
+  {
+    name: "G3: 300 packages in nested folders under one pnpm-workspace.yaml",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      "pnpm-workspace.yaml": `packages:\n  - "p/**"\n`,
+      ...Object.fromEntries(
+        Array.from({ length: 300 }, (_, i) => [
+          `p/${"d/".repeat(i % 40)}n${String(i)}/package.json`,
+          "{}",
+        ]),
+      ),
+    },
+    check: (l) => {
+      assert.match(
+        applicabilityAt(l, "package.install", "package", "p/n0")[1],
+        /pnpm workspace/,
+      );
+    },
+  },
+  {
     name: "C6: a project in a folder with a 240-letter name",
     files: { "package.json": JSON.stringify({ name: "demo" }) },
     folder: "p".repeat(240),
