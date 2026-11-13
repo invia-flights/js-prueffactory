@@ -7,7 +7,8 @@
 //
 // It skips environment assignments and the wrappers `exec`, `tini`,
 // `dumb-init`, `cross-env`, `dotenv`, `nodemon` and `pm2-runtime`, with their
-// `--`. It opens `sh -c`, `bash -c` and the steps of a chain (`&&`, `||`, `;`,
+// `--`. A JSON or YAML file that `pm2-runtime start` names is read through
+// `processFile`: each app of it is a command of its own. It opens `sh -c`, `bash -c` and the steps of a chain (`&&`, `||`, `;`,
 // `|`) and reads every `node`, `npm start` and `npm run <script>` step. A
 // token counts as the entry file only when `resolve` finds a file of the
 // project for it: the parser never falls back to a token that does not
@@ -39,6 +40,12 @@ export interface StartContext {
    * Node, or "" when there is none.
    */
   resolve: (token: string) => string;
+  /**
+   * processFile is what the apps of the pm2 file that a token names run, as
+   * the words of one command each, or null when the file cannot be read or
+   * holds no app. Without it a pm2 file is not read.
+   */
+  processFile?: (token: string) => readonly (readonly string[])[] | null;
 }
 
 /** UnresolvedStart is a start command that did not resolve, with where it stands. */
@@ -551,7 +558,7 @@ function readStep(st: State, input: readonly string[], nesting: number): void {
       entry(st, token);
     }
   } else if (name === "pm2-runtime") {
-    readPm2(st, words);
+    readPm2(st, words, nesting);
   } else if (shells.has(name)) {
     readShell(st, words, nesting);
   }
@@ -576,7 +583,7 @@ function readNode(st: State, words: readonly string[]): void {
   }
 }
 
-function readPm2(st: State, words: readonly string[]): void {
+function readPm2(st: State, words: readonly string[], nesting: number): void {
   let at = skipOptions(words, 1, pm2ValueOptions);
   if (words[at] === "start") {
     at = skipOptions(words, at + 1, pm2ValueOptions);
@@ -585,9 +592,21 @@ function readPm2(st: State, words: readonly string[]): void {
   if (token === undefined) {
     return;
   }
-  if (/\.(?:json|ya?ml)$|\.config\.[cm]?js$/.test(token)) {
-    // A pm2 process file is not read by this parser.
+  if (/\.config\.[cm]?js$/.test(token)) {
+    // A pm2 file written in JavaScript is not read and not run.
     st.failed = true;
+    return;
+  }
+  if (/\.(?:json|ya?ml)$/.test(token)) {
+    // The apps of a JSON or YAML pm2 file are commands of their own.
+    const apps = st.ctx.processFile?.(token) ?? null;
+    if (apps === null || nesting + 1 > maxStartNesting) {
+      st.failed = true;
+      return;
+    }
+    for (const app of apps) {
+      st.queue.push({ steps: [[...app]], nesting: nesting + 1 });
+    }
     return;
   }
   entry(st, token);

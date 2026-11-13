@@ -38,6 +38,8 @@ const sources = [
 interface Project {
   scripts?: Record<string, string>;
   dockerfile?: string;
+  /** files are other files of the project, such as a pm2 file or a Procfile. */
+  files?: Record<string, string>;
 }
 
 /**
@@ -59,6 +61,7 @@ async function entriesOf(
     ...(project.dockerfile === undefined
       ? {}
       : { Dockerfile: "FROM node:22-alpine\n" + project.dockerfile + "\n" }),
+    ...project.files,
   });
   const c = proj.contexts.find((x) => x.package !== null);
   assert.ok(c);
@@ -234,8 +237,63 @@ const rows: [
     false,
   ],
   [
-    "a pm2 process file is not read",
-    { scripts: { start: "pm2-runtime start ecosystem.config.js" } },
+    "a pm2 file written in JavaScript is not read",
+    {
+      scripts: { start: "pm2-runtime start ecosystem.config.js" },
+      files: {
+        "ecosystem.config.js":
+          "module.exports = {apps: [{script: 'server.js'}]}",
+      },
+    },
+    [],
+    true,
+  ],
+  [
+    "a JSON pm2 file gives the script of each app",
+    {
+      scripts: { start: "pm2-runtime start --env production pm2.json" },
+      files: {
+        "pm2.json":
+          '{"apps": [{"script": "./server.js"}, {"script": "src/worker"}]}',
+      },
+    },
+    ["server.js", "src/worker.js"],
+    false,
+  ],
+  [
+    "a YAML pm2 file with an app script that does not resolve",
+    {
+      scripts: { start: "pm2-runtime ecosystem.yml" },
+      files: {
+        "ecosystem.yml": "apps:\n  - script: server.js\n  - script: gone.js\n",
+      },
+    },
+    ["server.js"],
+    true,
+  ],
+  [
+    "a pm2 app that runs npm follows the script",
+    {
+      scripts: {
+        start: "pm2-runtime start pm2.json",
+        serve: "node tools/serve.js",
+      },
+      files: {
+        "pm2.json": '{"apps": [{"script": "npm", "args": "run serve"}]}',
+      },
+    },
+    ["tools/serve.js"],
+    false,
+  ],
+  [
+    "a pm2 file that is missing",
+    { dockerfile: 'CMD ["pm2-runtime", "start", "nothing.json"]' },
+    [],
+    true,
+  ],
+  [
+    "a pm2 file outside the package",
+    { dockerfile: 'CMD ["pm2-runtime", "start", "/etc/pm2.json"]' },
     [],
     true,
   ],
