@@ -16,6 +16,7 @@ import {
 import { packageInput } from "./quality_unused.testutil.ts";
 import {
   maxStartNesting,
+  maxStartProcessFiles,
   maxStartWrappers,
   parseStartCommand,
   parseStartScript,
@@ -38,6 +39,8 @@ const sources = [
 interface Project {
   scripts?: Record<string, string>;
   dockerfile?: string;
+  /** files are other files of the project, such as a pm2 file or a Procfile. */
+  files?: Record<string, string>;
 }
 
 /**
@@ -59,6 +62,7 @@ async function entriesOf(
     ...(project.dockerfile === undefined
       ? {}
       : { Dockerfile: "FROM node:22-alpine\n" + project.dockerfile + "\n" }),
+    ...project.files,
   });
   const c = proj.contexts.find((x) => x.package !== null);
   assert.ok(c);
@@ -234,8 +238,63 @@ const rows: [
     false,
   ],
   [
-    "a pm2 process file is not read",
-    { scripts: { start: "pm2-runtime start ecosystem.config.js" } },
+    "a pm2 file written in JavaScript is not read",
+    {
+      scripts: { start: "pm2-runtime start ecosystem.config.js" },
+      files: {
+        "ecosystem.config.js":
+          "module.exports = {apps: [{script: 'server.js'}]}",
+      },
+    },
+    [],
+    true,
+  ],
+  [
+    "a JSON pm2 file gives the script of each app",
+    {
+      scripts: { start: "pm2-runtime start --env production pm2.json" },
+      files: {
+        "pm2.json":
+          '{"apps": [{"script": "./server.js"}, {"script": "src/worker"}]}',
+      },
+    },
+    ["server.js", "src/worker.js"],
+    false,
+  ],
+  [
+    "a YAML pm2 file with an app script that does not resolve",
+    {
+      scripts: { start: "pm2-runtime ecosystem.yml" },
+      files: {
+        "ecosystem.yml": "apps:\n  - script: server.js\n  - script: gone.js\n",
+      },
+    },
+    ["server.js"],
+    true,
+  ],
+  [
+    "a pm2 app that runs npm follows the script",
+    {
+      scripts: {
+        start: "pm2-runtime start pm2.json",
+        serve: "node tools/serve.js",
+      },
+      files: {
+        "pm2.json": '{"apps": [{"script": "npm", "args": "run serve"}]}',
+      },
+    },
+    ["tools/serve.js"],
+    false,
+  ],
+  [
+    "a pm2 file that is missing",
+    { dockerfile: 'CMD ["pm2-runtime", "start", "nothing.json"]' },
+    [],
+    true,
+  ],
+  [
+    "a pm2 file outside the package",
+    { dockerfile: 'CMD ["pm2-runtime", "start", "/etc/pm2.json"]' },
     [],
     true,
   ],
@@ -603,6 +662,74 @@ void test("a command that needs more than the step limit is cut and counts as no
     resolve: ctx.resolve,
   });
   assert.equal(got.unresolved, true);
+});
+
+/** pm2App is the app of a pm2 file in JSON that runs the given command through pm2-runtime. */
+const pm2Runs = (file: string): string =>
+  `{"script":"pm2-runtime","args":["start","${file}"]}`;
+
+void test("a pm2 file that names itself, and two that name each other, are expanded once", async (t) => {
+  const self = await entriesOf(t, {
+    scripts: { start: "pm2-runtime start a.json" },
+    files: {
+      "a.json": `{"apps": [${pm2Runs("./a.json")}, {"script": "server.js"}]}`,
+    },
+  });
+  const ring = await entriesOf(t, {
+    scripts: { start: "pm2-runtime start a.json" },
+    files: {
+      "a.json": `{"apps": [${pm2Runs("b.json")}, {"script": "server.js"}]}`,
+      "b.json": `{"apps": [${pm2Runs("a.json")}, {"script": "migrate.js"}]}`,
+    },
+  });
+
+  assert.deepEqual([self.files, self.unresolved], [["server.js"], []]);
+  assert.deepEqual(
+    [ring.files, ring.unresolved],
+    [["server.js", "migrate.js"], []],
+  );
+});
+
+void test("a pm2 file of 15,000 apps that each name the file is read once", async (t) => {
+  const apps = Array.from({ length: 15_000 }, () => pm2Runs("a.json")).join(
+    ",",
+  );
+  const started = Date.now();
+
+  const got = await entriesOf(t, {
+    scripts: { start: "pm2-runtime start a.json" },
+    files: { "a.json": `{"apps": [${apps}, {"script": "server.js"}]}` },
+  });
+
+  // Without the cap the file is read and decoded about 2,000 times, which
+  // takes minutes; read once it takes well under a second.
+  assert.ok(Date.now() - started < 20_000, "the file is read once");
+  assert.equal(
+    got.unresolved.length > 0,
+    true,
+    "the 2,000 steps are not enough for 15,000 apps",
+  );
+});
+
+void test("one start command expands at most maxStartProcessFiles different pm2 files and then counts as not resolved", async (t) => {
+  const names = Array.from(
+    { length: maxStartProcessFiles + 1 },
+    (_, i) => `p${String(i)}.json`,
+  );
+  const files: Record<string, string> = {
+    "fan.json": `{"apps": [${names.map(pm2Runs).join(",")}]}`,
+  };
+  for (const n of names) {
+    files[n] = '{"apps": [{"script": "server.js"}]}';
+  }
+
+  const got = await entriesOf(t, {
+    scripts: { start: "pm2-runtime start fan.json" },
+    files,
+  });
+
+  assert.deepEqual(got.files, ["server.js"]);
+  assert.equal(got.unresolved.length, 1, "the file over the limit is named");
 });
 
 void test("a hostile command keeps the rules of the parser: no spread of its words", () => {

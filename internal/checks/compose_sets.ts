@@ -1,78 +1,42 @@
 // The compose sets repository.compose validates, from the compose files of
-// the project root that discovery reads.
-import type { Project } from "../discovery/discovery.ts";
-import { isComposeFile } from "../discovery/discovery.ts";
-import { compareBytes, sortStrings } from "../gocompat/strings.ts";
+// the project root. The base pair is the one Discovery defines
+// (composeFileSet): the base file with its override file is what `docker
+// compose` loads without a file flag.
+import { composeFileSet, type Project } from "../discovery/discovery.ts";
+import { compareBytes } from "../gocompat/strings.ts";
 
 /** ComposeSet is the files one `docker compose` run reads together. */
 export interface ComposeSet {
-  /** files are project-relative, the base file first. */
+  /** files are project-relative, in the order compose merges them. */
   files: string[];
 }
 
-// composeBases are the file names compose itself looks for, without
-// extension.
-const composeBases = ["compose", "docker-compose"];
-
 /**
- * composeSets returns the default set of every base file (the base file with
- * its matching override file, when present) and a set of its own for every
- * other compose file, sorted by the first file.
+ * composeSets returns the default set, the base file with its override file,
+ * and a set for every other compose file of the project root: the base file
+ * and that file, so that a file that only adds to the base file is judged as
+ * compose loads it. Without a base file such a file is a set of its own. The
+ * other sets are in the order of their file names, after the default set.
  */
 export function composeSets(p: Project): ComposeSet[] {
-  const present = new Set<string>();
   const names: string[] = [];
   for (const f of p.files) {
-    if (!f.path.includes("/") && isComposeFile(f.path)) {
-      present.add(f.path);
+    if (!f.path.includes("/")) {
       names.push(f.path);
     }
   }
-  sortStrings(names);
-
-  const used = new Set<string>();
+  const roles = composeFileSet(names);
   const sets: ComposeSet[] = [];
-  for (const name of names) {
-    const found = composeBase(name);
-    if (found === undefined) {
-      continue;
-    }
-    const [prefix, e] = found;
-    const set: ComposeSet = { files: [name] };
-    used.add(name);
-    // The override with the base file's own extension wins over the other.
-    const other = e === ".yaml" ? ".yml" : ".yaml";
-    for (const x of [e, other]) {
-      const override = prefix + ".override" + x;
-      if (present.has(override) && !used.has(override)) {
-        set.files.push(override);
-        used.add(override);
-        break;
-      }
-    }
-    sets.push(set);
+  if (roles.base !== null) {
+    sets.push({
+      files:
+        roles.override === null ? [roles.base] : [roles.base, roles.override],
+    });
   }
-  for (const name of names) {
-    if (!used.has(name)) {
-      sets.push({ files: [name] });
-    }
+  const others = [...roles.additive, ...roles.ignored];
+  others.sort(compareBytes);
+  for (const name of others) {
+    sets.push({ files: roles.base === null ? [name] : [roles.base, name] });
   }
-  // Array.prototype.sort is stable, as sort.SliceStable.
-  sets.sort((a, b) => compareBytes(a.files[0] ?? "", b.files[0] ?? ""));
   return sets;
-}
-
-/**
- * composeBase splits a base file name such as "compose.yml" into its prefix
- * and extension.
- */
-function composeBase(name: string): [string, string] | undefined {
-  for (const b of composeBases) {
-    for (const e of [".yaml", ".yml"]) {
-      if (name === b + e) {
-        return [b, e];
-      }
-    }
-  }
-  return undefined;
 }

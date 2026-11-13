@@ -55,8 +55,10 @@ import {
 import {
   loadPackageLockfile,
   type PackageLockfile,
+  readNpmrc,
   unsupportedLockfileReason,
 } from "./lockfile_support.ts";
+import { scopeRegistries } from "./public_registry.ts";
 import {
   packageInstallID,
   producedLockfileKey,
@@ -334,10 +336,20 @@ async function runDependencies(
     await turns.next();
     res.findings.push(dependencyFinding(input, a, src, date));
   }
+  // An entry without `resolved` is public unless the project's .npmrc maps
+  // its scope to another registry.
+  const scopes = scopeRegistries(
+    readNpmrc(
+      input,
+      pkg === null || pkg.path === "."
+        ? input.snapshotDir
+        : join(input.snapshotDir, pkg.path),
+    ),
+  );
   res.metrics = [
     newMetric({
       name: "not_covered_by_advisory_data",
-      value: notCoveredPackages(src.lock).length,
+      value: notCoveredPackages(src.lock, scopes).length,
       unit: "packages",
     }),
   ];
@@ -352,7 +364,7 @@ async function runDependencies(
       }),
     );
   }
-  const l = notCoveringLimitation(src.lock, src.path, depsSecurityID);
+  const l = notCoveringLimitation(src.lock, src.path, depsSecurityID, scopes);
   if (l !== null) {
     res.limitations.push(l);
   }

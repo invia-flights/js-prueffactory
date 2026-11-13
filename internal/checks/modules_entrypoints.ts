@@ -8,7 +8,7 @@ import { appendAll } from "../gocompat/append.ts";
 
 /** deploymentFilesLookedFor names the deployment files, for the Limitation of a package without entry points. */
 export const deploymentFilesLookedFor =
-  "the files that the project's deployment files start with `npm run <script>`, `npm start` or `node [options] <file>`, also behind `exec`, `tini`, `dumb-init`, `cross-env`, `dotenv`, `nodemon`, `pm2-runtime`, `sh -c` and `&&`: the `command` and `args` of the `values*.yaml` files and templates of Helm charts and of Kubernetes manifests, and the `CMD` and `ENTRYPOINT` of Dockerfiles";
+  "the files that the project's deployment files start with `npm run <script>`, `npm start` or `node [options] <file>`, also behind `exec`, `tini`, `dumb-init`, `cross-env`, `dotenv`, `nodemon`, `pm2-runtime`, `sh -c` and `&&`: the `command` and `args` of the `values*.yaml` files and templates of Helm charts and of Kubernetes manifests, the `CMD` and `ENTRYPOINT` of Dockerfiles, the `command` and `entrypoint` of compose services that build the package's folder, the lines of a `Procfile` and the apps of a JSON or YAML pm2 file";
 
 /**
  * entryPointsLookedFor names what productionEntryPoints and
@@ -194,7 +194,7 @@ function exactTarget(p: string, covered: ReadonlySet<string>): string {
  */
 export function resolveLikeRequire(
   p: string,
-  covered: ReadonlySet<string>,
+  covered: Pick<ReadonlySet<string>, "has">,
 ): string {
   for (const c of requireCandidates(p)) {
     if (covered.has(c)) {

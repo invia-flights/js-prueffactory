@@ -443,3 +443,136 @@ void test("an unresolved command of a values file and of a Dockerfile has its li
     },
   ]);
 });
+
+// Compose, Procfile and the WORKDIR rule (spec checks-find-what-they-say,
+// ticket 13).
+
+/** packageStarts returns what the package at pkgPath of a made-up project starts. */
+function packageStarts(
+  t: TestContext,
+  files: Record<string, string>,
+  pkgPath: string,
+  covers: string[],
+) {
+  const prefix = pkgPath === "." ? "" : pkgPath + "/";
+  return deploymentEntryPoints(
+    deploymentCommands(tree(t, files)),
+    pkgPath,
+    Buffer.from(files[prefix + "package.json"] ?? ""),
+    covered(...covers),
+  );
+}
+
+void test("the command and the entrypoint of a service that builds the package's folder start its files", (t) => {
+  const files = {
+    "package.json": `{"name": "svc"}`,
+    "services/api/package.json": `{"name": "api"}`,
+    "compose.yaml":
+      "services:\n  web:\n    build: .\n    command: node server.js\n" +
+      "  api:\n    build:\n      context: ./services/api\n    image: api:1\n" +
+      '    entrypoint: ["node"]\n    command:\n      - main.js\n' +
+      "  db:\n    image: postgres:16\n    command: node server.js\n" +
+      "  other:\n    build: ./elsewhere\n    command: node server.js\n",
+  };
+
+  const root = packageStarts(t, files, ".", ["server.js"]);
+  const api = packageStarts(t, files, "services/api", ["main.js"]);
+
+  assert.deepEqual(root.started, [
+    entry("server.js", "compose.yaml", "node server.js"),
+  ]);
+  assert.deepEqual(api.started, [
+    entry("main.js", "compose.yaml", "node main.js"),
+  ]);
+  assert.deepEqual(root.unresolved, []);
+});
+
+void test("a compose command that does not resolve is named with its file and the line of its key", (t) => {
+  const files = {
+    "package.json": `{"name": "svc"}`,
+    "compose.yaml":
+      "services:\n  web:\n    build: .\n    ports: []\n    command: node gone.js\n",
+  };
+
+  const got = packageStarts(t, files, ".", ["server.js"]);
+
+  assert.deepEqual(got.unresolved, [
+    { source: "compose.yaml", line: 5, command: "node gone.js" },
+  ]);
+});
+
+void test("the file of a compose override that replaces the command is the one that is named", (t) => {
+  const files = {
+    "package.json": `{"name": "svc"}`,
+    "compose.yaml":
+      "services:\n  web:\n    build: .\n    command: node old.js\n",
+    "compose.override.yaml": "services:\n  web:\n    command: node server.js\n",
+  };
+
+  const got = packageStarts(t, files, ".", ["server.js", "old.js"]);
+
+  assert.deepEqual(got.started, [
+    entry("server.js", "compose.override.yaml", "node server.js"),
+  ]);
+});
+
+void test("a Procfile gives its lines to the package that contains it", (t) => {
+  const files = {
+    "package.json": `{"name": "svc"}`,
+    "services/api/package.json": `{"name": "api"}`,
+    Procfile: "web: node server.js\nworker: node gone.js\n",
+    "services/api/Procfile": "web: node main.js\n",
+  };
+
+  const root = packageStarts(t, files, ".", ["server.js"]);
+  const api = packageStarts(t, files, "services/api", ["main.js"]);
+
+  assert.deepEqual(root.started, [
+    entry("server.js", "Procfile", "node server.js"),
+  ]);
+  assert.deepEqual(root.unresolved, [
+    { source: "Procfile", line: 2, command: "node gone.js" },
+  ]);
+  assert.deepEqual(api.started, [
+    entry("main.js", "services/api/Procfile", "node main.js"),
+  ]);
+});
+
+void test("a relative file of a Dockerfile command is tried in the package of the WORKDIR, then in the folder of the Dockerfile", (t) => {
+  const files = {
+    "package.json": `{"name": "svc"}`,
+    "services/api/package.json": `{"name": "api"}`,
+    "services/web/package.json": `{"name": "web", "scripts": {"start": "node worker.js"}}`,
+    "services/api/server.js": "",
+    "services/web/worker.js": "",
+    "server.js": "",
+    Dockerfile:
+      'FROM node:22\nWORKDIR /app/services/api\nCMD ["node", "server.js"]\n',
+    // Two WORKDIR lines make /opt/web/services/web; npm start runs the script of that package.
+    "docker/web.Dockerfile":
+      'FROM node:22\nWORKDIR /opt/web\nWORKDIR services/web\nCMD ["npm", "start"]\n',
+    // No package has a folder that ends the WORKDIR: the Dockerfile's own folder, the root package.
+    "docker/none.Dockerfile":
+      'FROM node:22\nWORKDIR /srv/unknown\nCMD ["node", "server.js"]\n',
+    // The file is not in the package of the WORKDIR, so the folder of the Dockerfile has it.
+    "docker/missing.Dockerfile":
+      'FROM node:22\nWORKDIR /app/services/web\nCMD ["node", "server.js"]\n',
+  };
+
+  const root = packageStarts(t, files, ".", ["server.js"]);
+  const api = packageStarts(t, files, "services/api", ["server.js"]);
+  const web = packageStarts(t, files, "services/web", ["worker.js"]);
+
+  assert.deepEqual(api.started, [
+    entry("server.js", "Dockerfile", "node server.js"),
+  ]);
+  assert.deepEqual(web.started, [
+    entry("worker.js", "docker/web.Dockerfile", "npm start"),
+  ]);
+  assert.deepEqual(
+    root.started.map((s) => s.deploymentFile),
+    ["docker/missing.Dockerfile"],
+    "none.Dockerfile starts the same file; only the first Dockerfile that starts it is named",
+  );
+  assert.deepEqual(root.unresolved, []);
+});

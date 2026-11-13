@@ -405,6 +405,33 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "X14: a version 1 lockfile that nests 9,000 levels deep and holds a 12 MiB string is read for its version alone",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "package-lock.json": `{"lockfileVersion": 1, "padding": "${"a".repeat(12 << 20)}", "dependencies": ${brackets(9000)}}`,
+    },
+    check: (l) => {
+      assert.ok(
+        applicabilityAt(l, "security.integrity", "package")[1].startsWith(
+          "unsupported: package-lock.json: lockfileVersion 1",
+        ),
+      );
+    },
+  },
+  {
+    name: "X14: a lockfile whose version comes after 9,000 levels of nesting lists its Checks as before",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "package-lock.json": `{"dependencies": ${brackets(9000)}, "lockfileVersion": 1}`,
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "security.integrity", "package")[0],
+        "applicable",
+      );
+    },
+  },
+  {
     name: "L1: a package.json of 17 MiB",
     files: {
       "package.json": JSON.stringify({
@@ -1091,6 +1118,60 @@ const runs: readonly RunCase[] = [
         name: "demo",
         scripts: { start: 'node "./a.js' },
       }),
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "a Procfile of 100,000 lines",
+    {
+      "package.json": JSON.stringify({ name: "demo" }),
+      Procfile: "web: node ./gone.js\n".repeat(100_000),
+    },
+    "and 99990 more",
+  ),
+  startCommandCase(
+    "a pm2 file nested 1,000 levels that the start script names",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "pm2-runtime start pm2.json" },
+      }),
+      "pm2.json": `{"apps": [{"script": "./gone.js", "env": ${brackets(1000)}}]}`,
+    },
+    "(package.json:",
+  ),
+  startCommandCase(
+    "a pm2 file of 15,000 apps that each start the pm2 file itself",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "pm2-runtime start pm2.json" },
+      }),
+      "pm2.json": `{"apps": [${Array.from(
+        { length: 15_000 },
+        () => '{"script":"pm2-runtime","args":["start","pm2.json"]}',
+      ).join(",")}]}`,
+    },
+    "No production entry point",
+  ),
+  startCommandCase(
+    "a pm2 file of 100 apps that each start a pm2 file of their own",
+    {
+      "package.json": JSON.stringify({
+        name: "demo",
+        scripts: { start: "pm2-runtime start fan.json" },
+      }),
+      "fan.json": `{"apps": [${Array.from(
+        { length: 100 },
+        (_, i) =>
+          `{"script":"pm2-runtime","args":["start","p${String(i)}.json"]}`,
+      ).join(",")}]}`,
+      ...Object.fromEntries(
+        Array.from({ length: 100 }, (_, i) => [
+          `p${String(i)}.json`,
+          '{"apps": [{"script": "./gone.js"}]}',
+        ]),
+      ),
     },
     "(package.json:",
   ),
