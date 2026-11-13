@@ -22,6 +22,7 @@ import { type Input, type Result, untrusted } from "./input.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { addWarningsEnv, recordSuiteRun } from "./runtime_warnings.ts";
 import { startServices } from "./services.ts";
+import { stoppedByTheTool } from "./test_agreement.ts";
 import { type Judgement, judge } from "./test_agreement.ts";
 import type { SuiteEvents } from "./test_events.ts";
 import { sourceSpecLimitations } from "./test_files_probe.ts";
@@ -177,10 +178,24 @@ export async function launchSuite(
     if (c === null) {
       return { done: failedToRun(res, runErr) };
     }
+    if (coverage !== null && endedFromOutside(c, ev)) {
+      coverage.endedFromOutside = true;
+    }
     return { done: null, c, ev };
   } finally {
     await services.stop();
   }
+}
+
+/**
+ * endedFromOutside says that the test process did not end by itself: the host
+ * stopped it after its grace period, the kernel killed it for its memory, or
+ * a signal ended it before the reporter's end event. Node writes coverage data
+ * only when a process ends by itself. An exit code above 128 after the end
+ * event can be Mocha's own: it exits with the number of failed tests.
+ */
+export function endedFromOutside(c: ContainerResult, ev: SuiteEvents): boolean {
+  return stoppedByTheTool(c) || (c.exitCode > 128 && !ev.ended);
 }
 
 /**

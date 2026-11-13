@@ -30,6 +30,7 @@ export const reasonCodes = [
   "check_could_not_run_on_some_files",
   "container_output_lost",
   "coverage_location_unavailable",
+  "coverage_not_written",
   "dependency_cruiser_failed",
   "docker_error",
   "docker_setup_failed",

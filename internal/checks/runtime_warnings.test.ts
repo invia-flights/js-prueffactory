@@ -99,7 +99,11 @@ test("NODE_OPTIONS get the warning flags after the value from the test command",
     env.NODE_OPTIONS,
     "--require ./setup.js --trace-warnings --trace-deprecation --pending-deprecation",
   );
-  assert.equal(marker.graceMs, 30_000);
+  assert.equal(
+    marker.graceMs,
+    40_000,
+    "the host's stop is the backstop, 10 seconds after the reporter's own 30",
+  );
   assert.notEqual(marker.text, "");
   assert.equal(env.JSPF_END_MARKER, marker.text);
 });
@@ -725,9 +729,38 @@ test("a process that did not exit is one Finding that lists the open resources i
   assert.equal(fs.length, 1, JSON.stringify(fs));
   assert.equal(ruleOf(fs[0] ?? newFinding()), "process-did-not-exit");
   assert.equal(fs[0]?.title, "process did not exit after tests finished");
-  assert.ok(fs[0].message.includes("30 seconds"), fs[0].message);
+  assert.ok(fs[0].message.includes("40 seconds"), fs[0].message);
+  assert.ok(
+    fs[0].message.includes("the tool stopped the container"),
+    fs[0].message,
+  );
   assert.ok(fs[0].message.includes("TCPServerWrap"), fs[0].message);
   assert.equal(fs[0].gate, false);
+});
+
+test("a process that the reporter ended after its 30 seconds is the same Finding, and says who ended it", (t) => {
+  const input = warningInput(t);
+  const ev = parseTestEvents(
+    lines(
+      foundAdd,
+      passedAdd,
+      `{"ev":"end","resources":["Timeout"]}`,
+      `{"ev":"forced_exit","resources":["TCPServerWrap"]}`,
+    ),
+  );
+  assert.equal(ev.forcedExit, true);
+
+  const fs = suiteHealthFindings(input, ev, true);
+
+  assert.equal(fs.length, 1, JSON.stringify(fs));
+  assert.equal(ruleOf(fs[0] ?? newFinding()), "process-did-not-exit");
+  const message = fs[0]?.message ?? "";
+  assert.ok(message.includes("30 seconds"), message);
+  assert.ok(message.includes("the reporter ended the process"), message);
+  assert.ok(
+    message.includes("Open at the end: TCPServerWrap."),
+    `the list of the event that ended the process: ${message}`,
+  );
 });
 
 test("a hung node:test suite names no resources because none are collected", (t) => {
