@@ -19,7 +19,12 @@ import {
   standInRun,
   type StandInRun,
 } from "./standin_run.testutil.ts";
-import { findingsOf, type Full, oneExecution } from "./suites.testutil.ts";
+import {
+  findingsOf,
+  full,
+  type Full,
+  oneExecution,
+} from "./suites.testutil.ts";
 
 const install = "package.install";
 const npmVersion = "11.17.0";
@@ -48,18 +53,11 @@ const probe = { match: { cmd: "mocha-probe.js" }, stdout: mochaProbeAnswer };
 const download = { cmd: "npm ci" };
 const scripts = { cmd: "npm rebuild" };
 
-function report(r: StandInRun): Full {
-  assert.notEqual(r.reportDir, "", `no report folder\n${r.stderr}`);
-  return JSON.parse(
-    readFileSync(join(r.reportDir, "report.json"), "utf8"),
-  ) as Full;
-}
-
 // oneGate asserts that the install has one Gate Finding of the rule and the
 // Run exits 1, and returns the Finding.
 function oneGate(r: StandInRun, rule: string): Full["findings"][number] {
   assert.equal(r.code, 1, r.stderr);
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, install);
   assert.equal(e.status, "completed");
   assert.equal(e.gate, 1);
@@ -88,7 +86,7 @@ for (const [name, fakeCode] of [
       f.message,
     );
     // Not blocked and not an infrastructure error: no reason either.
-    const e = oneExecution(report(r), install);
+    const e = oneExecution(full(r), install);
     assert.equal(e.reason_code, null);
     assert.equal(reasonOf(r, install), "");
     r.docker.assertNothingLeft();
@@ -177,7 +175,7 @@ for (const [name, fakeCode] of [
       containers: [{ match: download, exit: 1, ...sample(name) }],
     });
 
-    const s = report(r);
+    const s = full(r);
     const e = oneExecution(s, install);
     assert.equal(e.status, "infrastructure_error");
     assert.equal(e.reason_code, "registry_unreachable");
@@ -207,7 +205,7 @@ test("a line that looks like npm's code line before the closing block decides no
     ],
   });
 
-  const e = oneExecution(report(r), install);
+  const e = oneExecution(full(r), install);
   assert.equal(e.status, "infrastructure_error");
   assert.equal(e.reason_code, "registry_unreachable");
   assert.ok(reasonOf(r, install).includes("(E503)"), reasonOf(r, install));
@@ -224,7 +222,7 @@ test("a successful lifecycle step whose script prints a fake npm code line is no
   });
 
   assert.equal(r.code, 0, r.stderr);
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, install);
   assert.equal(e.status, "completed");
   assert.equal(e.gate, 0);
@@ -241,7 +239,7 @@ test("an out-of-memory kill of the install wins over the lines of any sample", a
     const r = await standInRun(t, ["test", original, "--only", install], {
       containers: [{ match, exit: 137, oomKilled: true, ...sample(name) }],
     });
-    const s = report(r);
+    const s = full(r);
     const e = oneExecution(s, install);
     assert.equal(e.status, "infrastructure_error", name);
     assert.equal(e.reason_code, "install_out_of_memory", name);
@@ -258,7 +256,7 @@ test("an install output without a closing block of npm keeps its result", async 
     ],
   });
 
-  const e = oneExecution(report(r), install);
+  const e = oneExecution(full(r), install);
   assert.equal(e.status, "tool_error");
   assert.equal(e.reason_code, "npm_failed");
   assert.match(reasonOf(r, install), /no error code/);

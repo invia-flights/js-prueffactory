@@ -41,6 +41,82 @@ test("every recorded stderr of ESLint 8, 9 and 10 has the cause of its case", ()
   }
 });
 
+// Each row is one recorded message and the line of it that the Gate
+// eslint-failed shows (the whole Run is in cli/lint_existing_exit_two.test.ts).
+const shownLines: [version: string, name: string, shown: string][] = [
+  ["9.39.5", "config-syntax-error", "SyntaxError: Unexpected token '}'"],
+  ["10.13.0", "config-syntax-error", "SyntaxError: Unexpected token '}'"],
+  [
+    "8.57.1",
+    "config-syntax-error",
+    "Failed to read JSON file at /work/.eslintrc.json:",
+  ],
+  [
+    "9.39.5",
+    "plugin-not-found",
+    "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'eslint-plugin-acme' imported from /work/eslint.config.js",
+  ],
+  [
+    "10.13.0",
+    "plugin-not-found",
+    "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'eslint-plugin-acme' imported from /work/eslint.config.js",
+  ],
+  [
+    "8.57.1",
+    "plugin-not-found",
+    'ESLint couldn\'t find the plugin "eslint-plugin-acme".',
+  ],
+  [
+    "9.39.5",
+    "shared-config-not-found",
+    "Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@acme/eslint-config' imported from /work/eslint.config.js",
+  ],
+  [
+    "10.13.0",
+    "shared-config-not-found",
+    "Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@acme/eslint-config' imported from /work/eslint.config.js",
+  ],
+  [
+    "8.57.1",
+    "shared-config-not-found",
+    'ESLint couldn\'t find the config "acme" to extend from. Please check that the name of the config is correct.',
+  ],
+  ["9.39.5", "config-fails-validation", 'Error: Key "rules": Key "semi":'],
+  ["10.13.0", "config-fails-validation", 'Error: Key "rules": Key "semi":'],
+  ["8.57.1", "config-fails-validation", "Error: .eslintrc.json:"],
+  ["9.39.5", "config-throws", "Error: config says no"],
+  ["10.13.0", "config-throws", "Error: config says no"],
+  [
+    "9.39.5",
+    "config-requires-missing-file",
+    "Error: Cannot find module './config/settings.json'",
+  ],
+  [
+    "10.13.0",
+    "config-requires-missing-file",
+    "Error: Cannot find module './config/settings.json'",
+  ],
+  [
+    "9.39.5",
+    "no-config",
+    "ESLint couldn't find an eslint.config.(js|mjs|cjs) file.",
+  ],
+];
+
+test("a configuration that cannot be loaded shows ESLint's error line, not its banner or version line", () => {
+  for (const [version, name, shown] of shownLines) {
+    const stderr = samples.find(
+      (s) => s.version === version && s.name === name,
+    )?.stderr;
+    assert.ok(stderr !== undefined, `${version} ${name}: no sample`);
+    assert.deepEqual(
+      classifyESLintExit2(stderr),
+      { cause: "config", line: shown },
+      `${version} ${name}`,
+    );
+  }
+});
+
 test("the first message line is not the banner and not the version line", () => {
   for (const s of samples) {
     const first = messageLines(s.stderr)[0] ?? "";

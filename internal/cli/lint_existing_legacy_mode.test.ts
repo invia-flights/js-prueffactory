@@ -10,15 +10,19 @@
 // ESLINT_USE_FLAT_CONFIG=false in a folder that has only a .eslintrc.json: it
 // exited with 2 and said "ESLint couldn't find an eslint.config.* file."
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { writeTree } from "../checks/checks.testutil.ts";
 import type { ContainerAnswer } from "../testkit/docker.testutil.ts";
+import {
+  artifactTextOf,
+  eslintContainers,
+  recordedESLint,
+} from "./eslint_run.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 import {
   findingsOf,
+  full,
   type Full,
   limitationOf,
   oneExecution,
@@ -28,11 +32,7 @@ const lintExisting = "lint.existing";
 const resultFile = "/jspf-lint/eslint.json";
 const variable = "ESLINT_USE_FLAT_CONFIG=false";
 
-const recorded = (name: string): string =>
-  readFileSync(
-    join(import.meta.dirname, "..", "checks", "testdata", "eslint", name),
-    "utf8",
-  );
+const recorded = recordedESLint;
 
 // The JSON that ESLint writes for one error in src/index.js.
 const eslintResult = JSON.stringify([
@@ -60,19 +60,10 @@ const eslintResult = JSON.stringify([
   },
 ]);
 
-function report(r: StandInRun): Full {
-  assert.notEqual(r.reportDir, "", `no report folder\n${r.stderr}`);
-  return JSON.parse(
-    readFileSync(join(r.reportDir, "report.json"), "utf8"),
-  ) as Full;
-}
-
 function artifactText(r: StandInRun, s: Full, name: string): string {
-  const a = s.artifacts.find(
-    (x) => x.check_id === lintExisting && x.path.endsWith(name),
-  );
-  assert.ok(a, `no artifact ${name}`);
-  return readFileSync(join(r.reportDir, a.path), "utf8");
+  const text = artifactTextOf(r, s, lintExisting, name);
+  assert.notEqual(text, null, `no artifact ${name}`);
+  return text ?? "";
 }
 
 interface Package {
@@ -96,25 +87,6 @@ function project(t: TestContext, p: Package): string {
     "src/index.js": "const unused = 1;\n",
     ...p.files,
   });
-}
-
-/**
- * eslintContainers answer the version query, the ESLint run and the copy of
- * the result file. What the run does is stated by the test.
- */
-function eslintContainers(
-  version: string,
-  run: ContainerAnswer,
-  files: Record<string, string> = {},
-): ContainerAnswer[] {
-  return [
-    {
-      match: { cmd: "node_modules/eslint/package.json" },
-      stdout: version + "\n",
-    },
-    { match: { cmd: "eslint.js --format json" }, ...run },
-    { match: { mount: "/jspf-lint:ro" }, files },
-  ];
 }
 
 /** lintsInLegacyMode is what ESLint 9 answers when it lints with the legacy config. */
@@ -163,7 +135,7 @@ for (const [what, scripts] of scriptForms) {
       }),
     });
 
-    const s = report(r);
+    const s = full(r);
     const e = oneExecution(s, lintExisting);
     assert.equal(e.status, "completed", e.reason ?? "");
     const fs = findingsOf(s, lintExisting);
@@ -209,7 +181,7 @@ test("ESLint 9 with a legacy config and no script that sets the variable keeps t
     }),
   });
 
-  const s = report(r);
+  const s = full(r);
   const fs = findingsOf(s, lintExisting);
   assert.equal(fs.length, 1, JSON.stringify(fs));
   assert.equal(fs[0]?.rule_id, "eslint-legacy-config");
@@ -240,7 +212,7 @@ test("ESLint 9 with a flat config next to a leftover legacy config gets no varia
     ),
   });
 
-  const s = report(r);
+  const s = full(r);
   assert.deepEqual(
     findingsOf(s, lintExisting).map((f) => f.rule_id),
     ["no-unused-vars"],
@@ -263,7 +235,7 @@ test("ESLint 10 with only a legacy config keeps the Gate eslint-legacy-config al
     }),
   });
 
-  const s = report(r);
+  const s = full(r);
   const fs = findingsOf(s, lintExisting);
   assert.equal(fs.length, 1, JSON.stringify(fs));
   assert.equal(fs[0]?.rule_id, "eslint-legacy-config");
@@ -311,7 +283,7 @@ for (const [what, flat, sample, error] of unloadable) {
       }),
     });
 
-    const s = report(r);
+    const s = full(r);
     const fs = findingsOf(s, lintExisting);
     assert.equal(fs.length, 1, JSON.stringify(fs));
     assert.equal(fs[0]?.rule_id, "eslint-failed");
@@ -346,7 +318,7 @@ test("scripts too large to read completely leave the Limitation eslint_legacy_mo
     }),
   });
 
-  const s = report(r);
+  const s = full(r);
   const l = limitationOf(s, notDecided);
   assert.equal(l?.check_id, lintExisting);
   assert.equal(
@@ -371,5 +343,5 @@ test("scripts that the walk reads completely leave no Limitation about the legac
     }),
   });
 
-  assert.equal(limitationOf(report(r), notDecided), undefined);
+  assert.equal(limitationOf(full(r), notDecided), undefined);
 });

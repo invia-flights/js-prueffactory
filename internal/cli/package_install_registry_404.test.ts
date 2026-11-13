@@ -19,7 +19,7 @@ import {
   standInRun,
   type StandInRun,
 } from "./standin_run.testutil.ts";
-import { findingsOf, type Full, oneExecution } from "./suites.testutil.ts";
+import { findingsOf, full, oneExecution } from "./suites.testutil.ts";
 
 const install = "package.install";
 const npmVersion = "11.17.0";
@@ -42,17 +42,10 @@ function sample(name: string): { stderr: string; stdout: string } {
   return { stderr: file("stderr"), stdout: file("stdout") };
 }
 
-function report(r: StandInRun): Full {
-  assert.notEqual(r.reportDir, "", `no report folder\n${r.stderr}`);
-  return JSON.parse(
-    readFileSync(join(r.reportDir, "report.json"), "utf8"),
-  ) as Full;
-}
-
 // assertBlocked asserts that the install is blocked for missing credentials,
 // without a Gate, and that the Run exits 2. It returns the reason.
 function assertBlocked(r: StandInRun): string {
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, install);
   assert.equal(e.status, "blocked", JSON.stringify(e));
   assert.equal(e.reason_code, "missing_registry_credentials");
@@ -67,7 +60,7 @@ function assertBlocked(r: StandInRun): string {
 // assertVersionNotFound asserts the Gate version-not-found and exit code 1.
 function assertVersionNotFound(r: StandInRun): void {
   assert.equal(r.code, 1, r.stderr);
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, install);
   assert.equal(e.status, "completed");
   assert.equal(e.gate, 1);
@@ -208,7 +201,7 @@ test("the Checks that need the install are blocked with the same reason code", a
     `${install},deps.tree`,
   );
 
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, "deps.tree");
   assert.equal(e.status, "blocked");
   assert.equal(e.reason_code, "missing_registry_credentials");

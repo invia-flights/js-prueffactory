@@ -27,7 +27,7 @@ import {
 import {
   artifactOf,
   findingsOf,
-  type Full,
+  full,
   oneExecution,
 } from "./suites.testutil.ts";
 
@@ -43,13 +43,6 @@ const recorded = (name: string): string =>
     ),
     "utf8",
   );
-
-function report(r: StandInRun): Full {
-  assert.notEqual(r.reportDir, "", `no report folder\n${r.stderr}`);
-  return JSON.parse(
-    readFileSync(join(r.reportDir, "report.json"), "utf8"),
-  ) as Full;
-}
 
 /** biomeRun runs lint.existing on a copy of a project against a Biome that prints report. */
 async function biomeRun(
@@ -91,7 +84,7 @@ test("an internal error of Biome and nothing else is no Finding: lint.existing i
 
   const r = await biomeRun(t, "project-biome-current", "2.6.4", stdout);
 
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, lintExisting);
   assert.deepEqual(
     [e.status, e.reason_code, e.gate, findingsOf(s, lintExisting)],
@@ -118,7 +111,7 @@ test("an internal error next to two lint errors gives the two errors as Gates an
 
   const r = await biomeRun(t, "project-biome-current", "2.6.4", stdout);
 
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, lintExisting);
   assert.deepEqual(
     [e.status, e.reason_code, e.gate],
@@ -153,7 +146,7 @@ test("a Biome 2.1 report with an internal error that has no location is read the
     `{"summary":{},"diagnostics":[${crash21}],"command":"lint"}`,
   );
 
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, lintExisting);
   assert.deepEqual(
     [e.status, e.reason_code, findingsOf(s, lintExisting)],
@@ -167,7 +160,7 @@ test("an internal error of an unreadable file, which the diagnostic names, is no
 
   const r = await biomeRun(t, "project-biome-current", "2.6.4", stdout);
 
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, lintExisting);
   assert.deepEqual(
     [e.status, e.reason_code, e.gate],
@@ -201,7 +194,7 @@ for (const [shape, project, version, diagnostic] of [
   test(`Biome's diagnostic about its configuration in the report of Biome ${shape} is still the Gate biome-config-error at the configuration file`, async (t) => {
     const r = await biomeRun(t, project, version, document(diagnostic));
 
-    const s = report(r);
+    const s = full(r);
     const e = oneExecution(s, lintExisting);
     assert.deepEqual(
       findingsOf(s, lintExisting).map((f) => [
