@@ -199,7 +199,7 @@ js-prueffactory targets Node.js backend services that use npm and Mocha or `node
 | Supported | Reported as `unsupported` |
 |---|---|
 | Node 22, 24 and 26 | other Node majors |
-| npm with `package-lock.json` v2 or v3, or `npm-shrinkwrap.json` | pnpm, Yarn, Bun, Deno, npm workspaces |
+| npm with `package-lock.json` v2 or v3, or `npm-shrinkwrap.json` | pnpm, Yarn, Bun, Deno, and every member of an npm, Yarn or pnpm workspace |
 | Mocha 9 to 12, `node:test`, test scripts that chain them with `&&` | Jest, Vitest, other runners, test scripts that are shell commands |
 | plain JavaScript, CommonJS and ESM | packages that need a build step: Babel, a bundler, or `tsc` that emits output |
 | TypeScript files inside a JavaScript package | TypeScript projects and frontends that need a build |
@@ -209,7 +209,7 @@ Also not supported: more than one Node version per package, registry credentials
 
 ### Packages and Node versions
 
-Every `package.json` outside `node_modules`, Test data and Build output is a package with its own install, Context and Suites. Its package manager comes from its lockfiles and its `packageManager` field.
+Every `package.json` outside `node_modules`, Test data and Build output is a package with its own install, Context and Suites. Its package manager comes from its lockfiles and its `packageManager` field. A member of a workspace is `unsupported` and the reason names the workspace's package manager ("member of the Yarn workspace of …"). A package is a member of a pnpm workspace when the `pnpm-workspace.yaml` of an enclosing folder names it in `packages`, or when its `package.json` has a `workspace:` dependency; one of an npm or Yarn workspace when the `workspaces` field of an enclosing package names it. A `pnpm-workspace.yaml` that is not valid YAML or has no list of globs in `packages` names nothing. A package outside the globs, with its own npm lockfile, stays an npm package.
 
 The first source that answers decides a package's Node version:
 
@@ -572,6 +572,7 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 | Size of the project that a Run copies (Snapshot), `node_modules` and `.git` not counted | 4 GiB |
 | Lockfile and `package.json` read on the host | 16 MiB each |
 | YAML or JSON file read to find targets | 16 MiB |
+| `pnpm-workspace.yaml` read to find the members of a pnpm workspace (a package below a larger one gets the Limitation `files_too_large_to_read`) | 1 MiB |
 | Output of one container, per stream (stdout and stderr) | 32 MiB |
 | Nesting of a YAML or JSON file that a Check converts or walks | 1,000 levels |
 | Test event file of a Suite run, read by `tests.existing` and the repeat runs | 256 MiB |

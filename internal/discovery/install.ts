@@ -1,7 +1,7 @@
 import { join as joinPath } from "node:path";
 
 import { clean } from "../gocompat/path.ts";
-import { detect } from "../lockfile/detect.ts";
+import { detect, type Manager } from "../lockfile/detect.ts";
 import { maxProjectFileBytes, regularSize } from "../checks/readcap.ts";
 import {
   lockfileNotRegular,
@@ -12,6 +12,11 @@ import {
 import { type Manifest, parseManifest } from "../lockfile/manifest.ts";
 import type { Package } from "./discovery.ts";
 import type { Steps } from "./steps.ts";
+import {
+  hasWorkspaceDependency,
+  PnpmWorkspaces,
+  tooLargeWorkspaceFile,
+} from "./pnpm_workspace.ts";
 import { readConfig } from "./tsemit.ts";
 
 // readInstallInfo decides how the dependencies of every package get
@@ -65,14 +70,41 @@ export function* readInstallInfo(
     }
     yield;
   }
+  const pnpmWorkspaces = new PnpmWorkspaces(root);
   for (const pkg of pkgs) {
     if (pkg.installUnsupported !== null) continue;
     const ws = workspaceRootOf(pkg, pkgs, manifests);
-    if (ws !== "") {
+    if (ws !== null) {
+      const manager = workspaceManagerName(ws.manager);
       pkg.installUnsupported = {
         code: "workspaces_unsupported",
-        reason: `the package is a member of the npm workspace of ${workspaceName(ws)}, and js-prueffactory does not support npm workspaces`,
+        reason: `the package is a member of the ${manager} workspace of ${workspaceName(ws.path)}, and js-prueffactory does not support ${manager} workspaces`,
       };
+      yield;
+      continue;
+    }
+    const pnpm = pnpmWorkspaces.membership(pkg.path);
+    const m = manifests.get(pkg.path) ?? null;
+    if (pnpm.folder !== "") {
+      pkg.installUnsupported = {
+        code: "workspaces_unsupported",
+        reason: `the package is a member of the pnpm workspace of ${workspaceName(pnpm.folder)}, and js-prueffactory does not support pnpm workspaces`,
+      };
+    } else if (
+      m !== null &&
+      hasWorkspaceDependency(
+        m.dependencies,
+        m.devDependencies,
+        m.optionalDependencies,
+      )
+    ) {
+      pkg.installUnsupported = {
+        code: "workspaces_unsupported",
+        reason:
+          "the package depends on a package of its workspace with `workspace:`, which only a pnpm workspace resolves, and js-prueffactory does not support pnpm workspaces",
+      };
+    } else if (pnpm.skippedTooLarge) {
+      pkg.limitations.push(tooLargeWorkspaceFile);
     }
     yield;
   }
@@ -82,13 +114,29 @@ function workspaceName(rootPath: string): string {
   return rootPath === "." ? "the project root" : rootPath;
 }
 
-// workspaceRootOf returns the path of the package whose `workspaces` field
-// names pkg, or "" when there is none.
+// workspaceManagerName is how a reason names the package manager of a
+// workspace.
+function workspaceManagerName(manager: Manager): string {
+  switch (manager) {
+    case "yarn":
+      return "Yarn";
+    case "bun":
+      return "Bun";
+    case "deno":
+      return "Deno";
+    default:
+      return manager;
+  }
+}
+
+// workspaceRootOf returns the package whose `workspaces` field names pkg, or
+// null when there is none. The manager of that package says whose workspace
+// it is.
 function workspaceRootOf(
   pkg: Package,
   pkgs: readonly Package[],
   manifests: ReadonlyMap<string, Manifest | null>,
-): string {
+): Package | null {
   for (const other of pkgs) {
     const m = manifests.get(other.path) ?? null;
     if (other === pkg || !m?.hasWorkspaces) continue;
@@ -99,7 +147,7 @@ function workspaceRootOf(
     } else if (pkg.path === ".") {
       continue;
     }
-    if (m.isWorkspaceMember(clean(rel))) return other.path;
+    if (m.isWorkspaceMember(clean(rel))) return other;
   }
-  return "";
+  return null;
 }
