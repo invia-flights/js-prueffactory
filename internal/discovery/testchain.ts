@@ -1,18 +1,20 @@
 import { base } from "../gocompat/path.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { quote } from "../resultset/quote.ts";
+import { shownCommand } from "../checks/shown_text.ts";
 import { cut } from "./nodetestargs.ts";
 import {
   assignment,
   CodeTestCommandUnsupported,
   CodeTestRunnerUnsupported,
   isMochaWord,
-  isRunnerWord,
+  isNodeTest,
   isWrapper,
   namedRunners,
   newSuite,
   RunnerMocha,
   RunnerNodeTest,
+  skipWrapperOptions,
   type Suite,
   type TestSetup,
 } from "./testcommand.ts";
@@ -235,6 +237,12 @@ class ChainResolver {
             subject,
           );
           if ("problem" in inner) return inner;
+          // A wrapper in front of the reference wraps the script's runner.
+          for (const s of inner.suites) {
+            s.dropped = [parsed.dropped, s.dropped]
+              .filter((d) => d !== "")
+              .join(" ");
+          }
           appendAll(suites, inner.suites);
           break;
         }
@@ -267,7 +275,12 @@ function nameRepeatedOrigins(suites: Suite[]): void {
 type ParsedStep =
   | { kind: "runner"; suite: Suite; env: Map<string, string> }
   | { kind: "lint" }
-  | { kind: "npm"; npm: string[]; env: Map<string, string> };
+  | {
+      kind: "npm";
+      npm: string[];
+      env: Map<string, string>;
+      dropped: string;
+    };
 
 const lintPrograms = new Set(["eslint", "biome"]);
 
@@ -291,36 +304,54 @@ function parseStep(
       env.set(k, v);
     }
   };
-  take();
-  if (i < words.length && words[i] === "cross-env-shell") {
-    return unsupported(
-      CodeTestCommandUnsupported,
-      "uses cross-env-shell, which needs a shell",
-    );
-  }
-  if (i < words.length && words[i] === "cross-env") {
-    i++;
+  // wrappers are the wrapper words and options that the tool does not run,
+  // in the order they stand.
+  const wrappers: string[] = [];
+  let wrapper = "";
+  // The rules of the start of a step hold again after every wrapper and its
+  // options: assignments, `cross-env`, `npm run`, a linter, another wrapper.
+  for (;;) {
     take();
-  }
-  if (i >= words.length) {
-    return unsupported(CodeTestCommandUnsupported, "holds no command");
-  }
-  if (words[i] === "npm") {
-    return { kind: "npm", npm: words.slice(i + 1), env };
-  }
-  if (lintPrograms.has(base(words[i] ?? ""))) return { kind: "lint" };
-  if (isWrapper(words[i] ?? "")) {
-    let j = i + 1;
-    while (j < words.length && !isRunnerWord(words[j] ?? "")) j++;
-    if (j === words.length) {
+    if (i < words.length && words[i] === "cross-env-shell") {
       return unsupported(
         CodeTestCommandUnsupported,
-        "wraps something other than mocha or node --test",
+        "uses cross-env-shell, which needs a shell",
       );
     }
-    cmd.dropped = words.slice(i, j).join(" ");
-    i = j;
+    if (i < words.length && words[i] === "cross-env") {
+      i++;
+      take();
+    }
+    if (i >= words.length) {
+      return unsupported(
+        CodeTestCommandUnsupported,
+        wrapper === ""
+          ? "holds no command"
+          : `ends after ${wrapper}, with no test runner for it to wrap`,
+      );
+    }
+    if (words[i] === "npm") {
+      return {
+        kind: "npm",
+        npm: words.slice(i + 1),
+        env,
+        dropped: wrappers.join(" "),
+      };
+    }
+    if (lintPrograms.has(base(words[i] ?? ""))) return { kind: "lint" };
+    if (!isWrapper(words[i] ?? "")) break;
+    wrapper = base(words[i] ?? "");
+    const skipped = skipWrapperOptions(wrapper, words, i + 1);
+    if ("unknown" in skipped) {
+      return unsupported(
+        CodeTestCommandUnsupported,
+        `has the option ${quote(shownCommand(skipped.unknown))} after ${wrapper}, which is not one of the options of ${wrapper} that js-prueffactory skips`,
+      );
+    }
+    wrappers.push(words.slice(i, skipped.next).join(" "));
+    i = skipped.next;
   }
+  cmd.dropped = wrappers.join(" ");
 
   const word = words[i] ?? "";
   if (isMochaWord(word)) {
@@ -328,14 +359,28 @@ function parseStep(
     cmd.args = words.slice(i + 1);
   } else if (word === "node") {
     const rest = words.slice(i + 1);
-    if (!rest.includes("--test")) {
+    if (!isNodeTest(rest)) {
       return unsupported(
         CodeTestCommandUnsupported,
-        "runs node without --test, so it is a script of the project and not a test runner",
+        rest.includes("--test")
+          ? `runs a script of the project (node ${quote(shownCommand(rest.find((w) => !w.startsWith("-")) ?? ""))}), and the --test after it is an argument of that script, not of node`
+          : "runs node without --test, so it is a script of the project and not a test runner",
       );
     }
     cmd.runner = RunnerNodeTest;
     cmd.args = rest;
+  } else if (wrapper !== "") {
+    const name = namedRunners.get(base(word));
+    if (name !== undefined) {
+      return unsupported(
+        CodeTestRunnerUnsupported,
+        `runs ${name}, which is not supported`,
+      );
+    }
+    return unsupported(
+      CodeTestCommandUnsupported,
+      `has the word ${quote(shownCommand(word))} after ${wrapper}, which is no option of ${wrapper}, no assignment, no \`cross-env\`, no \`npm run\` and not the test runner`,
+    );
   } else {
     for (const w of words.slice(i)) {
       const name = namedRunners.get(base(w));
