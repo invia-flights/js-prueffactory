@@ -312,6 +312,44 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "G10: a Dockerfile whose ARG values double 40 times and a FROM line of 100,000 variables",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      Dockerfile: [
+        "ARG V0=" + "x".repeat(200),
+        ...Array.from(
+          { length: 40 },
+          (_, i) => `ARG V${String(i + 1)}=\${V${String(i)}}\${V${String(i)}}`,
+        ),
+        "ARG W=" + "y".repeat(500),
+        `FROM node:${"$W".repeat(100_000)}`,
+      ].join("\n"),
+    },
+    check: (l) => {
+      const c = l.contexts.find((x) => x.kind === "package");
+      assert.equal(c?.node?.source, "default");
+      assert.deepEqual(
+        c.limitations.map((x) => x.reason_code),
+        ["node_version_not_understood"],
+      );
+    },
+  },
+  {
+    name: "G10: a Dockerfile of 40,000 ARG lines before a FROM node line",
+    files: {
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      Dockerfile:
+        Array.from(
+          { length: 40_000 },
+          (_, i) => `ARG A${String(i)}=${String(i)}`,
+        ).join("\n") + "\nARG V=22\nFROM node:${V}\n",
+    },
+    check: (l) => {
+      const c = l.contexts.find((x) => x.kind === "package");
+      assert.equal(c?.node?.version, "22");
+    },
+  },
+  {
     name: "N3: a .gitlab-ci.yml with `stages: [.inf, build]`",
     files: {
       "package.json": "{}",
@@ -383,6 +421,35 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "G6: a package.json of 10 MiB with a list nested 5,000,000 levels deep",
+    files: {
+      "package.json": `{"name":"demo","scripts":{"test":"mocha"},"deep":${brackets(5_000_000)}}`,
+    },
+    check: (l) => {
+      // Strict JSON stops at 10,000 levels: the manifest cannot be read, and
+      // nothing was parsed into memory.
+      const c = l.contexts.find((x) => x.kind === "package");
+      assert.ok(c);
+      assert.deepEqual(
+        c.limitations.map((x) => x.reason_code),
+        ["package_json_unreadable"],
+      );
+      assert.ok(c.limitations[0]?.message.includes("not_json"));
+    },
+  },
+  {
+    name: "G6: a package.json with a byte order mark and a list nested 9,000 levels deep",
+    files: {
+      "package.json": `\uFEFF{"name":"demo","scripts":{"test":"mocha"},"deep":${brackets(9_000)}}`,
+    },
+    check: (l) => {
+      const c = l.contexts.find((x) => x.kind === "package");
+      assert.ok(c);
+      assert.deepEqual(c.limitations, []);
+      assert.equal(c.tests?.suites.length, 1);
+    },
+  },
+  {
     name: "G3: a pnpm-workspace.yaml whose packages list is nested 5,000 levels",
     files: {
       "package.json": JSON.stringify({ name: "demo" }),
@@ -440,6 +507,39 @@ const corpus: readonly Hostile[] = [
     folder: "p".repeat(240),
     check: (l) => {
       assert.ok(l.contexts.length >= 1);
+    },
+  },
+  {
+    name: "P12: a Dockerfile of 100 MiB of comments, a binary Dockerfile and a Dockerfile.dockerfile with a single 8 MiB line",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      Dockerfile: "# a comment of the kind that goes on\n".repeat(
+        (100 << 20) / 37,
+      ),
+      Containerfile: "\u0000\u0001FROM scratch\n" + "ÿ".repeat(1 << 20),
+      "app.dockerfile": "ARG " + "a".repeat(8 << 20) + "\nFROM scratch\n",
+    },
+    check: (l) => {
+      // Each file is read in part: the comments never end, the NUL byte
+      // marks a binary file and the line of the third never ends before the
+      // cap. None of the three has a FROM first.
+      assert.equal(
+        applicabilityAt(l, "repository.dockerfile", "project")[0],
+        "not_applicable",
+      );
+    },
+  },
+  {
+    name: "P12: a Dockerfile that is 100 MiB long behind a FROM line stays a target",
+    files: {
+      "package.json": JSON.stringify({ name: "demo" }),
+      Dockerfile: "FROM scratch\n" + "RUN true\n".repeat((100 << 20) / 9),
+    },
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "repository.dockerfile", "project")[0],
+        "applicable",
+      );
     },
   },
   {

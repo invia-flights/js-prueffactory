@@ -179,6 +179,39 @@ function comparable(project: unknown): unknown {
   return withoutNotUnderstoodText(withoutPinnedImages(project));
 }
 
+interface WithTests {
+  packages: { path: string; tests: unknown; usesMocha: boolean }[];
+}
+
+// The Go build read a package.json with a byte order mark as no manifest, so
+// the package "packages/n" of the project below had no test script. Spec 19
+// (G6, ticket 01) changes this on purpose: one reader removes the byte order
+// mark, as npm does, so the package has its Mocha Suite. The test states
+// that answer itself, here and in cli/list_checks_manifest.test.ts, and
+// keeps comparing every other field of the project with the recorded answer.
+const bomProject = "test scripts and mocha configs";
+const bomPackage = "packages/n";
+
+function withoutBOMManifestAnswer(project: unknown, read: boolean): unknown {
+  const p = structuredClone(project) as WithTests;
+  for (const pkg of p.packages) {
+    if (pkg.path !== bomPackage) continue;
+    if (read) {
+      assert.equal(pkg.usesMocha, true);
+      assert.deepEqual(dumpedSuites(pkg.tests), [["scripts.test", "mocha"]]);
+    }
+    pkg.tests = "<stated by the test>";
+    pkg.usesMocha = false;
+  }
+  return p;
+}
+
+function dumpedSuites(t: unknown): unknown {
+  return (t as { suites: { origin: string; runner: string }[] }).suites.map(
+    (s) => [s.origin, s.runner],
+  );
+}
+
 for (const c of oracle.projects) {
   test(`discovery agrees with Go: ${c.name}`, () => {
     let root: string;
@@ -192,10 +225,15 @@ for (const c of oracle.projects) {
     } else {
       root = path.join(repo, c.name);
     }
-    assert.deepEqual(
-      comparable(dumpProject(discover(root))),
-      comparable(c.result),
-    );
+    const got = dumpProject(discover(root));
+    if (c.name === bomProject) {
+      assert.deepEqual(
+        comparable(withoutBOMManifestAnswer(got, true)),
+        comparable(withoutBOMManifestAnswer(c.result, false)),
+      );
+      return;
+    }
+    assert.deepEqual(comparable(got), comparable(c.result));
   });
 }
 

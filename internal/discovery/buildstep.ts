@@ -34,12 +34,12 @@ export function buildStepReason(
     if (signal !== "") {
       return "tsconfig.json next to TypeScript sources, with " + signal;
     }
-    const script = buildScript(root, join(folder, "package.json"));
+    const script = buildScript(root, folder);
     if (script !== "") {
       return `tsconfig.json next to TypeScript sources, and ${script} builds them`;
     }
   }
-  if (hasBabelKey(root, join(folder, "package.json"))) {
+  if (hasBabelKey(root, folder)) {
     return "Babel configuration in package.json";
   }
   return "";

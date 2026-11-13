@@ -5,16 +5,17 @@
 // target index the questions they will ask, file by file, so that the index
 // holds the answers and the Checks only look them up.
 import type { Project } from "../discovery/discovery.ts";
+import { base } from "../gocompat/path.ts";
 import { scanKustomize } from "./kustomize.ts";
-import { candidates, inNodeModules } from "./repo_targets.ts";
+import { candidates, dockerfileName, inNodeModules } from "./repo_targets.ts";
 import { structuredKindOf } from "./structured_parse.ts";
 import { targetIndex } from "./target_index.ts";
 import { Turns } from "./turns.ts";
 
 /**
  * scanTargets reads and analyses every JSON and YAML file outside
- * node_modules and reads the shebang of every file the repository Checks look
- * at. It gives the event loop a turn at least every 50 ms and rejects as a
+ * node_modules, reads the shebang of every file the repository Checks look at
+ * and the first instruction of every file with a Dockerfile name. It gives the event loop a turn at least every 50 ms and rejects as a
  * Docker call does for a signal that has ended ("context canceled" or "context
  * deadline exceeded") as soon as the signal has ended. The index keeps what it
  * found until the Run ends.
@@ -33,7 +34,10 @@ export async function scanTargets(
   }
   for (const f of candidates(p)) {
     await turns.next();
-    index.shebang(f.path);
+    index.interpreter(f.path);
+    if (dockerfileName(base(f.path))) {
+      index.isDockerfile(f.path);
+    }
   }
   await scanKustomize(p, turns);
 }

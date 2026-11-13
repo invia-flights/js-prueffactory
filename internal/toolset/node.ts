@@ -71,6 +71,51 @@ const nodeImages = new Map<string, Image>([
 // first. Node 26 joins on 2026-10-28, when it becomes LTS.
 export const SupportedNodeMajors: readonly number[] = [22, 24, 26];
 
+// NodeNames is the one table of the names that stand for a Node major: the
+// tags `lts`, `current` and `latest` of the Docker image, and the codename of
+// every LTS line. `FROM node:<name>`, `.nvmrc` and `.node-version` read it
+// (`lts/<codename>` and `lts/*` of nvm, and `node` and `stable`, which nvm
+// takes for the current release, name the same entries). A name of a line
+// older than the supported majors is understood and stays unsupported.
+//
+// When a Node release moves `lts`, `current` or `latest`, or a new LTS line
+// gets its codename, the entries move here with the pinned images above
+// (nodenames.test.ts fails for a name that stands for a major the toolset
+// does not pin). Node 26 is the current release and, from 2026-10-28, the
+// newest LTS line; its codename is not in the table until the Node project
+// has published it.
+export const NodeNames: ReadonlyMap<string, number> = new Map([
+  ["lts", 26],
+  ["current", 26],
+  ["latest", 26],
+  ["argon", 4],
+  ["boron", 6],
+  ["carbon", 8],
+  ["dubnium", 10],
+  ["erbium", 12],
+  ["fermium", 14],
+  ["gallium", 16],
+  ["hydrogen", 18],
+  ["iron", 20],
+  ["jod", 22],
+  ["krypton", 24],
+]);
+
+// nodeMajorOfName returns the major a name of NodeNames stands for, in any
+// case, or undefined.
+export function nodeMajorOfName(name: string): number | undefined {
+  return NodeNames.get(name.toLowerCase());
+}
+
+// nodeMajorOfCodename is nodeMajorOfName for the codename of an LTS line only:
+// `lts`, `current` and `latest` are tags and no codenames.
+export function nodeMajorOfCodename(name: string): number | undefined {
+  const n = name.toLowerCase();
+  return n === "lts" || n === "current" || n === "latest"
+    ? undefined
+    : NodeNames.get(n);
+}
+
 for (const [key, img] of nodeImages) {
   record("node/" + key, imageString(img));
 }
