@@ -7,14 +7,17 @@
 // eslint-config-prints has the real configuration that prints; the real ESLint
 // runs on it in lint_existing_result_file.docker.test.ts.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 
+import { artifactTextOf, eslintContainers } from "./eslint_run.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
-import type { ContainerAnswer } from "../testkit/docker.testutil.ts";
-import { findingsOf, type Full, oneExecution } from "./suites.testutil.ts";
+import {
+  findingsOf,
+  full,
+  type Full,
+  oneExecution,
+} from "./suites.testutil.ts";
 
 const lintExisting = "lint.existing";
 
@@ -47,50 +50,21 @@ const eslintResult = JSON.stringify([
 
 const resultFile = "/jspf-lint/eslint.json";
 
-function report(r: StandInRun): Full {
-  assert.notEqual(r.reportDir, "", `no report folder\n${r.stderr}`);
-  return JSON.parse(
-    readFileSync(join(r.reportDir, "report.json"), "utf8"),
-  ) as Full;
-}
-
-/** artifactText is the text of an artifact of the execution, by the end of its path. */
-function artifactText(r: StandInRun, s: Full, name: string): string | null {
-  const a = s.artifacts.find(
-    (x) => x.check_id === lintExisting && x.path.endsWith(name),
-  );
-  return a === undefined
-    ? null
-    : readFileSync(join(r.reportDir, a.path), "utf8");
-}
-
-/** eslintContainers answer the version query, the ESLint run and the copy of the result file. */
-function eslintContainers(
-  run: ContainerAnswer,
-  files: Record<string, string>,
-): ContainerAnswer[] {
-  return [
-    {
-      match: { cmd: "node_modules/eslint/package.json" },
-      stdout: "9.39.5\n",
-    },
-    { match: { cmd: "eslint.js --format json" }, ...run },
-    // The copy of the result file out of the tool's folder.
-    { match: { mount: "/jspf-lint:ro" }, files },
-  ];
-}
+const artifactText = (r: StandInRun, s: Full, name: string): string | null =>
+  artifactTextOf(r, s, lintExisting, name);
 
 test("a line that the ESLint configuration prints on stdout does not hide the results: the error is a Gate, the Run exits 1 and the line is in the command log", async (t) => {
   const original = copyProject(t, "eslint-config-prints");
 
   const r = await standInRun(t, ["test", original, "--only", lintExisting], {
     containers: eslintContainers(
+      "9.39.5",
       { stdout: "loading config\n" },
       { [resultFile]: eslintResult },
     ),
   });
 
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, lintExisting);
   assert.equal(e.status, "completed", e.reason ?? "");
   assert.equal(e.gate, 1);
@@ -113,12 +87,13 @@ test("the lint record in the Report shows the ESLint command with the output opt
 
   const r = await standInRun(t, ["test", original, "--only", lintExisting], {
     containers: eslintContainers(
+      "9.39.5",
       { stdout: "loading config\n" },
       { [resultFile]: eslintResult },
     ),
   });
 
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, lintExisting);
   const command = [
     "node",
@@ -144,7 +119,7 @@ test("the folder of the result file is one the project cannot write through the 
   const original = copyProject(t, "eslint-config-prints");
 
   const r = await standInRun(t, ["test", original, "--only", lintExisting], {
-    containers: eslintContainers({}, { [resultFile]: eslintResult }),
+    containers: eslintContainers("9.39.5", {}, { [resultFile]: eslintResult }),
   });
 
   const run = r.docker
@@ -172,12 +147,13 @@ for (const [what, files, summary] of [
 
     const r = await standInRun(t, ["test", original, "--only", lintExisting], {
       containers: eslintContainers(
+        "9.39.5",
         { stdout: "loading config\n", stderr: "a warning\n" },
         files,
       ),
     });
 
-    const s = report(r);
+    const s = full(r);
     const e = oneExecution(s, lintExisting);
     assert.equal(e.status, "tool_error", e.reason ?? "");
     assert.equal(e.reason_code, "tool_output_unreadable");
@@ -192,3 +168,27 @@ for (const [what, files, summary] of [
     assert.equal(r.code, 2, r.stderr);
   });
 }
+
+test("a copy of the result file that never ends is stopped at the limit readResultFileMs: the result is unreadable, the Run goes on", async (t) => {
+  const original = copyProject(t, "eslint-config-prints");
+  const r = await standInRun(
+    t,
+    ["test", original, "--only", lintExisting],
+    {
+      calls: [{ match: "cp *lintresult-*", hang: true }],
+      containers: eslintContainers(
+        "9.39.5",
+        {},
+        { [resultFile]: eslintResult },
+      ),
+    },
+    { limits: { readResultFileMs: 400 } },
+  );
+
+  const s = full(r);
+  const e = oneExecution(s, lintExisting);
+  assert.equal(e.status, "tool_error", e.reason ?? "");
+  assert.equal(e.reason_code, "tool_output_unreadable");
+  assert.match(e.reason ?? "", /left no result file/);
+  assert.equal(r.code, 2, r.stderr);
+});

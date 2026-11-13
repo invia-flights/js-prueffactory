@@ -47,6 +47,8 @@ export interface Limits {
    * ended (the reserve started), counted the same way.
    */
   readEventsAfterBudgetMs: number;
+  /** readResultFileMs is the limit of the copy of ESLint's result file out of the tool's folder (lint.existing). */
+  readResultFileMs: number;
   /**
    * reporterQuietMs is how long a test reporter waits before it ends the
    * run itself. The Mocha reporter ends a process that is still alive that
@@ -112,6 +114,7 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   readEventsMs: minute,
   readEventsAfterInterruptMs: 10_000,
   readEventsAfterBudgetMs: 20_000,
+  readResultFileMs: minute,
   reporterQuietMs: 30_000,
   exitGraceMs: 40_000,
   hardStopGraceMs: 10_000,

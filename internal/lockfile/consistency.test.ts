@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   check,
   MissingDependency,
+  RangeNotJudged,
   SpecifierChanged,
   SpecifierMismatch,
 } from "./consistency.ts";
@@ -143,7 +144,45 @@ test("a range longer than 256 bytes is a change when the record differs, and not
   const m = manifest(JSON.stringify({ dependencies: { a: long, b: long } }));
   assert.deepEqual(
     check(m, l).map((mm) => [mm.name, mm.kind, mm.lockSpecifier]),
-    [["b", SpecifierChanged, "^1.0.0"]],
+    [
+      ["a", RangeNotJudged, ""],
+      ["b", SpecifierChanged, "^1.0.0"],
+    ],
+  );
+});
+
+test("an alias with a range longer than 256 bytes is unjudged too", () => {
+  const long = Array.from(
+    { length: 60 },
+    (_, i) => `^${String(i + 5)}.0.0`,
+  ).join(" || ");
+  const l = lock(
+    JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        "": { dependencies: { a: `npm:real@${long}` } },
+        "node_modules/a": { name: "real", version: "1.0.0" },
+      },
+    }),
+  );
+  const m = manifest(
+    JSON.stringify({ dependencies: { a: `npm:real@${long}` } }),
+  );
+  assert.deepEqual(
+    check(m, l).map((mm) => [mm.name, mm.kind]),
+    [["a", RangeNotJudged]],
+  );
+});
+
+test("a range of exactly 256 bytes is judged", () => {
+  const range = `${"^3.0.0 || ".repeat(25)}^1.0.0`;
+  assert.equal(Buffer.byteLength(range), 256);
+  const l = lock(
+    '{"lockfileVersion": 3, "packages": {"": {}, "node_modules/a": {"version": "1.0.0"}}}',
+  );
+  assert.deepEqual(
+    check(manifest(JSON.stringify({ dependencies: { a: range } })), l),
+    [],
   );
 });
 

@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Package } from "../discovery/discovery.ts";
@@ -107,15 +108,61 @@ export const flatConfigNames = [
 ];
 
 /**
+ * Folders lists each folder of a project once for a search for configuration
+ * files up the tree. A check of a name with regularSize resolves the real
+ * path of the folder, which costs a step per level of the path: a package 40
+ * folders deep that looks for twelve names in each of its 40 ancestors would
+ * do thousands of resolutions, and a project of hundreds of such packages
+ * seconds of them. The listing says which names are there at all, so
+ * regularSize runs only for those, and its answer (a regular file inside the
+ * project) is still what counts.
+ */
+class Folders {
+  private readonly listed = new Map<string, ReadonlySet<string> | null>();
+
+  private readonly root: string;
+
+  constructor(root: string) {
+    this.root = root;
+  }
+
+  /** has says whether folder d may hold the file name: false only when the listing shows that it is not there. */
+  has(d: string, name: string): boolean {
+    let names = this.listed.get(d);
+    if (names === undefined) {
+      try {
+        names = new Set(readdirSync(join(this.root, d)));
+      } catch {
+        // A folder that cannot be listed is asked name by name, as before.
+        names = null;
+      }
+      this.listed.set(d, names);
+    }
+    return names === null || names.has(name);
+  }
+
+  /** regularFile says whether folder d holds a regular file of the name inside the project. */
+  regularFile(d: string, name: string): boolean {
+    return (
+      this.has(d, name) && regularSize(this.root, join(d, name)) !== undefined
+    );
+  }
+}
+
+/**
  * hasFlatESLintConfig looks for a flat config the way ESLint resolves it: in
  * the package folder, then in each ancestor folder up to the project root.
  * Only regular files count.
  */
-export function hasFlatESLintConfig(root: string, pkg: Package): boolean {
+export function hasFlatESLintConfig(
+  root: string,
+  pkg: Package,
+  folders = new Folders(root),
+): boolean {
   let d = pkg.path;
   for (;;) {
     for (const name of flatConfigNames) {
-      if (regularSize(root, join(d, name)) !== undefined) {
+      if (folders.regularFile(d, name)) {
         return true;
       }
     }
@@ -141,9 +188,9 @@ export const legacyConfigNames = [
 ];
 
 /** legacyConfigIn is the legacy config file of folder d, or "". */
-function legacyConfigIn(root: string, d: string): string {
+function legacyConfigIn(folders: Folders, d: string): string {
   for (const name of legacyConfigNames) {
-    if (regularSize(root, join(d, name)) !== undefined) {
+    if (folders.regularFile(d, name)) {
       return name;
     }
   }
@@ -155,13 +202,13 @@ function legacyConfigIn(root: string, d: string): string {
  * the package, nearest first, up to the project root. Only regular files
  * count. It returns the path relative to the package folder, or "".
  */
-function legacyConfigAbove(root: string, pkg: Package): string {
+function legacyConfigAbove(folders: Folders, pkg: Package): string {
   let d = pkg.path;
   let up = "";
   while (d !== "." && d !== "") {
     d = pathDir(d);
     up += "../";
-    const name = legacyConfigIn(root, d);
+    const name = legacyConfigIn(folders, d);
     if (name !== "") {
       return `${up}${name}`;
     }
@@ -213,9 +260,10 @@ export function lintersOf(root: string, pkg: Package): Linters {
     eslintConfigured: false,
     legacyESLint: "",
   };
-  const flat = hasFlatESLintConfig(root, pkg);
+  const folders = new Folders(root);
+  const flat = hasFlatESLintConfig(root, pkg, folders);
   if (!flat) {
-    l.legacyESLint = legacyConfigIn(root, pkg.path);
+    l.legacyESLint = legacyConfigIn(folders, pkg.path);
   }
   const rel = join(pkg.path, "package.json");
   const size = regularSize(root, rel);
@@ -250,7 +298,7 @@ export function lintersOf(root: string, pkg: Package): Linters {
     ) {
       l.legacyESLint = "package.json";
     } else {
-      l.legacyESLint = legacyConfigAbove(root, pkg);
+      l.legacyESLint = legacyConfigAbove(folders, pkg);
     }
   }
   l.eslintConfigured = l.legacyESLint !== "" || flat;

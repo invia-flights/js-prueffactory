@@ -10,7 +10,12 @@ import { describe, test, type TestContext } from "node:test";
 import { writeTree } from "../checks/checks.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
-import { findingsOf, full, type Finding } from "./suites.testutil.ts";
+import {
+  findingsOf,
+  full,
+  type Finding,
+  type Full,
+} from "./suites.testutil.ts";
 
 const manifestID = "package.manifest";
 
@@ -69,12 +74,19 @@ function project(s: Spec): Record<string, string> {
 async function manifestRun(
   t: TestContext,
   files: Record<string, string>,
-): Promise<{ code: number; findings: Finding[]; stderr: string }> {
+): Promise<{
+  code: number;
+  findings: Finding[];
+  limitations: Full["limitations"];
+  stderr: string;
+}> {
   const dir = writeTree(t, files);
   const r = await standInRun(t, ["test", dir, "--only", manifestID]);
+  const s = full(r);
   return {
     code: r.code,
-    findings: findingsOf(full(r), manifestID),
+    findings: findingsOf(s, manifestID),
+    limitations: s.limitations,
     stderr: r.stderr,
   };
 }
@@ -451,6 +463,46 @@ describe("a range the tool cannot judge is a warning when its record changed (sp
       project({ wanted: long, recorded: long, locked: "1.5.0" }),
     );
     assert.deepEqual(r.findings, [], r.stderr);
+  });
+
+  test("a range longer than 256 bytes that the lockfile records unchanged leaves one Limitation with the count, and no Gate", async (t) => {
+    const files = project({ wanted: long, recorded: long, locked: "1.5.0" });
+    const manifest = JSON.parse(files["package.json"] ?? "{}") as {
+      dependencies: Record<string, string>;
+    };
+    manifest.dependencies.third = long;
+    files["package.json"] = JSON.stringify(manifest);
+    const lock = JSON.parse(files["package-lock.json"] ?? "{}") as {
+      packages: Record<string, { dependencies?: Record<string, string> }>;
+    };
+    const root = lock.packages[""];
+    assert.ok(root?.dependencies);
+    root.dependencies.third = long;
+    lock.packages["node_modules/third"] = {};
+    Object.assign(lock.packages["node_modules/third"], { version: "2.0.0" });
+    files["package-lock.json"] = JSON.stringify(lock);
+
+    const r = await manifestRun(t, files);
+
+    assert.deepEqual(r.findings, [], r.stderr);
+    const l = r.limitations.filter(
+      (x) => x.reason_code === "lockfile_range_not_judged",
+    );
+    assert.equal(l.length, 1, JSON.stringify(r.limitations));
+    assert.equal(l[0]?.check_id, manifestID);
+    assert.equal(
+      l[0].message,
+      "package.json declares 2 dependencies whose range is longer than 256 bytes; the tool did not judge them, so whether the lockfile satisfies them is not decided.",
+    );
+    assert.equal(r.code, 0, r.stderr);
+  });
+
+  test("a range of 256 bytes or less leaves no such Limitation", async (t) => {
+    const r = await manifestRun(
+      t,
+      project({ wanted: "^1.0.0", recorded: "^1.0.0", locked: "1.5.0" }),
+    );
+    assert.deepEqual(r.limitations, [], r.stderr);
   });
 });
 

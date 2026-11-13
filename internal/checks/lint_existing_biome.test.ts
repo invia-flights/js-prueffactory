@@ -16,7 +16,7 @@ import {
   StatusPartial,
   StatusToolError,
 } from "../resultset/types.ts";
-import { biomeFindings, biomeReport } from "./lint_existing_parse.ts";
+import { biomeReport } from "./lint_existing_parse.ts";
 import {
   cr,
   isVersionQuery,
@@ -63,7 +63,7 @@ for (const [version, file] of [
   test(`the JSON report of Biome ${version ?? ""} gives the Findings at their line and column`, (t) => {
     const input = lintTree(t, biomeFiles);
 
-    const findings = biomeFindings(input, recorded(file ?? ""));
+    const findings = biomeReport(input, recorded(file ?? "")).findings;
 
     assert.deepEqual(findings.map(where), sameThreeFindings);
   });
@@ -72,10 +72,10 @@ for (const [version, file] of [
 test("the deprecation notice that Biome 2.6 prints about biome.json is a note without a Gate and no configuration error", (t) => {
   const input = lintTree(t, biomeFiles);
 
-  const findings = biomeFindings(
+  const findings = biomeReport(
     input,
     recorded("2.6.4-report-deprecated-key.json"),
-  );
+  ).findings;
 
   assert.deepEqual(
     findings.map(where).filter((w) => w[1] === "biome.json"),
@@ -122,7 +122,7 @@ test("a configuration diagnostic of the error level in the JSON report is the Ga
     command: "lint",
   });
 
-  const findings = biomeFindings(input, Buffer.from(report));
+  const findings = biomeReport(input, Buffer.from(report)).findings;
 
   assert.deepEqual(
     findings.map((f) => [f.rule_id, f.gate, f.severity, f.locations[0]?.path]),
@@ -559,7 +559,7 @@ test("a diagnostic of Biome 2.4 and later with a path and no start is a Finding 
     ],
   });
 
-  const findings = biomeFindings(input, Buffer.from(report));
+  const findings = biomeReport(input, Buffer.from(report)).findings;
 
   assert.deepEqual(findings.map(where), [
     ["lint/suspicious/noDebugger", "src/index.js", null, null, "error", true],
@@ -572,7 +572,7 @@ test("a diagnostic of Biome without any location is a Finding at the package.jso
     diagnostics: [{ severity: "warning", category: "lint/x", message: "m" }],
   });
 
-  const findings = biomeFindings(input, Buffer.from(report));
+  const findings = biomeReport(input, Buffer.from(report)).findings;
 
   assert.deepEqual(findings.map(where), [
     ["lint/x", "package.json", null, null, "warning", false],
@@ -622,7 +622,7 @@ for (const [what, [document, message]] of Object.entries(malformed)) {
     const input = lintTree(t, biomeFiles);
 
     assert.throws(
-      () => biomeFindings(input, Buffer.from(document)),
+      () => biomeReport(input, Buffer.from(document)).findings,
       (err: unknown) =>
         err instanceof UnreadableOutput &&
         err.message.includes(message) &&

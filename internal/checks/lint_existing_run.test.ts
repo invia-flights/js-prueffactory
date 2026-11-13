@@ -28,7 +28,7 @@ import { impl, packageContext, tree, writeTree } from "./checks.testutil.ts";
 import { eslintMaxFindings } from "./lint_correctness.ts";
 import { Input } from "./input.ts";
 import {
-  biomeFindings,
+  biomeReport,
   biomeLineAndColumn,
   projectESLintFindings,
 } from "./lint_existing_parse.ts";
@@ -108,7 +108,7 @@ function lintInput(t: TestContext): Input {
 test("Biome errors are Gates and warnings are warnings with their positions", (t) => {
   const input = lintInput(t);
 
-  const findings = biomeFindings(input, Buffer.from(projectBiomeJSON));
+  const findings = biomeReport(input, Buffer.from(projectBiomeJSON)).findings;
 
   assert.equal(findings.length, 3);
   const byRule = new Map<string, Finding>();
@@ -167,7 +167,7 @@ test("Biome's byte offsets give lines and characters", () => {
 
 test("Biome output that is not JSON is an error", (t) => {
   assert.throws(
-    () => biomeFindings(lintInput(t), Buffer.from("")),
+    () => biomeReport(lintInput(t), Buffer.from("")).findings,
     /Biome printed no JSON report/,
     "no output at all is no statement that the code is clean",
   );
@@ -297,6 +297,8 @@ test("ESLint output that is not a JSON array is an error", (t) => {
 });
 
 const eslint9 = '{"devDependencies":{"eslint":"^9"}}';
+// What ESLint prints before the message of a failure.
+const eslintBanner = "\nOops! Something went wrong! :(\n\nESLint: 9.39.0\n\n";
 
 test("ESLint runs from node_modules with the project's config and its inline directives", async (t) => {
   const input = lintTree(t, {
@@ -420,6 +422,28 @@ test("a legacy ESLint config with an ESLint that no longer reads it is a project
   }
 });
 
+test("a flat config that prints ESLint's no-config sentence before it throws does not make the leftover legacy config the cause", async (t) => {
+  const input = lintTree(t, {
+    "package.json": '{"devDependencies":{"eslint":"^10"}}',
+    ".eslintrc.json": "{}\n",
+  });
+  withFakeLinters(t, (cmd) =>
+    isVersionQuery(cmd)
+      ? ok("10.13.0\n")
+      : cr({
+          exitCode: 2,
+          stderr: Buffer.from(
+            "ESLint couldn't find an eslint.config.* file.\n\nOops! Something went wrong! :(\n\nESLint: 10.13.0\n\nError: config says no\n    at file:///work/eslint.config.js:1:7\n",
+          ),
+        }),
+  );
+
+  const res = await lint(input);
+
+  assert.equal(res.findings?.length, 1);
+  assert.equal(res.findings[0]?.rule_id, "eslint-failed");
+});
+
 test("ESLint without any configuration is never started and makes no finding", async (t) => {
   const input = lintTree(t, {
     "package.json": '{"devDependencies":{"eslint":"^10"}}',
@@ -470,7 +494,7 @@ test("an ESLint exit of 2 for another reason than a missing configuration stays 
       ? ok("9.39.0\n")
       : cr({
           exitCode: 2,
-          stderr: Buffer.from("Error: Cannot read config file"),
+          stderr: Buffer.from(`${eslintBanner}Error: Cannot read config file`),
         }),
   );
 
@@ -491,7 +515,9 @@ test("an ESLint config that fails to load is a project error with the error as e
       ? ok("9.39.0\n")
       : cr({
           exitCode: 2,
-          stderr: Buffer.from("Error: Cannot find module 'eslint-plugin-x'"),
+          stderr: Buffer.from(
+            `${eslintBanner}Error: Cannot find module 'eslint-plugin-x'`,
+          ),
         }),
   );
 
@@ -733,7 +759,9 @@ test("a linter's own documented error is an answer: when the other linter's outp
       // ESLint's own code for a configuration it cannot load.
       return cr({
         exitCode: 2,
-        stderr: Buffer.from("Error: Cannot find module 'eslint-plugin-x'"),
+        stderr: Buffer.from(
+          `${eslintBanner}Error: Cannot find module 'eslint-plugin-x'`,
+        ),
       });
     }
     return cr({ exitCode: 0, stdout: Buffer.from("not Biome's report") });
@@ -1079,7 +1107,7 @@ test("a linter version with unusual characters is not quoted in a trusted messag
       : cr({
           exitCode: 2,
           stderr: Buffer.from(
-            "ESLint couldn't find an eslint.config.* file.\n",
+            `${eslintBanner}ESLint couldn't find an eslint.config.* file.\n`,
           ),
         }),
   );

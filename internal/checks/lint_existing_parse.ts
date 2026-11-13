@@ -32,6 +32,9 @@ import { requireShape, shape, UnreadableOutput } from "./tool_output.ts";
 /** lintExistingID is defined here so that the parts of the Check need no cycle. */
 export const lintExistingID = "lint.existing";
 
+/** ruleESLintRuleCrashed is the rule of the warning for a rule or parser that threw while ESLint linted a file. */
+const ruleESLintRuleCrashed = "eslint-rule-crashed";
+
 const str: Schema = { kind: "string" };
 const int: Schema = { kind: "int" };
 const bool: Schema = { kind: "bool" };
@@ -444,14 +447,6 @@ export interface BiomeReport {
 }
 
 /**
- * biomeFindings is the Findings of biomeReport, for a caller that does not
- * care whether Biome crashed.
- */
-export function biomeFindings(input: Input, stdout: Uint8Array): Finding[] {
-  return biomeReport(input, stdout).findings;
-}
-
-/**
  * biomeReport reads the stdout of `biome lint --reporter=json`, in either
  * shape. A diagnostic of error level in one of Biome's own configuration
  * categories is the project's configuration error; an error of the internal
@@ -700,10 +695,10 @@ export function eslintCrashWarning(
   return newFinding({
     check_id: lintExistingID,
     context_id: input.context.id,
-    rule_id: "eslint-rule-crashed",
+    rule_id: ruleESLintRuleCrashed,
     fingerprint: newFingerprint(
       lintExistingID,
-      "eslint-rule-crashed",
+      ruleESLintRuleCrashed,
       words.path,
       redactedTitle(input.redactor, `${rule} ${file}`),
     ),

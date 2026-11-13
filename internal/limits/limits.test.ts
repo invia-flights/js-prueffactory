@@ -20,6 +20,8 @@ test("the defaults are the limits the README documents", () => {
   // A test Service has a minute to pass its probe, which runs four times a second.
   assert.equal(limits.serviceReadyMs, 60_000);
   assert.equal(limits.servicePollMs, 250);
+  // The copy of ESLint's result file out of the tool's folder has a minute.
+  assert.equal(limits.readResultFileMs, 60_000);
   // A Run copies at most 4 GiB of the Original, as the README says.
   assert.equal(limits.snapshotMaxBytes, 4 * 1024 * 1024 * 1024);
   // The engine reads the same numbers.

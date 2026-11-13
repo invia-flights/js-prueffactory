@@ -29,7 +29,7 @@ import { eslintHelperDocument, eslintHelperInput } from "./eslint_run.ts";
 import { Input, type Result } from "./input.ts";
 import { interpretLintCorrectness } from "./lint_correctness.ts";
 import {
-  biomeFindings,
+  biomeReport,
   biomeLineAndColumn,
   projectESLintFindings,
 } from "./lint_existing_parse.ts";
@@ -418,6 +418,21 @@ const unreadableSinceGo = new Set([
   "biome 2.5 style output",
 ]);
 
+// Answers that Go recorded for an ESLint exit code 2 whose stderr has no
+// banner ("Oops! Something went wrong! :(" and "ESLint: <version>"), and that
+// the spec 18 review (finding "spoofable classifier") changed on purpose: the
+// message of ESLint is only what follows its last banner, since what a
+// project's configuration prints before it can say anything. Real ESLint 8, 9
+// and 10 print the banner for every exit code 2 (the recorded samples in
+// testdata/eslint). Without one the text is unrecognized, a problem of the
+// tool and no Gate. The recorded files are not edited; these cases assert the
+// new answer instead.
+const noBannerSinceGo = new Set([
+  "eslint legacy beta version",
+  "eslint failed",
+  "eslint config fails to load",
+]);
+
 describe("the project linters' output is read as Go reads it", () => {
   cases.parsing.forEach((c, i) => {
     test(c.name, (t) => {
@@ -433,7 +448,7 @@ describe("the project linters' output is read as Go reads it", () => {
       try {
         findings =
           c.kind === "biome"
-            ? biomeFindings(input, Buffer.from(c.stdout))
+            ? biomeReport(input, Buffer.from(c.stdout)).findings
             : projectESLintFindings(input, Buffer.from(c.stdout));
       } catch (err) {
         error = err as Error;
@@ -544,11 +559,13 @@ test("the exact Node version given to the plugin is Go's", (t) => {
 // configuration prints to stdout cannot hide the result; and since ticket 08
 // (findings L4 and L5) the run passes --no-error-on-unmatched-pattern, so that
 // a pattern without a file is not an exit code 2. This is the one field that
-// changed in the cases of the oracle: the messages of its eslint-failed
-// entries start with ESLint's error line in Go's recording too, because the
-// stderr of those cases has no version line. The oracle file is not edited. The command appears in three
-// places of an answer: the commands the container step was asked to run, the
-// command of the execution and the lint record artifact. withOldESLintCommand
+// changed in the cases of the oracle (the cases whose stderr has no ESLint
+// banner changed their answer too: see noBannerSinceGo). The oracle file is
+// not edited.
+//
+// The command appears in three places of an answer: the commands the container
+// step was asked to run, the command of the execution and the lint record
+// artifact. withOldESLintCommand
 // asserts the new command in each of them, and puts the recorded command in
 // its place, so that everything else of the answer is compared as before.
 const eslintCommand = [
@@ -685,6 +702,14 @@ describe("lint.existing runs the project's linters as Go does", () => {
         assert.deepEqual(
           [res.status, res.reasonCode, res.findings ?? []],
           ["tool_error", "tool_output_unreadable", []],
+          res.reason ?? "",
+        );
+        return;
+      }
+      if (noBannerSinceGo.has(c.name)) {
+        assert.deepEqual(
+          [res.status, res.reasonCode, res.findings ?? []],
+          ["tool_error", "lint_failed_unrecognized", []],
           res.reason ?? "",
         );
         return;

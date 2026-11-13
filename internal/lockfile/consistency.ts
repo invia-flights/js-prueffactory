@@ -10,11 +10,17 @@ import type { Manifest } from "./manifest.ts";
 // "changed" (the manifest's specifier differs from the one the lockfile's root
 // entry records, and the tool cannot tell whether `npm ci` accepts that: a
 // warning).
-export type MismatchKind = "missing" | "specifier" | "changed";
+//
+// A fourth kind is no mismatch: "unjudged" is a dependency whose range is
+// longer than maxRangeBytes and that the lockfile's root entry records
+// unchanged, so the Check has no Finding for it. The caller counts it for a
+// Limitation.
+export type MismatchKind = "missing" | "specifier" | "changed" | "unjudged";
 
 export const MissingDependency: MismatchKind = "missing";
 export const SpecifierMismatch: MismatchKind = "specifier";
 export const SpecifierChanged: MismatchKind = "changed";
+export const RangeNotJudged: MismatchKind = "unjudged";
 
 // Mismatch is one dependency of the manifest that `npm ci` would refuse (a
 // "missing" or "specifier" one) or may refuse (a "changed" one).
@@ -50,8 +56,9 @@ export const maxRangeBytes = 256;
 // the range. A dist-tag is satisfied by any locked version, as npm treats it.
 // A specifier that names a place (a git reference, a URL, a file path) and a
 // range longer than maxRangeBytes cannot be judged: when the root entry's
-// record differs from it, that is a SpecifierChanged. The result is ordered by
-// section and name.
+// record differs from it, that is a SpecifierChanged; a range longer than
+// maxRangeBytes whose record is the same is a RangeNotJudged. The result is
+// ordered by section and name.
 export function check(m: Manifest, l: Lock): Mismatch[] {
   const root = l.packages.get("");
   const out: Mismatch[] = [];
@@ -81,6 +88,7 @@ export function check(m: Manifest, l: Lock): Mismatch[] {
         continue;
       }
       let verdict: Verdict;
+      let range = specifier;
       const alias = parseAlias(specifier);
       if (alias !== null) {
         const lockName = installed.name === "" ? name : installed.name;
@@ -88,6 +96,7 @@ export function check(m: Manifest, l: Lock): Mismatch[] {
           found(SpecifierMismatch, { lockName });
           continue;
         }
+        range = alias.range;
         verdict = judge(alias.range, installed.version);
       } else if (namesAPlace(specifier)) {
         verdict = Unjudged;
@@ -96,10 +105,13 @@ export function check(m: Manifest, l: Lock): Mismatch[] {
       }
       if (verdict === Unsatisfied) {
         found(SpecifierMismatch, { lockVersion: installed.version });
-      } else if (verdict === Unjudged && root !== undefined) {
-        const recorded = rootSpecifier(root, name);
+      } else if (verdict === Unjudged) {
+        const recorded =
+          root === undefined ? specifier : rootSpecifier(root, name);
         if (recorded !== specifier) {
           found(SpecifierChanged, { lockSpecifier: recorded ?? "" });
+        } else if (Buffer.byteLength(range) > maxRangeBytes) {
+          found(RangeNotJudged, {});
         }
       }
     }

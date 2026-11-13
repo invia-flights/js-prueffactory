@@ -35,8 +35,20 @@ export interface JSONFileEntry {
   readonly allows: JSONAllows;
   /** source is the page or the source file of the reader that says so. */
   readonly source: string;
-  /** says is what the source says about comments and trailing commas. */
+  /**
+   * says is what the source says about comments and trailing commas, and only
+   * that. A source that is a branch (main) says "main branch, read 2026-11":
+   * the page may have changed since.
+   */
   readonly says: string;
+  /**
+   * unconfirmed is what the entry allows and the source does not state. The
+   * entry stays (a file that may hold comments is no defect when it holds
+   * them, and the Check gates only for real defects), and a fast test lists
+   * every entry that has one, so that a reader of the table sees what is a
+   * judgement. Absent for an entry whose source states all it allows.
+   */
+  readonly unconfirmed?: string;
   /** covers decides by the project-relative path with "/" separators. */
   readonly covers: (rel: string) => boolean;
 }
@@ -82,7 +94,7 @@ export const jsonFileTable: readonly JSONFileEntry[] = [
     allows: "commentsOnly",
     source:
       "https://github.com/eslint/eslintrc/blob/main/lib/config-array-factory.js",
-    says: "loadJSONConfigFile reads .eslintrc.json as JSON.parse(stripComments(text)); an extensionless .eslintrc goes to loadLegacyConfigFile, yaml.load(stripComments(text)); strip-json-comments leaves trailing commas",
+    says: "main branch, read 2026-11: loadJSONConfigFile reads .eslintrc.json as JSON.parse(stripComments(text)); an extensionless .eslintrc goes to loadLegacyConfigFile, yaml.load(stripComments(text)); strip-json-comments leaves trailing commas",
     covers: named(".eslintrc", ".eslintrc.json"),
   },
   {
@@ -90,7 +102,7 @@ export const jsonFileTable: readonly JSONFileEntry[] = [
     allows: "commentsOnly",
     source:
       "https://biomejs.dev/reference/configuration/ and https://github.com/biomejs/biome/blob/main/crates/biome_service/src/file_handlers/json.rs",
-    says: "the reference says json.parser.allowComments and allowTrailingCommas default to the file type's behaviour and that only biome.jsonc always allows both; the JSON handler forces both on for biome.jsonc alone and the configuration loader of biome.json rejects trailing commas",
+    says: "main branch, read 2026-11: the reference says json.parser.allowComments and allowTrailingCommas default to the file type's behaviour and that only biome.jsonc always allows both; the JSON handler forces both on for biome.jsonc alone and the configuration loader of biome.json rejects trailing commas",
     covers: named("biome.json"),
   },
   {
@@ -98,7 +110,9 @@ export const jsonFileTable: readonly JSONFileEntry[] = [
     allows: "commentsAndTrailingCommas",
     source:
       "https://code.visualstudio.com/docs/languages/json#_json-with-comments",
-    says: "VS Code's JSON with Comments (jsonc) mode accepts // and /* */ comments and trailing commas; Biome forces both on for biome.jsonc, Renovate and Mocha document .jsonc files, and the extension announces comments",
+    says: "VS Code's JSON with Comments (jsonc) mode accepts // and /* */ comments and trailing commas",
+    unconfirmed:
+      "the page is about VS Code: it does not say that the reader of every tool that names a .jsonc file accepts trailing commas (.mocharc.jsonc does not and has an entry of its own)",
     covers: globbed("*.jsonc"),
   },
   {
@@ -106,7 +120,7 @@ export const jsonFileTable: readonly JSONFileEntry[] = [
     allows: "commentsAndTrailingCommas",
     source:
       "https://github.com/microsoft/TypeScript/blob/main/src/compiler/parser.ts (parseJsonText, which readConfigFile uses) and https://typedoc.org/documents/Options.Configuration.html",
-    says: 'TypeScript\'s own JSON reader skips comments and accepts trailing commas; the TypeDoc page states it as "Like tsconfig.json, JSON configuration files are parsed as JSONC, which means that you can safely use trailing commas and comments in your file"',
+    says: 'main branch, read 2026-11: TypeScript\'s own JSON reader skips comments and accepts trailing commas; the TypeDoc page states it as "Like tsconfig.json, JSON configuration files are parsed as JSONC, which means that you can safely use trailing commas and comments in your file"',
     covers: globbed("tsconfig*.json", "jsconfig*.json"),
   },
   {
@@ -114,21 +128,26 @@ export const jsonFileTable: readonly JSONFileEntry[] = [
     allows: "commentsAndTrailingCommas",
     source:
       "https://containers.dev/implementors/spec/ and https://code.visualstudio.com/docs/languages/json#_json-with-comments",
-    says: 'the dev container specification says the metadata is stored "in a JSON with Comments file called devcontainer.json"; the reference tooling reads it with the JSONC parser of VS Code, which accepts trailing commas',
+    says: 'the dev container specification says the metadata is stored "in a JSON with Comments file called devcontainer.json"; the VS Code page says its JSON with Comments mode accepts comments and trailing commas',
+    unconfirmed:
+      'neither page says that the reader of the dev container tooling accepts trailing commas; the entry reads "JSON with Comments" as the mode of the VS Code page',
     covers: named("devcontainer.json", ".devcontainer.json"),
   },
   {
     names: "deno.json",
     allows: "commentsAndTrailingCommas",
     source: "https://docs.deno.com/runtime/fundamentals/configuration/",
-    says: 'Deno reads deno.json and deno.jsonc with the same JSONC parser; the page says "It supports .json and .jsonc extensions, so with deno.jsonc you can add comments and trailing commas"',
+    says: 'the page says "It supports .json and .jsonc extensions, so with deno.jsonc you can add comments and trailing commas"',
+    unconfirmed:
+      "the page states comments and trailing commas for deno.jsonc; it does not say in so many words that deno.json takes them too",
     covers: named("deno.json"),
   },
   {
     names: "turbo.json",
     allows: "commentsAndTrailingCommas",
     source: "https://turborepo.dev/docs/reference/configuration",
-    says: 'Turborepo reads turbo.json and turbo.jsonc as JSON with comments (the page recommends turbo.jsonc "to add comments to your configuration with IDE support" and shows // comments in turbo.json blocks); its parser accepts trailing commas too',
+    says: 'the page recommends turbo.jsonc "to add comments to your configuration with IDE support" and shows // comments in turbo.json blocks',
+    unconfirmed: "the page does not say that trailing commas are accepted",
     covers: named("turbo.json"),
   },
   {
@@ -143,14 +162,16 @@ export const jsonFileTable: readonly JSONFileEntry[] = [
     allows: "commentsAndTrailingCommas",
     source:
       "https://github.com/microsoft/rushstack/blob/main/libraries/node-core-library/src/JsonFile.ts",
-    says: "API Extractor loads its file with JsonFile.load, which calls jju.parse in the json5 mode by default, so comments and trailing commas are accepted",
+    says: "main branch, read 2026-11: API Extractor loads its file with JsonFile.load, which calls jju.parse in the json5 mode by default, so comments and trailing commas are accepted",
     covers: named("api-extractor.json"),
   },
   {
     names: ".swcrc",
     allows: "commentsAndTrailingCommas",
     source: "https://swc.rs/docs/configuration/swcrc",
-    says: "the page's own .swcrc examples hold // comments and trailing commas; swc reads the file with a JSON5-tolerant parser (the page does not state the syntax as a rule)",
+    says: "the page's own .swcrc examples hold // comments and trailing commas",
+    unconfirmed:
+      "the page does not state the syntax of the file as a rule: only its examples show comments and trailing commas",
     covers: named(".swcrc"),
   },
   {
@@ -168,13 +189,23 @@ export const jsonFileTable: readonly JSONFileEntry[] = [
     covers: named("renovate.json", ".renovaterc.json"),
   },
   {
-    names:
-      "every .json file below a .vscode or .devcontainer folder, at any depth",
+    names: "every .json file below a .vscode folder, at any depth",
     allows: "commentsAndTrailingCommas",
     source:
       "https://code.visualstudio.com/docs/languages/json#_json-with-comments",
-    says: '"This mode is used for the VS Code configuration files such as settings.json, tasks.json, or launch.json"; "you can use single line (//) as well as block comments"; "The mode also accepts trailing commas"; the dev container tooling reads the files of .devcontainer the same way',
-    covers: below(".vscode", ".devcontainer"),
+    says: '"This mode is used for the VS Code configuration files such as settings.json, tasks.json, or launch.json"; "you can use single line (//) as well as block comments"; "The mode also accepts trailing commas"',
+    unconfirmed:
+      "the page names settings.json, tasks.json and launch.json; it does not say that every other .json file of the folder is read in that mode",
+    covers: below(".vscode"),
+  },
+  {
+    names: "every .json file below a .devcontainer folder, at any depth",
+    allows: "commentsAndTrailingCommas",
+    source: "https://containers.dev/implementors/spec/",
+    says: 'the dev container specification says the metadata is stored "in a JSON with Comments file called devcontainer.json"',
+    unconfirmed:
+      "the page names devcontainer.json only: that the other .json files of the folder are JSON with Comments, and that they take trailing commas, is the entry's judgement",
+    covers: below(".devcontainer"),
   },
 ];
 

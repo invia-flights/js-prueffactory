@@ -24,7 +24,8 @@ export const legacyModeSetting = `${legacyModeVariable}=false`;
  * package.json whose scripts call each other densely, or whose steps are very
  * long, would otherwise cost work that grows with the number of paths or
  * with the size of every step. A walk that runs out of words ends with "not
- * requested", the same answer as for a script that needs a shell.
+ * requested" and "not decided": the Check says so in a Limitation
+ * (eslint_legacy_mode_not_decided).
  */
 export const maxWalkWords = 100_000;
 
@@ -49,6 +50,16 @@ interface Visit {
   readonly inherited: Inherited;
 }
 
+/** LegacyModeWalk is what the walk of a package's scripts found. */
+export interface LegacyModeWalk {
+  /** a script runs eslint with ESLINT_USE_FLAT_CONFIG=false */
+  readonly requested: boolean;
+  /** false when the budget of words ran out before the walk was done and found nothing */
+  readonly decided: boolean;
+  /** how many words of steps the walk charged (at most maxWalkWords) */
+  readonly words: number;
+}
+
 /**
  * legacyModeRequested says whether a script of the package runs `eslint` with
  * ESLINT_USE_FLAT_CONFIG=false: the variable in front of the command, after
@@ -67,7 +78,7 @@ interface Visit {
  */
 export function legacyModeRequested(
   scripts: ReadonlyMap<string, string>,
-): boolean {
+): LegacyModeWalk {
   const parsed = new Map<string, string[][] | null>();
   const stepsOf = (name: string): string[][] | null => {
     if (!parsed.has(name)) {
@@ -96,13 +107,18 @@ export function legacyModeRequested(
     }
   }
   let budget = maxWalkWords;
+  const walk = (requested: boolean, decided = true): LegacyModeWalk => ({
+    requested,
+    decided,
+    words: maxWalkWords - Math.max(0, budget),
+  });
   for (let depth = 0; depth <= MaxScriptDepth && level.length > 0; depth++) {
     const next: Visit[] = [];
     for (const { name, inherited } of level) {
       for (const words of stepsOf(name) ?? []) {
         budget -= Math.max(1, words.length);
         if (budget < 0) {
-          return false;
+          return walk(false, false);
         }
         const env = new Map<string, string>();
         if (inherited !== undefined) {
@@ -115,7 +131,7 @@ export function legacyModeRequested(
           base(program) === "eslint" &&
           env.get(legacyModeVariable) === "false"
         ) {
-          return true;
+          return walk(true);
         }
         const inner = initCommandOf(words.slice(start));
         if (inner?.kind === "npm-script" && scripts.has(inner.script)) {
@@ -131,5 +147,5 @@ export function legacyModeRequested(
     }
     level = next;
   }
-  return false;
+  return walk(false);
 }

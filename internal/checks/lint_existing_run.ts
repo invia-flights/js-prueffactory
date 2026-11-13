@@ -6,7 +6,7 @@
 import { maxCapture } from "../docker/common.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { withTimeout } from "../gocompat/context.ts";
-import { second } from "../gocompat/time.ts";
+import { millisecond } from "../gocompat/time.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { join } from "../gocompat/path.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
@@ -26,11 +26,12 @@ import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { quote } from "../resultset/quote.ts";
 import { eslintMaxFindings } from "./lint_correctness.ts";
 import {
+  redactedErrorText,
   redactedOneLineTail,
   redactedTitle,
   redactedShorten,
 } from "./cut_redacted.ts";
-import { classifyESLintExit2 } from "./eslint_exit_two.ts";
+import { classifyESLintExit2, messageLines } from "./eslint_exit_two.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -49,6 +50,7 @@ import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import {
+  type LegacyModeWalk,
   legacyModeRequested,
   legacyModeSetting,
   legacyModeVariable,
@@ -227,7 +229,10 @@ async function readResultFile(
   if (docker === null) {
     return null;
   }
-  const r = withTimeout(signal, 60n * second);
+  const r = withTimeout(
+    signal,
+    BigInt(input.limits.readResultFileMs) * millisecond,
+  );
   const chunks: Buffer[] = [];
   const got = { kept: 0, cut: false };
   try {
@@ -624,15 +629,17 @@ const legacyModeOverride = `${legacyModeSetting} was set in the container, becau
  * cannot run and the Gate eslint-legacy-config stays; ESLint 8 reads a legacy
  * config without the variable.
  */
-function asksForLegacyMode(input: Input, l: Linters, version: string): boolean {
+function asksForLegacyMode(
+  input: Input,
+  l: Linters,
+  version: string,
+): LegacyModeWalk | null {
   const pkg = input.context.package;
-  return (
-    pkg !== null &&
-    l.legacyESLint !== "" &&
-    version.split(".")[0] === "9" &&
-    legacyModeRequested(
-      readScripts(input.snapshotDir, join(input.snapshotDir, pkg.path)),
-    )
+  if (pkg === null || l.legacyESLint === "" || version.split(".")[0] !== "9") {
+    return null;
+  }
+  return legacyModeRequested(
+    readScripts(input.snapshotDir, join(input.snapshotDir, pkg.path)),
   );
 }
 
@@ -653,7 +660,8 @@ async function runESLint(
   }
   const version = v.version;
   const cmd = command(t);
-  const legacyMode = asksForLegacyMode(input, l, version);
+  const walk = asksForLegacyMode(input, l, version);
+  const legacyMode = walk?.requested === true;
   let c: LintRun;
   try {
     c = await runLintContainer(
@@ -675,6 +683,16 @@ async function runESLint(
     override: legacyMode ? legacyModeOverride : "",
   };
   const out = outcome({ record });
+  if (walk?.decided === false) {
+    out.limitations.push(
+      newLimitation({
+        reason_code: "eslint_legacy_mode_not_decided",
+        check_id: lintExistingID,
+        message:
+          "The lint scripts of this package are too large to read completely; whether they ask ESLint for its legacy mode is not decided.",
+      }),
+    );
+  }
 
   if (!c.oomKilled && c.exitCode <= 1) {
     const found = readESLintResult(input, outputs, c);
@@ -700,6 +718,27 @@ async function runESLint(
   return out;
 }
 
+/** maxQuotedLineBytes is the most of one line of ESLint's text that a trusted field quotes. */
+const maxQuotedLineBytes = 200;
+
+/**
+ * quotedFirstLine is ": " and the first line of ESLint's message (the first
+ * line that says something when stderr has no banner), redacted, on one line
+ * and cut; "" when stderr says nothing.
+ */
+function quotedFirstLine(input: Input, stderr: string): string {
+  const line =
+    messageLines(stderr)[0] ??
+    stderr
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l !== "") ??
+    "";
+  return line === ""
+    ? ""
+    : `: ${redactedErrorText(input.redactor, line, maxQuotedLineBytes)}`;
+}
+
 /**
  * noFlatConfigFound says whether stderr is ESLint's message for the one case
  * the Gate eslint-legacy-config is made for: ESLint 9 or newer found no flat
@@ -708,7 +747,9 @@ async function runESLint(
  * not tell the two apart.
  */
 function noFlatConfigFound(stderr: string): boolean {
-  return stderr.includes("ESLint couldn't find an eslint.config");
+  return messageLines(stderr).some((line) =>
+    line.startsWith("ESLint couldn't find an eslint.config"),
+  );
 }
 
 /**
@@ -754,7 +795,7 @@ function eslintExitedWithTwo(
           t.name,
           "eslint-failed",
           "ESLint failed with the project's configuration",
-          `ESLint ${shownWord(version, "version")} exited with 2, its code for a configuration or internal error: ${redactedTitle(input.redactor, cause.line)}`,
+          `ESLint ${shownWord(version, "version")} exited with 2, its code for a configuration or internal error: ${redactedErrorText(input.redactor, cause.line, maxQuotedLineBytes)}`,
           stderr,
           "package.json",
         ),
@@ -796,15 +837,16 @@ function eslintExitedWithTwo(
       // Neither a message ESLint prints for a configuration it cannot load nor
       // anything else this tool knows: the project is not blamed, and the
       // output stays for a reader.
-      const failed = brokenRun(
-        input,
-        t.name,
-        "the lint run",
-        c,
-        out.record?.command ?? null,
-      );
-      failed.reasonCode = "lint_failed_unrecognized";
-      failed.reason = `${failed.reason ?? ""} (the tool does not know this message, so it does not blame the project; ESLint's raw output is in "artifacts/${lintExistingID}/${input.context.id}/lint-eslint.stdout.txt" and "lint-eslint.stderr.txt")`;
+      // The reason has fixed words and one capped line of the text; the whole
+      // output is in the artifacts.
+      const failed: Result = {
+        status: StatusToolError,
+        reasonCode: "lint_failed_unrecognized",
+        reason: `${t.name}: the lint run exited with 2${quotedFirstLine(input, stderr)} (the tool does not know this message, so it does not blame the project; ESLint's raw output is in "artifacts/${lintExistingID}/${input.context.id}/lint-eslint.stdout.txt" and "lint-eslint.stderr.txt")`,
+      };
+      if (out.record?.command != null) {
+        failed.command = out.record.command;
+      }
       failed.artifacts = rawOutputArtifacts(
         lintExistingID,
         input.context.id,

@@ -12,12 +12,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { copyProject } from "./realrun.testutil.ts";
-import {
-  reasonOf,
-  standInRun,
-  type StandInRun,
-} from "./standin_run.testutil.ts";
-import { findingsOf, type Full, oneExecution } from "./suites.testutil.ts";
+import { reasonOf, standInRun } from "./standin_run.testutil.ts";
+import { findingsOf, full, oneExecution } from "./suites.testutil.ts";
 
 const install = "package.install";
 const npmVersion = "11.17.0";
@@ -45,13 +41,6 @@ const probe = { match: { cmd: "mocha-probe.js" }, stdout: mochaProbeAnswer };
 const download = { cmd: "npm ci" };
 const scripts = { cmd: "npm rebuild" };
 
-function report(r: StandInRun): Full {
-  assert.notEqual(r.reportDir, "", `no report folder\n${r.stderr}`);
-  return JSON.parse(
-    readFileSync(join(r.reportDir, "report.json"), "utf8"),
-  ) as Full;
-}
-
 for (const [name, dependency, tool] of [
   ["dependency-gyp-no-python", "gypdep", "Python"],
   ["dependency-gyp-no-make", "gypdep", "make"],
@@ -64,7 +53,7 @@ for (const [name, dependency, tool] of [
       containers: [{ match: scripts, exit: 1, ...sample(name) }, probe],
     });
 
-    const s = report(r);
+    const s = full(r);
     const e = oneExecution(s, install);
     assert.equal(e.status, "unsupported");
     assert.equal(e.reason_code, "native_build_tools_missing");
@@ -89,7 +78,7 @@ for (const [name, code] of [
       containers: [{ match: scripts, exit: 1, ...sample(name) }, probe],
     });
 
-    const s = report(r);
+    const s = full(r);
     const e = oneExecution(s, install);
     assert.equal(e.status, "infrastructure_error");
     assert.equal(e.reason_code, "dependency_download_failed");
@@ -116,7 +105,7 @@ test("a dependency's script that fails for a reason of its own stays the Gate, a
   });
 
   assert.equal(r.code, 1, r.stderr);
-  const s = report(r);
+  const s = full(r);
   const e = oneExecution(s, install);
   assert.equal(e.status, "completed");
   assert.equal(e.gate, 1);
@@ -149,7 +138,7 @@ test("a dependency's script that prints a fake npm code line cannot change the c
   // npm's code is 1 and the script's own words stay the script's: this is the
   // Gate, not the infrastructure error that E503 would be.
   assert.equal(r.code, 1, r.stderr);
-  const s = report(r);
+  const s = full(r);
   const f = findingsOf(s, install)[0];
   assert.equal(f?.rule_id, "lifecycle-script-failed");
   assert.match(f.message, /failed with the npm error 1\./);
@@ -173,7 +162,7 @@ test("a project preinstall script that prints the node-gyp message or EAI_AGAIN 
       ],
     });
     assert.equal(r.code, 1, `${line}\n${r.stderr}`);
-    const s = report(r);
+    const s = full(r);
     const f = findingsOf(s, install)[0];
     assert.equal(f?.rule_id, "lifecycle-script-failed", line);
     assert.ok(f.message.includes("The script `preinstall` failed."), line);
@@ -199,7 +188,7 @@ test("a project preinstall script that prints the node-gyp message or EAI_AGAIN 
     ],
   });
   assert.equal(r.code, 1, r.stderr);
-  const f = findingsOf(report(r), install)[0];
+  const f = findingsOf(full(r), install)[0];
   assert.equal(f?.rule_id, "lifecycle-script-failed");
 });
 
@@ -212,7 +201,7 @@ test("the Checks that need the install show the same state and reason as the ins
       { match: scripts, exit: 1, ...sample("dependency-gyp-no-python") },
     ],
   });
-  const s = report(tools);
+  const s = full(tools);
   const e = oneExecution(s, install);
   for (const id of ["deps.tree", "tests.existing"]) {
     const d = oneExecution(s, id);
@@ -231,7 +220,7 @@ test("the Checks that need the install show the same state and reason as the ins
       },
     ],
   });
-  const d = report(download);
+  const d = full(download);
   for (const id of ["deps.tree", "tests.existing"]) {
     const x = oneExecution(d, id);
     assert.equal(x.status, "blocked", id);
