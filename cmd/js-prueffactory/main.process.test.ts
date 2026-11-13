@@ -18,6 +18,7 @@ import { main } from "../../internal/cli/cli.ts";
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
 import { copyProject } from "../../internal/cli/realrun.testutil.ts";
 import { standInEnv } from "../../internal/cli/standin_run.testutil.ts";
+import { assertNoTrustedTextRepair } from "../../internal/testkit/trusted_text.testutil.ts";
 import { LineHook } from "../../internal/cli/realrun.testutil.ts";
 import {
   containerStarted,
@@ -78,6 +79,7 @@ function assertCancelledReport(r: ProgramResult): string {
   const report = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as {
     run: { status: string; exit_code: number };
   };
+  assertNoTrustedTextRepair(report, r.stderr);
   assert.equal(report.run.status, "cancelled");
   assert.equal(report.run.exit_code, 130);
   assert.ok(existsSync(join(dir, "report.md")));

@@ -412,6 +412,58 @@ test("every diagnostic in Source code becomes a warning with its TS code", (t) =
   );
 });
 
+// Spec 21, ticket 15: the message of a Finding is one line of text, whatever
+// the tool printed. The Go build kept the line breaks of a diagnostic and the
+// characters of the Unicode white space in it, so the recorded cases
+// "diagnostics in source" and "html and unicode in messages" are dropped from
+// types-quality-oracle.json and their results are stated here.
+test("a diagnostic with a continuation line is one line in the message of its Finding, and the tool's own text is the Evidence", (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/other.js": "1;\n",
+  });
+  const { diags } = parseTSC(
+    "src/other.js(10,1): error TS2322: Type 'string' is not assignable to type 'number'.\n  Type 'string' is not assignable to type 'number'.\n",
+  );
+
+  const res = interpretTypes(input, diags, [], 1);
+
+  const f = res.findings?.[0];
+  assert.ok(f, JSON.stringify(res));
+  assert.equal(
+    f.message,
+    "tsc reports warning TS2322: Type 'string' is not assignable to type 'number'. Type 'string' is not assignable to type 'number'.",
+  );
+  assert.equal(
+    f.title,
+    "TS2322: Type 'string' is not assignable to type 'number'. Type 'string' is not assignable to type 'number'.",
+  );
+  assert.equal(
+    f.evidence[0]?.text.split("is not assignable").length,
+    3,
+    "both lines of the diagnostic are in the Evidence",
+  );
+});
+
+test("a diagnostic with a line separator and a bidi control character shows both as plain text in the message", (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/b.js": "1;\n",
+  });
+  const { diags } = parseTSC(
+    "src/b.js(1,1): error TS2322: Type '<a>' & \"b\" \u2028 é \u202e is not 'c'.\n",
+  );
+
+  const res = interpretTypes(input, diags, [], 2);
+
+  const f = res.findings?.[0];
+  assert.ok(f, JSON.stringify(res));
+  assert.equal(
+    f.message,
+    `tsc reports warning TS2322: Type '<a>' & "b" é is not 'c'.`,
+  );
+});
+
 test("paths of a diagnostic in a nested package are relative to the project", (t) => {
   const nested = typesInput(
     t,

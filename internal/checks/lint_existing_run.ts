@@ -21,7 +21,7 @@ import {
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { eslintMaxFindings } from "./lint_correctness.ts";
 import {
-  redactedTail,
+  redactedOneLineTail,
   redactedTitle,
   redactedShorten,
 } from "./cut_redacted.ts";
@@ -352,9 +352,9 @@ function brokenRun(
   c: ContainerResult,
   cmd: string[] | null,
 ): Result {
-  let reason = `${tool}: ${what} exited with ${String(c.exitCode)}: ${redactedTail(input.redactor, goString(c.stderr), 800)}`;
+  let reason = `${tool}: ${what} exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 800)}`;
   if (c.oomKilled) {
-    reason = `${tool}: ${what} ran out of memory: ${redactedTail(input.redactor, goString(c.stderr), 800)}`;
+    reason = `${tool}: ${what} ran out of memory: ${redactedOneLineTail(input.redactor, goString(c.stderr), 800)}`;
   }
   const res: Result = {
     status: StatusToolError,

@@ -17,7 +17,7 @@ import { Njsscan } from "../toolset/njsscan.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { type Check, register } from "./check.ts";
 import { cutList } from "./cut_text.ts";
-import { redactedTail } from "./cut_redacted.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result } from "./input.ts";
 import { plural } from "./lint_correctness.ts";
@@ -502,7 +502,7 @@ function toolFailed(
 ): Result {
   res.status = StatusToolError;
   res.reasonCode = "tool_failed";
-  res.reason = `${tool} exited with ${String(exit)}: ${redactedTail(input.redactor, goString(stderr), 400)}`;
+  res.reason = `${tool} exited with ${String(exit)}: ${redactedOneLineTail(input.redactor, goString(stderr), 400)}`;
   return res;
 }
 

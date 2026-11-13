@@ -35,7 +35,11 @@ import { Alpine, Helm, HelmRunner } from "../toolset/helm.ts";
 import { HelmBin, MountPath } from "../toolvolume/toolvolume.ts";
 import * as yaml from "../yamlv3/yaml.ts";
 import { type Check, register } from "./check.ts";
-import { redactedTail, redactedTitle } from "./cut_redacted.ts";
+import {
+  redactedOneLineTail,
+  redactedTail,
+  redactedTitle,
+} from "./cut_redacted.ts";
 import { lookupRender, renderHelmCharts } from "./helm_render.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
@@ -320,7 +324,7 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
     res.tool = toolInfo(HelmRunner, failed.exitCode);
     res.status = StatusToolError;
     res.reasonCode = "tool_failed";
-    res.reason = `helm exited with ${String(failed.exitCode)}: ${redactedTail(input.redactor, failed.stderr, 400)}`;
+    res.reason = `helm exited with ${String(failed.exitCode)}: ${redactedOneLineTail(input.redactor, failed.stderr, 400)}`;
     return res;
   }
   let blocked = 0;
@@ -361,7 +365,7 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
     if (c.exitCode > 1) {
       res.status = StatusToolError;
       res.reasonCode = "tool_failed";
-      res.reason = `helm exited with ${String(c.exitCode)}: ${redactedTail(input.redactor, goString(c.stderr), 400)}`;
+      res.reason = `helm exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 400)}`;
       return undefined;
     }
     return c;

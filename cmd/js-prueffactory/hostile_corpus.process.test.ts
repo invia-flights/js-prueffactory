@@ -24,6 +24,7 @@ import {
 import { standInEnv } from "../../internal/cli/standin_run.testutil.ts";
 import { standInDocker } from "../../internal/testkit/docker.testutil.ts";
 import { startProgram } from "../../internal/testkit/process.testutil.ts";
+import { assertNoTrustedTextRepair } from "../../internal/testkit/trusted_text.testutil.ts";
 import {
   brackets,
   nestedDefaults,
@@ -472,11 +473,11 @@ describe(
         assert.equal(r.code, 0, `exit ${String(r.code)}, stderr ${r.stderr}`);
         const reportDir = r.stdout.trim();
         assert.deepEqual(check(reportDir), []);
-        h.check(
-          JSON.parse(
-            readFileSync(join(reportDir, "report.json"), "utf8"),
-          ) as Parameters<RunCase["check"]>[0],
-        );
+        const report = JSON.parse(
+          readFileSync(join(reportDir, "report.json"), "utf8"),
+        ) as Parameters<RunCase["check"]>[0];
+        assertNoTrustedTextRepair(report, r.stderr);
+        h.check(report);
       });
     }
   },

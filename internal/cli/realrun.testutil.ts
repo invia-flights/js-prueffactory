@@ -20,6 +20,10 @@ import type { TestContext } from "node:test";
 import { compareBytes } from "../gocompat/strings.ts";
 import type { Limits } from "../limits/limits.ts";
 import { validate } from "../schema/schema.ts";
+import {
+  assertNoTrustedTextRepair,
+  type TrustedTextOptOut,
+} from "../testkit/trusted_text.testutil.ts";
 import { main } from "./cli.ts";
 import { tempDir } from "./cli.testutil.ts";
 
@@ -203,6 +207,7 @@ export interface Report {
   }[];
   report_completeness: {
     redaction: { applied: boolean; count: number; reason: string | null };
+    trusted_text_repaired: number;
   };
   benchmark: { status: string };
 }
@@ -214,7 +219,7 @@ export interface Report {
 export async function realRun(
   t: TestContext,
   args: string[],
-  options: {
+  options: TrustedTextOptOut & {
     signal?: AbortSignal;
     onStderrLine?: (line: string) => void;
     /** env replaces variables of the Run's environment. */
@@ -263,6 +268,9 @@ export async function realRun(
       const data = readFileSync(file);
       assert.deepEqual(validate(data), [], "report.json matches its schema");
       r.report = JSON.parse(data.toString()) as Report;
+      if (options.allowTrustedTextRepair === undefined) {
+        assertNoTrustedTextRepair(r.report, r.stderr);
+      }
       reportRunID = r.report.run.id;
     }
   }

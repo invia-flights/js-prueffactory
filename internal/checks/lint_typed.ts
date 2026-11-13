@@ -54,7 +54,7 @@ import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
 import { TestCode } from "../discovery/discovery.ts";
 import { type Check, register } from "./check.ts";
 import { cutList } from "./cut_text.ts";
-import { redactedTail, redactedTitle } from "./cut_redacted.ts";
+import { redactedOneLineTail, redactedTitle } from "./cut_redacted.ts";
 import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
 import {
   eslintMaxFileBytes,
@@ -878,9 +878,9 @@ async function runLintTyped(
   if (container.oomKilled) {
     run.failed =
       "ESLint ran out of memory: " +
-      redactedTail(input.redactor, goString(container.stderr), 400);
+      redactedOneLineTail(input.redactor, goString(container.stderr), 400);
   } else if (container.exitCode < 0 || container.exitCode > 1) {
-    run.failed = `ESLint exited with ${String(container.exitCode)}: ${redactedTail(input.redactor, goString(container.stderr), 800)}`;
+    run.failed = `ESLint exited with ${String(container.exitCode)}: ${redactedOneLineTail(input.redactor, goString(container.stderr), 800)}`;
   } else if (outputCut(container)) {
     // What ESLint printed beyond the limit is not all there.
     run.unreadable = { summary: tooLargeSummary, raw: container };

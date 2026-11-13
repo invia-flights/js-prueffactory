@@ -7,6 +7,8 @@ import { basename, join } from "node:path";
 import type { TestContext } from "node:test";
 
 import type { Limits } from "../limits/limits.ts";
+import { assertNoTrustedTextRepair } from "../testkit/trusted_text.testutil.ts";
+import type { TrustedTextOptOut } from "../testkit/trusted_text.testutil.ts";
 import {
   type Scenario,
   sharedCacheVolume,
@@ -34,7 +36,7 @@ export interface StandInRun {
 }
 
 /** Options of standInRun. */
-export interface StandInRunOptions {
+export interface StandInRunOptions extends TrustedTextOptOut {
   /** docker is a stand-in the test made itself; the scenario is then not used. */
   docker?: StandInDocker;
   signal?: AbortSignal;
@@ -117,6 +119,9 @@ export async function standInRun(
     const file = join(r.reportDir, "report.json");
     if (existsSync(file)) {
       r.report = JSON.parse(readFileSync(file, "utf8")) as Report;
+      if (options.allowTrustedTextRepair === undefined) {
+        assertNoTrustedTextRepair(r.report, r.stderr);
+      }
     }
   }
   return r;

@@ -28,7 +28,7 @@ import {
 } from "./compose_includes.ts";
 import { composeSetFindings, composeSetLabel } from "./compose_results.ts";
 import { type ComposeSet, composeSets } from "./compose_sets.ts";
-import { redactedTail } from "./cut_redacted.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { reasonIncludeNotResolved } from "./gitlab_ci_includes.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
@@ -135,7 +135,7 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
     if (c.exitCode > 1) {
       res.status = StatusToolError;
       res.reasonCode = "tool_failed";
-      res.reason = `docker compose exited with ${String(c.exitCode)}: ${redactedTail(input.redactor, goString(c.stderr), 400)}`;
+      res.reason = `docker compose exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 400)}`;
       return res;
     }
     const found = outputs.read(

@@ -194,6 +194,21 @@ function oneLineOfProjectText(redactor: Redactor, s: string): string {
   );
 }
 
+/**
+ * redactedOneLineTail is the end of a tool's text for a reason: the redacted
+ * text on one line, without control and format characters, at most n bytes of
+ * its end with "..." where the start was cut. A tool's stderr echoes the
+ * project's words and has line breaks, so a reason that quotes it holds this
+ * and not the raw tail (spec 21, ticket 15).
+ */
+export function redactedOneLineTail(
+  redactor: Redactor,
+  s: string,
+  n: number,
+): string {
+  return tail(oneLineOfProjectText(redactor, s), n);
+}
+
 /** maxQuotedTitleBytes is the most a quoted title takes, its delimiters included. */
 export const maxQuotedTitleBytes = 200;
 
