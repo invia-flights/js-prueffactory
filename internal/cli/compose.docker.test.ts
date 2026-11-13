@@ -131,3 +131,49 @@ test("the Benchmark has a compose part that counts invalid sets", async (t) => {
   assert.equal(part?.state, "measured", JSON.stringify(part));
   assert.equal(part.raw_value, 1);
 });
+
+// The tests below were written without a Docker daemon and are not run on the
+// machine that wrote them (spec 19, ticket 24, finding P13). The project
+// `compose-sets` has a base file, an override file and docker-compose.dev.yml,
+// and the last two only add ports to the Service of the base file.
+
+test("an override file that only adds ports is validated with its base file and gives no Finding", async (t) => {
+  const original = copyProject(t, "compose-sets");
+
+  const r = await realRun(t, ["test", original, "--only", id]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = fullReport(r);
+  assert.equal(executionOf(s, id).status, "completed");
+  assert.deepEqual(findingsOf(s, id), []);
+});
+
+test("a real error in the override file is reported in the override file", async (t) => {
+  const original = copyProject(t, "compose-sets");
+  writeFileSync(
+    join(original, "docker-compose.override.yml"),
+    'services:\n  web:\n    prots:\n      - "8080:80"\n',
+  );
+
+  const r = await realRun(t, ["test", original, "--only", id]);
+
+  const found = ruleFindings(fullReport(r), "compose.invalid");
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0]?.gate, false);
+  assert.equal(found[0].locations[0]?.path, "docker-compose.override.yml");
+});
+
+test("docker-compose.dev.yml that only adds ports is validated with the base file below it, and alone when there is no base file", async (t) => {
+  const original = copyProject(t, "compose-sets");
+  rmSync(join(original, "docker-compose.override.yml"));
+
+  let r = await realRun(t, ["test", original, "--only", id]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(findingsOf(fullReport(r), id), []);
+
+  rmSync(join(original, "docker-compose.yml"));
+  r = await realRun(t, ["test", original, "--only", id]);
+  const found = ruleFindings(fullReport(r), "compose.invalid");
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0]?.locations[0]?.path, "docker-compose.dev.yml");
+});
