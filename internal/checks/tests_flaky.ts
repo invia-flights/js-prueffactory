@@ -2,7 +2,7 @@
 // times after the shared first run, and the tests whose outcome differs
 // between the runs are reported.
 import { RunnerNodeTest } from "../discovery/discovery.ts";
-import { durationString } from "../gocompat/time.ts";
+import { type Duration, durationString } from "../gocompat/time.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import { quote } from "../resultset/quote.ts";
@@ -16,7 +16,9 @@ import {
   SeverityNote,
   SeverityWarning,
   StatusCompleted,
+  StatusInfrastructureError,
   StatusPartial,
+  StatusToolError,
   StatusUnsupported,
   TestFailed,
   TestNeverRun,
@@ -57,8 +59,8 @@ import {
   currentRepeatRunTimeout,
   type FlakyTests,
   flakyTestsSharedKey,
+  leftOutCause,
   type Observation,
-  ranToTheEnd,
   RepeatBudget,
   RepeatCancelled,
   type RepeatEnd,
@@ -93,9 +95,10 @@ export const maxRunNotes = 50;
  * testsFlaky runs every suite of a package two more times after the shared
  * first run (see sharedSuite) and reports the tests whose outcome differs
  * between the runs, and the tests that only passed after Mocha's own
- * retries. The repeat runs are made like the first run, in the same Working
- * copy, one after another, each with fresh Services on a network of its own
- * (see runRepeat).
+ * retries. The repeat runs are made like the first run, with its command,
+ * wrapper (c8 included, without the report step) and flags, in the same
+ * Working copy, one after another, each with fresh Services on a network of
+ * its own (see runRepeat).
  *
  * A test is identified by its file and full title. It is flaky when its
  * final outcome is passed in one run and failed, or never run because a hook
@@ -104,8 +107,11 @@ export const maxRunNotes = 50;
  * test is a warning Finding without a Gate: a test that fails in every run
  * is a failed test, which tests.existing reports.
  *
- * When a repeat run times out or the Budget ends, the comparisons that
- * finished are reported and the execution is partial.
+ * Only a run that counts is compared (see leftOutCause): a run that ran out
+ * of memory, whose process died or that ran into its time limit is left out,
+ * and the execution is partial with repeat_run_incomplete. When the Budget
+ * ends, the comparisons that finished are reported and the execution is
+ * partial.
  */
 export const testsFlaky: Check = {
   applicability(_p, c) {
@@ -176,7 +182,15 @@ export const testsFlaky: Check = {
       }
       const bound = input.forSuite(i);
       const sr = new SuiteRuns(bound, bound.suite()?.origin ?? "");
-      sr.add(1, p, pEvents, true);
+      const limit = currentRepeatRunTimeout(bound);
+      // The first run counts by the same rule as a Repeat run. When it does
+      // not, it is left out of the comparison and the Check says so.
+      const c1 = repeatProblem(sr.name, 1, p, pEvents, RepeatDone, limit);
+      if (c1?.code === "repeat_run_incomplete") {
+        cut ??= c1;
+      } else {
+        sr.add(1, p, pEvents, true);
+      }
       suites.push(sr);
       const own: Result[] = [];
       let stop = false;
@@ -185,6 +199,7 @@ export const testsFlaky: Check = {
           checkID: testsFlakyID,
           number: n,
           nodeOptions: "",
+          underCoverage: p.coverage?.unavailable === "",
         });
         own.push(res);
         appendAll((out.artifacts ??= []), res.artifacts ?? []);
@@ -197,10 +212,10 @@ export const testsFlaky: Check = {
           }
         }
         const ev = res.suite?.events ?? null;
-        if (ev?.started === true) {
+        const c = repeatProblem(sr.name, n, res, ev, end, limit);
+        if (ev?.started === true && c?.code !== "repeat_run_incomplete") {
           sr.add(n, res, ev, end === RepeatDone);
         }
-        const c = repeatProblem(sr.name, n, res, ev, end);
         if (c !== null && cut === null) {
           cut = c;
         }
@@ -298,8 +313,12 @@ export interface RepeatCut {
 }
 
 /**
- * repeatProblem says what was wrong with a repeat run, or returns null for a
- * run that went as it should.
+ * repeatProblem says what was wrong with a run of a suite, or returns null
+ * for a run that counts. A run that did not reach its end, or whose end the
+ * agreement rule does not call completed, is left out of every comparison
+ * (see leftOutCause) and makes the Check partial with repeat_run_incomplete,
+ * whose reason names the Suite, the run and the cause: out of memory, the
+ * process died or the time limit. limit is the time limit of a run.
  */
 export function repeatProblem(
   suite: string,
@@ -307,15 +326,17 @@ export function repeatProblem(
   res: Result,
   ev: SuiteEvents | null,
   end: RepeatEnd,
+  limit: Duration,
 ): RepeatCut | null {
   const which = `Run ${String(n)} of the suite ${quote(suite)}`;
+  const leftOut = (cause: string): RepeatCut => ({
+    code: "repeat_run_incomplete",
+    reason: `${which} is left out: ${cause}. No outcome of it is compared, so the result rests on fewer runs.`,
+    end,
+  });
   switch (end) {
     case RepeatTimedOut:
-      return {
-        code: "repeat_run_timed_out",
-        reason: `${which} ran into its time limit of ${durationString(currentRepeatRunTimeout())}. The comparisons that finished are reported.`,
-        end,
-      };
+      return leftOut(`it ran into its time limit of ${durationString(limit)}`);
     case RepeatBudget:
       return {
         code: "budget_exhausted",
@@ -343,14 +364,18 @@ export function repeatProblem(
       end,
     };
   }
-  if (!ranToTheEnd(res, ev)) {
+  if (
+    !ev.ended &&
+    (res.status === StatusInfrastructureError || res.status === StatusToolError)
+  ) {
     return {
       code: "repeat_run_failed",
       reason: `${which} did not finish: ${res.reason ?? ""}`,
       end,
     };
   }
-  return null;
+  const cause = leftOutCause(res, ev, end, limit);
+  return cause === null ? null : leftOut(cause);
 }
 
 // --- comparing the runs of one suite ---

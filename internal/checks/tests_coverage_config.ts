@@ -29,6 +29,12 @@ export const coverageDir = coverageMount + "/report";
  * that suite alone, which nobody reads.
  */
 export const suiteReportDir = coverageMount + "/suite-report";
+/**
+ * repeatCoverageDir is where the c8 that wraps a Repeat run of tests.flaky
+ * writes, in the container's own file system: the raw coverage of a Repeat
+ * run is read by nobody and goes away with the container.
+ */
+export const repeatCoverageDir = "/tmp/jspf-repeat-coverage";
 
 export const coverageSummaryFile = coverageDir + "/coverage-summary.json";
 export const coverageFilesFile = coverageDir + "/coverage-final.json";
@@ -56,7 +62,7 @@ export function wrapWithC8(cmd: readonly string[]): string[] {
  * in a config file, so no path ever becomes a command line option.
  */
 export function coverageConfig(proj: Project, pkg: Package): Buffer {
-  return c8Config(proj, pkg, true);
+  return c8Config(proj, pkg, "report");
 }
 
 /**
@@ -66,8 +72,22 @@ export function coverageConfig(proj: Project, pkg: Package): Buffer {
  * suite did not load, because the report does that once for all suites.
  */
 export function suiteCoverageConfig(proj: Project, pkg: Package): Buffer {
-  return c8Config(proj, pkg, false);
+  return c8Config(proj, pkg, "suite");
 }
+
+/**
+ * repeatCoverageConfig is the config of the c8 that wraps a Repeat run of a
+ * suite. It is the config of the first run's c8, so that the run has the same
+ * wrapper, but it writes into the container's own file system and not into
+ * the volume of the raw coverage: no coverage report is built from it, and the
+ * Coverage of the package is the first run's alone.
+ */
+export function repeatCoverageConfig(proj: Project, pkg: Package): Buffer {
+  return c8Config(proj, pkg, "repeat");
+}
+
+/** C8Use says which c8 the config is for. */
+type C8Use = "report" | "suite" | "repeat";
 
 interface C8Doc {
   all: boolean;
@@ -90,7 +110,8 @@ const c8DocShape = object<C8Doc>([
   ["tempDirectory", string],
 ]);
 
-function c8Config(proj: Project, pkg: Package, report: boolean): Buffer {
+function c8Config(proj: Project, pkg: Package, use: C8Use): Buffer {
+  const report = use === "report";
   const exclude: string[] = [];
   const seen = new Set<string>();
   const add = (p: string): void => {
@@ -127,9 +148,14 @@ function c8Config(proj: Project, pkg: Package, report: boolean): Buffer {
     clean: false,
     exclude,
     reporter: report ? ["json-summary", "json"] : ["json-summary"],
-    reportsDir: report ? coverageDir : suiteReportDir,
+    reportsDir:
+      use === "report"
+        ? coverageDir
+        : use === "suite"
+          ? suiteReportDir
+          : repeatCoverageDir + "/report",
     src: [workPath(pkg)],
-    tempDirectory: coverageTmp,
+    tempDirectory: use === "repeat" ? repeatCoverageDir + "/tmp" : coverageTmp,
   };
   return Buffer.from(marshal(doc, c8DocShape));
 }
