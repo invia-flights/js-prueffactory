@@ -21,7 +21,11 @@
 //
 // A marked suite gets a Limitation per Service, its failed tests and hooks
 // are no Gates and carry a note, and tests.existing is partial, so that the
-// Benchmark does not measure the Pass rate (see runSuites). The Findings of
+// Benchmark does not measure the Pass rate (see runSuites). That is so only
+// for a suite in which a test or a hook failed: the mark exists to excuse
+// failures the Run caused, and a suite in which nothing failed has nothing to
+// excuse, so it stays completed, keeps its Limitation (which says that
+// nothing failed) and has its Pass rate (see suiteFailed). The Findings of
 // runtime.warnings, runtime.unhandled-rejections and tests.flaky from a
 // marked suite carry the note too and are suspected (see
 // noteServicesNotStarted).
@@ -211,6 +215,20 @@ const codeDefect =
   /\b(?:SyntaxError|ReferenceError|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND|ERR_REQUIRE_ESM|ERR_UNKNOWN_FILE_EXTENSION)\b|Cannot find (?:module|package)/;
 
 /**
+ * suiteFailed says whether a test, a hook, a file load or the run itself of a
+ * suite failed: the failures a mark may excuse. A suite without one is green,
+ * and a Service that was not started excuses nothing in it. The Findings are
+ * what a reader sees, and the Inventory's failed counts cover a Finding that
+ * a cap left out.
+ */
+export function suiteFailed(res: Result): boolean {
+  if ((res.findings ?? []).some((f) => isTestFailure(f) || isStopFailure(f))) {
+    return true;
+  }
+  return (res.inventory?.tests ?? []).some((t) => t.failed > 0);
+}
+
+/**
  * serviceMarks is every way the suite of the Result may need a Service that
  * was not started, one mark per Service: the static ones first, then the
  * runtime ones for the Services not already marked, then one mark per Init
@@ -352,15 +370,12 @@ export function markServicesNotStarted(
     f.message += " " + note;
     appendAll(f.limitations, reasonCodesOf(needs));
   }
+  const effect = suiteFailed(res)
+    ? "Its failed tests and hooks are not Gates and carry a note, and tests.existing is partial, so the Benchmark does not measure the Pass rate."
+    : "No test or hook of the suite failed, so there is nothing for the mark to excuse: tests.existing is completed and the Benchmark measures the Pass rate.";
   for (const m of marks) {
     (res.limitations ??= []).push(
-      serviceLimitation(
-        input,
-        testsExistingID,
-        m,
-        "",
-        "Its failed tests and hooks are not Gates and carry a note, and tests.existing is partial, so the Benchmark does not measure the Pass rate.",
-      ),
+      serviceLimitation(input, testsExistingID, m, "", effect),
     );
   }
   return needs;
@@ -526,9 +541,10 @@ export function noteServicesNotStarted(
 }
 
 /**
- * serviceNotStartedStatus makes tests.existing partial when a suite may need
- * a Service that was not started, unless the package's run already ended in
- * another way that says more.
+ * serviceNotStartedStatus makes tests.existing partial when a suite in which
+ * a test or a hook failed may need a Service that was not started, unless the
+ * package's run already ended in another way that says more. bySuite holds
+ * only such suites: a marked suite in which nothing failed does not count.
  */
 export function serviceNotStartedStatus(
   res: Result,

@@ -41,6 +41,11 @@ test("a suite that needs a Service the Run did not start is marked and not blame
   assert.equal(e.status, "partial");
   assert.equal(e.gate, 0);
   assert.equal(e.reason_code, "service_not_started");
+  // Only the integration Suite failed, so only it makes the Check partial: the
+  // unit Suite is marked too, but nothing failed in it (spec
+  // honest-test-results, ticket 16).
+  assert.ok(e.reason?.includes("test:integration"), String(e.reason));
+  assert.ok(!(e.reason ?? "").includes("test:unit"), e.reason ?? "");
 
   // The suites ran: the unit test passed, the integration test failed.
   assert.equal(s.summary.test_cases.passed, 1);
