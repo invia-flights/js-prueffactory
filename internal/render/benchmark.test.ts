@@ -14,6 +14,7 @@ import {
   type Set,
   StatusInfrastructureError,
   StatusPartial,
+  StatusTimedOut,
   StatusUnsupported,
 } from "../resultset/types.ts";
 import { validate as validateRules } from "../resultset/validate.ts";
@@ -257,6 +258,92 @@ test("the Markdown names --fast when it is why there is no single score", () => 
   );
   assert.ok(!fastButMeasured.includes("no single score"), fastButMeasured);
   assert.ok(!fastButMeasured.includes("--fast"), fastButMeasured);
+});
+
+// Spec 20, S1: a Check of Code correctness that did not complete takes the
+// single score away, and the sentence under "Score: none" names every unknown
+// part with its area and reason code. The text is built from the Benchmark
+// section: it holds no area name, part or threshold of its own.
+describe("the sentence under Score: none names the unknown parts", () => {
+  test("one part of Code correctness left out by --exclude", () => {
+    const s = benchmarkSet((p) => {
+      p.deselect("lint.correctness");
+    });
+    const got = benchmarkSection(s);
+    assertIncludesAll(got, ["**Score: none**", "no single score"]);
+    assert.ok(!got.includes("80%"), got);
+    assert.ok(!got.includes("less than"), got);
+    assert.ok(
+      got.includes("- Code correctness, Correctness lint: `deselected`"),
+      got,
+    );
+    assert.ok(!got.includes("`--fast`"), got);
+  });
+
+  test("every unknown part is named, each with its own area and reason code", () => {
+    const s = benchmarkSet((p) => {
+      p.status(
+        "tests.existing",
+        StatusUnsupported,
+        "test_runner_not_implemented",
+      );
+      p.status("lint.correctness", StatusTimedOut, "timed_out");
+      p.status("deps.engines", StatusPartial, "files_not_parsed");
+    });
+    const lines = benchmarkSection(s)
+      .split("### Areas")[0]
+      ?.split("\n")
+      .filter((l) => l.startsWith("- "));
+    assert.deepEqual(lines, [
+      "- Tests, Pass rate: `unsupported: test_runner_not_implemented`",
+      "- Code correctness, Correctness lint: `timed_out: timed_out`",
+      "- Code correctness, Node compatibility: `partial: files_not_parsed`",
+    ]);
+  });
+
+  test("--fast that left out a Code correctness Check is named as the reason", () => {
+    const s = benchmarkSet((p) => {
+      p.deselectByFast("lint.correctness");
+    });
+    assertIncludesAll(benchmarkSection(s), [
+      "**Score: none**",
+      "- Code correctness, Correctness lint: `deselected by --fast`",
+      "`--fast` is the reason",
+    ]);
+  });
+
+  test("a reason with Markdown in it cannot break the list", () => {
+    const s = benchmarkSet((p) => {
+      p.deselect("lint.correctness");
+    });
+    const part = s.benchmark.areas
+      .flatMap((a) => a.parts)
+      .find((p) => p.id === "correctness_lint");
+    assert.ok(part);
+    part.reason = "x|y <script>alert(1)</script>\n# not a heading";
+    const got = benchmarkSection(s);
+    assert.ok(
+      got.includes(
+        "\n- Code correctness, Correctness lint: `x|y <script>alert(1)</script> # not a heading`\n",
+      ),
+      got,
+    );
+    assert.ok(!got.includes("\n# not a heading"), got);
+  });
+
+  test("a section without a score and without an unknown part says why in one sentence", () => {
+    // Not a Report the scorer writes; the renderer must still not end a
+    // sentence with a colon and an empty list.
+    const s = benchmarkSet(null);
+    s.benchmark.score = null;
+    s.benchmark.verdict = "incomplete";
+    const got = benchmarkSection(s);
+    assertIncludesAll(got, [
+      "**Score: none**",
+      "There is no single score: no area has a part that applies to this project.",
+    ]);
+    assert.ok(!got.includes("these parts are unknown"), got);
+  });
 });
 
 // Go: TestAGateSetsTheVerdictToFailAndTheMarkdownListsIt.

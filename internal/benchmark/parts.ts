@@ -179,13 +179,14 @@ export function measurePassRate(input: PartInput): Measurement {
 
 /**
  * measureManifest scores the worst package: broken or inconsistent is 0, a
- * missing lockfile is 50, otherwise 100.
+ * missing lockfile is 50, otherwise 100. A Finding of severity error is a
+ * broken or inconsistent package; the part does not read `gate`.
  */
 export function measureManifest(input: PartInput): Measurement {
   let broken = 0;
   let missing = 0;
   for (const f of input.findings) {
-    if (f.gate) {
+    if (isError(f)) {
       broken++;
     } else if (ruleOf(f) === ruleLockfileMissing) {
       missing++;
@@ -200,9 +201,12 @@ export function measureManifest(input: PartInput): Measurement {
   return measurement({ score: 100 });
 }
 
-/** measureInstall scores 0 when an install failed because of the project. */
+/**
+ * measureInstall scores 0 when an install failed because of the project: the
+ * errors of package.install. The part does not read `gate`.
+ */
 export function measureInstall(input: PartInput): Measurement {
-  const failures = input.findings.filter((f) => f.gate).length;
+  const failures = input.findings.filter(isError).length;
   if (failures > 0) {
     return measurement({ raw: failures, score: 0 });
   }

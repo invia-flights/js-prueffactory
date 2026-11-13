@@ -210,12 +210,94 @@ describe("the validator catches a score that disagrees with its Verdict, with th
         problems.join("\n").includes(want),
         `problems ${JSON.stringify(problems)} lack ${want}`,
       );
+      // The Go build had no rule that a score lies inside its range
+      // (spec 20, S1). A mutation that moves the score or the range out of
+      // line gets that message now; the rest of the messages are the Go
+      // build's. The new rule has its own expectations below.
       assert.deepEqual(
-        problems,
+        problems.filter((m) => !isRangeRuleMessage(m)),
         goOracle.validation[`scored: ${name}`]?.map(inThisProfile),
       );
     });
   }
+});
+
+function isRangeRuleMessage(message: string): boolean {
+  return message.includes("is outside its range");
+}
+
+// Spec 20, S1 (stories 6 and 7): a score that exists equals both ends of its
+// range, so it can never lie outside the range printed next to it. The check
+// is on the values as the Report prints them, rounded to one decimal.
+describe("the validator rejects a score outside its range", () => {
+  test("a score below the range", () => {
+    const s = goldenScored(clean);
+    s.benchmark.score = 40;
+    s.benchmark.range = { low: 60.2, high: 70 };
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), [
+      "benchmark score 40.0 is outside its range 60.2 to 70.0",
+    ]);
+  });
+
+  test("a score above the range", () => {
+    const s = goldenScored(clean);
+    s.benchmark.score = 99.9;
+    s.benchmark.range = { low: 60, high: 99.8 };
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), [
+      "benchmark score 99.9 is outside its range 60.0 to 99.8",
+    ]);
+  });
+
+  test("a score on either end of its range is accepted, whatever the digits behind the decimal", () => {
+    const s = goldenScored(clean);
+    s.benchmark.range = { low: 100, high: 100 };
+    s.benchmark.score = 100.04;
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), []);
+    s.benchmark.score = 99.96;
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), []);
+  });
+
+  test("a Report without a score has no score to compare", () => {
+    const s = goldenScored(clean);
+    s.benchmark.score = null;
+    s.benchmark.status = BenchmarkIncomplete;
+    s.benchmark.verdict = "incomplete";
+    for (const a of s.benchmark.areas) {
+      a.contribution = null;
+    }
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), []);
+  });
+
+  test("the score of an area below the range of the area", () => {
+    const s = goldenScored(clean);
+    const a = at(s.benchmark.areas, 0);
+    a.score = 50;
+    a.range = { low: 80.5, high: 90 };
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), [
+      `benchmark area ${a.id} score 50.0 is outside its range 80.5 to 90.0`,
+    ]);
+  });
+
+  test("the score of an area above the range of the area", () => {
+    const s = goldenScored(clean);
+    const a = at(s.benchmark.areas, 1);
+    a.score = 95;
+    a.range = { low: 10, high: 94.9 };
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), [
+      `benchmark area ${a.id} score 95.0 is outside its range 10.0 to 94.9`,
+    ]);
+  });
+
+  test("an area without a score, or without a range, is not compared", () => {
+    const s = goldenScored(clean);
+    const a = at(s.benchmark.areas, 0);
+    a.score = null;
+    a.fully_measured = false;
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), []);
+    a.score = 50;
+    a.range = null;
+    assert.deepEqual(validate(s).filter(isRangeRuleMessage), []);
+  });
 });
 
 // The Go build recorded its only Benchmark profile ID in a few messages; the

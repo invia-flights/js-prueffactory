@@ -142,7 +142,7 @@ The rules for all flags:
 
 - A family name selects every Check of that family. `--only security` selects all `security.*` Checks.
 - An unknown name, or a selection that ends up empty, is a usage error with exit code 3.
-- Deselected Checks still appear in the Report, marked as deselected. "Scope completeness" counts only the selected ones, and the Benchmark treats deselected Checks as not measured, so excluding a failing Check never raises a score.
+- Deselected Checks still appear in the Report, marked as deselected. "Scope completeness" counts only the selected ones, and the Benchmark treats deselected Checks as not measured, so excluding a failing Check never raises a score: with a Check of one of the four core areas deselected there is no single score at all.
 - Prerequisites run even when not selected. `tests.existing` needs `package.install`, for example. They report no Findings and fire no Gates.
 - `security.secrets` always runs, because redaction needs its results, and it runs first, before every other Check. Deselecting it only hides its Findings.
 
@@ -554,7 +554,7 @@ How the numbers combine:
 6. The pass rate is the mean over (Suite, test file) pairs of passed divided by found. Skipped, todo and never-run tests count as not passed. A project without tests gets 0.
 7. Any secret outside Test data and Test code sets the Secrets part to 0.
 
-A part whose Checks are not applicable, such as Helm without a chart, is dropped, and the weights are re-normalized. A part the project caused to fail, such as a project with no tests, scores 0. A part that could not be measured because its Check was blocked, timed out, unsupported, deselected or `partial` is unknown. The Report always gives a range with every unknown part set to 0 and to 100. A single score exists only when Tests, Validity and Security are fully measured and the fully measured areas hold at least 80% of the weight. Otherwise `score` is `null`.
+A part whose Checks are not applicable, such as Helm without a chart, is dropped, and the weights are re-normalized. A part the project caused to fail, such as a project with no tests, scores 0. A part that could not be measured because its Check was blocked, timed out, unsupported, deselected or `partial` is unknown. The Report always gives a range with every unknown part set to 0 and to 100. A single score exists only when Tests, Validity, Security and Code correctness, the four core areas, are all fully measured: no unknown part in any of them, whatever the reason, so a Check left out by `--exclude`, `--only` or `--fast` has the same effect as one that timed out. An area whose parts are all not applicable does not exist and does not block a score. Otherwise `score` is `null`, the Verdict is `incomplete`, and the range holds the score the full Selection would give. A score that exists equals both ends of its range. `report.md` names each unknown part with its area and its reason code under "Score: none".
 
 The Verdict is `fail` when a Gate fired, `incomplete` when there is no single score, and `pass` otherwise. Gates never change the score.
 

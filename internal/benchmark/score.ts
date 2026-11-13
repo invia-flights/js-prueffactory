@@ -152,8 +152,9 @@ export function computeWith(
       }
     }
   }
-  let single =
-    existing > 0 && fullWeight * 100 >= p.minMeasuredPercent * existing;
+  // A single score needs every core area that exists fully measured: no area
+  // drops out of the mean, so measuring less can never raise the score.
+  let single = fullWeight > 0;
   for (const a of areas) {
     if (a.exists && !a.full && p.required.includes(a.id)) {
       single = false;
