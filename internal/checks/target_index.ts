@@ -39,6 +39,7 @@ import {
   type Schema,
   unmarshal as unmarshalJSON,
 } from "../gocompat/unmarshal.ts";
+import { strTag } from "../yamlv3/resolve.ts";
 import * as yaml from "../yamlv3/yaml.ts";
 import { fragmentCopy } from "./api_fragments.ts";
 import { jsonTooDeep, nodesTooDeep } from "./document_depth.ts";
@@ -52,7 +53,13 @@ import {
   type TextKind,
 } from "./structured_file.ts";
 import { startsWithFrom } from "./dockerfile_head.ts";
-import { draftOf, maxSchemaBytes } from "./schema_drafts.ts";
+import {
+  draftOf,
+  type Keyword,
+  maxSchemaBytes,
+  notExamined,
+  type SchemaNotExamined,
+} from "./schema_drafts.ts";
 import { shebangInterpreter, shellOf } from "./shebang.ts";
 import {
   type ParseError,
@@ -102,6 +109,11 @@ export interface ReadFacts {
   openAPI: OpenAPIFacts | null;
   /** schema is set for a file that is a schema of a known draft, up to maxSchemaBytes. */
   schema: SchemaFacts | null;
+  /**
+   * unexamined says why a file that looks like a JSON Schema is no target
+   * of schema.compile (spec 19, ticket 19), or null.
+   */
+  unexamined: SchemaNotExamined | null;
   /**
    * manifest says that a YAML file has a Kubernetes document; manifestDocs
    * has its documents.
@@ -302,7 +314,7 @@ export class TargetIndex {
     return split(
       structuredKindOf(rel) === "json"
         ? analyseJSON(rel, data.length, text)
-        : analyseYAML(data.length, text),
+        : analyseYAML(rel, data.length, text),
     );
   }
 }
@@ -365,6 +377,7 @@ interface RawFacts {
   tooDeep: boolean;
   openAPI: { remoteRef: boolean; fragment: Uint8Array | null } | null;
   schema: RawSchema | null;
+  unexamined: SchemaNotExamined | null;
   manifestDocs: yaml.Node[] | null;
 }
 
@@ -391,6 +404,7 @@ function split(raw: RawFacts): [ReadFacts, Heavy] {
             tooDeep: raw.schema.tooDeep,
             convertible: raw.schema.json !== null,
           },
+    unexamined: raw.unexamined,
     manifest: raw.manifestDocs !== null,
   };
   const heavy: Heavy = {
@@ -430,8 +444,30 @@ function analyseJSON(
         }
       : null,
     schema: top === undefined ? null : jsonSchema(top, data, tooDeep),
+    unexamined: notExamined(rel, size, jsonKeyword(top)),
     manifestDocs: null,
   };
+}
+
+/** jsonKeyword says what the top level of a JSON file says about `$schema`; null for a file that is no object. */
+function jsonKeyword(
+  top: Map<string, Uint8Array> | null | undefined,
+): Keyword | null {
+  if (top === undefined) {
+    return null;
+  }
+  const raw = top?.get("$schema");
+  if (raw === undefined) {
+    return { kind: "absent" };
+  }
+  try {
+    return {
+      kind: "string",
+      uri: unmarshalJSON(raw, { kind: "string" }) as string,
+    };
+  } catch {
+    return { kind: "other" };
+  }
 }
 
 /** jsonSchema says whether a JSON object names a known draft in its `$schema`. */
@@ -458,7 +494,11 @@ function jsonSchema(
   return { draft, json: tooDeep ? null : data, tooDeep };
 }
 
-function analyseYAML(size: number, text: StructuredText): RawFacts {
+function analyseYAML(
+  rel: string,
+  size: number,
+  text: StructuredText,
+): RawFacts {
   const data = text.body;
   const { docs, error } = text.yaml ?? { docs: [], error: null };
   const tooDeep = nodesTooDeep(docs);
@@ -477,8 +517,50 @@ function analyseYAML(size: number, text: StructuredText): RawFacts {
     tooDeep,
     openAPI,
     schema: size > maxSchemaBytes ? null : yamlSchema(docs),
+    unexamined: notExamined(rel, size, yamlKeyword(docs, error !== null)),
     manifestDocs: manifest ? docs : null,
   };
+}
+
+/**
+ * yamlKeyword says what the top level of the first document of a YAML file
+ * says about `$schema`, read from the nodes so that a large file is not
+ * decoded; null for a document that is no mapping. A file that stopped at a
+ * syntax error says nothing about a `$schema` it did not reach.
+ */
+function yamlKeyword(
+  docs: readonly yaml.Node[],
+  broken: boolean,
+): Keyword | null {
+  const doc = docs[0];
+  let top: yaml.Node | null | undefined =
+    doc?.kind === yaml.DocumentNode ? doc.content[0] : doc;
+  if (top?.kind === yaml.AliasNode) {
+    top = top.alias;
+  }
+  if (top?.kind !== yaml.MappingNode) {
+    return null;
+  }
+  let found: yaml.Node | undefined;
+  for (let i = 0; i + 1 < top.content.length; i += 2) {
+    const k = top.content[i];
+    if (
+      k?.kind === yaml.ScalarNode &&
+      k.value === "$schema" &&
+      yaml.shortTagOf(k) === strTag
+    ) {
+      found = top.content[i + 1];
+    }
+  }
+  if (found === undefined) {
+    return broken ? null : { kind: "absent" };
+  }
+  if (found.kind === yaml.AliasNode && found.alias !== null) {
+    found = found.alias;
+  }
+  return found.kind === yaml.ScalarNode && yaml.shortTagOf(found) === strTag
+    ? { kind: "string", uri: found.value }
+    : { kind: "other" };
 }
 
 /**

@@ -45,7 +45,8 @@ import {
 import { type Input, type Result, untrusted } from "./input.ts";
 import { tooLargeLimitation } from "./readcap.ts";
 import { inNodeModules } from "./repo_targets.ts";
-import { draftOf } from "./schema_drafts.ts";
+import { draftOf, type SchemaNotExamined } from "./schema_drafts.ts";
+import { schemaReferences, type ReferenceSet } from "./schema_references.ts";
 import { shownPath, shownURL, shownWord } from "./shown_text.ts";
 import { targetIndex } from "./target_index.ts";
 import {
@@ -55,6 +56,8 @@ import {
   UnreadableOutput,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { compareBytes } from "../gocompat/strings.ts";
+import { cutList } from "./cut_text.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 export const schemaCompileID = "schema.compile";
@@ -71,8 +74,8 @@ export const schemaCompile: Check = {
         "schema.compile examines the whole project, not one package",
       ];
     }
-    const [targets, , tooDeep] = schemaTargets(p);
-    if (targets.length + tooDeep.length === 0) {
+    const [targets, , tooDeep, , unexamined] = schemaTargets(p);
+    if (targets.length + tooDeep.length + unexamined.length === 0) {
       return [
         NotApplicable,
         "the project has no JSON or YAML file whose top-level $schema names a known JSON Schema draft",
@@ -116,9 +119,10 @@ export interface SchemaTarget {
  * that are left out because the budget of one container is used up, the
  * paths of the files that nest deeper than the depth guard allows, which are
  * not examined, and the paths of the files over the read cap, which are not
- * read. Files that are not regular, are too large to be a schema or do not
- * parse are not targets: the other Checks report them. The answers come from
- * the target index.
+ * read, and the files that look like schemas and are no targets, each with
+ * its cause (spec 19, ticket 19). Files that are not regular or do not parse
+ * are not targets: the other Checks report them. The answers come from the
+ * target index.
  */
 export function schemaTargets(
   p: Project,
@@ -127,12 +131,14 @@ export function schemaTargets(
   over: string[],
   tooDeep: string[],
   tooLarge: string[],
+  unexamined: UnexaminedSchema[],
 ] {
   const index = targetIndex(p);
   const targets: SchemaTarget[] = [];
   const over: string[] = [];
   const tooDeep: string[] = [];
   const tooLarge: string[] = [];
+  const unexamined: UnexaminedSchema[] = [];
   let total = 0;
   for (const f of p.files) {
     const e = ext(f.path);
@@ -146,6 +152,10 @@ export function schemaTargets(
     const facts = index.file(f.path);
     if (facts.kind === "too_large") {
       tooLarge.push(f.path);
+      continue;
+    }
+    if (facts.kind === "read" && facts.unexamined !== null) {
+      unexamined.push({ path: f.path, cause: facts.unexamined });
       continue;
     }
     if (facts.kind !== "read" || facts.schema === null) {
@@ -171,7 +181,13 @@ export function schemaTargets(
     total += json.length;
     targets.push({ path: f.path, draft, class: f.class, schema: json });
   }
-  return [targets, over, tooDeep, tooLarge];
+  return [targets, over, tooDeep, tooLarge, unexamined];
+}
+
+/** UnexaminedSchema is a file that looks like a JSON Schema and is not compiled. */
+export interface UnexaminedSchema {
+  path: string;
+  cause: SchemaNotExamined;
 }
 
 function schemaCompileImage(): string {
@@ -352,13 +368,29 @@ export function compactJSON(data: Uint8Array): Buffer {
 }
 
 /** schemaHelperInput builds the helper's input document. */
-export function schemaHelperInput(targets: readonly SchemaTarget[]): Buffer {
+export function schemaHelperInput(
+  targets: readonly SchemaTarget[],
+  refs?: ReferenceSet,
+): Buffer {
   const q = (s: string) => Buffer.from(quoteJSONString(s, true));
-  const parts: Buffer[] = [
-    Buffer.from(`{"modules":`),
-    q(ToolBin),
-    Buffer.from(`,"schemas":[`),
-  ];
+  const list = (paths: readonly string[]): Buffer =>
+    Buffer.from(`[${paths.map((p) => q(p).toString()).join(",")}]`);
+  const parts: Buffer[] = [Buffer.from(`{"modules":`), q(ToolBin)];
+  if (refs !== undefined && refs.files.size > 0) {
+    parts.push(Buffer.from(`,"files":{`));
+    let first = true;
+    for (const [path, json] of refs.files) {
+      parts.push(
+        Buffer.from(first ? "" : ","),
+        q(path),
+        Buffer.from(":"),
+        compactJSON(json),
+      );
+      first = false;
+    }
+    parts.push(Buffer.from("}"));
+  }
+  parts.push(Buffer.from(`,"schemas":[`));
   targets.forEach((t, i) => {
     parts.push(
       Buffer.from(i === 0 ? `{"path":` : `,{"path":`),
@@ -367,8 +399,15 @@ export function schemaHelperInput(targets: readonly SchemaTarget[]): Buffer {
       q(t.draft),
       Buffer.from(`,"schema":`),
       compactJSON(t.schema),
-      Buffer.from("}"),
     );
+    const mine = refs?.targets.get(t.path);
+    if (mine !== undefined && mine.loaded.length > 0) {
+      parts.push(Buffer.from(`,"references":`), list(mine.loaded));
+    }
+    if (mine !== undefined && mine.unloaded.length > 0) {
+      parts.push(Buffer.from(`,"unloaded":`), list(mine.unloaded));
+    }
+    parts.push(Buffer.from("}"));
   });
   parts.push(Buffer.from("]}"));
   return Buffer.concat(parts);
@@ -383,20 +422,22 @@ async function runSchemaCompile(
     return toolsetUnavailable(input, "Ajv");
   }
 
-  const [targets, over, tooDeep, tooLarge] = schemaTargets(input.project);
+  const [targets, over, tooDeep, tooLarge, unexamined] = schemaTargets(
+    input.project,
+  );
+  const left: Left = { over, tooDeep, tooLarge, unexamined };
   res.command = ["node", "/jspf/schema-compile.js", "/jspf/input.json"];
   if (targets.length === 0) {
-    // Every schema file was nested too deep: there is nothing to compile, and
-    // the Report says so in the Limitation.
+    // No schema file can be compiled: there is nothing to run, and the Report
+    // says what was left out in the Limitations.
     return interpretSchemaCompileTargets(
       input,
       { version: npmTool("ajv")?.version ?? "", schemas: [] },
       [],
-      over,
-      tooDeep,
-      tooLarge,
+      left,
     );
   }
+  left.refs = await schemaReferences(input.project, targets, signal);
   const docker = input.docker;
   if (docker === null) {
     // Go dereferenced the nil driver here and panicked.
@@ -422,7 +463,7 @@ async function runSchemaCompile(
         {
           path: "/jspf/input.json",
           mode: 0o644,
-          content: schemaHelperInput(targets),
+          content: schemaHelperInput(targets, left.refs),
         },
       ],
     });
@@ -445,14 +486,7 @@ async function runSchemaCompile(
     outputs.apply(res);
     return res;
   }
-  const interpreted = interpretSchemaCompileTargets(
-    input,
-    out,
-    targets,
-    over,
-    tooDeep,
-    tooLarge,
-  );
+  const interpreted = interpretSchemaCompileTargets(input, out, targets, left);
   interpreted.command = res.command;
   if (interpreted.tool) {
     interpreted.tool.exit_code = exit;
@@ -464,26 +498,84 @@ async function runSchemaCompile(
 export function interpretSchemaCompile(
   input: Input,
   out: SchemaCompileOutput,
+  refs?: ReferenceSet,
 ): Result {
-  const [targets, , tooDeep, tooLarge] = schemaTargets(input.project);
-  return interpretSchemaCompileTargets(
-    input,
-    out,
-    targets,
-    [],
+  const [targets, , tooDeep, tooLarge, unexamined] = schemaTargets(
+    input.project,
+  );
+  return interpretSchemaCompileTargets(input, out, targets, {
+    over: [],
     tooDeep,
     tooLarge,
+    unexamined,
+    refs,
+  });
+}
+
+/** Left is what the Check did not examine, by cause. */
+interface Left {
+  over: readonly string[];
+  tooDeep: readonly string[];
+  tooLarge: readonly string[];
+  unexamined: readonly UnexaminedSchema[];
+  refs?: ReferenceSet | undefined;
+}
+
+/**
+ * maxNamedSchemas is how many files the Limitation of the schemas that were
+ * not examined names, as many as the other Limitations of this Check; the
+ * rest is counted.
+ */
+const maxNamedSchemas = 20;
+
+/**
+ * notExaminedLimitation names, each with its cause, the files that look like
+ * schemas and are not compiled, the files a target reached that are too large
+ * to load, and the targets that have more references than a target follows.
+ */
+function notExaminedLimitation(left: Left): Limitation[] {
+  const entries = new Map<string, UnexaminedSchema>();
+  const add = (path: string, cause: SchemaNotExamined): void => {
+    entries.set(`${path}\0${cause}`, { path, cause });
+  };
+  for (const u of left.unexamined) {
+    add(u.path, u.cause);
+  }
+  for (const [target, refs] of left.refs?.targets ?? []) {
+    for (const path of refs.tooLarge) {
+      add(path, "too_large");
+    }
+    if (refs.capped) {
+      add(target, "too_many_references");
+    }
+  }
+  if (entries.size === 0) {
+    return [];
+  }
+  const sorted = [...entries.values()].sort(
+    (a, b) => compareBytes(a.path, b.path) || compareBytes(a.cause, b.cause),
   );
+  const named = cutList(
+    sorted.map((e) => `${shownPath(e.path)} (${e.cause})`),
+    maxNamedSchemas,
+  );
+  return [
+    {
+      reason_code: "schema_files_not_examined",
+      message: `${String(sorted.length)} JSON Schema file(s) were not examined or not fully loaded: ${named.join(", ")}`,
+      check_id: schemaCompileID,
+      path: null,
+    },
+  ];
 }
 
 function interpretSchemaCompileTargets(
   input: Input,
   out: SchemaCompileOutput,
   targets: readonly SchemaTarget[],
-  over: readonly string[],
-  tooDeep: readonly string[],
-  tooLarge: readonly string[],
+  left: Left,
 ): Result {
+  const { over, tooDeep, tooLarge } = left;
   const findings: Finding[] = [];
   const limitations: Limitation[] = [];
   const contextTools: ToolRef[] = [];
@@ -539,13 +631,21 @@ function interpretSchemaCompileTargets(
   }
   appendAll(limitations, tooDeepLimitation(schemaCompileID, tooDeep));
   appendAll(limitations, tooLargeLimitation(schemaCompileID, tooLarge));
+  appendAll(limitations, notExaminedLimitation(left));
   if (findings.length > 0) res.findings = findings;
   if (limitations.length > 0) res.limitations = limitations;
 
+  const notLoaded = [...(left.refs?.targets.values() ?? [])].filter(
+    (r) => r.capped || r.tooLarge.length > 0,
+  ).length;
   if (over.length > 0) {
     res.status = StatusPartial;
     res.reasonCode = "schema_files_not_examined";
     res.reason = `${String(over.length)} JSON Schema file(s) were left out because the project has more than a Run examines`;
+  } else if (notLoaded > 0) {
+    res.status = StatusPartial;
+    res.reasonCode = "schema_files_not_examined";
+    res.reason = `${String(notLoaded)} schema(s) refer to files that were not loaded, so what they point to was not compiled`;
   } else if (remote.length > 0) {
     res.status = StatusPartial;
     res.reasonCode = "remote_ref_not_fetched";

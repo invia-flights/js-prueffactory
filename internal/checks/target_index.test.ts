@@ -127,7 +127,7 @@ test("a .jsonc file is read by the index, and is neither a schema nor an OpenAPI
     "broken.jsonc": '{"a": ',
   });
 
-  assert.deepEqual(schemaTargets(proj), [[], [], [], []]);
+  assert.deepEqual(schemaTargets(proj), [[], [], [], [], []]);
   assert.deepEqual(openAPITargets(proj), []);
   const facts = targetIndex(proj).file("broken.jsonc");
   assert.equal(facts.kind, "read");
