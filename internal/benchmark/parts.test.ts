@@ -339,6 +339,34 @@ test("suppressions count comments in Source and Test code", () => {
   wantScore("score", got.score, 50);
 });
 
+// Spec 20, finding Q1: the type-coverage ignore comments lose points like any
+// other kind (the same count of any other kind costs the same).
+test("suppressions count the two type-coverage ignore kinds like the others", () => {
+  const p = scoredProject();
+  p.set.inventory.suppressions = [
+    { kind: "type-coverage:ignore-line", file_class: "source", count: 6 },
+    {
+      kind: "type-coverage:ignore-next-line",
+      file_class: "test_code",
+      count: 4,
+    },
+    { kind: "type-coverage:ignore-line", file_class: "test_data", count: 50 },
+  ];
+  const got = part(score(p).benchmark, "suppressions");
+  wantScore("raw value", got.raw_value, 10);
+  const same = scoredProject();
+  same.set.inventory.suppressions = [
+    { kind: "eslint-disable", file_class: "source", count: 6 },
+    { kind: "@ts-ignore", file_class: "test_code", count: 4 },
+  ];
+  wantScore(
+    "score",
+    got.score,
+    part(score(same).benchmark, "suppressions").score ?? Number.NaN,
+  );
+  assert.ok((got.score ?? 100) < 100, "ten comments cost points");
+});
+
 // Go: TestNotCountBasedPartsFollowTheirOwnRules.
 describe("not count-based parts follow their own rules", () => {
   const cases: [string, string, (p: Project) => void, number][] = [

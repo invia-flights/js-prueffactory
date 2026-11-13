@@ -1,3 +1,4 @@
+import { metricTypeCoveragePercent } from "../checks/names.ts";
 import { formatFloatFixed, formatFloatV, quote } from "../gocompat/fmt.ts";
 import { exitCode } from "./exitcode.ts";
 import {
@@ -48,6 +49,7 @@ export function validate(s: Set): string[] {
   references(v, s);
   executions(v, s);
   summary(v, s);
+  bounds(v, s);
   benchmark(v, s);
   idFormats(v, s);
   evidenceRules(v, s);
@@ -342,6 +344,73 @@ function summary(v: Validator, s: Set): void {
   }
 }
 
+/**
+ * bounds rejects the numbers a defect in a Check can leave behind: a Metric
+ * that is not finite, more passed than found tests in a test file and a Type
+ * coverage outside 0 to 100. Each message starts with the JSON Pointer of the
+ * field. The scorer does not clamp or ignore such a value; the Run ends as
+ * every Report that fails its own validation does.
+ */
+function bounds(v: Validator, s: Set): void {
+  s.metrics.forEach((m, i) => {
+    if (m.value === null) {
+      return;
+    }
+    const at = `/metrics/${String(i)}/value`;
+    const what = `metric ${m.name} of ${m.check_id}`;
+    if (!Number.isFinite(m.value)) {
+      v.add(`${at}: ${what} is ${formatFloatV(m.value)}, not a finite number`);
+    } else if (
+      m.name === metricTypeCoveragePercent &&
+      (m.value < 0 || m.value > 100)
+    ) {
+      v.add(`${at}: ${what} is ${formatFloatV(m.value)}, outside 0 to 100`);
+    }
+  });
+  s.inventory.test_files.forEach((t, i) => {
+    if (t.passed > t.found) {
+      v.add(
+        `/inventory/test_files/${String(i)}/passed: test file ${t.file} has ${String(t.passed)} passed tests but found ${String(t.found)}`,
+      );
+    }
+  });
+}
+
+/**
+ * areaBounds rejects a part score, an area score or a raw value out of
+ * bounds, with the JSON Pointer of the field. A NaN is out of bounds too.
+ */
+function areaBounds(v: Validator, s: Set): void {
+  s.benchmark.areas.forEach((a, i) => {
+    const area = `/benchmark/areas/${String(i)}`;
+    if (a.score !== null && !inScoreRange(a.score)) {
+      v.add(
+        `${area}/score: area ${a.id} has the score ${formatFloatV(a.score)}, outside 0 to 100`,
+      );
+    }
+    a.parts.forEach((p, j) => {
+      const part = `${area}/parts/${String(j)}`;
+      if (p.score !== null && !inScoreRange(p.score)) {
+        v.add(
+          `${part}/score: part ${p.id} has the score ${formatFloatV(p.score)}, outside 0 to 100`,
+        );
+      }
+      if (
+        p.raw_value !== null &&
+        (!Number.isFinite(p.raw_value) || p.raw_value < 0)
+      ) {
+        v.add(
+          `${part}/raw_value: part ${p.id} has the raw value ${formatFloatV(p.raw_value)}, which is negative or not a finite number`,
+        );
+      }
+    });
+  });
+}
+
+function inScoreRange(x: number): boolean {
+  return x >= 0 && x <= 100;
+}
+
 function benchmark(v: Validator, s: Set): void {
   const b = s.benchmark;
   switch (b.status) {
@@ -474,6 +543,7 @@ function benchmarkScore(v: Validator, s: Set): void {
   if (b.areas.length === 0) {
     v.add("benchmark has no areas");
   }
+  areaBounds(v, s);
   if (b.fingerprint === null) {
     v.add("benchmark has no fingerprint");
   }
