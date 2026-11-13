@@ -12,7 +12,7 @@
   ],
   "properties": {
     "format": { "const": "js-prueffactory.report" },
-    "schema_version": { "const": "0.8.0" },
+    "schema_version": { "const": "0.9.0" },
     "producer": {
       "type": "object", "additionalProperties": false,
       "required": ["name", "version", "vcs_revision"],
