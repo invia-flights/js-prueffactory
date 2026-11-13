@@ -1,0 +1,6 @@
+{
+  "name": "structured-file-targets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: which JSON and YAML files api.lint and schema.compile examine."
+}

@@ -175,10 +175,18 @@ function firstDisallowedYAMLChar(data: Uint8Array): [number, number] {
   return [-1, 0];
 }
 
-function hasBOM(data: Uint8Array): boolean {
-  return (
-    data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf
-  );
+/**
+ * withoutBOM returns the bytes after a UTF-8 byte order mark, or data itself
+ * when it begins with none. Every reader of a JSON or YAML file starts here
+ * (see structured_file.ts).
+ */
+export function withoutBOM(data: Uint8Array): Uint8Array {
+  return data.length >= 3 &&
+    data[0] === 0xef &&
+    data[1] === 0xbb &&
+    data[2] === 0xbf
+    ? data.subarray(3)
+    : data;
 }
 
 /**
@@ -186,9 +194,7 @@ function hasBOM(data: Uint8Array): boolean {
  * into a line and a column counted in characters.
  */
 function parseJSON(rel: string, data: Uint8Array): ParseError | null {
-  if (hasBOM(data)) {
-    data = data.subarray(3);
-  }
+  data = withoutBOM(data);
   const entry = jsonFileEntryOf(rel);
   const allows = entry?.allows ?? "strict";
   const err = checkValid(withoutExtras(data, allows));

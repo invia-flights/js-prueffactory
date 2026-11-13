@@ -6,7 +6,7 @@ import type { GeneratorScript } from "../discovery/generators.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { base, clean, isAbs, join } from "../gocompat/path.ts";
 import { compareBytes, trimRight } from "../gocompat/strings.ts";
-import { checkValid, unquote } from "../gocompat/unmarshal.ts";
+import { unquote } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
@@ -33,7 +33,8 @@ import {
 import { cutList } from "./cut_text.ts";
 import { unifiedDiff } from "./schema_drift_diff.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { errTooLarge, maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { maxProjectFileBytes } from "./readcap.ts";
+import { readStructuredBytes, strictJSON } from "./structured_file.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { ruleDriftChanged } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -129,11 +130,9 @@ export function driftResult(
     if (generatedBytes === undefined) {
       continue;
     }
-    let committed: Uint8Array;
-    try {
-      committed = readCapped(input.snapshotDir, f.path, maxProjectFileBytes);
-    } catch (err) {
-      if (err === errTooLarge) {
+    const committed = readStructuredBytes(input.snapshotDir, f.path);
+    if (!(committed instanceof Uint8Array)) {
+      if (committed.kind === "too_large") {
         tooLarge.push(f.path);
       }
       continue;
@@ -335,17 +334,12 @@ type JSONValue =
  * stack, so deep nesting cannot overflow the call stack.
  */
 function parseJSONValue(data: Uint8Array): { value: JSONValue } | undefined {
-  if (
-    data.length >= 3 &&
-    data[0] === 0xef &&
-    data[1] === 0xbb &&
-    data[2] === 0xbf
-  ) {
-    data = data.subarray(3);
-  }
-  if (checkValid(data) !== undefined) {
+  // The one reader of structured files decides what is JSON (structured_file.ts).
+  const body = strictJSON(data);
+  if (body === undefined) {
     return undefined;
   }
+  data = body;
   // data is one valid JSON value: what follows only needs to find its parts.
   type Frame =
     | { kind: "array"; items: JSONValue[] }

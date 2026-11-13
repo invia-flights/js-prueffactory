@@ -89,7 +89,7 @@ export function applicabilityAt(
 /** projectWith writes files into a new project folder and returns it. */
 export function projectWith(
   t: TestContext,
-  files: Record<string, string>,
+  files: Record<string, string | Uint8Array>,
 ): string {
   const dir = join(tempDir(t), "demo");
   mkdirSync(dir, { recursive: true });
