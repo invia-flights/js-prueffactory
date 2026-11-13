@@ -128,6 +128,48 @@ test("no module of the Checks or the engine cuts text on its own", () => {
   assert.deepEqual(cutters, []);
 });
 
+// bufferTailCuts are the places in a source that keep the end of a buffer or a
+// byte string with `.subarray(x.length - n)` and do not redact what they cut:
+// no `redacted(` or `redactor.` call in the 800 characters before the cut. The
+// first bytes of a stream are cut by the Docker wrapper's cap and by finalize,
+// which redact first; the end of a text is cut by the Check, and a secret that
+// the cut splits would leave its tail readable at the start of the kept text.
+function bufferTailCuts(text: string): number[] {
+  const at: number[] = [];
+  const cut = /\.subarray\(\s*[A-Za-z0-9_.]+\.length\s*-/g;
+  for (let m = cut.exec(text); m !== null; m = cut.exec(text)) {
+    const before = text.slice(Math.max(0, m.index - 800), m.index);
+    if (!/\bredacted[A-Za-z]*\(|\bredactor\./.test(before)) {
+      at.push(m.index);
+    }
+  }
+  return at;
+}
+
+test("no module of the Checks or the engine keeps the end of a buffer without redacting it first", () => {
+  const cutters: string[] = [];
+  for (const { path, text } of sources()) {
+    if (path.endsWith("cut_redacted.ts")) {
+      continue;
+    }
+    if (bufferTailCuts(text).length > 0) {
+      cutters.push(path);
+    }
+  }
+  assert.deepEqual(cutters, []);
+});
+
+test("the guard sees the cut of the end of a buffer that no redaction came before", () => {
+  const bare =
+    "const content = Buffer.concat([a, b]);\n" +
+    "if (content.length > max) {\n  content = content.subarray(content.length - max);\n}\n";
+  assert.equal(bufferTailCuts(bare).length, 1);
+  const safe =
+    "const [hidden] = redactor.bytes(content);\n" +
+    "const kept = hidden.subarray(hidden.length - max);\n";
+  assert.deepEqual(bufferTailCuts(safe), []);
+});
+
 test("the guard sees an exported function without a Redactor", () => {
   const found = exportedFunctions(
     "export function shortenText(s: string, n: number): string {\n  return s;\n}\n" +

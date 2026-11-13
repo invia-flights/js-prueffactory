@@ -90,6 +90,32 @@ export function redactedLastBytes(
   return lastBytes(redacted(redactor, s), n);
 }
 
+/**
+ * redactedLastBuffer is the last n bytes of a buffer, redacted first, and
+ * whether it was cut and whether a value was replaced. The bytes are matched as they are, as the content of an
+ * artifact is; the cut starts at a character when the text is UTF-8.
+ */
+export function redactedLastBuffer(
+  redactor: Redactor,
+  b: Buffer,
+  n: number,
+): { content: Buffer; cut: boolean; redacted: boolean } {
+  const [hidden, count] = redactor.bytes(b);
+  const whole = Buffer.from(
+    hidden.buffer,
+    hidden.byteOffset,
+    hidden.byteLength,
+  );
+  if (whole.length <= n) {
+    return { content: whole, cut: false, redacted: count > 0 };
+  }
+  let start = whole.length - n;
+  for (let i = 0; i < 3 && ((whole[start] ?? 0) & 0xc0) === 0x80; i++) {
+    start++;
+  }
+  return { content: whole.subarray(start), cut: true, redacted: count > 0 };
+}
+
 /** redactedTail is tail of the redacted text. */
 export function redactedTail(redactor: Redactor, s: string, n: number): string {
   return tail(redacted(redactor, s), n);

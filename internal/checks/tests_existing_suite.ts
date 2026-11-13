@@ -199,7 +199,7 @@ export function finishSuite(
 ): void {
   const logPath = testLogPath(input);
   (res.artifacts ??= []).push(
-    commandLogArtifact(logPath, res.command ?? [], c),
+    commandLogArtifact(input.redactor, logPath, res.command ?? [], c),
   );
   res.status = StatusCompleted;
   if (ev.ended && !ev.incomplete) {

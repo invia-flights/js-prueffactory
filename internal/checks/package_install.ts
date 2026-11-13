@@ -4,6 +4,7 @@ import { type ContainerResult, NetworkNone } from "../docker/driver.ts";
 import { join } from "../gocompat/path.ts";
 import { toLower, trimSpace, utf8Length } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
@@ -20,7 +21,11 @@ import {
 import { quote } from "../resultset/quote.ts";
 import { newArtifact, newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { redactedCutBytes, redactedTail } from "./cut_redacted.ts";
+import {
+  redactedCutBytes,
+  redactedLastBuffer,
+  redactedTail,
+} from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -300,7 +305,9 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
     return failedToRun(res, err);
   }
   res.tool = { name: "npm", version: npmVersion, exit_code: c.exitCode };
-  res.artifacts = [installLogArtifact(input.context.id, cmd, c)];
+  res.artifacts = [
+    installLogArtifact(input.redactor, input.context.id, cmd, c),
+  ];
 
   const verdict = classifyInstall(
     input.redactor,
@@ -341,6 +348,7 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   }
   res.artifacts.push(
     commandLogArtifact(
+      input.redactor,
       join("artifacts", packageInstallID, input.context.id, scriptsLogName),
       lifecycleScriptsShown,
       scripts,
@@ -442,11 +450,13 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
  * code and what it wrote to its two output streams.
  */
 function installLogArtifact(
+  redactor: Redactor,
   contextID: string,
   cmd: readonly string[],
   c: ContainerResult,
 ): Artifact {
   return commandLogArtifact(
+    redactor,
     join("artifacts", packageInstallID, contextID, "npm-install.log"),
     cmd,
     c,
@@ -459,11 +469,12 @@ function installLogArtifact(
  * error is. The output streams go in as bytes, as Go wrote them.
  */
 export function commandLogArtifact(
+  redactor: Redactor,
   artifactPath: string,
   cmd: readonly string[],
   c: ContainerResult,
 ): Artifact {
-  let content: Buffer = Buffer.concat([
+  const whole = Buffer.concat([
     Buffer.from(
       `$ ${cmd.join(" ")}\nexit code: ${String(c.exitCode)}\n\n--- stderr ---\n`,
     ),
@@ -471,19 +482,25 @@ export function commandLogArtifact(
     Buffer.from("\n--- stdout ---\n"),
     c.stdout,
   ]);
-  let truncated = false;
-  if (content.length > maxInstallLog) {
-    content = Buffer.concat([
-      Buffer.from("[the start of this log was cut; the last 4 MiB follow]\n"),
-      content.subarray(content.length - maxInstallLog),
-    ]);
-    truncated = true;
-  }
+  // The known values are replaced in the whole log first: a secret that the
+  // cut would split no longer matches.
+  const {
+    content: kept,
+    cut,
+    redacted,
+  } = redactedLastBuffer(redactor, whole, maxInstallLog);
+  const content = cut
+    ? Buffer.concat([
+        Buffer.from("[the start of this log was cut; the last 4 MiB follow]\n"),
+        kept,
+      ])
+    : kept;
   return newArtifact({
     path: artifactPath,
     media_type: "text/plain; charset=utf-8",
     content,
-    truncated,
+    truncated: cut,
+    redacted,
   });
 }
 
