@@ -1,0 +1,6 @@
+
+> capture-ci-e503@1.0.0 preinstall
+> node fail.js
+
+npm error code E503
+npm error E503 printed by the script on stdout

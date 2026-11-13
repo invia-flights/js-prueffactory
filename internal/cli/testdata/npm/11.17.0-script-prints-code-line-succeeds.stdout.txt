@@ -1,0 +1,6 @@
+rebuilt dependencies successfully
+
+> capture-fake@1.0.0 postinstall
+> node say.js
+
+done

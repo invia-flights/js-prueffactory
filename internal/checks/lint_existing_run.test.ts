@@ -325,8 +325,8 @@ test("ESLint runs from node_modules with the project's config and its inline dir
   const cmd = (fake.commands.at(-1) ?? []).join(" ");
   assert.equal(
     cmd,
-    "node node_modules/eslint/bin/eslint.js --format json .",
-    "the project's own ESLint from node_modules with JSON output",
+    "node node_modules/eslint/bin/eslint.js --format json --output-file /jspf-lint/eslint.json .",
+    "the project's own ESLint from node_modules with JSON output in the tool's own folder",
   );
   for (const flag of [
     "--no-inline-config",
@@ -360,6 +360,36 @@ test("a clean ESLint run completes without findings", async (t) => {
 
   assert.equal(res.status, StatusCompleted);
   assert.equal(res.findings?.length, 0);
+  // Nothing was printed besides the result, so there is no command log.
+  assert.deepEqual(
+    (res.artifacts ?? []).map((a) => a.path.split("/").at(-1)),
+    ["linters.json"],
+  );
+});
+
+test("a line that the ESLint configuration prints is kept in the command log of the run, with the command and the exit code", async (t) => {
+  const input = lintTree(t, {
+    "package.json": eslint9,
+    "eslint.config.js": "export default [];\n",
+  });
+  withFakeLinters(t, (cmd) =>
+    isVersionQuery(cmd)
+      ? ok("9.39.0\n")
+      : cr({
+          stdout: Buffer.from("loading config\n"),
+          resultFile: { bytes: Buffer.from("[]"), cut: false },
+        }),
+  );
+
+  const res = await lint(input);
+
+  assert.equal(res.status, StatusCompleted);
+  const log = res.artifacts?.find((a) => a.path.endsWith("/eslint.log"));
+  assert.ok(log, JSON.stringify(res.artifacts?.map((a) => a.path)));
+  const text = Buffer.from(log.content ?? []).toString();
+  assert.ok(text.startsWith("$ node node_modules/eslint/bin/eslint.js"), text);
+  assert.ok(text.includes("exit code: 0"), text);
+  assert.ok(text.includes("loading config"), text);
 });
 
 test("a legacy ESLint config with an ESLint that no longer reads it is a project error", async (t) => {

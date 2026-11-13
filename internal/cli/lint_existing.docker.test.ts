@@ -55,7 +55,7 @@ test("lint.existing runs the project's own ESLint with its config and directives
   );
   assert.equal(
     exec.command.join(" "),
-    "node node_modules/eslint/bin/eslint.js --format json .",
+    "node node_modules/eslint/bin/eslint.js --format json --output-file /jspf-lint/eslint.json .",
   );
 
   const byRule = lintFindingsByRule(s);
