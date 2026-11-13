@@ -598,7 +598,7 @@
       "type": "object", "additionalProperties": false,
       "required": [
         "id", "check_id", "execution_id", "context_id", "rule_id", "fingerprint", "kind", "severity",
-        "confidence", "gate", "in_test_data", "in_test_code", "in_documentation", "title", "message", "locations", "expected", "actual",
+        "confidence", "gate", "in_test_data", "in_test_code", "in_documentation", "advisory_severity", "dependency_scope", "title", "message", "locations", "expected", "actual",
         "evidence", "reproduction", "limitations", "suite"
       ],
       "properties": {
@@ -630,6 +630,14 @@
         "in_documentation": {
           "type": "boolean",
           "description": "True when the File class of the primary location is Documentation, whatever Check produced the Finding: a file with the extension .md, .mdx, .markdown, .rst, .adoc or .txt anywhere, or a file below a folder named docs or doc that is not JavaScript or TypeScript, unless it is Test data or Build output. False for a Finding without a file location."
+        },
+        "advisory_severity": {
+          "enum": ["critical", "high", "moderate", "low", "unknown", null],
+          "description": "The severity of the advisory of a Finding of security.dependencies; unknown when the advisory data names a word the Check does not know. Null on every other Finding. The Vulnerabilities part of the Benchmark reads this field, and unknown counts as moderate."
+        },
+        "dependency_scope": {
+          "enum": ["prod", "dev", "unknown", null],
+          "description": "prod or dev for the package of a Finding of security.dependencies, from the dev flag of its lockfile entries; unknown when the Check cannot tell. Null on every other Finding. The Vulnerabilities part of the Benchmark reads this field, and unknown counts as production."
         },
         "suite": { "type": ["string", "null"], "minLength": 1 },
         "title": { "type": "string" },
@@ -707,6 +715,19 @@
           }
         },
         "limitations": { "$ref": "#/$defs/strings" }
+      },
+      "if": { "properties": { "check_id": { "const": "security.dependencies" } } },
+      "then": {
+        "properties": {
+          "advisory_severity": { "type": "string" },
+          "dependency_scope": { "type": "string" }
+        }
+      },
+      "else": {
+        "properties": {
+          "advisory_severity": { "type": "null" },
+          "dependency_scope": { "type": "null" }
+        }
       }
     },
     "position": {

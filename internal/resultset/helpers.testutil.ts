@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { apply } from "../benchmark/score.ts";
 import { golden } from "./resultsettest/golden.testutil.ts";
 import {
-  evidence as scoredEvidence,
+  advisoryMods,
   scoredProject,
 } from "./resultsettest/scored.testutil.ts";
 import {
@@ -221,10 +221,7 @@ export function goldenScored(
   name: "benchmark-pass" | "benchmark-fail" | "benchmark-incomplete",
 ): Set {
   const p = scoredProject();
-  const advisory = (severity: string, scope: string) => [
-    scoredEvidence("advisory_severity", severity),
-    scoredEvidence("dependency_scope", scope),
-  ];
+  const advisory = advisoryMods;
   if (name === "benchmark-pass") {
     p.add(
       "security.dependencies",

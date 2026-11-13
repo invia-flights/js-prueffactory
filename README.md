@@ -142,7 +142,7 @@ The rules for all flags:
 
 - A family name selects every Check of that family. `--only security` selects all `security.*` Checks.
 - An unknown name, or a selection that ends up empty, is a usage error with exit code 3. A selection that is not empty but names only Checks that apply nowhere in the project, such as `--only repository.helm` without a chart, is a Run that examined nothing: exit code 2 and the Limitation `nothing_examined`.
-- Deselected Checks still appear in the Report, marked as deselected. "Scope completeness" counts only the selected ones, and the Benchmark treats deselected Checks as not measured, so excluding a failing Check never raises a score.
+- Deselected Checks still appear in the Report, marked as deselected. "Scope completeness" counts only the selected ones, and the Benchmark treats deselected Checks as not measured, so excluding a failing Check never raises a score: with a Check of one of the four core areas deselected there is no single score at all.
 - Prerequisites run even when not selected. `tests.existing` needs `package.install`, for example. They report no Findings and fire no Gates.
 - `security.secrets` always runs, because redaction needs its results, and it runs first, before every other Check. Deselecting it only hides its Findings.
 
@@ -483,6 +483,7 @@ Rules for processing the file automatically:
 - Fields that are project text by definition are not trusted fields: `expected`, `actual`, a snippet's text, a test case's `full_title` and an attempt's `error`. They are cut to 4 KiB and lose control characters except line breaks and tabs. That is not a repair and is not counted.
 - Findings sort by Gate, severity, Check ID, path, line and rule, and get their IDs after sorting. Two Runs with the same results give the same order.
 - `in_test_code` is true when the Finding's primary location is Test code, and `in_documentation` when it is Documentation, whatever Check made the Finding. `in_test_data` is true when the Check treated the file as Test data.
+- A Finding of `security.dependencies` has two fields with a closed vocabulary, `advisory_severity` (`critical`, `high`, `moderate`, `low` or `unknown`) and `dependency_scope` (`prod`, `dev` or `unknown`); both are `null` on every other Finding. `unknown` stands for a severity word the Check does not know, an advisory that states no severity, or a package whose scope the lockfile does not tell. The schema fixes the values, so redaction never rewrites them and the validator rejects any other word. The Vulnerabilities part of the Benchmark reads these two fields and nothing else, so a reader who recomputes it from `report.json` gets the tool's number. The Evidence items `advisory_severity` and `dependency_scope` stay on the Finding as the advisory data worded them, for human readers.
 
 ### Status, Outcome and severity
 
@@ -549,13 +550,13 @@ How the numbers combine:
 
 1. A count-based part scores `100 · 2^(−x / x50)`, where `x50` is the count that halves the score. The constants are in [`internal/benchmark/profile.ts`](internal/benchmark/profile.ts) and in every Report.
 2. Repeated hits of one rule count as `1 + log2(count)`, so 200 copies of one warning don't outweigh ten different problems.
-3. Vulnerabilities are weighted by severity and by whether the package is a production or a dev dependency.
+3. Vulnerabilities are weighted by the `advisory_severity` and the `dependency_scope` of each `security.dependencies` Finding. An `unknown` severity counts as moderate and an `unknown` scope as production (`unknownSeverityCountsAs` and `unknownScopeCountsAs` in the profile module).
 4. An area scores its worst part. Excellent linting can't hide a leaked secret.
 5. The total is the weighted mean of the areas. Counts are absolute, not scaled by project size.
 6. The pass rate is the mean over (Suite, test file) pairs of passed divided by found. Skipped, todo and never-run tests count as not passed. A project without tests gets 0.
 7. Any secret outside Test data and Test code sets the Secrets part to 0.
 
-A part whose Checks are not applicable, such as Helm without a chart, is dropped, and the weights are re-normalized. A part the project caused to fail, such as a project with no tests, scores 0. A part that could not be measured because its Check was blocked, timed out, unsupported, deselected or `partial` is unknown. The Report always gives a range with every unknown part set to 0 and to 100. A single score exists only when Tests, Validity and Security are fully measured and the fully measured areas hold at least 80% of the weight. Otherwise `score` is `null`.
+A part whose Checks are not applicable, such as Helm without a chart, is dropped, and the weights are re-normalized. A part the project caused to fail, such as a project with no tests, scores 0. A part that could not be measured because its Check was blocked, timed out, unsupported, deselected or `partial` is unknown. The Report always gives a range with every unknown part set to 0 and to 100. A single score exists only when Tests, Validity, Security and Code correctness, the four core areas, are all fully measured: no unknown part in any of them, whatever the reason, so a Check left out by `--exclude`, `--only` or `--fast` has the same effect as one that timed out. An area whose parts are all not applicable does not exist and does not block a score. Otherwise `score` is `null`, the Verdict is `incomplete`, and the range holds the score the full Selection would give. A score that exists equals both ends of its range. `report.md` names each unknown part with its area and its reason code under "Score: none".
 
 The Verdict is `fail` when a Gate fired, `incomplete` when there is no single score, and `pass` otherwise. Gates never change the score.
 

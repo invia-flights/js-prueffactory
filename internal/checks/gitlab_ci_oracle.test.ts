@@ -127,14 +127,18 @@ function normalise(v: unknown): unknown {
 // withoutGates is what execution-v2 and the report schema 0.5.0 changed in
 // what the Go build recorded: the Check fires no Gate any more, and every
 // Finding has the flag in_documentation, which only the engine sets. Every
-// error stays an error and every note a note; only these two flags move, so
-// the rest of each record is still compared as recorded.
+// error stays an error and every note a note; only these two flags move, and
+// the two fields of the schema 0.10.0 (spec 20, ticket 04) are null on a
+// Finding of this Check, so the rest of each record is still compared as
+// recorded.
 function withoutGates(findings: unknown): unknown {
   if (!Array.isArray(findings)) return findings;
   return (findings as Record<string, unknown>[]).map((f) => ({
     ...f,
     gate: false,
     in_documentation: false,
+    advisory_severity: null,
+    dependency_scope: null,
   }));
 }
 

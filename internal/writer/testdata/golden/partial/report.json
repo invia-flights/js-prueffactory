@@ -178,6 +178,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "eval of a dynamic string",
       "message": "eval is called with a value that is not a literal.",
       "locations": [

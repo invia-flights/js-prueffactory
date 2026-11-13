@@ -455,6 +455,31 @@ function benchmark(v: Validator, s: Set): void {
   }
 }
 
+// rounded1 rounds to one decimal, the precision the Report prints a score and
+// a range in.
+function rounded1(x: number): number {
+  return Math.round(x * 10) / 10;
+}
+
+// scoreInRange checks that a score that exists lies inside the range printed
+// next to it, on the rounded values. A single score equals both ends of its
+// range (spec 20), so the two can never contradict each other.
+function scoreInRange(
+  v: Validator,
+  what: string,
+  score: number,
+  range: { low: number; high: number },
+): void {
+  const s = rounded1(score);
+  const low = rounded1(range.low);
+  const high = rounded1(range.high);
+  if (s < low || s > high) {
+    v.add(
+      `${what} score ${formatFloatFixed(s, 1)} is outside its range ${formatFloatFixed(low, 1)} to ${formatFloatFixed(high, 1)}`,
+    );
+  }
+}
+
 // benchmarkScore checks a benchmark section that was requested: score,
 // Verdict, range, Gates and the numbers behind the score agree.
 function benchmarkScore(v: Validator, s: Set): void {
@@ -511,6 +536,15 @@ function benchmarkScore(v: Validator, s: Set): void {
     v.add(
       `benchmark range ${formatFloatV(b.range.low)} to ${formatFloatV(b.range.high)} is not inside 0 to 100 or is upside down`,
     );
+  }
+
+  if (b.score !== null && b.range !== null) {
+    scoreInRange(v, "benchmark", b.score, b.range);
+  }
+  for (const a of b.areas) {
+    if (a.score !== null && a.range !== null) {
+      scoreInRange(v, `benchmark area ${a.id}`, a.score, a.range);
+    }
   }
 
   if (b.profile_id === null) {

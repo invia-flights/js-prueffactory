@@ -16,7 +16,10 @@
 
 **Score: none** (uncalibrated, profile `benchmark-v2-uncalibrated`). Verdict: **incomplete**.
 
-There is no single score: a part of Tests, Validity or Security is unknown, or the fully measured areas hold less than 80% of the weight of the areas that exist.
+There is no single score: it needs every area that exists fully measured, and these parts are unknown:
+
+- Tests, Pass rate: `unsupported: test_runner_not_implemented`
+- Security, Secrets: `deselected`
 
 The single score is only an overview. The score of each area and of each part below is the detailed result.
 

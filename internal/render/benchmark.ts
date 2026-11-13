@@ -63,9 +63,20 @@ export function benchmark(m: Md): void {
       `**Score: none** (uncalibrated, profile ${code(profile)}). Verdict: **${text(verdict)}**.`,
     );
     m.line("");
-    m.line(
-      "There is no single score: a part of Tests, Validity or Security is unknown, or the fully measured areas hold less than 80% of the weight of the areas that exist.",
-    );
+    const unknown = unknownParts(b);
+    if (unknown.length === 0) {
+      m.line(
+        "There is no single score: no area has a part that applies to this project.",
+      );
+    } else {
+      m.line(
+        "There is no single score: it needs every area that exists fully measured, and these parts are unknown:",
+      );
+      m.line("");
+      for (const line of unknown) {
+        m.line(line);
+      }
+    }
     if (fastDeselectedAPart(m, b)) {
       m.line("");
       m.line(
@@ -90,6 +101,22 @@ export function benchmark(m: Md): void {
   gates(m, b);
   indicators(m, b);
   fingerprint(m, b);
+}
+
+// unknownParts lists every unknown part as a bullet with its area and its
+// reason code.
+function unknownParts(b: Benchmark): string[] {
+  const lines: string[] = [];
+  for (const a of b.areas) {
+    for (const p of a.parts) {
+      if (p.state === PartUnknown) {
+        lines.push(
+          `- ${text(areaNames[a.id] ?? "")}, ${text(p.label)}: ${code(ptrStr(p.reason))}`,
+        );
+      }
+    }
+  }
+  return lines;
 }
 
 // fastDeselectedAPart says whether a part is unknown because --fast left its

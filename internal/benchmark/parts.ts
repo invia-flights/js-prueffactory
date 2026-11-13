@@ -1,6 +1,4 @@
 import {
-  evidenceAdvisorySeverity,
-  evidenceDependencyScope,
   metricTypeCoverageIdentifiers,
   metricTypeCoveragePercent,
   ruleGitlabSchema,
@@ -16,6 +14,7 @@ import {
   type Finding,
   type Metric,
   type Set,
+  FieldUnknown,
   SeverityError,
 } from "../resultset/types.ts";
 import { nEff } from "./formula.ts";
@@ -180,13 +179,14 @@ export function measurePassRate(input: PartInput): Measurement {
 
 /**
  * measureManifest scores the worst package: broken or inconsistent is 0, a
- * missing lockfile is 50, otherwise 100.
+ * missing lockfile is 50, otherwise 100. A Finding of severity error is a
+ * broken or inconsistent package; the part does not read `gate`.
  */
 export function measureManifest(input: PartInput): Measurement {
   let broken = 0;
   let missing = 0;
   for (const f of input.findings) {
-    if (f.gate) {
+    if (isError(f)) {
       broken++;
     } else if (ruleOf(f) === ruleLockfileMissing) {
       missing++;
@@ -201,9 +201,12 @@ export function measureManifest(input: PartInput): Measurement {
   return measurement({ score: 100 });
 }
 
-/** measureInstall scores 0 when an install failed because of the project. */
+/**
+ * measureInstall scores 0 when an install failed because of the project: the
+ * errors of package.install. The part does not read `gate`.
+ */
 export function measureInstall(input: PartInput): Measurement {
-  const failures = input.findings.filter((f) => f.gate).length;
+  const failures = input.findings.filter(isError).length;
   if (failures > 0) {
     return measurement({ raw: failures, score: 0 });
   }
@@ -348,26 +351,42 @@ const scopeWeight = new Map<string, number>([
 ]);
 
 /**
- * measureVulnerabilities is V, the sum over the merged advisories of severity
- * weight times scope weight. An advisory that states no severity counts as
- * moderate and one without a scope as production, the way the Check reports
- * them.
+ * measureVulnerabilities is the measure of V, the sum over the merged
+ * advisories of severity weight times scope weight. It reads the closed
+ * fields advisory_severity and dependency_scope of each Finding, never the
+ * Evidence text, which redaction may have rewritten. The value "unknown"
+ * counts as the severity and the scope the profile names (unknownSeverity and
+ * unknownScope, passed in by the profile module that owns them). A null field,
+ * which only a hand-built set has, is unknown.
  */
-export function measureVulnerabilities(input: PartInput): Measurement {
-  let v = 0;
-  for (const f of input.findings) {
-    let sev = 2;
-    let scope = 1;
-    for (const ev of f.evidence) {
-      if (ev.kind === evidenceAdvisorySeverity) {
-        sev = severityWeight.get(ev.text) ?? sev;
-      } else if (ev.kind === evidenceDependencyScope) {
-        scope = scopeWeight.get(ev.text) ?? scope;
-      }
+export function measureVulnerabilities(
+  unknownSeverity: string,
+  unknownScope: string,
+): Measure {
+  return (input) => {
+    let v = 0;
+    for (const f of input.findings) {
+      v +=
+        weightOf(severityWeight, f.advisory_severity, unknownSeverity) *
+        weightOf(scopeWeight, f.dependency_scope, unknownScope);
     }
-    v += sev * scope;
-  }
-  return measurement({ raw: v });
+    return measurement({ raw: v });
+  };
+}
+
+/**
+ * weightOf is the weight of the field's word. A null field, the value
+ * "unknown" and a word the table does not hold (which the schema rejects in a
+ * Report) all weigh what unknownAs weighs.
+ */
+function weightOf(
+  weights: ReadonlyMap<string, number>,
+  field: string | null,
+  unknownAs: string,
+): number {
+  return (
+    weights.get(field ?? FieldUnknown) ?? weights.get(unknownAs) ?? Number.NaN
+  );
 }
 
 // --- Code correctness ---

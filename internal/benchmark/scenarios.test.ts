@@ -27,6 +27,11 @@ import { computeWith } from "./score.ts";
 // The Go build knew only the first Benchmark profile, so the scenarios run
 // under a profile of that ID. The profile of this build has another ID, and
 // the constants are the same.
+//
+// The scenario "eighty percent of the weight measured" is not recorded any
+// more: the Go build gave a score from three areas when Code correctness had
+// an unknown part, and spec 20 (finding S1) took that away. single_score.test.ts
+// states the new result. The generator still builds the scenario.
 const goProfile = { ...v0, id: "benchmark-v1-uncalibrated" };
 const oracle = JSON.parse(
   readFileSync(new URL("testdata/go-oracle.json", import.meta.url), "utf8"),
@@ -67,27 +72,6 @@ const scenarios: Record<string, (p: Project) => void> = {
     for (let i = 0; i < 4; i++) {
       p.add("lint.correctness", "no-undef", false);
     }
-  },
-  "eighty percent of the weight measured": (p) => {
-    p.deselect("lint.correctness");
-    p.add(
-      "security.dependencies",
-      "GHSA-high",
-      false,
-      ...advisory("high", "prod"),
-    );
-    p.add(
-      "security.dependencies",
-      "GHSA-mod-1",
-      false,
-      ...advisory("moderate", "prod"),
-    );
-    p.add(
-      "security.dependencies",
-      "GHSA-mod-2",
-      false,
-      ...advisory("moderate", "prod"),
-    );
   },
   "a pass rate of two thirds": (p) => {
     p.testFiles(

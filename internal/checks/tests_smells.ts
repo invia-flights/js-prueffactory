@@ -11,6 +11,7 @@ import {
   StatusCompleted,
 } from "../resultset/types.ts";
 import { newLimitation } from "../resultset/zero.ts";
+import { ruleExclusiveTests } from "./names.ts";
 import { type Check, register } from "./check.ts";
 import {
   type ESLintRun,
@@ -101,14 +102,6 @@ registerESLintGroup({
 });
 
 /**
- * testsSmellsGate is the one smell that is a Gate: a focused test makes the
- * suite skip every other test and is not meant to be committed. A focused
- * node:test test is one only when the Suite's command has --test-only; see
- * focusHidesTests.
- */
-export const testsSmellsGate = "mocha/no-exclusive-tests";
-
-/**
  * nodeTestNames makes the plugin see the node:test API. Mocha's BDD interface
  * has describe and it, and test is added as a test-case name for global
  * calls. node:test files import their functions, and the plugin follows only
@@ -166,9 +159,9 @@ export function interpretTestsSmells(input: Input, run: ESLintRun): Result {
     input,
     run,
     testsSmellsID,
-    (rule) => (rule === testsSmellsGate ? "error" : "warning"),
+    (rule) => (rule === ruleExclusiveTests ? "error" : "warning"),
     (m, path, base) => {
-      if (m.rule_id !== testsSmellsGate && m.rule_id !== noFocusedNodeTest) {
+      if (m.rule_id !== ruleExclusiveTests && m.rule_id !== noFocusedNodeTest) {
         return base;
       }
       // The Mocha rule and the node:test rule both find a focused test of an
@@ -192,7 +185,7 @@ export function interpretTestsSmells(input: Input, run: ESLintRun): Result {
         };
       }
       return {
-        rule: testsSmellsGate,
+        rule: ruleExclusiveTests,
         level: "error",
         message:
           m.rule_id === noFocusedNodeTest

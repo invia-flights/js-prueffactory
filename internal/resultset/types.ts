@@ -85,6 +85,18 @@ export const SeverityNote = "note";
 export type Severity =
   typeof SeverityError | typeof SeverityWarning | typeof SeverityNote;
 
+// The closed vocabularies of the two fields a Finding of security.dependencies
+// carries for readers who recompute the Vulnerabilities part (spec 20, finding
+// S2). The schema's enums list the same words.
+export const AdvisorySeverityCritical = "critical";
+export const AdvisorySeverityHigh = "high";
+export const AdvisorySeverityModerate = "moderate";
+export const AdvisorySeverityLow = "low";
+export const DependencyScopeProd = "prod";
+export const DependencyScopeDev = "dev";
+/** Unknown is the value of either field when the data names no known word. */
+export const FieldUnknown = "unknown";
+
 // Confidence of a Finding.
 export const ConfidenceConfirmed = "confirmed";
 export const ConfidenceLikely = "likely";
@@ -555,6 +567,20 @@ export interface Finding {
    * engine sets it with in_test_code, for every Check, and never clears it.
    */
   in_documentation: boolean;
+  /**
+   * advisory_severity is the severity of the advisory of a Finding of
+   * security.dependencies: "critical", "high", "moderate", "low" or "unknown" when the
+   * advisory data names a word the Check does not know. It is null on every
+   * other Finding. The schema fixes the values, so redaction never rewrites
+   * it, and the Benchmark scorer reads it instead of the Evidence text.
+   */
+  advisory_severity: string | null;
+  /**
+   * dependency_scope is "prod", "dev" or "unknown" for a Finding of
+   * security.dependencies and null on every other Finding. Like
+   * advisory_severity it is closed by the schema and read by the scorer.
+   */
+  dependency_scope: string | null;
   title: string;
   message: string;
   locations: Location[];
@@ -1131,6 +1157,8 @@ export const FindingShape = object<Finding>([
   ["in_test_data", bool],
   ["in_test_code", bool],
   ["in_documentation", bool],
+  ["advisory_severity", nullable(string)],
+  ["dependency_scope", nullable(string)],
   ["title", string],
   ["message", string],
   ["locations", array(LocationShape)],

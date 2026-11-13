@@ -7,6 +7,8 @@
 // Every constant of the profile is an expert prior. The profile ID says so.
 
 import {
+  AdvisorySeverityModerate,
+  DependencyScopeProd,
   type Finding,
   SeverityError,
   SeverityWarning,
@@ -26,9 +28,10 @@ import {
   measureSuppressions,
   measureTypeCoverage,
   measureVulnerabilities,
+  ruleOf,
   type Measure,
 } from "./parts.ts";
-import { ruleJSONWithComments } from "../checks/names.ts";
+import { ruleExclusiveTests, ruleJSONWithComments } from "../checks/names.ts";
 import { checkFlaky, measureFlakyTests } from "./parts_flaky.ts";
 import { checkSchemaDrift, measureSchemaDrift } from "./parts_schema_drift.ts";
 import {
@@ -53,18 +56,16 @@ export const areaCode = "code_correctness";
 
 /**
  * Profile holds the weights and the single-score rule. The scorer takes it
- * as a value so that tests can try the rule at its boundary with other
- * weights.
+ * as a value so that tests can try the rule with other weights.
  */
 export interface Profile {
   readonly id: string;
   readonly weights: Readonly<Record<string, number>>;
   /**
-   * minMeasuredPercent is the share of the weight of all existing areas that
-   * fully measured areas must hold for a single score.
+   * required lists the core areas: every one of them that exists must be
+   * fully measured for a single score. An area whose parts are all not
+   * applicable does not exist and does not block a score.
    */
-  readonly minMeasuredPercent: number;
-  /** required lists the areas that must be fully measured for a single score. */
   readonly required: readonly string[];
 }
 
@@ -76,9 +77,22 @@ export const v0: Profile = {
     [areaSecurity]: 25,
     [areaCode]: 15,
   },
-  minMeasuredPercent: 80,
-  required: [areaTests, areaValidity, areaSecurity],
+  required: [areaTests, areaValidity, areaSecurity, areaCode],
 };
+
+/**
+ * unknownSeverityCountsAs is the advisory severity that the Vulnerabilities
+ * part counts for the field value "unknown". An advisory whose severity the
+ * data does not state or the Check does not know is neither dropped nor
+ * counted as harmless: it weighs as a moderate one.
+ */
+export const unknownSeverityCountsAs = AdvisorySeverityModerate;
+
+/**
+ * unknownScopeCountsAs is the dependency scope that the Vulnerabilities part
+ * counts for the field value "unknown": production, the careful side.
+ */
+export const unknownScopeCountsAs = DependencyScopeProd;
 
 /** areaOrder is the order areas are reported in. */
 export const areaOrder: readonly string[] = [
@@ -154,7 +168,7 @@ export const parts: readonly PartDef[] = [
   def({ id: "pass_rate", label: "Pass rate", area: areaTests, checks: [checkTests], unit: "percent",
     noneIsFault: "no_tests", measure: measurePassRate }),
   def({ id: "smells", label: "Test smells", area: areaTests, checks: [checkSmells], x50: 5, unit: "hits",
-    measure: measureDampedHits((f) => !f.gate) }),
+    measure: measureDampedHits((f) => ruleOf(f) !== ruleExclusiveTests) }),
   def({ id: "flaky_tests", label: "Flaky tests", area: areaTests, checks: [checkFlaky], x50: 3, unit: "tests",
     measure: measureFlakyTests }),
 
@@ -190,7 +204,10 @@ export const parts: readonly PartDef[] = [
   def({ id: "secrets", label: "Secrets", area: areaSecurity, checks: [checkSecrets], unit: "secrets",
     measure: measureSecrets }),
   def({ id: "vulnerabilities", label: "Vulnerabilities", area: areaSecurity, checks: [checkDependencies], x50: 10, unit: "weighted advisories",
-    measure: measureVulnerabilities }),
+    measure: measureVulnerabilities(
+      unknownSeverityCountsAs,
+      unknownScopeCountsAs,
+    ) }),
   def({ id: "lockfile_integrity", label: "Lockfile integrity", area: areaSecurity, checks: [checkIntegrity], x50: 5, unit: "hits",
     measure: measureDampedHits(null) }),
   def({ id: "code_patterns", label: "Code patterns", area: areaSecurity, checks: [checkPatterns], x50: 5, unit: "hits",
