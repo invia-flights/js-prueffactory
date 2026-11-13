@@ -332,7 +332,7 @@ test("an install that fails with a log over 4 MiB keeps the end of the log, says
   const padding = "npm http fetch GET 200 https://registry.example.com/x\n";
   const noise = padding.repeat(Math.ceil(((4 << 20) + 65536) / padding.length));
   const error =
-    "npm error code E404\nnpm error 404 Not Found - GET https://registry.example.com/zzz\n";
+    "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/zzz\n";
 
   const r = await standInRun(t, ["test", original, "--only", install], {
     containers: [

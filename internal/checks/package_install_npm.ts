@@ -17,7 +17,7 @@ import {
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { redacted, redactedLastBytes } from "./cut_redacted.ts";
 import type { Redactor } from "../redact/redact.ts";
-import { shownPackage, shownWord } from "./shown_text.ts";
+import { shownPackage, shownURL, shownWord } from "./shown_text.ts";
 
 /**
  * InstallVerdict is what npm's result of an install means for the Report. It
@@ -115,6 +115,35 @@ export interface InstallOutput {
    * says that the folder is not known.
    */
   packageDir?: string;
+  /**
+   * registry says which registry hosts the project's own files send a package
+   * to. It is read only when npm answered 404.
+   */
+  registry?: RegistryFacts;
+}
+
+/**
+ * RegistryFacts is what the project's files say about registries: its .npmrc
+ * and the resolved addresses of its lockfile.
+ */
+export interface RegistryFacts {
+  /**
+   * hostsFor returns the hosts, lower case and with a port if one is given,
+   * that the files send the package name to: the registry of the .npmrc that
+   * applies to it and the hosts of the lockfile's resolved addresses for it.
+   */
+  hostsFor(name: string): readonly string[];
+}
+
+/** publicRegistryHosts are the hosts of the public npm registry. */
+const publicRegistryHosts = new Set([
+  "registry.npmjs.org",
+  "registry.yarnpkg.com",
+]);
+
+/** isPublicRegistryHost says whether a host is the public npm registry. */
+export function isPublicRegistryHost(host: string): boolean {
+  return publicRegistryHosts.has(host.toLowerCase());
 }
 
 /**
@@ -170,6 +199,9 @@ export function classifyInstall(
     v.rule = rule;
     v.title = title;
   };
+  // A registry answers 404, not 401, for a private package when the request
+  // carries no credentials, so a 404 may be a refusal.
+  const privateNotFound = code === "E404" ? notFoundReason(block, out) : null;
 
   if (namesScriptOfFolder(block, out.packageDir ?? "")) {
     // npm says that a command failed in the folder of the package itself: the
@@ -197,6 +229,10 @@ export function classifyInstall(
     v.status = StatusBlocked;
     v.reasonCode = "missing_registry_credentials";
     v.reason = `a registry refused the install with HTTP ${httpStatusOf(code, block)}. js-prueffactory passes no credentials except those in the project's own .npmrc.`;
+  } else if (privateNotFound !== null) {
+    v.status = StatusBlocked;
+    v.reasonCode = "missing_registry_credentials";
+    v.reason = privateNotFound;
   } else if (registryUnreachable.has(code) || serverError.test(code)) {
     v.status = StatusInfrastructureError;
     v.reasonCode = "registry_unreachable";
@@ -244,6 +280,66 @@ export function classifyInstall(
     }
   }
   return v;
+}
+
+/** notFoundLine starts the line of npm's closing block that names the address that answered 404. */
+const notFoundLine = "404 Not Found - GET ";
+/** notFoundResource starts the line that names the package and its specifier. */
+const notFoundResource = "404  The requested resource '";
+
+/**
+ * notFoundReason is the reason of a `blocked` install for a 404 that a registry
+ * may have answered because the request carried no credentials, or null when
+ * the 404 is the project's: an unscoped package of the public registry. A
+ * scoped package, an address that is not the public registry's in npm's own
+ * lines and a registry other than the public one in the project's .npmrc or
+ * lockfile for the package make it blocked.
+ */
+function notFoundReason(
+  block: readonly string[],
+  out: InstallOutput,
+): string | null {
+  const { name, host } = notFoundOf(block);
+  const hosts = [
+    host,
+    ...(name === "" ? [] : (out.registry?.hostsFor(name) ?? [])),
+  ];
+  const other = hosts.find((h) => h !== "" && !isPublicRegistryHost(h));
+  if (!name.startsWith("@") && other === undefined) {
+    return null;
+  }
+  const what = name === "" ? "a package" : `the package ${shownPackage(name)}`;
+  const from =
+    other === undefined
+      ? ""
+      : ` from the registry ${shownURL(other, "registry host")}`;
+  return `npm got HTTP 404 for ${what}${from}: a registry answers 404 for a private package when the request carries no credentials. js-prueffactory passes no credentials except those in the project's own .npmrc.`;
+}
+
+/**
+ * notFoundOf is the package name and the registry host that npm's closing
+ * block of a 404 names, "" for what it does not name. Both are project text.
+ */
+function notFoundOf(block: readonly string[]): { name: string; host: string } {
+  let name = "";
+  let host = "";
+  for (const l of block) {
+    if (l.startsWith(notFoundLine)) {
+      const url = l.slice(notFoundLine.length).split(/[\t\n\f\r ]/, 1)[0] ?? "";
+      try {
+        host = new URL(url).host;
+      } catch {
+        host = "";
+      }
+    } else if (l.startsWith(notFoundResource)) {
+      const rest = l.slice(notFoundResource.length);
+      const end = rest.indexOf("' could not be found");
+      const spec = end < 0 ? rest : rest.slice(0, end);
+      const at = spec.indexOf("@", 1);
+      name = at < 0 ? spec : spec.slice(0, at);
+    }
+  }
+  return { name, host };
 }
 
 /**
