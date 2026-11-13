@@ -30,6 +30,15 @@ const float64Fields = new globalThis.Set([
   "benchmark.areas.parts.x50",
   "benchmark.areas.parts.score",
   "benchmark.side_indicators.value",
+  "benchmark.profile_constants.severity_weights.critical",
+  "benchmark.profile_constants.severity_weights.high",
+  "benchmark.profile_constants.severity_weights.moderate",
+  "benchmark.profile_constants.severity_weights.low",
+  "benchmark.profile_constants.scope_weights.prod",
+  "benchmark.profile_constants.scope_weights.dev",
+  "benchmark.profile_constants.manifest_scores.broken",
+  "benchmark.profile_constants.manifest_scores.missing_lockfile",
+  "benchmark.profile_constants.manifest_scores.clean",
   "metrics.value",
 ]);
 const int64Fields = new globalThis.Set([

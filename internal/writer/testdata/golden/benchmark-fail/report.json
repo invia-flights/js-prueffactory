@@ -859,6 +859,53 @@
           }
         ]
       }
+    },
+    "profile_constants": {
+      "areas": [
+        {
+          "id": "tests",
+          "label": "Tests",
+          "weight": 40,
+          "required": true
+        },
+        {
+          "id": "validity",
+          "label": "Validity",
+          "weight": 20,
+          "required": true
+        },
+        {
+          "id": "security",
+          "label": "Security",
+          "weight": 25,
+          "required": true
+        },
+        {
+          "id": "code_correctness",
+          "label": "Code correctness",
+          "weight": 15,
+          "required": true
+        }
+      ],
+      "severity_weights": {
+        "critical": 10,
+        "high": 5,
+        "moderate": 2,
+        "low": 0.5
+      },
+      "scope_weights": {
+        "prod": 1,
+        "dev": 0.25
+      },
+      "unknown_severity_counts_as": "moderate",
+      "unknown_scope_counts_as": "prod",
+      "manifest_scores": {
+        "broken": 0,
+        "missing_lockfile": 50,
+        "clean": 100
+      },
+      "damping_rule": "n_eff = sum over the rules of (1 + log2(hits of the rule))",
+      "part_score_rule": "score = 100 * 2^(-x / x50)"
     }
   },
   "checks": [

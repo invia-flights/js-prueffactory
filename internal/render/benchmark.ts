@@ -28,12 +28,30 @@ import type { Md } from "./markdown.ts";
 export const ComparabilityNote =
   "> Scores are comparable only between Runs with equal fingerprints. Every constant of this profile is an uncalibrated expert prior.";
 
-const areaNames: Readonly<Record<string, string>> = {
-  tests: "Tests",
-  validity: "Validity",
-  security: "Security",
-  code_correctness: "Code correctness",
-};
+/**
+ * areaLabel is the name of an area in report.md. It comes from the profile's
+ * constants in the Report, so a change of the profile changes every sentence
+ * and table of report.md with it; an area the constants do not name (a Report
+ * the validator rejects) shows its ID and never an empty cell.
+ */
+function areaLabel(b: Benchmark, id: string): string {
+  return b.profile_constants?.areas.find((a) => a.id === id)?.label ?? id;
+}
+
+/** requiredAreaLabels are the labels of the areas a single score requires, in report order. */
+function requiredAreaLabels(b: Benchmark): string[] {
+  return (b.profile_constants?.areas ?? [])
+    .filter((a) => a.required)
+    .map((a) => a.label);
+}
+
+/** listOf joins words as "A", "A and B" or "A, B and C". */
+function listOf(words: readonly string[]): string {
+  if (words.length < 2) {
+    return words.join("");
+  }
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1] ?? ""}`;
+}
 
 /** one is Go's %.1f. */
 function one(x: number): string {
@@ -70,7 +88,7 @@ export function benchmark(m: Md): void {
       );
     } else {
       m.line(
-        "There is no single score: it needs every area that exists fully measured, and these parts are unknown:",
+        `There is no single score: it needs every required area that exists (${text(listOf(requiredAreaLabels(b)))}) fully measured, and these parts are unknown:`,
       );
       m.line("");
       for (const line of unknown) {
@@ -98,6 +116,7 @@ export function benchmark(m: Md): void {
 
   areas(m, b);
   parts(m, b);
+  profileConstants(m, b);
   gates(m, b);
   indicators(m, b);
   fingerprint(m, b);
@@ -111,7 +130,7 @@ function unknownParts(b: Benchmark): string[] {
     for (const p of a.parts) {
       if (p.state === PartUnknown) {
         lines.push(
-          `- ${text(areaNames[a.id] ?? "")}, ${text(p.label)}: ${code(ptrStr(p.reason))}`,
+          `- ${text(areaLabel(b, a.id))}, ${text(p.label)}: ${code(ptrStr(p.reason))}`,
         );
       }
     }
@@ -152,7 +171,7 @@ function areas(m: Md, b: Benchmark): void {
       contribution = one(a.contribution);
     }
     m.line(
-      `| ${cell(areaNames[a.id] ?? "")} | ${String(a.weight)} | ${score} | ${contribution} | ${yesNo(a.fully_measured)} |`,
+      `| ${cell(areaLabel(b, a.id))} | ${String(a.weight)} | ${score} | ${contribution} | ${yesNo(a.fully_measured)} |`,
     );
   }
   m.line("");
@@ -169,11 +188,53 @@ function parts(m: Md, b: Benchmark): void {
   for (const a of b.areas) {
     for (const p of a.parts) {
       m.line(
-        `| ${cell(areaNames[a.id] ?? "")} | ${cell(p.label)} | ${num(p.raw_value)} | ${cell(p.raw_unit)} | ${num(p.n_eff)} | ${num(p.x50)} | ` +
+        `| ${cell(areaLabel(b, a.id))} | ${cell(p.label)} | ${num(p.raw_value)} | ${cell(p.raw_unit)} | ${num(p.n_eff)} | ${num(p.x50)} | ` +
           `${p.score === null ? "" : one(p.score)} | ${cell(partState(p))} | ${p.source_checks.map(cellCode).join(", ")} |`,
       );
     }
   }
+  m.line("");
+}
+
+/**
+ * profileConstants lists every constant of the profile that the part table
+ * does not show (the x50 of a part is in its row), so the score of every part
+ * can be recomputed by hand from this report.md alone.
+ */
+function profileConstants(m: Md, b: Benchmark): void {
+  const c = b.profile_constants;
+  if (c === null) {
+    return;
+  }
+  const words = (pairs: readonly (readonly [string, number])[]): string =>
+    pairs.map(([k, v]) => `${k} ${formatFloatF(v)}`).join(", ");
+  m.heading(3, "Profile constants");
+  m.line(
+    "Every number the score is computed from, besides the x50 of each part in the table above. They are uncalibrated expert priors.",
+  );
+  m.line("");
+  m.line("| Constant | Value |");
+  m.line("|---|---|");
+  m.line(
+    `| Area weights | ${cell(words(c.areas.map((a) => [a.label, a.weight])))} |`,
+  );
+  m.line(
+    `| Areas a single score requires | ${cell(requiredAreaLabels(b).join(", "))} |`,
+  );
+  m.line(
+    `| Severity weights of an advisory (V) | ${cell(words(Object.entries(c.severity_weights)))} |`,
+  );
+  m.line(
+    `| Scope weights of an advisory (V) | ${cell(words(Object.entries(c.scope_weights)))} |`,
+  );
+  m.line(
+    `| An unknown severity or scope counts as | ${cellCode(c.unknown_severity_counts_as)}, ${cellCode(c.unknown_scope_counts_as)} |`,
+  );
+  m.line(
+    `| Manifest scores | ${cell(words(Object.entries(c.manifest_scores).map(([k, v]) => [k.replaceAll("_", " "), v])))} |`,
+  );
+  m.line(`| Damping of repeated hits | ${cell(c.damping_rule)} |`);
+  m.line(`| Score of a count-based part | ${cell(c.part_score_rule)} |`);
   m.line("");
 }
 

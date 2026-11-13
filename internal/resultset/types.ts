@@ -419,6 +419,62 @@ export interface Benchmark {
   /** side_indicators are shown next to the score with weight 0. */
   side_indicators: SideIndicator[];
   fingerprint: BenchmarkFingerprint | null;
+  /**
+   * profile_constants holds every number the scorer uses besides the parts'
+   * x50, which each part shows itself. It is null in test mode.
+   */
+  profile_constants: ProfileConstants | null;
+}
+
+/** ProfileConstants are the constants of the Benchmark profile, as the scorer used them. */
+export interface ProfileConstants {
+  /** areas are the areas in report order, with the weight each has in the single score. */
+  areas: ProfileArea[];
+  severity_weights: SeverityWeightsField;
+  scope_weights: ScopeWeightsField;
+  /** unknown_severity_counts_as is the severity an advisory of severity "unknown" weighs as. */
+  unknown_severity_counts_as: string;
+  /** unknown_scope_counts_as is the scope a dependency of scope "unknown" weighs as. */
+  unknown_scope_counts_as: string;
+  manifest_scores: ManifestScores;
+  /** damping_rule says how repeated hits of one rule are damped, in fixed words. */
+  damping_rule: string;
+  /** part_score_rule says how x and x50 become a score, in fixed words. */
+  part_score_rule: string;
+}
+
+/** ProfileArea is one area of the profile. */
+export interface ProfileArea {
+  id: string;
+  /** label is the name of the area in report.md. */
+  label: string;
+  weight: number;
+  /** required says the area, when it exists, must be fully measured for a single score. */
+  required: boolean;
+}
+
+/** SeverityWeightsField are the weights of the advisory severities in the value V of the Vulnerabilities part. */
+export interface SeverityWeightsField {
+  critical: number;
+  high: number;
+  moderate: number;
+  low: number;
+}
+
+/** ScopeWeightsField are the weights of the dependency scopes in V. */
+export interface ScopeWeightsField {
+  prod: number;
+  dev: number;
+}
+
+/** ManifestScores are the scores of the Manifest part. */
+export interface ManifestScores {
+  /** broken is the score of a broken or inconsistent package. */
+  broken: number;
+  /** missing_lockfile is the score of a package without a lockfile. */
+  missing_lockfile: number;
+  /** clean is the score of every other project. */
+  clean: number;
 }
 
 /** BenchmarkArea is one of the four areas of the Benchmark. */
@@ -1053,6 +1109,42 @@ const benchmarkModeOnly = {
   omit: (b: Benchmark) => b.status === BenchmarkNotRequested,
 };
 
+export const ProfileAreaShape = object<ProfileArea>([
+  ["id", string, "vocabulary"],
+  ["label", string, "vocabulary"],
+  ["weight", number],
+  ["required", bool],
+]);
+
+export const SeverityWeightsShape = object<SeverityWeightsField>([
+  ["critical", number],
+  ["high", number],
+  ["moderate", number],
+  ["low", number],
+]);
+
+export const ScopeWeightsShape = object<ScopeWeightsField>([
+  ["prod", number],
+  ["dev", number],
+]);
+
+export const ManifestScoresShape = object<ManifestScores>([
+  ["broken", number],
+  ["missing_lockfile", number],
+  ["clean", number],
+]);
+
+export const ProfileConstantsShape = object<ProfileConstants>([
+  ["areas", array(ProfileAreaShape)],
+  ["severity_weights", SeverityWeightsShape],
+  ["scope_weights", ScopeWeightsShape],
+  ["unknown_severity_counts_as", string, "vocabulary"],
+  ["unknown_scope_counts_as", string, "vocabulary"],
+  ["manifest_scores", ManifestScoresShape],
+  ["damping_rule", string, "vocabulary"],
+  ["part_score_rule", string, "vocabulary"],
+]);
+
 export const BenchmarkShape = object<Benchmark>([
   ["status", string],
   ["profile_id", nullable(string), "vocabulary"],
@@ -1063,6 +1155,7 @@ export const BenchmarkShape = object<Benchmark>([
   ["gate_finding_ids", strings, benchmarkModeOnly],
   ["side_indicators", array(SideIndicatorShape), benchmarkModeOnly],
   ["fingerprint", nullable(BenchmarkFingerprintShape), benchmarkModeOnly],
+  ["profile_constants", nullable(ProfileConstantsShape), benchmarkModeOnly],
 ]);
 
 export const ToolShape = object<Tool>([

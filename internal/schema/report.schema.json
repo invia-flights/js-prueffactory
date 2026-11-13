@@ -160,11 +160,12 @@
         "areas": { "type": "array", "items": { "$ref": "#/$defs/benchmark_area" } },
         "gate_finding_ids": { "type": "array", "items": { "$ref": "#/$defs/finding_id" } },
         "side_indicators": { "type": "array", "items": { "$ref": "#/$defs/side_indicator" } },
-        "fingerprint": { "$ref": "#/$defs/benchmark_fingerprint" }
+        "fingerprint": { "$ref": "#/$defs/benchmark_fingerprint" },
+        "profile_constants": { "$ref": "#/$defs/profile_constants" }
       },
       "if": { "properties": { "status": { "enum": ["computed", "incomplete"] } } },
       "then": {
-        "required": ["profile_id", "verdict", "range", "areas", "gate_finding_ids", "side_indicators", "fingerprint"],
+        "required": ["profile_id", "verdict", "range", "areas", "gate_finding_ids", "side_indicators", "fingerprint", "profile_constants"],
         "properties": {
           "profile_id": { "type": "string" },
           "verdict": { "enum": ["pass", "fail", "incomplete"] },
@@ -180,7 +181,8 @@
         },
         "not": { "anyOf": [
           { "required": ["areas"] }, { "required": ["gate_finding_ids"] },
-          { "required": ["side_indicators"] }, { "required": ["fingerprint"] }
+          { "required": ["side_indicators"] }, { "required": ["fingerprint"] },
+          { "required": ["profile_constants"] }
         ] }
       }
     },
@@ -362,6 +364,56 @@
       "properties": {
         "low": { "type": "number", "minimum": 0, "maximum": 100 },
         "high": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "profile_constants": {
+      "type": "object", "additionalProperties": false,
+      "required": ["areas", "severity_weights", "scope_weights", "unknown_severity_counts_as", "unknown_scope_counts_as", "manifest_scores", "damping_rule", "part_score_rule"],
+      "properties": {
+        "areas": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "label", "weight", "required"],
+            "properties": {
+              "id": { "enum": ["tests", "validity", "security", "code_correctness"] },
+              "label": { "type": "string", "minLength": 1 },
+              "weight": { "type": "integer", "minimum": 0, "maximum": 100 },
+              "required": { "type": "boolean" }
+            }
+          }
+        },
+        "severity_weights": {
+          "type": "object", "additionalProperties": false,
+          "required": ["critical", "high", "moderate", "low"],
+          "properties": {
+            "critical": { "type": "number", "minimum": 0 },
+            "high": { "type": "number", "minimum": 0 },
+            "moderate": { "type": "number", "minimum": 0 },
+            "low": { "type": "number", "minimum": 0 }
+          }
+        },
+        "scope_weights": {
+          "type": "object", "additionalProperties": false,
+          "required": ["prod", "dev"],
+          "properties": {
+            "prod": { "type": "number", "minimum": 0 },
+            "dev": { "type": "number", "minimum": 0 }
+          }
+        },
+        "unknown_severity_counts_as": { "enum": ["critical", "high", "moderate", "low"] },
+        "unknown_scope_counts_as": { "enum": ["prod", "dev"] },
+        "manifest_scores": {
+          "type": "object", "additionalProperties": false,
+          "required": ["broken", "missing_lockfile", "clean"],
+          "properties": {
+            "broken": { "type": "number", "minimum": 0, "maximum": 100 },
+            "missing_lockfile": { "type": "number", "minimum": 0, "maximum": 100 },
+            "clean": { "type": "number", "minimum": 0, "maximum": 100 }
+          }
+        },
+        "damping_rule": { "type": "string", "minLength": 1 },
+        "part_score_rule": { "type": "string", "minLength": 1 }
       }
     },
     "benchmark_area": {

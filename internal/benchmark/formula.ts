@@ -1,5 +1,6 @@
 import { round } from "../gocompat/math.ts";
 import { compareBytes } from "../gocompat/strings.ts";
+import { scoreMax } from "./profile_constants.ts";
 
 // Go's math.Exp2 and math.Log2 and V8's Math.pow and Math.log2 differ in the
 // last bit for about one input in ten (and Go itself differs between arm64
@@ -12,7 +13,7 @@ import { compareBytes } from "../gocompat/strings.ts";
  * x50 is the amount that halves the score.
  */
 export function partScore(x: number, x50: number): number {
-  return 100 * Math.pow(2, -x / x50);
+  return scoreMax * Math.pow(2, -x / x50);
 }
 
 /**

@@ -43,7 +43,10 @@ import {
   parts,
   type Profile,
   ProfileID,
-  v0,
+  benchmarkV2Profile,
+  profileConstants,
+  scoreMax,
+  scoreMin,
 } from "./profile.ts";
 
 /**
@@ -65,7 +68,7 @@ export interface Measured {
  * measure reads it in report order and changes nothing in it.
  */
 export function measure(s: Set): Measured {
-  return measureWith(s, v0);
+  return measureWith(s, benchmarkV2Profile);
 }
 
 /**
@@ -76,7 +79,7 @@ export function measure(s: Set): Measured {
  * set itself when it did not.
  */
 export function compute(s: Set, measured: Measured = measure(s)): Benchmark {
-  return computeWith(s, v0, measured);
+  return computeWith(s, benchmarkV2Profile, measured);
 }
 
 /**
@@ -188,7 +191,7 @@ export function computeWith(
     }
     rng = { low: round1(low), high: round1(high) };
   } else {
-    rng = { low: 0, high: 100 };
+    rng = { low: scoreMin, high: scoreMax };
   }
 
   const gateFindingIDs = s.findings.filter((f) => f.gate).map((f) => f.id);
@@ -211,6 +214,7 @@ export function computeWith(
     // From the finished set: its texts are redacted and repaired already.
     side_indicators: sideIndicators(indexSet(inReportOrder(s))),
     fingerprint: fingerprint(s, p.id),
+    profile_constants: profileConstants(p),
   };
 }
 
@@ -222,8 +226,8 @@ function scoreArea(idx: Index, id: string, weight: number): AreaResult {
     parts: [],
     exists: false,
     full: true,
-    low: 100,
-    high: 100,
+    low: scoreMax,
+    high: scoreMax,
   };
   for (const d of parts) {
     if (d.area !== id) {
@@ -236,7 +240,7 @@ function scoreArea(idx: Index, id: string, weight: number): AreaResult {
     }
     if (pr.state === PartUnknown) {
       a.full = false;
-      a.low = Math.min(a.low, 0);
+      a.low = Math.min(a.low, scoreMin);
     } else {
       a.low = Math.min(a.low, pr.score);
       a.high = Math.min(a.high, pr.score);
@@ -251,7 +255,13 @@ function scoreArea(idx: Index, id: string, weight: number): AreaResult {
 
 /** scorePart finds out how a part ended and scores it. */
 function scorePart(idx: Index, d: PartDef): PartResult {
-  const pr: PartResult = { def: d, state: "", reason: "", m: null, score: 0 };
+  const pr: PartResult = {
+    def: d,
+    state: "",
+    reason: "",
+    m: null,
+    score: scoreMin,
+  };
   const measured: Execution[] = [];
   const unknown: Execution[] = [];
   let faultCount = 0;
