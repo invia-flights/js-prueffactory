@@ -42,7 +42,50 @@ export { GoUint64 };
 
 // AnyMap is a map[interface{}]interface{}: a mapping whose keys are not all
 // strings.
-export class AnyMap extends Map<unknown, unknown> {}
+//
+// A key is one of the Go types nil, bool, int, uint64, float64, string or
+// time.Time. Two keys are the same key when Go's map says so: the integers
+// (bigint) and the uint64 values (GoUint64, one object per value in a
+// Decoder) by value, the floats by ==, which makes 0.0 and -0.0 one key. A
+// JavaScript Map treats them alike but stores -0 as 0, and Go keeps the key
+// that was stored last, with its sign, so the map remembers the sign.
+export class AnyMap extends Map<unknown, unknown> {
+  private zeroIsNegative = false;
+
+  override set(key: unknown, value: unknown): this {
+    if (key === 0) this.zeroIsNegative = Object.is(key, -0);
+    return super.set(key, value);
+  }
+
+  private signed(key: unknown): unknown {
+    return key === 0 && this.zeroIsNegative ? -0 : key;
+  }
+
+  override *entries(): MapIterator<[unknown, unknown]> {
+    for (const [k, v] of super.entries()) yield [this.signed(k), v];
+  }
+
+  override *keys(): MapIterator<unknown> {
+    for (const k of super.keys()) yield this.signed(k);
+  }
+
+  override [Symbol.iterator](): MapIterator<[unknown, unknown]> {
+    return this.entries();
+  }
+
+  override forEach(
+    callback: (
+      value: unknown,
+      key: unknown,
+      map: Map<unknown, unknown>,
+    ) => void,
+    thisArg?: unknown,
+  ): void {
+    for (const [k, v] of this.entries()) {
+      callback.call(thisArg, v, k, this);
+    }
+  }
+}
 
 export interface Field {
   // The yaml name: the struct tag, or the lower-cased field name.
@@ -164,6 +207,7 @@ export class Decoder {
   private duplicateKeyMessages = 0;
   private moreDuplicateKeys = 0;
   private readonly aliases = new Set<Node>();
+  private readonly uint64s = new Map<bigint, GoUint64>();
   private decodeCount = 0;
   private aliasCount = 0;
   private aliasDepth = 0;
@@ -188,7 +232,9 @@ export class Decoder {
 
   private terror(n: Node, tag0: string, schema: Schema): void {
     const tag = n.tag !== "" ? n.tag : tag0;
-    let value = "";
+    // yaml.v3 keeps the text of a scalar that is tagged !!map or !!seq as it
+    // is, with no space and no backticks in front of it: "!!mapfoo".
+    let value = n.value;
     if (tag !== seqTag && tag !== mapTag) {
       const b = utf8Bytes(n.value);
       value =
@@ -327,6 +373,16 @@ export class Decoder {
     }
   }
 
+  // uint64 returns the one GoUint64 of a value: map keys are compared by
+  // identity, and two spellings of one uint64 are one key in Go. The table
+  // holds one entry per distinct value of the document.
+  private uint64(v: GoUint64): GoUint64 {
+    const known = this.uint64s.get(v.value);
+    if (known) return known;
+    this.uint64s.set(v.value, v);
+    return v;
+  }
+
   private scalar(n: Node, schema: Schema, cur: Value): Result {
     let tag: string;
     let resolved: Resolved;
@@ -347,6 +403,7 @@ export class Decoder {
       }
     }
     if (resolved === null) return this.null(schema, cur);
+    if (resolved instanceof GoUint64) resolved = this.uint64(resolved);
     switch (schema.kind) {
       case "string":
         if (typeof resolved === "string") return [resolved, true];

@@ -1,0 +1,288 @@
+// Standalone generator of go-oracle-values.json: what gopkg.in/yaml.v3 v3.0.1
+// answers for each input in it, as decoded values, nodes and error texts. It
+// imports only the standard library and the pinned yaml.v3, so it needs no Go
+// sources of the freeze commit (ADR-0005, "The oracle rule"). It was run with
+// Go 1.27.1. It is a batch of its own next to go-oracle-errors.go.txt: no
+// entry of the older oracle files is edited.
+//
+// Kept as text. Build it in a module of its own, outside the repository tree:
+//
+//	mkdir /tmp/yamlvalues && cp internal/yamlv3/testdata/go-oracle-values.go.txt /tmp/yamlvalues/main.go
+//	cd /tmp/yamlvalues && go mod init yamlvalues && go get gopkg.in/yaml.v3@v3.0.1
+//
+// Commands, run in that folder with the repository root as <root>:
+//
+//	go run . record <root>/internal/yamlv3/testdata/go-oracle-values.json > new.json
+//	    Judges the inputs of the file again and writes the file with Go's
+//	    answers. To add a case, append {"name": ..., "text": ..., "target": ...}
+//	    to "cases", run record and replace the file with new.json.
+//	go run . check <root>/internal/yamlv3/testdata/go-oracle-values.json
+//	    Judges the inputs and compares with the answers in the file. It exits
+//	    1 and names the cases that differ.
+//
+// An entry holds the input ("text") and "target", the Go type the input is
+// decoded into:
+//
+//	"any"    yaml.Unmarshal into an `any`: "unmarshal" is the decoded value as
+//	         dump renders it, with its Go type, or the error text; "documents"
+//	         is what a yaml.Decoder returns into a yaml.Node for every document
+//	         (the error text and the documents before it, or the documents).
+//	"typed"  yaml.Unmarshal into the struct `typed` below, whose fields are a
+//	         map, a slice, a bool, a string and a pointer to a struct:
+//	         "unmarshal" is the error text ("" for none) and "documents" is
+//	         left out.
+//
+// The cases belong to four places where the port differed from Go (spec 19,
+// ticket 30, finding N5): a timestamp with two spaces between date and time,
+// map keys that are equal as numbers, a scalar tagged !!map or !!seq in a type
+// error, and (in the JSON oracle of internal/gocompat) the first error in
+// document order.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"sort"
+	"strconv"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+const recordedFrom = "gopkg.in/yaml.v3 v3.0.1 with Go 1.27.1, from the standalone program go-oracle-values.go.txt"
+
+type result struct {
+	Error string `json:"error,omitempty"`
+	Value any    `json:"value,omitempty"`
+}
+
+type entry struct {
+	Name      string  `json:"name"`
+	Text      string  `json:"text"`
+	Target    string  `json:"target"`
+	Unmarshal *result `json:"unmarshal,omitempty"`
+	Documents *result `json:"documents,omitempty"`
+}
+
+type file struct {
+	RecordedFrom string  `json:"recordedFrom,omitempty"`
+	Cases        []entry `json:"cases"`
+}
+
+type inner struct {
+	A string `yaml:"a"`
+}
+
+type typed struct {
+	M map[string]string `yaml:"m"`
+	L []string          `yaml:"l"`
+	B bool              `yaml:"b"`
+	S string            `yaml:"s"`
+	P *inner            `yaml:"p"`
+}
+
+func main() {
+	if len(os.Args) != 3 {
+		fmt.Fprintln(os.Stderr, "usage: go run . record|check <oracle.json>")
+		os.Exit(2)
+	}
+	var f file
+	raw, err := os.ReadFile(os.Args[2])
+	must(err)
+	must(json.Unmarshal(raw, &f))
+	switch os.Args[1] {
+	case "record":
+		out := file{RecordedFrom: recordedFrom}
+		for _, c := range f.Cases {
+			u, d := judge(c)
+			out.Cases = append(out.Cases, entry{Name: c.Name, Text: c.Text, Target: c.Target, Unmarshal: u, Documents: d})
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", " ")
+		must(enc.Encode(out))
+	case "check":
+		bad := 0
+		for _, c := range f.Cases {
+			u, d := judge(c)
+			if !sameJSON(u, c.Unmarshal) || !sameJSON(d, c.Documents) {
+				bad++
+				fmt.Println("differs:", c.Name)
+			}
+		}
+		fmt.Printf("%d cases checked, %d differ\n", len(f.Cases), bad)
+		if bad > 0 {
+			os.Exit(1)
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1])
+		os.Exit(2)
+	}
+}
+
+func must(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func sameJSON(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return bytes.Equal(x, y)
+}
+
+func judge(c entry) (*result, *result) {
+	data := []byte(c.Text)
+	switch c.Target {
+	case "any":
+		u, d := judgeUnmarshal(data), judgeDocuments(data)
+		return &u, &d
+	case "typed":
+		u := safely(func() result {
+			var v typed
+			if err := yaml.Unmarshal(data, &v); err != nil {
+				return result{Error: err.Error()}
+			}
+			return result{}
+		})
+		return &u, nil
+	}
+	must(fmt.Errorf("unknown target %q of case %q", c.Target, c.Name))
+	return nil, nil
+}
+
+func judgeUnmarshal(data []byte) result {
+	return safely(func() result {
+		var v any
+		if err := yaml.Unmarshal(data, &v); err != nil {
+			return result{Error: err.Error()}
+		}
+		return result{Value: dump(v)}
+	})
+}
+
+func judgeDocuments(data []byte) result {
+	return safely(func() result {
+		dec := yaml.NewDecoder(bytes.NewReader(data))
+		docs := []any{}
+		for {
+			var n yaml.Node
+			err := dec.Decode(&n)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return result{Error: err.Error(), Value: docs}
+			}
+			docs = append(docs, dumpNode(&n))
+		}
+		return result{Value: docs}
+	})
+}
+
+func safely(f func() result) (r result) {
+	defer func() {
+		if e := recover(); e != nil {
+			r = result{Error: fmt.Sprintf("panic: %v", e)}
+		}
+	}()
+	return f()
+}
+
+// dump renders a decoded `any` with its Go type.
+func dump(v any) any {
+	switch x := v.(type) {
+	case nil:
+		return map[string]any{"null": true}
+	case string:
+		return map[string]any{"str": x}
+	case bool:
+		return map[string]any{"bool": x}
+	case int:
+		return map[string]any{"int": strconv.Itoa(x)}
+	case int64:
+		return map[string]any{"int64": strconv.FormatInt(x, 10)}
+	case uint64:
+		return map[string]any{"uint64": strconv.FormatUint(x, 10)}
+	case float64:
+		s := strconv.FormatFloat(x, 'g', -1, 64)
+		if math.IsInf(x, 1) {
+			s = "+Inf"
+		}
+		return map[string]any{"float": s}
+	case time.Time:
+		return map[string]any{"time": x.Format(time.RFC3339Nano), "sprint": fmt.Sprint(x)}
+	case []any:
+		out := []any{}
+		for _, e := range x {
+			out = append(out, dump(e))
+		}
+		return map[string]any{"seq": out}
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out := []any{}
+		for _, k := range keys {
+			out = append(out, []any{k, dump(x[k])})
+		}
+		return map[string]any{"smap": out}
+	case map[any]any:
+		type kv struct {
+			key string
+			k   any
+			v   any
+		}
+		var kvs []kv
+		for k, e := range x {
+			kvs = append(kvs, kv{fmt.Sprintf("%T %v", k, k), dump(k), dump(e)})
+		}
+		sort.Slice(kvs, func(i, j int) bool { return kvs[i].key < kvs[j].key })
+		out := []any{}
+		for _, e := range kvs {
+			out = append(out, []any{e.k, e.v})
+		}
+		return map[string]any{"gmap": out}
+	}
+	return map[string]any{"other": fmt.Sprintf("%T %v", v, v)}
+}
+
+// dumpNode renders a yaml.Node with its kind, tag, style, position and text.
+func dumpNode(n *yaml.Node) any {
+	out := map[string]any{"kind": int(n.Kind), "tag": n.Tag, "style": int(n.Style), "line": n.Line, "column": n.Column}
+	if n.Value != "" {
+		out["value"] = n.Value
+	}
+	if n.Anchor != "" {
+		out["anchor"] = n.Anchor
+	}
+	if n.Kind == yaml.AliasNode && n.Alias != nil {
+		out["alias"] = []int{n.Alias.Line, n.Alias.Column}
+	}
+	if n.HeadComment != "" {
+		out["head"] = n.HeadComment
+	}
+	if n.LineComment != "" {
+		out["lineComment"] = n.LineComment
+	}
+	if n.FootComment != "" {
+		out["foot"] = n.FootComment
+	}
+	if len(n.Content) > 0 {
+		var content []any
+		for _, c := range n.Content {
+			content = append(content, dumpNode(c))
+		}
+		out["content"] = content
+	}
+	return out
+}

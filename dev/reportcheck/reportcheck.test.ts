@@ -73,6 +73,37 @@ test("a consistency violation is rejected", (t) => {
   assert.notDeepEqual(check(dir), []);
 });
 
+// Spec 19 (finding N5): json.Unmarshal names the first error in document order.
+// The schema accepts both, a whole number written as 1000.0 for an integer
+// field and a timestamp with a lower-case t; the Go types refuse both. The
+// type error comes first in the document and is the one reported, the same
+// with the two swapped.
+describe("the first error in document order is reported", () => {
+  const typeError =
+    "report.json cannot be read: json: cannot unmarshal number 1000.0 into Go struct field Set.run.duration_ms of type int64";
+  const timeError = `report.json cannot be read: parsing time "2026-10-25t10:15:00Z" as "2006-01-02T15:04:05Z07:00": cannot parse "t10:15:00Z" as "T"`;
+
+  test("a type error before a bad timestamp is the one reported", (t) => {
+    const dir = writeReport(t, false);
+    replaceInReport(
+      dir,
+      `"started_at": "2026-10-25T10:15:00Z",`,
+      `"duration_ms": 1000.0,\n    "started_at": "2026-10-25t10:15:00Z",`,
+    );
+    assert.deepEqual(checkFiles(dir, false), [typeError]);
+  });
+
+  test("a bad timestamp before a type error is the one reported", (t) => {
+    const dir = writeReport(t, false);
+    replaceInReport(
+      dir,
+      `"started_at": "2026-10-25T10:15:00Z",`,
+      `"started_at": "2026-10-25t10:15:00Z",\n    "duration_ms": 1000.0,`,
+    );
+    assert.deepEqual(checkFiles(dir, false), [timeError]);
+  });
+});
+
 // Go: TestAJSONOnlyReportIsAcceptedWhenTheMarkdownIsNotExpected. A Run with
 // --format json writes no report.md. The checker can be told so, and then
 // validates report.json alone.

@@ -128,6 +128,45 @@ test("one key 8,000 times (176 KB) is refused in well under a second", () => {
   assert.ok(ms < 5000, `${ms.toFixed(0)} ms`);
 });
 
+// Spec 19, finding N5: map keys that are equal as numbers are one key, as in
+// Go. Finding them costs one table lookup per key, so a map of 100,000 numeric
+// keys is read in time that grows with its size.
+test("100,000 numeric keys, each spelled twice, are read as 100,000 keys in time that grows with their size", () => {
+  const lines: string[] = [];
+  for (let i = 0; i < 100_000; i++) {
+    // The decimal and the hexadecimal spelling of one integer.
+    lines.push(`${String(i)}: d`, `0x${i.toString(16)}: h`);
+  }
+  const start = performance.now();
+  const v = unmarshal(Buffer.from(lines.join("\n")), anything) as Map<
+    unknown,
+    unknown
+  >;
+  const ms = performance.now() - start;
+  assert.equal(v.size, 100_000);
+  assert.equal(v.get(255n), "h");
+  assert.ok(ms < 60_000, `${ms.toFixed(0)} ms`);
+});
+
+test("100,000 uint64 keys, each spelled twice, are read as 100,000 keys in time that grows with their size", () => {
+  const base = 2n ** 63n;
+  const lines: string[] = [];
+  for (let i = 0n; i < 100_000n; i++) {
+    lines.push(
+      `${(base + i).toString()}: d`,
+      `0x${(base + i).toString(16)}: h`,
+    );
+  }
+  const start = performance.now();
+  const v = unmarshal(Buffer.from(lines.join("\n")), anything) as Map<
+    unknown,
+    unknown
+  >;
+  const ms = performance.now() - start;
+  assert.equal(v.size, 100_000);
+  assert.ok(ms < 60_000, `${ms.toFixed(0)} ms`);
+});
+
 test("100,000 different keys (1.4 MB) are read in well under a second", () => {
   let text = "";
   for (let i = 0; i < 100_000; i++) {

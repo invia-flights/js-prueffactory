@@ -1,0 +1,124 @@
+// Standalone generator of go-oracle-json-order.json: which error Go 1.27.1's
+// json.Unmarshal returns when a document holds a type error and a time that
+// time.Parse(time.RFC3339) refuses, and what it leaves in the value. It
+// imports only the standard library, so it needs no Go sources of the freeze
+// commit (ADR-0005, "The oracle rule"). The cases are a batch of their own: no
+// entry of the older oracle files is edited. Spec 19, ticket 30, finding N5.
+//
+// Kept as text. Build it in a module of its own, outside the repository tree:
+//
+//	mkdir /tmp/jsonorder && cp internal/gocompat/testdata/go-oracle-json-order.go.txt /tmp/jsonorder/main.go
+//	cd /tmp/jsonorder && go mod init jsonorder
+//
+// Commands, run in that folder with the repository root as <root>:
+//
+//	go run . record <root>/internal/gocompat/testdata/go-oracle-json-order.json > new.json
+//	    Judges the inputs of the file again and writes the file with Go's
+//	    answers. To add a case, append {"name": ..., "text": ...} to "cases",
+//	    run record and replace the file with new.json.
+//	go run . check <root>/internal/gocompat/testdata/go-oracle-json-order.json
+//	    Judges the inputs and compares with the answers in the file. It exits
+//	    1 and names the cases that differ.
+//
+// Every input is decoded into the struct `doc` below. An entry holds the
+// input ("text"), "error" (the text of the error json.Unmarshal returns, ""
+// for none), "a" and "b" (what the fields of that name hold afterwards: the
+// decoding goes on after an error, so a field after the failing one is set)
+// and "items" (the "a" of each element of "l").
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"time"
+)
+
+const recordedFrom = "encoding/json of Go 1.27.1, from the standalone program go-oracle-json-order.go.txt"
+
+type item struct {
+	A int       `json:"a"`
+	T time.Time `json:"t"`
+}
+
+type doc struct {
+	A int        `json:"a"`
+	T time.Time  `json:"t"`
+	B bool       `json:"b"`
+	P *time.Time `json:"p"`
+	L []item     `json:"l"`
+}
+
+type entry struct {
+	Name  string `json:"name"`
+	Text  string `json:"text"`
+	Error string `json:"error"`
+	A     int    `json:"a"`
+	B     bool   `json:"b"`
+	Items []int  `json:"items"`
+}
+
+type file struct {
+	RecordedFrom string  `json:"recordedFrom,omitempty"`
+	Cases        []entry `json:"cases"`
+}
+
+func main() {
+	if len(os.Args) != 3 {
+		fmt.Fprintln(os.Stderr, "usage: go run . record|check <oracle.json>")
+		os.Exit(2)
+	}
+	var f file
+	raw, err := os.ReadFile(os.Args[2])
+	must(err)
+	must(json.Unmarshal(raw, &f))
+	switch os.Args[1] {
+	case "record":
+		out := file{RecordedFrom: recordedFrom}
+		for _, c := range f.Cases {
+			out.Cases = append(out.Cases, judge(c))
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", " ")
+		must(enc.Encode(out))
+	case "check":
+		bad := 0
+		for _, c := range f.Cases {
+			x, _ := json.Marshal(judge(c))
+			y, _ := json.Marshal(c)
+			if !bytes.Equal(x, y) {
+				bad++
+				fmt.Println("differs:", c.Name)
+			}
+		}
+		fmt.Printf("%d cases checked, %d differ\n", len(f.Cases), bad)
+		if bad > 0 {
+			os.Exit(1)
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "unknown command", os.Args[1])
+		os.Exit(2)
+	}
+}
+
+func must(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func judge(c entry) entry {
+	var v doc
+	err := json.Unmarshal([]byte(c.Text), &v)
+	out := entry{Name: c.Name, Text: c.Text, A: v.A, B: v.B, Items: []int{}}
+	if err != nil {
+		out.Error = err.Error()
+	}
+	for _, it := range v.L {
+		out.Items = append(out.Items, it.A)
+	}
+	return out
+}

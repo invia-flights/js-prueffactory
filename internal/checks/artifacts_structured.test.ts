@@ -196,6 +196,22 @@ test("YAML with several documents and custom tags is accepted", async (t) => {
   );
 });
 
+// Spec 19 (finding N5). The Check reads a YAML file into nodes, as yaml.v3's
+// Decoder does into a yaml.Node, and that read never compares keys: a map that
+// holds a key twice is valid for this Check, and so is a map whose keys are
+// two spellings of one integer (the port reads these as one key, as Go does,
+// where the last value wins; no Go decoder reports an error for them).
+test("a map with a repeated key or with two spellings of one integer as keys is valid", async (t) => {
+  assertNoFindings(
+    await runStructured(t, {
+      "repeated.yaml": "a: 1\na: 2\n",
+      "spellings.yaml": "1: a\n0x1: b\n",
+      "floats.yaml": "{0.0: a, -0.0: b}\n",
+      "big.yml": "{18446744073709551615: a, 0xFFFFFFFFFFFFFFFF: b}\n",
+    }),
+  );
+});
+
 test("broken YAML is a Gate with its line", async (t) => {
   const r = await runStructured(t, {
     "ci/pipeline.yml": "stages:\n  - test\nbuild:\n  script: @run\n",
