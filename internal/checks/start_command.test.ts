@@ -435,6 +435,8 @@ function noViolations(): CruiseResult {
     violations: [],
     unresolved: [],
     edges: new Map(),
+    unparsed: [],
+    unparsed_total: 0,
     error: "",
     unreadable: "",
     raw: "",

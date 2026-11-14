@@ -418,3 +418,48 @@ void test("without an entry point every Source file counts as production code", 
   assert.ok(l.message.includes("`main`"), l.message);
   assert.equal(l.path, "package.json", "the package the Limitation is about");
 });
+
+// Spec checks-find-what-they-say, ticket 11, finding Q5. Not run in the
+// ticket's session (no Docker daemon there); a toolset test
+// (`modules_cycles_typescript.toolset.test.ts`) states the same on the files
+// of this project with the pinned dependency-cruiser.
+void test("ts-import-cycle: the circular import between two TypeScript files is a Finding that names both, and the cycle of type-only imports is not", async (t) => {
+  const original = copyProject(t, "ts-import-cycle");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  const e = oneExecution(s, "modules.cycles");
+  assert.equal(e.status, "completed", e.reason ?? "");
+  const cycle = ruleFindings(s, "modules.cycles", "circular-import");
+  assert.equal(cycle.length, 1, JSON.stringify(cycle));
+  assert.deepEqual(
+    cycle[0]?.locations.map((l) => l.path),
+    ["src/customers.ts", "src/orders.ts"],
+  );
+  assert.equal(cycle[0].gate, false);
+  assert.equal(s.summary.gates, 0);
+  assertNothingLeft(r);
+});
+
+// Spec checks-find-what-they-say, ticket 11, finding Q3. Not run in the
+// ticket's session (no Docker daemon there); the toolset test of the same
+// file states the rule on a package that is a peer dependency and a
+// devDependency.
+void test("plugin-peer-dev: a package that is a peer dependency and a devDependency is not reported as only a devDependency", async (t) => {
+  const original = copyProject(t, "plugin-peer-dev");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  const e = oneExecution(s, "modules.cycles");
+  assert.equal(e.status, "completed", e.reason ?? "");
+  assert.deepEqual(
+    [...devDependencyFiles(s).keys()],
+    [],
+    "mocha is a peer dependency too",
+  );
+  assertNothingLeft(r);
+});

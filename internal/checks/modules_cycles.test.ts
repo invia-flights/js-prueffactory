@@ -48,6 +48,8 @@ function cruise(fields: Partial<CruiseResult>): CruiseResult {
     violations: [],
     unresolved: [],
     edges: new Map(),
+    unparsed: [],
+    unparsed_total: 0,
     error: "",
     unreadable: "",
     raw: "",
@@ -666,4 +668,43 @@ void test("the helper's output is decoded as Go's json.Unmarshal decodes it", ()
   );
   assert.throws(() => parseCruiseResult(Buffer.from("not json")));
   assert.throws(() => parseCruiseResult(Buffer.from(`{"total_cruised":"3"}`)));
+});
+
+// TypeScript files that dependency-cruiser could not parse (spec
+// checks-find-what-they-say, ticket 11): the Limitation lists 20 of them with
+// their project paths, says how many more there are, and the Check is partial
+// with the reason files_not_parsed.
+void test("the Limitation of the TypeScript files that could not be parsed lists 20 and counts the rest, also past the helper's own cap", () => {
+  const input = cyclesInput();
+  const files = Array.from(
+    { length: 500 },
+    (_, i) => `src/ts/f${String(i).padStart(3, "0")}.ts`,
+  );
+  const out = cruise({ unparsed: files, unparsed_total: 1234 });
+
+  const res = interpretCycles(input, out, [], entries("src/index.js"));
+
+  assert.equal(res.status, "partial");
+  assert.equal(res.reasonCode, "files_not_parsed");
+  assert.match(res.reason ?? "", /^1234 TypeScript files could not be parsed/);
+  const l = res.limitations?.find((x) => x.reason_code === "files_not_parsed");
+  assert.ok(l);
+  assert.equal(l.check_id, "modules.cycles");
+  assert.ok(l.message.includes("src/ts/f019.ts, and 1214 more"), l.message);
+  assert.ok(!l.message.includes("f020.ts"), l.message);
+});
+
+void test("a Check whose TypeScript files all parsed has no files_not_parsed Limitation", () => {
+  const res = interpretCycles(
+    cyclesInput(),
+    cruise({}),
+    [],
+    entries("src/index.js"),
+  );
+
+  assert.equal(res.status, "completed");
+  assert.equal(
+    res.limitations?.some((l) => l.reason_code === "files_not_parsed") ?? false,
+    false,
+  );
 });

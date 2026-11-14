@@ -1,0 +1,8 @@
+{
+  "name": "ts-import-cycle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: only TypeScript files that Node runs directly; src/orders.ts and src/customers.ts import each other, and src/shapes.ts and src/units.ts import each other for their types only.",
+  "type": "module",
+  "main": "src/index.ts"
+}
