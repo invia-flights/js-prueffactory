@@ -35,6 +35,7 @@ import {
   structuredKindOf,
   structuredTargets,
 } from "./artifacts_structured.ts";
+import { projectFiles } from "./api_lint_locations.ts";
 import { type Check, register } from "./check.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
 import { tooDeepLimitation } from "./document_depth.ts";
@@ -150,18 +151,6 @@ function fragmentOf(input: Input, rel: string): Uint8Array | null {
     ? index.fragment(rel)
     : null;
 }
-
-/** projectFiles is the set of the paths of the files of the project. */
-function projectFiles(input: Input): ReadonlySet<string> {
-  let files = filesOf.get(input);
-  if (files === undefined) {
-    files = new Set(input.project.files.map((f) => f.path));
-    filesOf.set(input, files);
-  }
-  return files;
-}
-
-const filesOf = new WeakMap<Input, ReadonlySet<string>>();
 
 /** workDirIn is the folder of a file below the mount of a volume. */
 function workDirIn(mount: string, dir: string): string {
@@ -374,7 +363,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
       c,
       () => {
         try {
-          return redoclyFindings(input, target, c.stdout, c.stderr);
+          return redoclyFindings(input, target, c.stdout, c.stderr, placed);
         } catch (err) {
           if (!(err instanceof RedoclyNoJSON)) {
             throw err;
