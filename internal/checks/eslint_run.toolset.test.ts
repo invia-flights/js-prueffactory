@@ -82,7 +82,11 @@ test("deps.engines: a call that the configured Node version lacks becomes a warn
   );
   const [hit] = hits;
   assert.match(hit?.message ?? "", /process\.features\.typescript/);
-  assert.match(hit?.message ?? "", /22\.23\.4/, "the version it is judged by");
+  assert.match(
+    hit?.message ?? "",
+    /22\.0\.0/,
+    "the version it is judged by: the lower bound of engines.node (spec 19, ticket 16)",
+  );
 });
 
 // A package of 6,000 files, half of them Test code. The helper tells Test code

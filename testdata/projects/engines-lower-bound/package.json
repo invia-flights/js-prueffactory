@@ -1,0 +1,10 @@
+{
+  "name": "engines-lower-bound",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: engines.node says >=22 and the code reads process.features.typescript, which came with Node 24.12. deps.engines judges against 22, the lowest version the range allows.",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  }
+}

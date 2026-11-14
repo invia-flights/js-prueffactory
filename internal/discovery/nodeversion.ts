@@ -52,6 +52,11 @@ export interface NodeChoice {
   source: string;
   // variant is VariantDebian or VariantAlpine.
   variant: string;
+  // enginesLowest is the lowest Node version `engines.node` allows, as
+  // "major.minor.patch", or empty when the package declares no range, the
+  // range cannot be read or it has no lower bound. deps.engines judges the
+  // package's code against it.
+  enginesLowest: string;
   // notChecked lists every other declared version, as "<version> (<where>)",
   // sorted. Declarations that could not be understood are listed too.
   notChecked: string[];
@@ -65,6 +70,7 @@ export function newNodeChoice(fields: Partial<NodeChoice> = {}): NodeChoice {
     version: "",
     source: "",
     variant: "",
+    enginesLowest: "",
     notChecked: [],
     unsupported: null,
     ...fields,
@@ -142,6 +148,7 @@ function chooseNode(root: string, pkg: Package): NodeChoice {
   const problems: Problem[] = [];
   const finish = (c: NodeChoice, from: string): NodeChoice => {
     if (c.variant === "") c.variant = VariantDebian;
+    c.enginesLowest = engines?.lowest() ?? "";
     sortStrings(notChecked);
     c.notChecked = dedupe(notChecked);
     for (const p of problems) {

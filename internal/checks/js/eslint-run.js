@@ -21,7 +21,10 @@
 //           results: [{ path, messages: [{ rule_id, message, line, column,
 //           end_line, end_column, fatal }] }], dropped_messages,
 //           measures: [{ path, kind, line, column, value, name }],
-//           measures_dropped, measures_unreadable }
+//           measures_dropped, measures_unreadable, node_coverage }
+//         node_coverage is { builtins, syntax }, the newest Node versions that
+//         the data of eslint-plugin-n names (see pluginNodeCoverage), when a
+//         group uses that plugin, and null otherwise
 //
 // Paths come from the project. They are given to ESLint after `--` and with a
 // `./` prefix, so that a name such as "-x.js" never reads as an option, and the
@@ -68,6 +71,89 @@ const PLUGINS = {
   n: { dir: "eslint-plugin-n", entry: "lib/index.js" },
   sonarjs: { dir: "eslint-plugin-sonarjs", entry: "cjs/plugin.js" },
 };
+
+// The newest Node versions that the data of eslint-plugin-n names. The plugin
+// judges a feature against the version it was added in; a feature that came
+// after the newest version in its data is unknown to it and never reported.
+// The helper reads the version numbers out of the plugin's own data files, so
+// that a new release of the plugin moves them without a change here.
+//
+// builtins is the version up to which every builtin data set of the plugin
+// reaches: the Node modules, globals and import.meta (all `supported`
+// versions below lib/unsupported-features) and the ES builtins (the `supported`
+// versions of the es-builtins rule); the lower of the newest versions of these
+// two parts, because a feature of the part that stops earlier is not known
+// even when the other part knows later ones. syntax is the newest version
+// in es-syntax.json, the data of the es-syntax rule. Each is "major.minor.patch"
+// or "" when the data names none, which means the layout changed.
+const VERSION_IN_DATA = /[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}/g;
+
+function compareParts(a, b) {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+// newestVersion is the newest version, as [major, minor, patch], in the first
+// group of every match of pick in the files, or null when there is none.
+function newestVersion(files, pick) {
+  let best = null;
+  for (const file of files) {
+    let text;
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    for (const found of text.matchAll(pick)) {
+      for (const v of found[1].match(VERSION_IN_DATA) || []) {
+        const parts = v.split(".").map(Number);
+        if (best === null || compareParts(parts, best) > 0) best = parts;
+      }
+    }
+  }
+  return best;
+}
+
+function pluginNodeCoverage() {
+  const lib = path.join(input.tools, PLUGINS.n.dir, "lib");
+  const rulesDir = path.join(lib, "rules", "no-unsupported-features");
+  const dataDir = path.join(lib, "unsupported-features");
+  const moduleDir = path.join(dataDir, "node-builtins-modules");
+  let modules = [];
+  try {
+    modules = fs
+      .readdirSync(moduleDir)
+      .filter((f) => f.endsWith(".js"))
+      .map((f) => path.join(moduleDir, f));
+  } catch {
+    // Without the folder the node builtins have no newest version below.
+  }
+  const inArray = /\bsupported\s*:\s*\[([^\]]*)\]/g;
+  const nodeBuiltins = newestVersion(
+    [
+      path.join(dataDir, "node-builtins.js"),
+      path.join(dataDir, "node-globals.js"),
+      path.join(dataDir, "node-import-meta.js"),
+      ...modules,
+    ],
+    inArray,
+  );
+  const esBuiltins = newestVersion(
+    [path.join(rulesDir, "es-builtins.js")],
+    inArray,
+  );
+  const syntax = newestVersion(
+    [path.join(rulesDir, "es-syntax.json")],
+    /"(?:supported|strictMode)"\s*:\s*"([^"]*)"/g,
+  );
+  const text = (v) => (v === null ? "" : v.join("."));
+  const builtins =
+    nodeBuiltins === null || esBuiltins === null
+      ? null
+      : compareParts(nodeBuiltins, esBuiltins) < 0
+        ? nodeBuiltins
+        : esBuiltins;
+  return { builtins: text(builtins), syntax: text(syntax) };
+}
 
 // The helper's own plugin, for what the toolset's plugins do not find. Its
 // rule source goes into the generated config, so the function has no closure
@@ -545,6 +631,7 @@ function undefinedName(text) {
   return message.slice(1, message.length - tail.length);
 }
 
+const usesPluginN = input.groups.some((g) => (g.plugins || []).includes("n"));
 const results = [];
 const measures = [];
 let measuresDropped = 0;
@@ -687,5 +774,6 @@ process.stdout.write(
     measures,
     measures_dropped: measuresDropped,
     measures_unreadable: measuresUnreadable,
+    node_coverage: usesPluginN ? pluginNodeCoverage() : null,
   }),
 );
