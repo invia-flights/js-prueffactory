@@ -6,7 +6,13 @@
 // Input:  { jscpd, root, groups: [{ name, files: [relative path] }] }
 // Output: { version, groups: [{ name, files, percentage, duplicated_lines, lines,
 //           clones: [{ first: {path,start,end}, second: {...}, lines, tokens, fragment }] ,
-//           error? }] }
+//           error?, unreadable?, raw? }] }
+//
+// A group whose jscpd run failed has `error`. A group whose jscpd run ended
+// cleanly but wrote a report that is no JSON ("not_json") or JSON of another
+// shape than the one read below ("other_shape") has `unreadable` and the start
+// of the report in `raw`: the report is the tool's answer, and it says nothing
+// about the code.
 //
 // jscpd reads a config file from the working directory or from package.json
 // unless it is told which one to use. The project's own configuration must not
@@ -22,6 +28,10 @@ const path = require("node:path");
 
 const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "jscpd-"));
+
+// The start of an unreadable report that goes to the Go side, which redacts it
+// and keeps less.
+const maxRawReport = 4 * 1024 * 1024;
 
 const env = { ...process.env, JSCPD_NO_TIPS: "1", NO_COLOR: "1" };
 
@@ -95,13 +105,24 @@ for (const group of input.groups) {
       .slice(-600);
     continue;
   }
-  let report;
+  let text;
   try {
-    report = JSON.parse(
-      fs.readFileSync(path.join(outDir, "jscpd-report.json"), "utf8"),
-    );
+    text = fs.readFileSync(path.join(outDir, "jscpd-report.json"), "utf8");
   } catch (e) {
     out.error = "cannot read the jscpd report: " + e.message;
+    continue;
+  }
+  let report;
+  try {
+    report = JSON.parse(text);
+  } catch {
+    out.unreadable = "not_json";
+    out.raw = text.slice(0, maxRawReport);
+    continue;
+  }
+  if (!reportHasShape(report)) {
+    out.unreadable = "other_shape";
+    out.raw = text.slice(0, maxRawReport);
     continue;
   }
   const total = (report.statistics && report.statistics.total) || {};
@@ -121,6 +142,39 @@ for (const group of input.groups) {
 
 fs.rmSync(work, { recursive: true, force: true });
 process.stdout.write(JSON.stringify({ version, groups }));
+
+// reportHasShape says whether a parsed jscpd report is the document that is
+// read above: the totals of the scan and the list of clones.
+function reportHasShape(report) {
+  const isObject = (v) =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  const isNumber = (v) => typeof v === "number";
+  const isFile = (f) =>
+    isObject(f) &&
+    typeof f.name === "string" &&
+    isNumber(f.start) &&
+    isNumber(f.end);
+  if (!isObject(report) || !isObject(report.statistics)) return false;
+  const total = report.statistics.total;
+  if (
+    !isObject(total) ||
+    !isNumber(total.percentage) ||
+    !isNumber(total.duplicatedLines) ||
+    !isNumber(total.lines)
+  ) {
+    return false;
+  }
+  if (!Array.isArray(report.duplicates)) return false;
+  return report.duplicates.every(
+    (d) =>
+      isObject(d) &&
+      isFile(d.firstFile) &&
+      isFile(d.secondFile) &&
+      isNumber(d.lines) &&
+      isNumber(d.tokens) &&
+      (d.fragment === undefined || typeof d.fragment === "string"),
+  );
+}
 
 // place turns jscpd's absolute file entry into a path relative to the root.
 function place(f) {

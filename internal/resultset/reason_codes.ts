@@ -89,6 +89,7 @@ export const reasonCodes = [
   "init_service_not_started",
   "install_out_of_memory",
   "internal_error",
+  "jscpd_failed",
   "knip_failed",
   "kubernetes_schemas_unavailable",
   "lint_failed_unrecognized",

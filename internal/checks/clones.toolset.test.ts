@@ -64,6 +64,11 @@ test("the helper reports the clone above the threshold of two prepared files and
   const sourceGroup = out.groups.find((g) => g.name === "source");
   assert.ok(sourceGroup);
   assert.equal(sourceGroup.error, "");
+  assert.equal(
+    sourceGroup.unreadable,
+    "",
+    "the real report has the shape the helper checks",
+  );
   assert.equal(sourceGroup.files, 2);
   assert.equal(sourceGroup.clones.length, 1, "the big block only");
   const [clone] = sourceGroup.clones;

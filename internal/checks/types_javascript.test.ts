@@ -826,3 +826,51 @@ test("without dropped JSON errors the metric is zero and there is no list", (t) 
   assert.equal(metricOf(res, "json_modules_dropped")?.value, 0);
   assert.deepEqual(res.artifacts ?? [], []);
 });
+
+// Which lines of tsc's output are diagnostics (spec checks-find-what-they-say,
+// ticket 15, finding Q9): the position and code form decides, wherever the
+// path starts; every other line continues the message before it.
+for (const [what, text, want] of [
+  [
+    "a path that starts with a space",
+    "a.js(1,1): error TS1: first\n lib/a.js(2,3): error TS2: second\n",
+    [
+      ["a.js", "first"],
+      [" lib/a.js", "second"],
+    ],
+  ],
+  [
+    "a path that starts with two spaces and a tab",
+    "a.js(1,1): error TS1: first\n  lib/a.js(2,3): error TS2: second\n\tb.js(4,5): error TS3: third\n",
+    [
+      ["a.js", "first"],
+      ["  lib/a.js", "second"],
+      ["\tb.js", "third"],
+    ],
+  ],
+  [
+    "a continuation line that starts with spaces",
+    "a.js(1,1): error TS1: first\n  Type 'a' is not assignable.\n    Type 'b' is not.\nb.js(2,2): error TS2: second\n",
+    [
+      ["a.js", "first\nType 'a' is not assignable.\nType 'b' is not."],
+      ["b.js", "second"],
+    ],
+  ],
+  [
+    "a continuation line that holds a colon and a number",
+    "a.js(1,1): error TS1: first\n  see lib.d.ts:12:3\n  note: line 4: error 5\nb.js(2,2): error TS2: second\n",
+    [
+      ["a.js", "first\nsee lib.d.ts:12:3\nnote: line 4: error 5"],
+      ["b.js", "second"],
+    ],
+  ],
+] as const) {
+  test(`parseTSC reads ${what}`, () => {
+    const { diags, global } = parseTSC(text);
+    assert.deepEqual(
+      diags.map((d) => [d.path, d.message]),
+      want,
+    );
+    assert.deepEqual(global, []);
+  });
+}

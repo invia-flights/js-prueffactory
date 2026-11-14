@@ -6,7 +6,12 @@
 //
 // Input:  { depcruise, config, root, files: [relative path] }
 // Output: { version, total_cruised, violations: [{ rule, from, to, specifier, cycle: [path] }],
-//           unresolved: [{ from, module }], edges: { from: [to] }, error? }
+//           unresolved: [{ from, module }], edges: { from: [to] }, error?, unreadable?, raw? }
+//
+// `error` says that the run failed. `unreadable` says that it ended and wrote a
+// report that is no JSON ("not_json") or JSON of another shape than the one read
+// below ("other_shape"); `raw` then holds the start of the report. The report
+// is the tool's answer, and it says nothing about the code.
 //
 // The names in `files` come from the project. dependency-cruiser reads its
 // arguments as globs, and the Go side only passes names that are not globs. The
@@ -25,6 +30,10 @@ const path = require("node:path");
 const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "depcruise-"));
 const outFile = path.join(work, "report.json");
+
+// The start of an unreadable report that goes to the Go side, which redacts it
+// and keeps less.
+const maxRawReport = 4 * 1024 * 1024;
 
 // Unresolved imports are reported once per specifier, and at most this many.
 const maxUnresolved = 500;
@@ -89,13 +98,32 @@ if (
   return;
 }
 
-let report;
+let text;
 try {
-  report = JSON.parse(fs.readFileSync(outFile, "utf8"));
+  text = fs.readFileSync(outFile, "utf8");
 } catch (e) {
   finish({
     ...empty,
     error: "cannot read the dependency-cruiser report: " + e.message,
+  });
+  return;
+}
+let report;
+try {
+  report = JSON.parse(text);
+} catch {
+  finish({
+    ...empty,
+    unreadable: "not_json",
+    raw: text.slice(0, maxRawReport),
+  });
+  return;
+}
+if (!reportHasShape(report)) {
+  finish({
+    ...empty,
+    unreadable: "other_shape",
+    raw: text.slice(0, maxRawReport),
   });
   return;
 }
@@ -141,3 +169,31 @@ finish({
   unresolved,
   edges,
 });
+
+// reportHasShape says whether a parsed report is the document that is read
+// above: the summary with its violations and the list of modules with their
+// dependencies.
+function reportHasShape(report) {
+  const isObject = (v) =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  if (!isObject(report) || !isObject(report.summary)) return false;
+  const summary = report.summary;
+  if (!Array.isArray(summary.violations)) return false;
+  if (
+    summary.totalCruised !== undefined &&
+    typeof summary.totalCruised !== "number"
+  )
+    return false;
+  if (!summary.violations.every(isObject)) return false;
+  if (!Array.isArray(report.modules)) return false;
+  return report.modules.every(
+    (m) =>
+      isObject(m) &&
+      typeof m.source === "string" &&
+      (m.dependencies === undefined ||
+        (Array.isArray(m.dependencies) &&
+          m.dependencies.every(
+            (d) => isObject(d) && typeof d.module === "string",
+          ))),
+  );
+}

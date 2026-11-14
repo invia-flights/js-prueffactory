@@ -436,17 +436,9 @@ export function parseTSC(out: string): {
     if (trimSpace(line) === "") {
       continue;
     }
-    if (line.startsWith(" ") || line.startsWith("\t")) {
-      const text = trimSpace(line);
-      const d = last >= 0 ? diags[last] : undefined;
-      if (d !== undefined) {
-        d.message += "\n" + text;
-      } else if (last === -2) {
-        const i = global.length - 1;
-        global[i] = (global[i] ?? "") + "\n" + text;
-      }
-      continue;
-    }
+    // A line that holds the position and code form is a diagnostic wherever
+    // its path starts: a file name may begin with a space. Every other line
+    // that starts with white space continues the message before it.
     const m = tscFileDiagnostic.exec(line);
     if (m !== null) {
       diags.push({
@@ -458,6 +450,15 @@ export function parseTSC(out: string): {
         message: m[6] ?? "",
       });
       last = diags.length - 1;
+    } else if (line.startsWith(" ") || line.startsWith("\t")) {
+      const text = trimSpace(line);
+      const d = last >= 0 ? diags[last] : undefined;
+      if (d !== undefined) {
+        d.message += "\n" + text;
+      } else if (last === -2) {
+        const i = global.length - 1;
+        global[i] = (global[i] ?? "") + "\n" + text;
+      }
     } else if (tscGlobalDiagnostic.test(line)) {
       global.push(line);
       last = -2;
