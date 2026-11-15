@@ -137,9 +137,6 @@ const mutations: Record<string, (s: Set) => void> = {
   "finding in a different context than its execution": (s) => {
     at(s.findings, 0).context_id = "C-0001";
   },
-  "finding of a different Check than its execution": (s) => {
-    at(s.findings, 0).check_id = "tests.existing";
-  },
   "scope completeness does not match the executions": (s) => {
     s.summary.scope_completeness.completed = 0;
   },
@@ -261,6 +258,19 @@ test("deselected by --fast although the Run was not fast", () => {
     "execution E-0001 has outcome passed but was not selected",
     "summary.scope_completeness {Required:2 Completed:2 Ratio:<pointer>} does not match the executions {Required:1 Completed:1 Ratio:<pointer>}",
     "execution E-0001 is deselected by --fast but selected is false and selection.fast is false",
+  ]);
+});
+
+// Spec 22, ticket 04 (finding M5): the Go build's oracle entry for this
+// mutation was dropped, because the Finding of another Check now also sorts
+// before the Finding that precedes it. The messages are stated here.
+test("finding of a different Check than its execution", () => {
+  const s = fullSet();
+  s.selection.effective_checks = ["syntax.parse"];
+  at(s.findings, 0).check_id = "tests.existing";
+  assert.deepEqual(validate(s), [
+    "finding F-0002 comes after F-0001 but sorts before it: Findings are in the order of Gate, severity, Check ID, path, line and rule",
+    "finding F-0001 is of Check tests.existing but its execution E-0002 is of syntax.parse",
   ]);
 });
 
