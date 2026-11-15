@@ -10,6 +10,8 @@ import { resolveFast } from "../checks/selection.ts";
 import { releaseTargetIndex } from "../checks/target_index.ts";
 import { scanTargets } from "../checks/target_scan.ts";
 import { discoverAsync } from "../discovery/discovery.ts";
+import { plan } from "../engine/plan.ts";
+import { plannedPrerequisites } from "../engine/prerequisites.ts";
 import { quote } from "../gocompat/fmt.ts";
 import { listChecksJSON, listChecksMarkdown } from "../render/listchecks.ts";
 import { ExitInterrupted, ExitOK } from "../resultset/exitcode.ts";
@@ -111,6 +113,8 @@ export async function runListChecks(
         opts.selection,
         implementation,
         (line) => stderr.write(`js-prueffactory: ${line}\n`),
+        // The plan of a Run of this Selection, which the Run itself follows.
+        plannedPrerequisites(plan(proj, opts.selection)),
       );
     } finally {
       // The listing is the whole life of this project's target index.
