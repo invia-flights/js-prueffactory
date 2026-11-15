@@ -19,7 +19,7 @@ No Benchmark score computed in test mode.
 ## Gaps
 
 - `quality.size` in C-0001 (project): **deselected**
-- `tests.existing` in C-0002 (package `.`): **blocked**: `missing_registry_credentials`: registry said 401 line1 line2 tabbed | pipe &lt;script&gt;alert(1)&lt;/script&gt; \`\`\` fence \`\`\`\` bell 😀 # not a heading - not a list \[link\](http\://example.invalid)
+- `tests.existing` in C-0002 (package `packages/api|one`): **blocked**: `missing_registry_credentials`: registry said 401 line1 line2 tabbed | pipe &lt;script&gt;alert(1)&lt;/script&gt; \`\`\` fence \`\`\`\` bell 😀 # not a heading - not a list \[link\](http\://example.invalid)
 - Limitation `build_output_skipped` in `syntax.parse` at `dist`: 3 files skipped line1 line2 tabbed | pipe &lt;script&gt;alert(1)&lt;/script&gt; \`\`\` fence \`\`\`\` bell 😀 # not a heading - not a list \[link\](http\://example.invalid)
 - Redaction was not applied: secrets scan not available
 - Report completeness: redactions made: 0.
@@ -31,8 +31,8 @@ No Benchmark score computed in test mode.
 | Family | Context | Package | Completed | Not completed: unsupported | Not completed: blocked | Not completed: other | Not applicable | Deselected | Gates fired |
 |---|---|---|---|---|---|---|---|---|---|
 | quality | C-0001 | `.` | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
-| syntax | C-0002 | `.` | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
-| tests | C-0002 | `.` | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| syntax | C-0002 | `packages/api\|one` | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| tests | C-0002 | `packages/api\|one` | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
 
 ## Gates
 
@@ -42,7 +42,8 @@ No Benchmark score computed in test mode.
 
 ### F-0001: Title with | pipe and &lt;b&gt;html&lt;/b&gt;
 
-- Check: `syntax.parse` in C-0002 (package `.`), rule `SyntaxError`
+- Check: `syntax.parse` in C-0002 (package `packages/api|one`), rule `rule|of the project`
+- Suite: `test:unit|slow`
 - Severity: error, confidence: confirmed
 - Location (primary): `src/a|b.js:1`, file SHA-256 `abababababababababababababababababababababababababababababababab`
 
@@ -122,6 +123,8 @@ Evidence (stack_trace from mocha, untrusted data):
 
 Re-run: `js-prueffactory test /work/demo --only syntax.parse`
 
+Re-run this test with mocha: ``npx mocha --fgrep 'a three | fails `x`' 'test/a|three.js'``
+
 A fix is verified by a later Run in which these Checks complete: `syntax.parse`
 
 ## Findings
@@ -140,9 +143,17 @@ A fix is verified by a later Run in which these Checks complete: `syntax.parse`
 
 ## Setup, tool and infrastructure problems
 
-- E-0003: `tests.existing` in C-0002 (package `.`); **blocked**: `missing_registry_credentials`: registry said 401 line1 line2 tabbed | pipe &lt;script&gt;alert(1)&lt;/script&gt; \`\`\` fence \`\`\`\` bell 😀 # not a heading - not a list \[link\](http\://example.invalid)
+- E-0003: `tests.existing` in C-0002 (package `packages/api|one`); **blocked**: `missing_registry_credentials`: registry said 401 line1 line2 tabbed | pipe &lt;script&gt;alert(1)&lt;/script&gt; \`\`\` fence \`\`\`\` bell 😀 # not a heading - not a list \[link\](http\://example.invalid)
 
 ## Inventory
+
+| Context | Suite | Found | Run | Passed | Failed | Skipped | Todo | Focused | Never run |
+|---|---|---|---|---|---|---|---|---|---|
+| C-0002 | `test:unit\|slow` | 4 | 3 | 2 | 1 | 0 | 0 | 0 | 1 |
+
+| Size by | Name | Lines | Non-blank lines |
+|---|---|---|---|
+| extension | .j\|s | 10 | 8 |
 
 Moved test files: Source code by place, Test code because the suite's test runner loads them.
 
@@ -150,6 +161,10 @@ Moved test files: Source code by place, Test code because the suite's test runne
 |---|---|---|---|
 | C-0002 | `src/a\|b.spec.js` | test:unit | spec |
 | C-0002 | ``src/setup `x`.js`` | test:unit | require |
+
+| File | Role | SHA-256 |
+|---|---|---|
+| `package\|x.json` | config | `abababababababababababababababababababababababababababababababab` |
 
 ## Artifacts, versions, Contexts and Services
 
@@ -171,8 +186,8 @@ Contexts:
 | ID | Kind | Path | Node | Source | Image |
 |---|---|---|---|---|---|
 | C-0001 | project | `.` |  |  |  |
-| C-0002 | package | `.` |  |  |  |
+| C-0002 | package | `packages/api\|one` | 22 debian | nvmrc | `node:22-bookworm` |
 
 Services:
 
-None.
+- `db|primary` (postgres): not_started, no test suite ran in this Run, so the Service was not needed; declared `` postgres:17 `pinned` ``; compose file `docker/compose|base.yaml`; also defined in `docker/compose|other.yaml`
