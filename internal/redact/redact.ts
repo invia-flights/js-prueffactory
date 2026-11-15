@@ -22,6 +22,7 @@ import {
   ReportShape,
   type Set as ResultSet,
 } from "../resultset/types.ts";
+import { noteReplaced } from "../resultset/replaced.ts";
 import { closedPaths } from "../schema/closed.ts";
 import { MinLength } from "./envvalues.ts";
 import { explain } from "./explain.ts";
@@ -767,13 +768,20 @@ export class Redactor {
         continue;
       }
       this.#trail.push(f.key);
-      n += this.#walk(
+      const here = this.#walk(
         obj,
         f.key,
         f.shape,
         identifier || f.redact === IdentifierTag,
         child,
       );
+      if (here > 0) {
+        // The artifacts built later from this text (full-text Evidence, passed
+        // tests) take their redacted flag from this note, not from the word
+        // "[REDACTED]", which a project can write itself.
+        noteReplaced(obj, f.key);
+      }
+      n += here;
       this.#trail.pop();
     }
     return n;

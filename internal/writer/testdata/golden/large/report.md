@@ -117,7 +117,7 @@ A fix is verified by a later Run in which these Checks complete: `syntax.parse`
 - F-0050 [note] `src/file049.js:1`: Problem 49
 - F-0051 [note] `src/file050.js:1`: Problem 50
 - F-0052 [note] `src/file051.js:1`: Problem 51
-- ... and 1 more Findings, F-0053 to F-0053, in report.json
+- ... and 1 more Findings of `syntax.parse`, not shown here (at most 50 per Check): the Findings of report.json with `check_id` `syntax.parse`
 
 ## Measurements
 

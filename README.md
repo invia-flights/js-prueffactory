@@ -19,7 +19,7 @@ The tool never calls an LLM and never repairs code.
 
 ## How a Run works
 
-1. **Snapshot.** Copy every file except `node_modules/` and `.git/`, uncommitted changes included, and hash the copy.
+1. **Snapshot.** Copy every file except `node_modules/` and `.git` (a folder, or the file of a submodule or worktree) at any depth, uncommitted changes included, and hash the copy. A project that keeps a nested repository as a test fixture loses its `.git` in the Run, so a test that needs that repository's history or config fails there.
 2. **Discovery.** Read files to find packages, Node versions, test commands and compose Services. No project code runs.
 3. **Preparation.** Pull pinned images, run `npm ci --ignore-scripts` and then the lifecycle scripts per package, and fetch the vulnerability database, the Kubernetes schemas and the registry data. Containers have internet access.
 4. **Execution.** Run the secret scan first, then every selected Check in containers on a Docker network without internet access, with fresh Services such as Valkey.
@@ -427,13 +427,18 @@ A Report is whole or absent. The tool writes the artifacts and `report.schema.js
 
 `report.md` puts the most important parts first:
 
-1. The result line: exit code, the sentence of the Limitation `nothing_examined` or `no_package_found` when the Run has one, Gate count, Scope completeness, Standard completeness with the number of planned Catalog entries beside it, and whether the Original stayed unchanged.
-2. The Benchmark section.
-3. Gaps: Checks that did not complete, Limitations, and the network isolation status.
-4. A summary per Check family and package.
-5. Gates with evidence, re-run commands and the Checks that verify a fix.
-6. Other Findings, at most 50 per Check. The rest are in `report.json`.
-7. Measurements, the Inventory, versions, Contexts and Services.
+1. The result line, which has no heading: exit code, the sentence of the Limitation `nothing_examined` or `no_package_found` when the Run has one, Gate count, Scope completeness, Standard completeness with the number of planned Catalog entries beside it, and whether the Original stayed unchanged.
+2. `Benchmark`: the score or its range, the Verdict, the areas and parts, the constants, the side indicators and the fingerprint.
+3. `Gaps`: Checks that did not complete, Limitations, and the network isolation status.
+4. `Summary`: one row per Check family and package.
+5. `Gates`: Gates with evidence, re-run commands and the Checks that verify a fix, at most 50 per Check. When a Check has more Gates, a line under its rows says how many were left out; all of them are in `report.json`.
+6. `Findings`: the other Findings, at most 50 per Check across all groups. When a Check has more, a line under its list says how many were left out, without a Finding ID; the rest are in `report.json`.
+7. `Measurements`.
+8. `Setup, tool and infrastructure problems`: every Check that ended `tool_error`, `infrastructure_error`, `timed_out`, `budget_exhausted`, `blocked`, `unsupported`, `cancelled` or `partial`, with its reason.
+9. `Inventory`.
+10. `Artifacts, versions, Contexts and Services`: the artifact list, the versions of the tool, the Catalog and the toolset, the Docker host, the Contexts and the Services.
+
+Open `report.json` when a line of `report.md` says that something was left out, and when a script is to read the Report: it holds every Finding, every text unchanged and every field `report.md` summarizes.
 
 Text from the project or from a tool is data, and `report.md` shows what is there and nothing more:
 
@@ -463,7 +468,7 @@ Text from the project or from a tool is data, and `report.md` shows what is ther
 | `metrics` | Measurements such as Coverage or duplication |
 | `inventory` | Test counts per package, Suite and file, Suppression counts, hashes of test code and config files |
 | `limitations` | Everything that was not checked, with reason codes |
-| `artifacts` | Every artifact file with path, SHA-256 and size |
+| `artifacts` | Every artifact file with path, SHA-256 and size. `redacted` is true when the file holds a value that redaction replaced, wherever the replacement happened (also in the full text of a cut Evidence item and in the list of passed tests); a file that holds the word `[REDACTED]` only because the project wrote it says false |
 | `report_completeness` | Whether the Report holds everything it should: `all_findings_included` (false when any Check cut its Findings at its cap and so added the Limitation `findings_cut`; `report.md` then says that Findings were cut and names the Checks, and the score does not change), artifacts included, cut Evidence items, how much was redacted (`redaction`: the count, `unread_values`, how many flagged values the tool could not read and so did not redact, 0 in a healthy Run, above 0 do not publish the Report before you have looked for them, and `env_names_left_readable`), and `trusted_text_repaired`, the number of trusted fields the tool had to repair (0 in a healthy Run) |
 
 A Finding, shortened:
@@ -622,7 +627,7 @@ How the numbers combine:
 3. Vulnerabilities are weighted by the `advisory_severity` and the `dependency_scope` of each `security.dependencies` Finding. An `unknown` severity counts as moderate and an `unknown` scope as production (`unknownSeverityCountsAs` and `unknownScopeCountsAs` in the profile module). The severity weights are 10, 5, 2 and 0.5 for critical, high, moderate and low, and the scope weights 1 for production and 0.25 for development.
 4. An area scores its worst part. Excellent linting can't hide a leaked secret.
 5. The total is the weighted mean of the areas. Counts are absolute, not scaled by project size.
-6. The pass rate is the mean over (Suite, test file) pairs of passed divided by found. Skipped, todo and never-run tests count as not passed. A project without tests gets 0.
+6. The pass rate is the mean over (Suite, test file) pairs of passed divided by found. Skipped, todo and never-run tests count as not passed, and so does a test that passed under a committed `.only`: when every test passed and one of them is focused, the pass rate is below 100. A project without tests gets 0.
 7. Any secret outside Test data and Test code sets the Secrets part to 0.
 8. The Manifest part scores its worst package: 0 when a package is broken or inconsistent, 50 when only a lockfile is missing, and 100 otherwise.
 
