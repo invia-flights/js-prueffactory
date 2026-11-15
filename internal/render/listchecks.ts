@@ -173,7 +173,9 @@ function applicabilityCell(c: ListedCheck): string {
     .map((a) => {
       const where =
         a.kind === "package" ? "package " + cellCode(a.path) : "project";
-      let s = `${where} (${cell(a.context_id)}): ${cell(a.applicability)}`;
+      // A status that Discovery decides is what the Run will report.
+      const state = a.status === "" ? a.applicability : a.status;
+      let s = `${where} (${cell(a.context_id)}): ${cell(state)}`;
       if (a.reason !== "") {
         s += " - " + reasonCell(a.reason);
       }

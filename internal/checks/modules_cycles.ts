@@ -35,6 +35,7 @@ import {
 import { newFinding, newLimitation } from "../resultset/zero.ts";
 import { ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
 import { cutList } from "./cut_text.ts";
 import { fileListHelper } from "./file_list_tool.ts";
 import {
@@ -63,11 +64,7 @@ import {
 } from "./modules_entrypoints_deploy.ts";
 import type { UnresolvedStart } from "./start_command.ts";
 import { redactedQuotedTitle } from "./cut_redacted.ts";
-import {
-  packageInstallID,
-  unsupportedInstallReason,
-  workPath,
-} from "./package_install.ts";
+import { packageInstallID, workPath } from "./package_install.ts";
 import {
   workingCopyToolContainer,
   toolImage,
@@ -106,8 +103,10 @@ export const cycles: Check = {
         "the package has no JavaScript or TypeScript files in Source code or Test code",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   prerequisites() {
     return [packageInstallID];
@@ -387,7 +386,7 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
   if (pkg === null) {
     throw new Error("modules.cycles runs in a package Context");
   }
-  const u = pkg.installUnsupported;
+  const u = installUnsupported(input.project, input.context);
   if (u !== null) {
     return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
   }

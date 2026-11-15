@@ -82,7 +82,8 @@ import {
   typesRunnable,
   typesTargets,
   typesTsconfigFor,
-  typesUnsupported,
+  typesCheckUnsupported,
+  typesUnsupportedIn,
 } from "./types_javascript.ts";
 import {
   type TscRun,
@@ -220,6 +221,8 @@ export const lintTyped: Check = {
     }
     return typesApplicability(c);
   },
+
+  unsupported: typesCheckUnsupported,
 
   // Prerequisites, working copy, images and toolset are those of the type
   // Checks: the install, the Working copy, the toolset's Node image.
@@ -806,13 +809,9 @@ async function runLintTyped(
   input: Input,
 ): Promise<Result> {
   const pkg = input.pkg();
-  const u = pkg.installUnsupported;
-  if (u != null) {
+  const u = typesUnsupportedIn(input.context);
+  if (u !== null) {
     return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
-  }
-  const [code, reason] = typesUnsupported(pkg);
-  if (reason !== "") {
-    return { status: StatusUnsupported, reasonCode: code, reason };
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(

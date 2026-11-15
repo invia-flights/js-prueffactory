@@ -6,7 +6,8 @@
 // through loadPackageLockfile too.
 import { join as joinPath, resolve } from "node:path";
 
-import type { Context } from "../discovery/discovery.ts";
+import type { Context, Project } from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
 import { join } from "../gocompat/path.ts";
 import { compareBytes, toLower, trimQuotes } from "../gocompat/strings.ts";
 import { toByteString } from "../gocompat/neturl.ts";
@@ -28,7 +29,6 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { unsupportedInstallReason } from "./package_install.ts";
 import { type LineIndex, scanKeyLines } from "./lockfile_lines.ts";
 import { readCapped, relIn } from "./readcap.ts";
 import { shownLockKey } from "./shown_text.ts";
@@ -57,12 +57,11 @@ export function lockfileApplicability(
   // A package whose manager nothing set is an npm package (discovery sets
   // npm then, where Go also accepts ""). A package.json that names another
   // manager makes the package that manager's even next to an npm lockfile.
-  const m = c.package.manager;
-  if (m !== NPM) {
-    return [Applicable, unsupportedInstallReason(c)];
+  if (c.package.manager !== NPM) {
+    return [Applicable, ""];
   }
   if (c.package.npmLockfile !== "") {
-    return [Applicable, unsupportedLockfileReason(c)];
+    return [Applicable, ""];
   }
   return [
     NotApplicable,
@@ -71,14 +70,38 @@ export function lockfileApplicability(
 }
 
 /**
- * unsupportedLockfileReason explains why the lockfile of a package cannot be
- * read on the host, for list-checks, or is empty when it can: it is over
- * 16 MiB, is no regular file, or the package.json is over 16 MiB. The Checks
- * that read it end unsupported with the same words.
+ * lockfileUnsupported is why the lockfile Checks cannot read a package, or
+ * null when they can: the package is not an npm package and cannot be
+ * installed, or its lockfile cannot be read on the host (it is over 16 MiB, is
+ * no regular file, or the package.json is over 16 MiB).
  */
-export function unsupportedLockfileReason(c: Context): string {
-  const u = c.package?.lockfileUnsupported;
-  return u == null ? "" : "unsupported: " + u.reason;
+export function lockfileUnsupported(
+  _p: Project,
+  c: Context,
+): Unsupported | null {
+  const pkg = c.package;
+  if (pkg === null) {
+    return null;
+  }
+  return pkg.manager !== NPM ? pkg.installUnsupported : pkg.lockfileUnsupported;
+}
+
+/**
+ * lockedOrInstalledUnsupported is why the Checks that read the lockfile, or
+ * the one the install produces, cannot read a package: the lockfile cannot be
+ * read on the host, or without one the package cannot be installed.
+ */
+export function lockedOrInstalledUnsupported(
+  _p: Project,
+  c: Context,
+): Unsupported | null {
+  const pkg = c.package;
+  if (pkg === null) {
+    return null;
+  }
+  return pkg.npmLockfile === ""
+    ? pkg.installUnsupported
+    : pkg.lockfileUnsupported;
 }
 
 /**

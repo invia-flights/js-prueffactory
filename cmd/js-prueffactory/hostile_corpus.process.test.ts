@@ -267,10 +267,8 @@ const corpus: readonly Hostile[] = [
       const a = rowOf(l, "tests.existing").applicability.find(
         (x) => x.kind === "package",
       );
-      assert.equal(
-        a?.reason,
-        "unsupported: the test script has more than 200 steps",
-      );
+      assert.equal(a?.status, "unsupported");
+      assert.equal(a.reason, "the test script has more than 200 steps");
     },
   },
   {

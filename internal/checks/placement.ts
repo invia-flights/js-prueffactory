@@ -1,4 +1,5 @@
 import type { Context, Project } from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
 import {
   type Applicability,
   NotApplicable,
@@ -21,6 +22,13 @@ export interface Placement {
    * applies. applicability and reason then carry no answer.
    */
   failure: ApplicabilityFailure | null;
+  /**
+   * unsupported is the status that Discovery alone decides (Check.unsupported):
+   * the Check ends unsupported in this Context. It is null for a Check that
+   * does not apply, for one that threw, and for one Discovery has no
+   * objection to.
+   */
+  unsupported: Unsupported | null;
 }
 
 /**
@@ -100,7 +108,11 @@ export function placements(
   const place = (c: Context): Placement => {
     try {
       const [applicability, reason] = impl.applicability(proj, c);
-      return { context: c, applicability, reason, failure: null };
+      const unsupported =
+        applicability === NotApplicable
+          ? null
+          : (impl.unsupported?.(proj, c) ?? null);
+      return { context: c, applicability, reason, failure: null, unsupported };
     } catch (v) {
       // A throw of any kind, a stack overflow included, costs this Check in
       // this Context its answer and nothing else.
@@ -109,6 +121,7 @@ export function placements(
         applicability: Unknown,
         reason: "",
         failure: failureOf(v),
+        unsupported: null,
       };
     }
   };
@@ -131,6 +144,7 @@ export function placements(
       applicability: NotApplicable,
       reason: "the project has no package.json",
       failure: null,
+      unsupported: null,
     });
   }
   return out;

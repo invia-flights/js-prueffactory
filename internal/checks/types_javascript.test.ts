@@ -115,13 +115,12 @@ test("a package that needs a build step for its TypeScript stays unsupported wit
       const c = packageContext(proj, ".");
       const check = impl("types.javascript");
 
-      const [got, reason] = check.applicability(proj, c);
+      const [got] = check.applicability(proj, c);
 
       assert.equal(got, Applicable);
-      assert.ok(
-        reason.startsWith("unsupported: ") && reason.includes("build step"),
-        reason,
-      );
+      const u = check.unsupported?.(proj, c);
+      assert.equal(u?.code, "build_step_required");
+      assert.ok(u.reason.includes("build step"), u.reason);
       assert.equal(check.images?.(c).length, 0);
       assert.equal(check.usesToolset?.(c), false);
       assert.deepEqual(check.prerequisites?.(c), []);

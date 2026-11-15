@@ -6,13 +6,10 @@ import { dir as pathDir } from "../gocompat/path.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { Applicable, NotApplicable } from "../resultset/types.ts";
 import { type Check, register } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
 import { lintExistingID } from "./lint_existing_parse.ts";
 import { runLintExisting } from "./lint_existing_run.ts";
-import {
-  nodeImages,
-  packageInstallID,
-  unsupportedInstallReason,
-} from "./package_install.ts";
+import { nodeImages, packageInstallID } from "./package_install.ts";
 import { readPrefix, regularSize } from "./readcap.ts";
 import { withoutBOM } from "./structured_parse.ts";
 
@@ -52,8 +49,10 @@ export const lintExisting: Check = {
         "the package has neither ESLint nor Biome as a dependency, so there is no locked version of either to run (a configuration file alone does not count)",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   prerequisites() {
     return [packageInstallID];

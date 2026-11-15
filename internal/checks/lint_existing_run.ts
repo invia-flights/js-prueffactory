@@ -25,6 +25,7 @@ import {
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { quote } from "../resultset/quote.ts";
 import { eslintMaxFindings } from "./lint_correctness.ts";
+import { installUnsupported } from "./unsupported.ts";
 import {
   redactedErrorText,
   redactedOneLineTail,
@@ -332,8 +333,8 @@ export async function runLintExisting(
   input: Input,
 ): Promise<Result> {
   const pkg = input.pkg();
-  const u = pkg.installUnsupported;
-  if (u != null) {
+  const u = installUnsupported(input.project, input.context);
+  if (u !== null) {
     return {
       status: StatusUnsupported,
       reasonCode: u.code,

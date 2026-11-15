@@ -26,6 +26,7 @@ import {
   metric,
   registryData,
   registryDataApplicability,
+  registryDataUnsupported,
   registryDataImages,
   registryDataPrerequisites,
 } from "./registry_fetch.ts";
@@ -47,6 +48,8 @@ export const depsDeprecated: Check = {
   applicability(_p, c) {
     return registryDataApplicability(depsDeprecatedID, c);
   },
+
+  unsupported: registryDataUnsupported,
 
   /** prerequisites asks for the install only when the package has no lockfile. */
   prerequisites(c) {

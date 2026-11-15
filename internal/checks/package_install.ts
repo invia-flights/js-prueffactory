@@ -21,6 +21,7 @@ import {
 import { quote } from "../resultset/quote.ts";
 import { newArtifact, newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
 import {
   redactedCutBytes,
   redactedLastBuffer,
@@ -132,8 +133,10 @@ export const packageInstall: Check = {
         "package.install examines packages, and this is the project Context",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   usesWorkingCopy() {
     return true;
@@ -164,19 +167,6 @@ export const packageInstall: Check = {
 };
 
 register(packageInstallID, packageInstall);
-
-/**
- * unsupportedInstallReason explains why a package cannot be installed, for
- * list-checks, or is empty when it can. A package whose install is
- * unsupported is unsupported for everything that needs the installed
- * dependencies.
- */
-export function unsupportedInstallReason(c: Context): string {
-  if (c.package?.installUnsupported == null) {
-    return "";
-  }
-  return "unsupported: " + c.package.installUnsupported.reason;
-}
 
 /**
  * nodeImages is the images answer of Checks that run npm in the package's
@@ -225,8 +215,8 @@ export function producedLockfileKey(contextID: string): string {
 
 async function install(signal: AbortSignal, input: Input): Promise<Result> {
   const pkg = input.context.package;
-  const u = pkg?.installUnsupported;
-  if (u != null) {
+  const u = installUnsupported(input.project, input.context);
+  if (u !== null) {
     return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
   }
   const node = input.context.node;

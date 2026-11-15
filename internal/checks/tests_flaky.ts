@@ -54,6 +54,7 @@ import {
   reporterPath,
   runnable,
   testRunApplicability,
+  testsUnsupported,
   testsExisting,
   unsupportedTests,
 } from "./tests_existing.ts";
@@ -135,6 +136,8 @@ export const testsFlaky: Check = {
     }
     return testRunApplicability(c.package);
   },
+
+  unsupported: testsUnsupported,
 
   /**
    * The Check needs what the test run needs, and starts after the first run,
