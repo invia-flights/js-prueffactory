@@ -147,8 +147,13 @@ function firstLocation(f: Finding): [path: string, line: number] {
   return [l.path, l.start?.line ?? 0];
 }
 
-/** compareFindings is the report order of Findings. */
-export function compareFindings(a: Finding, b: Finding): number {
+/**
+ * compareFindingKeys is the part of the report order of Findings that the
+ * README documents: Gate first, then severity, Check ID, the path and line of
+ * the first location, and rule. 0 means that these keys tie and the other
+ * fields of compareFindings decide. The validator checks this part.
+ */
+export function compareFindingKeys(a: Finding, b: Finding): number {
   if (a.gate !== b.gate) {
     return a.gate ? -1 : 1;
   }
@@ -169,8 +174,13 @@ export function compareFindings(a: Finding, b: Finding): number {
   if (la !== lb) {
     return la < lb ? -1 : 1;
   }
+  return compareBytes(derefString(a.rule_id), derefString(b.rule_id));
+}
+
+/** compareFindings is the report order of Findings. */
+export function compareFindings(a: Finding, b: Finding): number {
   return (
-    compareBytes(derefString(a.rule_id), derefString(b.rule_id)) ||
+    compareFindingKeys(a, b) ||
     compareBytes(a.message, b.message) ||
     // Past the keys the spec names, every remaining field breaks ties, so
     // that the order never depends on arrival order.
