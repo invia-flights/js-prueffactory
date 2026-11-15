@@ -13,14 +13,13 @@ import {
   StatusCompleted,
   StatusPartial,
   StatusTimedOut,
-  StatusUnsupported,
   TestFailed,
   TestNeverRun,
 } from "../resultset/types.ts";
 import { newFinding, newMetric } from "../resultset/zero.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { redactedQuotedTitle, redactedTail } from "./cut_redacted.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
@@ -44,7 +43,7 @@ import {
   testRunApplicability,
   testsUnsupported,
   testsExisting,
-  unsupportedTests,
+  shownUnsupportedTests,
 } from "./tests_existing.ts";
 import {
   adoptFirstRun,
@@ -159,13 +158,9 @@ export const runtimeUnhandledRejections: Check = {
 
   async run(signal, input) {
     const pkg = input.context.package;
-    const u = pkg === null ? null : unsupportedTests(pkg);
+    const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
     if (u !== null) {
-      return {
-        status: StatusUnsupported,
-        reasonCode: u.code,
-        reason: u.reason,
-      };
+      return unsupportedResult(u);
     }
     const first = await sharedSuite(signal, input);
     const out: Result = { status: StatusCompleted };

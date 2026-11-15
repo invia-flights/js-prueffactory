@@ -13,6 +13,7 @@ import {
   redactedOneLine,
   redactedQuotedTitle,
   redactedShorten,
+  redactedShortQuotes,
   redactedTail,
 } from "./cut_redacted.ts";
 
@@ -263,4 +264,35 @@ test("the head of an output and a title are redacted before they are cut", () =>
   );
   assert.ok(!redactedTitle(redactor, around).includes("Zq8vK3"));
   assert.equal(redactedHead(redactor, Buffer.from(" "), Buffer.alloc(0)), "");
+});
+
+test("a reason keeps its words and shortens each long quoted span after the redaction", () => {
+  const r = newRedactor();
+  const secret = "sk_prod_alpha8f3c bravo-91d2 charlie-77e0";
+  r.add(secret);
+  const long = "word ".repeat(100) + secret + " tail";
+  const reason = `the step \`${long}\` of the test script has \`mocha\` in it; only \`npm run\` is followed`;
+
+  const got = redactedShortQuotes(r, reason);
+
+  assert.ok(!got.includes("bravo"), got);
+  assert.ok(got.startsWith("the step `word word"), got);
+  assert.ok(
+    got.endsWith(
+      "...` of the test script has `mocha` in it; only `npm run` is followed",
+    ),
+    got,
+  );
+  const span = /`word[^`]*`/.exec(got)?.[0] ?? "";
+  assert.ok(bytes(span) <= 200 && bytes(span) > 150, String(bytes(span)));
+
+  // A span that fits, a run of backticks without a partner and a double
+  // delimiter stay as they are; text with no span is not changed.
+  const fits = "a `b` and `` c`d `` and ` alone";
+  assert.equal(redactedShortQuotes(r, fits), fits);
+  assert.equal(redactedShortQuotes(r, "no spans here"), "no spans here");
+  // A long span with a longer delimiter is cut inside its own delimiters.
+  const ticks = redactedShortQuotes(r, "x ``" + "a`b ".repeat(100) + "`` y");
+  assert.ok(ticks.startsWith("x ``a`b a`b"), ticks);
+  assert.ok(ticks.endsWith("...`` y"), ticks);
 });

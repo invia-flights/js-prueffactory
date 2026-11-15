@@ -4,6 +4,7 @@
 // use as unsupported with the reason internal/lockfile gives, and point their
 // Findings at the lockfile entry. The registry-data Checks read the lockfile
 // through loadPackageLockfile too.
+import { unsupportedResult } from "./check.ts";
 import { join as joinPath, resolve } from "node:path";
 
 import type { Context, Project } from "../discovery/discovery.ts";
@@ -25,7 +26,6 @@ import {
   type Location,
   NotApplicable,
   type Severity,
-  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
@@ -303,10 +303,7 @@ export function loadPackageLockfile(
       code: "no_lockfile",
       reason: "the package has no usable lockfile",
     };
-    return [
-      null,
-      { status: StatusUnsupported, reasonCode: u.code, reason: u.reason },
-    ];
+    return [null, unsupportedResult(u)];
   }
   return [
     new PackageLockfile(

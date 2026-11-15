@@ -54,6 +54,11 @@ export function sequenceID(prefix: string, n: number): string {
  * status and the exit code. Context IDs are assigned by Discovery and kept.
  *
  * Every string comparison is byte-wise, as Go's.
+ *
+ * finalize and everything between the redaction and it must keep the set's own
+ * objects (Evidence entries, test cases): the Redactor's notes of replaced
+ * values live on them (replaced.ts), and a copy makes `redacted` of an
+ * artifact read false.
  */
 export function finalize(s: Set): void {
   capEvidence(s);

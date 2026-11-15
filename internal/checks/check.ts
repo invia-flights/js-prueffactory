@@ -18,7 +18,11 @@
 import type { Context, Project } from "../discovery/discovery.ts";
 import type { Unsupported } from "../discovery/testcommand.ts";
 import { quote } from "../gocompat/fmt.ts";
-import type { Applicability, Finding } from "../resultset/types.ts";
+import {
+  type Applicability,
+  type Finding,
+  StatusUnsupported,
+} from "../resultset/types.ts";
 import { type CheckId, lookup } from "./catalog.ts";
 import type { Input, Result } from "./input.ts";
 import { registry } from "./registry.ts";
@@ -118,6 +122,19 @@ export interface Check {
    * engine sets in_test_code when it assembles the Report and appends it.
    */
   testCodeNote?(f: Finding): string;
+}
+
+/**
+ * unsupportedResult is the Result of a Check that ends `unsupported` for the
+ * reason Discovery gave (see Check.unsupported): its code and its reason, as
+ * `list-checks` shows them.
+ */
+export function unsupportedResult(u: Unsupported): Result {
+  return {
+    status: StatusUnsupported,
+    reasonCode: u.code,
+    reason: u.reason,
+  };
 }
 
 /**

@@ -618,7 +618,9 @@ export class Redactor {
   /**
    * applyFields redacts every string of the result set, whatever the field,
    * as apply does, and leaves the content of the artifacts to applyArtifact.
-   * It returns the number of stretches replaced.
+   * It returns the number of stretches replaced. It notes each changed field
+   * on the set's own object (replaced.ts): a copy of that object made before
+   * finalize loses the note, and `redacted` of the artifact then reads false.
    */
   applyFields(s: ResultSet): number {
     if (this.len() === 0) {

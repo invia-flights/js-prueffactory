@@ -30,11 +30,10 @@ import {
   StatusCompleted,
   StatusPartial,
   StatusToolError,
-  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding, newLimitation } from "../resultset/zero.ts";
 import { ToolBin } from "../toolvolume/toolvolume.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { cutList } from "./cut_text.ts";
 import { fileListHelper } from "./file_list_tool.ts";
@@ -389,7 +388,7 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
   }
   const u = installUnsupported(input.project, input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
+    return unsupportedResult(u);
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(input, "dependency-cruiser");

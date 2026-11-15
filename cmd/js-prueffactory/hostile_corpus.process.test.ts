@@ -9,7 +9,7 @@
 // and the env files and the .npmrc that redaction reads, also go through a Run
 // against the stand-in docker. A new reader of project files that recurses on depth the
 // project controls, does quadratic work or loads a file without a cap fails
-// here: add its hostile input to the table.
+// here: add its hostile input to the table. (Spec 22, review of part B: the quote of a refused test step and the Biome version read from the lockfile are in it.)
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -73,6 +73,44 @@ const scriptProject = (script: string): Files => ({
   "package.json": JSON.stringify({ name: "demo", scripts: { test: script } }),
   "test/a.js": "",
 });
+
+/** biome1Reason is the reason lint.existing gives for a lockfile that locks Biome 1.9.4. */
+const biome1Reason =
+  "the package uses Biome 1.9.4; the reader of Biome's JSON report is tested for Biome 2.x only, so Biome 1.x is not supported";
+
+/**
+ * biomeAfterManyPackages is a package with Biome as its only linter whose
+ * lockfile lists n invented packages and locks Biome 1.9.4 after all of them.
+ */
+function biomeAfterManyPackages(n: number): Files {
+  const packages: Record<string, unknown> = {
+    "": { name: "demo", devDependencies: { "@biomejs/biome": "1.9.4" } },
+  };
+  for (let i = 0; i < n; i++) {
+    const name = `filler-${String(i)}`;
+    packages[`node_modules/${name}`] = {
+      version: "1.0.0",
+      resolved: `https://registry.npmjs.org/${name}/-/${name}-1.0.0.tgz`,
+      integrity: "sha512-" + "a".repeat(86) + "==",
+      dev: true,
+    };
+  }
+  packages["node_modules/@biomejs/biome"] = { version: "1.9.4", dev: true };
+  return {
+    "package.json": JSON.stringify({
+      name: "demo",
+      version: "1.0.0",
+      devDependencies: { "@biomejs/biome": "1.9.4" },
+    }),
+    "package-lock.json": JSON.stringify({
+      name: "demo",
+      lockfileVersion: 3,
+      packages,
+    }),
+    "biome.json": "{}\n",
+    "index.js": "var a = 1;\n",
+  };
+}
 
 /** aliasBomb is a billion-laughs compose file: nine levels of nine aliases. */
 function aliasBomb(): string {
@@ -272,6 +310,37 @@ const corpus: readonly Hostile[] = [
     },
   },
   {
+    name: "G4: a refused test step of one 7 MiB word is quoted as a fixed phrase, none of it shown",
+    files: scriptProject("mocha && deploy " + "x".repeat(7 << 20)),
+    check: (l) => {
+      const reason = rootPackage(l).tests?.unsupported?.reason ?? "";
+      assert.ok(
+        reason.includes("(not shown: longer than 65536 bytes)"),
+        reason.slice(0, 200),
+      );
+      assert.ok(reason.length < 600, String(reason.length));
+      const a = rowOf(l, "tests.existing").applicability.find(
+        (x) => x.kind === "package",
+      );
+      assert.equal(a?.status, "unsupported");
+      assert.ok(a.reason.length < 600, String(a.reason.length));
+    },
+  },
+  {
+    name: "G4: a refused test step of 7 MiB of short words is quoted as a fixed phrase, none of it shown",
+    files: scriptProject(
+      "mocha && deploy " + "ab ".repeat(Math.floor((7 << 20) / 3)),
+    ),
+    check: (l) => {
+      const reason = rootPackage(l).tests?.unsupported?.reason ?? "";
+      assert.ok(
+        reason.includes("(not shown: longer than 65536 bytes)"),
+        reason.slice(0, 200),
+      );
+      assert.ok(reason.length < 600, String(reason.length));
+    },
+  },
+  {
     name: "G4: a 160 KB compose image value full of `${`",
     files: composeImage("${".repeat(80_000)),
     check: (l) => {
@@ -399,6 +468,37 @@ const corpus: readonly Hostile[] = [
       assert.equal(
         applicabilityAt(l, "security.integrity", "package")[1],
         "unsupported: the lockfile is larger than 16 MiB",
+      );
+    },
+  },
+  {
+    name: "L14: a package-lock.json of 12 MiB with 50,000 packages locks Biome 1.x at its end and lint.existing is unsupported",
+    files: biomeAfterManyPackages(50_000),
+    check: (l) => {
+      assert.equal(
+        applicabilityAt(l, "lint.existing", "package")[1],
+        "unsupported: " + biome1Reason,
+      );
+    },
+  },
+  {
+    name: "L14: a package-lock.json that nests 9,000 levels deep after the Biome 1.x entry is read without a stack overflow",
+    files: {
+      ...biomeAfterManyPackages(10),
+      "package-lock.json": `{"lockfileVersion": 3, "packages": {"": {"name": "demo"}, "node_modules/@biomejs/biome": {"version": "1.9.4"}}, "padding": ${brackets(9000)}}`,
+    },
+    check: (l) => {
+      // Whether the lockfile is read or refused, the listing ends, and a
+      // reason that is shown is the fixed one.
+      const [applicability, reason] = applicabilityAt(
+        l,
+        "lint.existing",
+        "package",
+      );
+      assert.equal(applicability, "applicable");
+      assert.ok(
+        reason === "" || reason === "unsupported: " + biome1Reason,
+        reason,
       );
     },
   },

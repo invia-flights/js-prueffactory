@@ -1,6 +1,5 @@
 import { base } from "../gocompat/path.ts";
-import { trimSpace } from "../gocompat/strings.ts";
-import { fields, utf8Length } from "../gocompat/strings.ts";
+import { fields, trimSpace, utf8Length } from "../gocompat/strings.ts";
 import { quote as codeSpan, withoutControls } from "../resultset/quote.ts";
 import { shownCommand } from "../checks/shown_text.ts";
 import {
@@ -110,34 +109,26 @@ function unsupportedStep(reason: string): { problem: StepProblem } {
   return { problem: { code: CodeTestCommandUnsupported, reason } };
 }
 
-// maxQuotedBytes is the most of a text from the project that a reason quotes,
-// its delimiters not counted. A longer text is cut after a whole word.
-export const maxQuotedBytes = 200;
+// maxQuotedSourceBytes is the most of a text from the project that a reason
+// quotes, its delimiters not counted. Discovery keeps such a text whole and
+// never cuts it: it has no Redactor yet, and a cut of a text that holds a
+// secret with a space in it would leave half of the secret where the Report's
+// redaction can no longer find it. A text over the cap is not shown at all, so
+// that no part of it is shown, and the reason says so. The consumers that
+// print a reason shorten each quoted span after the redaction
+// (redactedShortQuotes of checks/cut_redacted.ts; list-checks uses an empty
+// Redactor).
+export const maxQuotedSourceBytes = 65536;
 
 // quote shows a text from the project in a reason as one Markdown code span
-// (see resultset.quote) of bounded length. A text of more than
-// maxQuotedBytes keeps the words that fit, and "(cut)" follows the span; when
-// the first word alone does not fit, nothing of it is shown. The cut falls
-// between words, so a token written as one word is shown whole or not at
-// all: Discovery has no Redactor yet, and the Report redacts the reason as a
-// whole afterwards, which a half of a token would escape.
+// (see resultset.quote). The text is kept whole up to maxQuotedSourceBytes; a
+// longer one gives a fixed phrase without any of it.
 function quote(text: string): string {
   const line = fields(withoutControls(text)).join(" ");
-  if (utf8Length(line) <= maxQuotedBytes) return codeSpan(line);
-  let kept = "";
-  let at = 0;
-  while (at <= line.length) {
-    const space = line.indexOf(" ", at);
-    const next = space < 0 ? line.length : space;
-    const candidate = line.slice(0, next);
-    if (utf8Length(candidate) > maxQuotedBytes) break;
-    kept = candidate;
-    at = next + 1;
+  if (utf8Length(line) > maxQuotedSourceBytes) {
+    return `(not shown: longer than ${String(maxQuotedSourceBytes)} bytes)`;
   }
-  if (kept === "") {
-    return `(cut: the first word is longer than ${String(maxQuotedBytes)} bytes)`;
-  }
-  return codeSpan(kept) + " (cut)";
+  return codeSpan(line);
 }
 
 // scriptSubject names a script in a reason.

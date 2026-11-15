@@ -24,6 +24,8 @@ import {
 } from "../gocompat/json.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { newRedactor } from "../redact/redact.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { redactedShortQuotes } from "./cut_redacted.ts";
 import {
   type ComposeProblemListing,
   composeLimitations,
@@ -148,7 +150,9 @@ export interface ListedService {
   reason: string;
   /**
    * reason_code is the code of that reason (build_section, no_image,
-   * service_environment_invalid ...), or "" when the Run starts it.
+   * service_environment_invalid ...), or "" when the Run starts it. The codes
+   * of a service that is not started (build_section, no_image ...) are not
+   * reason codes of the Report, so this is a string.
    */
   reason_code: string;
   /**
@@ -319,7 +323,7 @@ export interface ListedSuite {
 
 /** ListedBlocked is why the Run ends a Suite blocked: the reason code and the reason of the Run. */
 export interface ListedBlocked {
-  reason_code: string;
+  reason_code: ReasonCode;
   reason: string;
 }
 
@@ -383,7 +387,7 @@ export interface ListedApplicability {
    */
   status: typeof StatusUnsupported | "";
   /** reason_code is the code of the status, or "" when there is none. */
-  reason_code: string;
+  reason_code: ReasonCode | "";
   reason: string;
 }
 
@@ -845,7 +849,10 @@ function listedTests(proj: Project, pkg: Package, t: TestSetup): ListedTests {
     unsupported:
       t.unsupported === null
         ? null
-        : { code: t.unsupported.code, reason: t.unsupported.reason },
+        : {
+            code: t.unsupported.code,
+            reason: redactedShortQuotes(newRedactor(), t.unsupported.reason),
+          },
     left_out: t.leftOut.map((l) => ({
       step: l.step,
       script: l.script,

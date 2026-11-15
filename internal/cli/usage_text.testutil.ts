@@ -34,8 +34,8 @@ flags, the commands that take them and their defaults:
   --format <name>: list-checks; default: markdown
 
 --fast: Lowers the default Budget to 30 minutes and skips the Checks that
-list-checks marks as skipped by --fast. This build marks none. An explicit
---budget always wins.
+list-checks marks as skipped by --fast. This build implements none of them:
+list-checks marks only planned Checks. An explicit --budget always wins.
 
 --format on list-checks takes markdown or json, never a list, and prints the
 result to stdout.

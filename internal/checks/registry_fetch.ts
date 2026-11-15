@@ -10,6 +10,7 @@
 //
 // The data is never reused between Runs: every Run fetches its own, and the
 // date of the fetch goes into the Report.
+import { unsupportedResult } from "./check.ts";
 import { readFileSync } from "node:fs";
 
 import type { Context, Project } from "../discovery/discovery.ts";
@@ -39,7 +40,6 @@ import {
   StatusCompleted,
   StatusInfrastructureError,
   StatusToolError,
-  StatusUnsupported,
   type Tool,
 } from "../resultset/types.ts";
 import { newLimitation, newMetric } from "../resultset/zero.ts";
@@ -415,11 +415,7 @@ async function fetchRegistryData(
   }
   const u = nodeUnsupported(input.project, input.context);
   if (u !== null) {
-    d.fail = {
-      status: StatusUnsupported,
-      reasonCode: u.code,
-      reason: u.reason,
-    };
+    d.fail = unsupportedResult(u);
     return d;
   }
   const [src, unsupported] = dependencyLockfile(input);

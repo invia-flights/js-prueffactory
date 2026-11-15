@@ -13,6 +13,13 @@
 export const serviceEnvironmentInvalid = "service_environment_invalid";
 
 /**
+ * serviceVariableUnresolved is the reason code of a Service that a variable
+ * blocks (a variable of its compose entry that nothing answers), and of the
+ * Suites that this blocks.
+ */
+export const serviceVariableUnresolved = "service_variable_unresolved";
+
+/**
  * possibleInitService is the code of the Limitation that names a compose
  * service that might prepare a Service the Run starts while the tool could not
  * tell: its command gives no sign that it ends by itself, so it is no Init

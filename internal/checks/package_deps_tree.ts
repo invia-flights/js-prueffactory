@@ -13,10 +13,9 @@ import {
   SeverityWarning,
   StatusCompleted,
   StatusToolError,
-  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
@@ -79,11 +78,7 @@ export const depsTree: Check = {
     }
     const u = installUnsupported(input.project, input.context);
     if (u !== null) {
-      return {
-        status: StatusUnsupported,
-        reasonCode: u.code,
-        reason: u.reason,
-      };
+      return unsupportedResult(u);
     }
     const command = ["npm", "ls", "--all", "--json"];
     const res: Result = { status: StatusCompleted, command };
