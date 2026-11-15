@@ -53,6 +53,12 @@ The code, the Report and this README use a fixed vocabulary.
 
 The project's own Node, npm and every linter run in pinned images, so the Node on your machine only runs the tool itself.
 
+CI covers these platforms on every pull request and every push to `main` ([`ci.yml`](.github/workflows/ci.yml)):
+
+- The fast tests (`npm test`) run on Linux amd64 with Node 24, Node 26 and 24.0.0, the oldest Node that `engines` accepts, and on macOS on Apple silicon with Node 24. The job on 24.0.0 also runs the development commands of `dev/` once each.
+- The Docker tests (`npm run test:docker`) run on Linux amd64 and on Linux arm64.
+- The Docker tests do not run on macOS in CI, because GitHub's hosted macOS runners have no Docker daemon. On macOS, the Docker tests run only when a maintainer runs them by hand.
+
 ## Installation
 
 Every push to `main` whose tests pass replaces the package tarball in the prerelease [`main-latest`](https://github.com/invia-flights/js-prueffactory/releases/tag/main-latest). The URL stays the same:
