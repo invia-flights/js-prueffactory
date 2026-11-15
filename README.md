@@ -65,8 +65,10 @@ Every push to `main` whose tests pass replaces the package tarball in the prerel
 
 ```sh
 npm install --global https://github.com/invia-flights/js-prueffactory/releases/download/main-latest/js-prueffactory.tgz
-js-prueffactory help
+js-prueffactory version
 ```
+
+`js-prueffactory version` (or `js-prueffactory --version`) checks the install: it prints one line and exits with 0, without Docker and without a project path. The line is the name, the version and the commit the tarball was packed from, separated by single spaces, for example `js-prueffactory 0.1.0-dev 0123456789abcdef0123456789abcdef01234567`. A build run from the sources without packing prints the word `source` in place of the commit. The line is stable, so a script or a coding agent can record it next to a Report: it splits at spaces, and the version and the commit are the ones that `producer.version` and `producer.vcs_revision` of `report.json` carry. An argument after `version` is a usage error (exit code 3).
 
 `SHA256SUMS` in the same release lists the checksum of `js-prueffactory.tgz`. Nothing is published to the npm registry. Because the download is always the newest `main`, two Reports can come from different builds. `producer.vcs_revision` in `report.json` names the commit the tarball was built from.
 
@@ -78,7 +80,7 @@ npm run pack:tarball                    # js-prueffactory.tgz, stamped with the 
 npm install --global ./js-prueffactory.tgz
 ```
 
-The packing step refuses to run outside a work tree with a commit, because a Report must name the commit it came from. During development, `node bin/js-prueffactory.js test <path>` runs the sources directly. The commands for tests and linting are in [AGENTS.md](AGENTS.md).
+The packing step refuses to run outside a work tree with a commit, because a Report must name the commit it came from. During development, `node bin/js-prueffactory.js test <path>` runs the sources directly, and `node bin/js-prueffactory.js version` prints `source` as the commit. The commands for tests and linting are in [AGENTS.md](AGENTS.md).
 
 ## Quick start
 
@@ -136,7 +138,10 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 | `test <path>` | Runs the selected Checks and writes the Report. | yes |
 | `benchmark <path>` | Same as `test`, plus a 0 to 100 score and a Verdict. Same exit codes. | yes |
 | `list-checks <path>` | Prints the Catalog and what applies to `<path>`. Writes no files. | no |
+| `version` | Prints one line, `js-prueffactory <version> <commit>`, and exits with 0. `--version` does the same. | no |
 | `help` | Prints the usage text. | no |
+
+`version` and `--version` print the line described under "Installation": the name, the version and the commit, or `source` for a build run from the sources. They take no argument and no flag, and need neither Docker nor a project path.
 
 | Flag | Commands | Default | Meaning |
 |---|---|---|---|

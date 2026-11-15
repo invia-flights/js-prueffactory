@@ -323,6 +323,26 @@ describe("a packed tarball", () => {
     });
   });
 
+  test("the emitted command prints the stamped commit as its version line", (t) => {
+    const pkg = linkDependencies();
+    for (const flag of ["version", "--version"]) {
+      const r = spawnSync(
+        process.execPath,
+        [join(pkg, "bin", "js-prueffactory.js"), flag],
+        {
+          cwd: tempDir(t),
+          env: { PATH: tempDir(t), XDG_STATE_HOME: tempDir(t) },
+        },
+      );
+      assert.equal(r.status, 0, r.stderr.toString("utf8"));
+      assert.equal(r.stderr.toString("utf8"), "");
+      assert.equal(
+        r.stdout.toString("utf8"),
+        `js-prueffactory 0.1.0-dev ${commit}\n`,
+      );
+    }
+  });
+
   test("the emitted command lists the Checks from another folder", (t) => {
     const pkg = linkDependencies();
     const project = join(repoRoot, "testdata", "projects", "clean-mocha");
