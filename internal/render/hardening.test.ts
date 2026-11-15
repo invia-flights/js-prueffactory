@@ -75,7 +75,7 @@ function hostileSet(text: string): Set {
   g.message = text;
   s.findings = [f, g];
   s.limitations = [
-    { reason_code: "r", message: text, check_id: null, path: null },
+    { reason_code: "findings_cut", message: text, check_id: null, path: null },
   ];
   s.metrics = [
     newMetric({
@@ -215,7 +215,7 @@ describe("format characters, bare URLs and quoted lines", () => {
     const s = hostileSet("x");
     s.limitations = [
       {
-        reason_code: "r",
+        reason_code: "findings_cut",
         message: "see `http://evil.example` here",
         check_id: null,
         path: null,

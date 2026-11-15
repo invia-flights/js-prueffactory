@@ -290,7 +290,7 @@ describe("the sentence under Score: none names the unknown parts", () => {
         StatusUnsupported,
         "test_runner_not_implemented",
       );
-      p.status("lint.correctness", StatusTimedOut, "timed_out");
+      p.status("lint.correctness", StatusTimedOut, "timeout");
       p.status("deps.engines", StatusPartial, "files_not_parsed");
     });
     const lines = benchmarkSection(s)

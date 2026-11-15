@@ -247,7 +247,7 @@ const scenarios: Record<string, (p: Project) => void> = {
     p.add("quality.unused", "unused-file", false);
     p.add("quality.unused", "unused-type", false);
     p.add("quality.unused", "unused-dev-dependency", false);
-    p.status("modules.cycles", StatusTimedOut, "timed_out");
+    p.status("modules.cycles", StatusTimedOut, "timeout");
     p.notApplicable("types.javascript");
   },
   "a fingerprint of two runtimes, services and every tool": (p) => {

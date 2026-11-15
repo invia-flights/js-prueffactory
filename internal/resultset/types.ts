@@ -18,11 +18,12 @@ import {
   string,
   time,
 } from "../gocompat/json.ts";
+import type { ReasonCode } from "./reason_codes.ts";
 
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.11.0";
+export const SchemaVersion = "0.12.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
@@ -593,7 +594,7 @@ export interface Execution {
   applicability: Applicability;
   status: ExecStatus;
   outcome: Outcome;
-  reason_code: string | null;
+  reason_code: ReasonCode | null;
   reason: string | null;
   gate: number;
   finding_ids: string[];
@@ -838,7 +839,7 @@ export interface SizeCount {
 
 /** Limitation is an explicitly reported gap. */
 export interface Limitation {
-  reason_code: string;
+  reason_code: ReasonCode;
   message: string;
   check_id: string | null;
   path: string | null;

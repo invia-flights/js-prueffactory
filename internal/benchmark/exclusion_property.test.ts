@@ -77,7 +77,7 @@ const endings: readonly (readonly [name: string, end: EndWith])[] = [
   [
     "timed_out",
     (p, c) => {
-      p.status(c, types.StatusTimedOut, "timed_out");
+      p.status(c, types.StatusTimedOut, "timeout");
     },
   ],
   [
@@ -89,7 +89,7 @@ const endings: readonly (readonly [name: string, end: EndWith])[] = [
   [
     "blocked",
     (p, c) => {
-      p.status(c, types.StatusBlocked, "install_failed");
+      p.status(c, types.StatusBlocked, "npm_failed");
     },
   ],
   [

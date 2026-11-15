@@ -64,10 +64,18 @@ function tied(): Set {
     });
   });
   s.limitations = [
-    newLimitation({ reason_code: "z_code", message: "last" }),
-    newLimitation({ reason_code: "a_code", message: "second", path: "b" }),
-    newLimitation({ reason_code: "a_code", message: "first", path: "a" }),
-    newLimitation({ reason_code: "a_code", message: "no path" }),
+    newLimitation({ reason_code: "workspaces_unsupported", message: "last" }),
+    newLimitation({
+      reason_code: "build_output_skipped",
+      message: "second",
+      path: "b",
+    }),
+    newLimitation({
+      reason_code: "build_output_skipped",
+      message: "first",
+      path: "a",
+    }),
+    newLimitation({ reason_code: "build_output_skipped", message: "no path" }),
   ];
   s.services = [
     newService({

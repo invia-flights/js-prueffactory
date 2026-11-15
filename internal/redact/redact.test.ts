@@ -109,7 +109,7 @@ function leakySet(): ResultSet {
     metrics: [newMetric({ id: "m1", name: "name", reason: secret, unit: "u" })],
     limitations: [
       newLimitation({
-        reason_code: "x",
+        reason_code: "findings_cut",
         message: "msg " + secret,
         path: secret,
       }),
@@ -315,7 +315,7 @@ describe("Redactor.apply", () => {
       ],
       limitations: [
         newLimitation({
-          reason_code: "x",
+          reason_code: "findings_cut",
           message: "about " + word,
           path: "src/" + word,
         }),

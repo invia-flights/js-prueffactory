@@ -16,6 +16,7 @@
 import assert from "node:assert/strict";
 
 import { array, marshal, type ObjectShape } from "../gocompat/json.ts";
+import { reasonCodes } from "./reason_codes.ts";
 import { type Finding, FindingShape, SchemaVersion } from "./types.ts";
 
 /** goSchemaVersion is the schema version the Go build wrote. */
@@ -157,11 +158,32 @@ export function upgradeGoDocument(doc: unknown): unknown {
       }
     }
   }
+  // The schema's reason codes are a closed list (spec 22). The Go build's
+  // fixture used the code "x" for a Limitation, and the Finding that names it;
+  // the list has no such code, so the document says findings_cut instead.
+  const inList = (code: unknown): boolean =>
+    typeof code === "string" &&
+    (reasonCodes as readonly string[]).includes(code);
+  if (Array.isArray(report.limitations)) {
+    for (const l of report.limitations as unknown[]) {
+      if (typeof l === "object" && l !== null && !Array.isArray(l)) {
+        const limitation = l as Record<string, unknown>;
+        if (!inList(limitation.reason_code)) {
+          limitation.reason_code = "findings_cut";
+        }
+      }
+    }
+  }
   if (Array.isArray(report.findings)) {
     for (const f of report.findings as unknown[]) {
       if (typeof f === "object" && f !== null && !Array.isArray(f)) {
         const finding = f as Record<string, unknown>;
         finding.in_documentation ??= false;
+        if (Array.isArray(finding.limitations)) {
+          finding.limitations = (finding.limitations as unknown[]).map((c) =>
+            inList(c) ? c : "findings_cut",
+          );
+        }
         // The Go build kept the words in Evidence only: a Finding of
         // security.dependencies gets them from there, as the Check now does.
         const word = (kind: string, words: readonly string[]): string | null =>

@@ -47,6 +47,7 @@ import { rel } from "../gocompat/filepath.ts";
 import { clean, dir, isAbs, join } from "../gocompat/path.ts";
 import { Pace } from "../pace/pace.ts";
 import { TarWriter } from "../tarwriter/tarwriter.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 // Algorithm is the ID of the hashing algorithm recorded in the Report.
 export const Algorithm = "sorted-path-sha256-v1";
@@ -100,7 +101,7 @@ function gibibytes(bytes: number): string {
 
 // Limitation is something the Snapshot could not take over.
 export interface Limitation {
-  readonly code: string;
+  readonly code: ReasonCode;
   readonly message: string;
   readonly path: string; // relative to the root, "/" separators
 }
@@ -288,11 +289,11 @@ async function scan(
   const root = byteString(rootText);
   const dest = destText === "" ? "" : byteString(destText);
   const entries = new Map<string, string>();
-  const limitations: { code: string; message: string; path: string }[] = [];
+  const limitations: Limitation[] = [];
   const excluded = new Set(
     (opts.excludeAbs ?? []).map((abs) => byteString(clean(abs))),
   );
-  const limit = (code: string, message: string, path: string) => {
+  const limit = (code: ReasonCode, message: string, path: string) => {
     limitations.push({ code, message, path });
   };
 
@@ -513,7 +514,7 @@ async function addFile(
   r: string,
   dest: string,
   entries: Map<string, string>,
-  limit: (code: string, message: string, path: string) => void,
+  limit: (code: ReasonCode, message: string, path: string) => void,
   pacer: Pace,
 ): Promise<void> {
   // No message names a path of the machine, the Original's or the copy's: a

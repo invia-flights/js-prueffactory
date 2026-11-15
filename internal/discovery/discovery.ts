@@ -71,6 +71,7 @@ export {
   parseMochaArgs,
   usesMocha,
 } from "./testfiles.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 // File is one file of the project.
 export interface File {
@@ -87,7 +88,7 @@ export interface File {
 // DiscoveryLimitation is a gap in what Discovery read, such as a pattern it
 // did not expand.
 export interface DiscoveryLimitation {
-  readonly reason_code: string;
+  readonly reason_code: ReasonCode;
   readonly message: string;
 }
 

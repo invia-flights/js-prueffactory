@@ -20,6 +20,7 @@ import {
 } from "../types.ts";
 import { newExecution, newFinding, newLocation, newMetric } from "../zero.ts";
 import { minimal, SHA } from "./sample.testutil.ts";
+import type { ReasonCode } from "../reason_codes.ts";
 
 // scoredExecs lists the executions of the clean project: the Check, the
 // Context it runs in and whether it has something to examine.
@@ -115,7 +116,11 @@ export class Project {
   }
 
   /** status gives a Check the status and reason code of a Check that did not complete. */
-  status(checkID: string, status: ExecStatus, reasonCode: string): void {
+  status(
+    checkID: string,
+    status: ExecStatus,
+    reasonCode: ReasonCode | "",
+  ): void {
     const e = this.execution(checkID);
     e.status = status;
     if (reasonCode !== "") {
