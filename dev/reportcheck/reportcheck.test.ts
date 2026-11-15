@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   cpSync,
+  existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +16,8 @@ import { describe, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
+import { goldenSets } from "../../internal/resultset/helpers.testutil.ts";
+import { FileName, report } from "../../internal/schema/schema.ts";
 import {
   shiftOfCurrentGolden,
   type UpgradedText,
@@ -25,6 +31,14 @@ import { type FolderCase, oracle } from "./oracle.testutil.ts";
 const golden = fileURLToPath(
   new URL("../../internal/writer/testdata/golden", import.meta.url),
 );
+
+// copyGolden copies a golden folder of the writer to dir and adds the schema
+// file, which the golden folders leave out because the schema package owns it:
+// the folder is what a Run leaves.
+function copyGolden(name: string, dir: string): void {
+  cpSync(join(golden, name), dir, { recursive: true });
+  writeFileSync(join(dir, FileName), report());
+}
 
 function writeReport(t: TestContext, markdown = true): string {
   const dir = join(tempDir(t), "run");
@@ -123,7 +137,7 @@ describe("the file hash of a location", () => {
   const hash = `"file_sha256": "${"ab".repeat(32)}"`;
   function goldenCopy(t: TestContext): string {
     const dir = join(tempDir(t), "run");
-    cpSync(join(golden, "hostile"), dir, { recursive: true });
+    copyGolden("hostile", dir);
     return dir;
   }
   test("null is accepted", (t) => {
@@ -151,7 +165,7 @@ describe("a score outside its range is rejected", () => {
     change: (b: BenchmarkDoc) => void,
   ): string[] {
     const dir = join(tempDir(t), "run");
-    cpSync(join(golden, "benchmark-pass"), dir, { recursive: true });
+    copyGolden("benchmark-pass", dir);
     const file = join(dir, "report.json");
     const doc = JSON.parse(readFileSync(file, "utf8")) as {
       benchmark: BenchmarkDoc;
@@ -213,6 +227,271 @@ describe("a score outside its range is rejected", () => {
   });
 });
 
+// Spec 22 (finding M9): reportcheck looks at the whole report folder, not at
+// report.json alone. Each damage below is made on a folder that the writer
+// wrote from the result set of a golden test, and judged through the main
+// function of the tool.
+describe("a damaged report folder is not valid", () => {
+  // hostile is the golden set with artifacts of three kinds.
+  function written(t: TestContext, markdown = true): string {
+    const dir = join(tempDir(t), "run");
+    const set = goldenSets().hostile;
+    assert.ok(set);
+    write(dir, set, { json: true, markdown });
+    return dir;
+  }
+  function artifactFiles(dir: string): string[] {
+    return readdirSync(join(dir, "artifacts"), {
+      recursive: true,
+      encoding: "utf8",
+    })
+      .filter((f) => f.includes("."))
+      .sort();
+  }
+  function problems(dir: string, ...flags: string[]): string[] {
+    const r = run([...flags, dir]);
+    assert.equal(r.exitCode, 1, r.stderr);
+    return r.stderr
+      .replaceAll(dir, "<dir>")
+      .split("\n")
+      .filter((l) => l !== "");
+  }
+
+  test("the written folder is valid", (t) => {
+    const r = run([written(t)]);
+    assert.deepEqual(r, { exitCode: 0, stderr: "" });
+  });
+
+  test("an artifacts folder that was deleted", (t) => {
+    const dir = written(t);
+    rmSync(join(dir, "artifacts"), { recursive: true });
+    const lines = problems(dir);
+    assert.equal(lines.length, 4, lines.join("\n"));
+    assert.match(
+      lines.join("\n"),
+      /reportcheck: artifacts\/evidence\/0ecfe12fb21c14c5\.txt is missing from <dir>/,
+    );
+  });
+
+  test("an artifact that was deleted", (t) => {
+    const dir = written(t);
+    rmSync(join(dir, "artifacts", "evidence", "0ecfe12fb21c14c5.txt"));
+    assert.deepEqual(problems(dir), [
+      "reportcheck: artifacts/evidence/0ecfe12fb21c14c5.txt is missing from <dir>",
+    ]);
+  });
+
+  test("an artifact whose content changed, with the size kept", (t) => {
+    const dir = written(t);
+    const file = join(dir, "artifacts", "evidence", "0ecfe12fb21c14c5.txt");
+    const data = readFileSync(file);
+    data[0] = (data[0] ?? 0) ^ 1;
+    writeFileSync(file, data);
+    assert.deepEqual(problems(dir), [
+      `reportcheck: artifacts/evidence/0ecfe12fb21c14c5.txt has the SHA-256 ${createHash("sha256").update(data).digest("hex")}, the Report says 0ecfe12fb21c14c5fb26a97bcba31b7f8006728896040adaea7c858010e7cd24`,
+    ]);
+  });
+
+  test("an artifact whose size changed", (t) => {
+    const dir = written(t);
+    const file = join(dir, "artifacts", "evidence", "0ecfe12fb21c14c5.txt");
+    writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from("x")]));
+    assert.deepEqual(problems(dir), [
+      "reportcheck: artifacts/evidence/0ecfe12fb21c14c5.txt has 6001 bytes, the Report says 6000",
+    ]);
+  });
+
+  test("a file in artifacts that the Report does not list", (t) => {
+    const dir = written(t);
+    mkdirSync(join(dir, "artifacts", "extra"));
+    writeFileSync(join(dir, "artifacts", "extra", "left.txt"), "x");
+    writeFileSync(join(dir, "artifacts", "top.txt"), "x");
+    assert.deepEqual(problems(dir), [
+      "reportcheck: artifacts/extra/left.txt is in <dir> but the Report does not list it",
+      "reportcheck: artifacts/top.txt is in <dir> but the Report does not list it",
+    ]);
+  });
+
+  test("report.schema.json that was deleted", (t) => {
+    const dir = written(t);
+    rmSync(join(dir, FileName));
+    assert.deepEqual(problems(dir), [
+      "reportcheck: report.schema.json is missing from <dir>",
+    ]);
+  });
+
+  test("report.schema.json that was changed", (t) => {
+    const dir = written(t);
+    writeFileSync(
+      join(dir, FileName),
+      readFileSync(join(dir, FileName), "utf8").replace(
+        `"title": "js-prueffactory report"`,
+        `"title": "another report"`,
+      ),
+    );
+    assert.deepEqual(problems(dir), [
+      "reportcheck: report.schema.json differs from the schema of this build, which has the same version 0.11.0",
+    ]);
+  });
+
+  test("report.schema.json of another version is not compared", (t) => {
+    const dir = written(t);
+    writeFileSync(
+      join(dir, FileName),
+      readFileSync(join(dir, FileName), "utf8").replace(
+        `"schema_version": { "const": "0.11.0" }`,
+        `"schema_version": { "const": "0.3.0" }`,
+      ),
+    );
+    assert.deepEqual(run([dir]), { exitCode: 0, stderr: "" });
+  });
+
+  test("report.schema.json that is not JSON", (t) => {
+    const dir = written(t);
+    writeFileSync(join(dir, FileName), "not json");
+    assert.deepEqual(problems(dir), [
+      "reportcheck: report.schema.json is not valid JSON",
+    ]);
+  });
+
+  test("a result line that only quoted project text imitates does not count", (t) => {
+    const dir = written(t);
+    const file = join(dir, "report.md");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(
+        "**Result:** exit code 1 (",
+        "| **Result:** exit code 1 (",
+      ),
+    );
+    assert.match(
+      problems(dir).join("\n"),
+      /report\.md does not say exit code 1/,
+    );
+  });
+
+  test("report.md that was emptied", (t) => {
+    const dir = written(t);
+    writeFileSync(join(dir, "report.md"), "");
+    assert.deepEqual(problems(dir), ["reportcheck: report.md is empty"]);
+  });
+
+  test("report.md of another Run", (t) => {
+    const dir = written(t);
+    const file = join(dir, "report.md");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replaceAll(
+        "20261025T101500Z-demo-aaaa",
+        "20261025T101500Z-other-bbbb",
+      ),
+    );
+    const lines = problems(dir);
+    assert.equal(lines.length, 1, lines.join("\n"));
+    assert.match(
+      lines[0] ?? "",
+      /^reportcheck: report\.md does not name the run ID .* of report\.json$/,
+    );
+  });
+
+  test("report.md with another exit code", (t) => {
+    const dir = written(t);
+    const file = join(dir, "report.md");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(
+        "**Result:** exit code 1",
+        "**Result:** exit code 2",
+      ),
+    );
+    assert.match(
+      problems(dir).join("\n"),
+      /^reportcheck: report\.md does not say exit code 1, the exit code of report\.json$/,
+    );
+  });
+
+  test("report.invalid.json in the folder", (t) => {
+    const dir = written(t);
+    writeFileSync(join(dir, "report.invalid.json"), "{}");
+    assert.deepEqual(problems(dir), [
+      "reportcheck: report.invalid.json is in <dir>: a Run kept a Report that failed its own validation there",
+    ]);
+  });
+
+  test("two damages are both reported", (t) => {
+    const dir = written(t);
+    rmSync(join(dir, FileName));
+    writeFileSync(join(dir, "report.md"), "");
+    assert.deepEqual(problems(dir), [
+      "reportcheck: report.schema.json is missing from <dir>",
+      "reportcheck: report.md is empty",
+    ]);
+  });
+
+  test("an artifact path that leaves the folder is a problem and is not read", (t) => {
+    const dir = written(t);
+    const outside = join(tempDir(t), "outside.txt");
+    writeFileSync(outside, "secret");
+    const file = join(dir, "report.json");
+    const text = readFileSync(file, "utf8").replace(
+      "artifacts/evidence/0ecfe12fb21c14c5.txt",
+      `artifacts/../../${outside.slice(1)}`,
+    );
+    writeFileSync(file, text);
+    const lines = problems(dir);
+    assert.match(
+      lines.join("\n"),
+      /artifacts\/\.\.\/\.\.\/.*outside\.txt leaves the report folder/,
+    );
+    assert.doesNotMatch(lines.join("\n"), /SHA-256|bytes/);
+  });
+
+  test("an artifact that is a link is a problem and its target is not read", (t) => {
+    const dir = written(t);
+    const name = join(dir, "artifacts", "evidence", "0ecfe12fb21c14c5.txt");
+    const target = join(tempDir(t), "target.txt");
+    writeFileSync(target, readFileSync(name));
+    rmSync(name);
+    symlinkSync(target, name);
+    assert.deepEqual(problems(dir), [
+      "reportcheck: artifacts/evidence/0ecfe12fb21c14c5.txt is a link, not a file",
+    ]);
+  });
+
+  test("a link in the folder of an artifact is a problem too", (t) => {
+    const dir = written(t);
+    const real = join(dir, "artifacts", "tests");
+    const moved = join(tempDir(t), "moved");
+    cpSync(real, moved, { recursive: true });
+    rmSync(real, { recursive: true });
+    symlinkSync(moved, real);
+    const lines = problems(dir);
+    assert.match(
+      lines.join("\n"),
+      /artifacts\/tests\/syntax.*is behind a link/,
+    );
+  });
+
+  test("a Run with --format json passes with -json-only", (t) => {
+    const dir = written(t, false);
+    assert.equal(existsSync(join(dir, "report.md")), false);
+    assert.deepEqual(run(["-json-only", dir]), { exitCode: 0, stderr: "" });
+    assert.match(problems(dir).join("\n"), /report\.md is missing/);
+  });
+
+  test("a folder with both formats passes without a flag", (t) => {
+    const dir = written(t);
+    assert.ok(artifactFiles(dir).length > 0);
+    assert.deepEqual(run([dir]), { exitCode: 0, stderr: "" });
+  });
+
+  test("the marker of a Run is not an unlisted file", (t) => {
+    const dir = written(t);
+    writeFileSync(join(dir, ".js-prueffactory-run"), "{}");
+    assert.deepEqual(run([dir]), { exitCode: 0, stderr: "" });
+  });
+});
+
 class Capture extends Writable {
   text = "";
   override _write(
@@ -234,6 +513,11 @@ function run(args: string[]): { exitCode: number; stderr: string } {
 // folder builds the report folder of an oracle case: a golden folder of
 // internal/writer, or a base Report of the oracle, with the case's file
 // operations applied.
+interface Run {
+  id: string;
+  exit_code: number;
+}
+
 function folder(t: TestContext, c: FolderCase): string {
   const dir = join(tempDir(t), "run");
   const base = oracle.bases[c.base];
@@ -241,7 +525,7 @@ function folder(t: TestContext, c: FolderCase): string {
   // the current schema holds it, and the byte offsets of the cases move with it.
   let upgraded: UpgradedText;
   if (base === undefined) {
-    cpSync(join(golden, c.base), dir, { recursive: true });
+    copyGolden(c.base, dir);
     // The offsets of the cases were recorded in the golden Reports of the Go
     // build: the field parallel_checks, which they did not have, moves them.
     const text = readFileSync(join(dir, "report.json"), "utf8");
@@ -250,7 +534,14 @@ function folder(t: TestContext, c: FolderCase): string {
     upgraded = upgradeGoText(base);
     mkdirSync(dir);
     writeFileSync(join(dir, "report.json"), upgraded.text);
-    writeFileSync(join(dir, "report.md"), "# Report\n");
+    // The Go build wrote only the two Report files. Here the folder is what a
+    // Run leaves: the schema file and a report.md of the same Run as well.
+    const ids = (JSON.parse(upgraded.text) as { run: Run }).run;
+    writeFileSync(join(dir, FileName), report());
+    writeFileSync(
+      join(dir, "report.md"),
+      `# Report\n\n- Run ID: \`${ids.id}\`\n\n**Result:** exit code ${String(ids.exit_code)} (x).\n`,
+    );
   }
   for (const op of c.ops ?? []) {
     const path = join(dir, op.file);
@@ -315,6 +606,30 @@ function sameProblem(go: string, ts: string): boolean {
   return props(go) === props(ts);
 }
 
+// Spec 22 (finding M9): reportcheck also looks at the artifacts and at report.md.
+// A few oracle entries recorded an answer without the problem that these
+// checks add. The entries stay as the Go build recorded them; the test states
+// the added problem, which follows the recorded ones, itself.
+const addedByTheFolderChecks: Record<string, string[]> = {
+  "an exit code that does not fit the Report": [
+    "report.md does not say exit code 1, the exit code of report.json",
+  ],
+  "a repeated key, last one breaks": [
+    "report.md does not say exit code 1, the exit code of report.json",
+  ],
+  // The populated Report lists an artifact whose file the oracle never held.
+  "populated contexts.limits.cpus = 1.0": [
+    "artifacts/a.json is missing from <dir>",
+  ],
+  "populated summary.scope_completeness.ratio = 1.0": [
+    "artifacts/a.json is missing from <dir>",
+  ],
+  "populated summary.standard_completeness.ratio = 1.0": [
+    "artifacts/a.json is missing from <dir>",
+  ],
+  "populated metrics.value = 1.0": ["artifacts/a.json is missing from <dir>"],
+};
+
 describe("report folders are judged as the Go command judged them", () => {
   test("the oracle was recorded from the freeze commit", () => {
     assert.equal(
@@ -325,7 +640,8 @@ describe("report folders are judged as the Go command judged them", () => {
   for (const c of oracle.folders) {
     test(c.name, (t) => {
       const dir = folder(t, c);
-      const want = c.problems ?? [];
+      const added = addedByTheFolderChecks[c.name] ?? [];
+      const want = [...(c.problems ?? []), ...added];
       const got = checkFiles(dir, !c.jsonOnly).map((p) =>
         p.replaceAll(dir, "<dir>"),
       );
@@ -334,10 +650,12 @@ describe("report folders are judged as the Go command judged them", () => {
         assert.ok(sameProblem(w, got[i] ?? ""), `${String(got[i])}\nwant ${w}`);
       });
       const r = run(c.jsonOnly ? ["-json-only", dir] : [dir]);
-      assert.equal(r.exitCode, c.exitCode);
+      assert.equal(r.exitCode, added.length > 0 ? 1 : c.exitCode);
       assert.equal(c.stdout, "");
       const lines = r.stderr.replaceAll(dir, "<dir>").split("\n");
-      const wantLines = c.stderr.split("\n");
+      const wantLines = (
+        c.stderr + added.map((a) => `reportcheck: ${a}\n`).join("")
+      ).split("\n");
       assert.equal(lines.length, wantLines.length, r.stderr);
       wantLines.forEach((w, i) => {
         assert.ok(
@@ -351,12 +669,22 @@ describe("report folders are judged as the Go command judged them", () => {
 
 describe("command lines are handled as the Go command handled them", () => {
   for (const u of oracle.usage) {
-    test(u.name, () => {
-      const cleanDir = join(golden, "clean");
+    test(u.name, (t) => {
+      // The folder of the golden clean Report with the schema file a Run leaves.
+      const cleanDir = join(tempDir(t), "clean");
+      copyGolden("clean", cleanDir);
       const args = u.args.map((a) => (a === "<golden clean>" ? cleanDir : a));
       const r = run(args);
+      // The folder does not exist: the Go build named the two Report files; the
+      // schema file is the third that is missing (spec 22, finding M9).
+      const gone = u.args.includes("/nonexistent/reportcheck-oracle")
+        ? "reportcheck: report.schema.json is missing from /nonexistent/reportcheck-oracle\n"
+        : "";
       assert.equal(r.exitCode, u.exitCode);
-      assert.equal(r.stderr.replaceAll(cleanDir, "<golden clean>"), u.stderr);
+      assert.equal(
+        r.stderr.replaceAll(cleanDir, "<golden clean>"),
+        u.stderr + gone,
+      );
       assert.equal(u.stdout, "");
     });
   }

@@ -1,7 +1,11 @@
-// Command reportcheck validates a report folder the way the tests do: the
-// files exist, report.json matches the schema and passes the result set's
-// consistency rules. It backs dev/ci-readiness.sh and is not part of the
-// package.
+// Command reportcheck validates a report folder the way the tests do, in this
+// order: the folder holds no report.invalid.json; report.json matches the
+// schema and passes the result set's consistency rules; report.schema.json
+// exists and equals the schema of this build when it has the same version;
+// every artifact has the size and SHA-256 the Report records and no file in
+// artifacts is unlisted; report.md is not empty and names the run ID and exit
+// code of report.json. It reports every problem it finds. It backs
+// dev/ci-readiness.sh and is not part of the package.
 //
 //   node dev/reportcheck/main.ts [-json-only] <report-folder>
 //
@@ -18,6 +22,14 @@ import { validate as validateRules } from "../../internal/resultset/validate.ts"
 import { validate as validateSchema } from "../../internal/schema/schema.ts";
 import { decodeSet } from "./decode.ts";
 import { errorMessage } from "../../internal/gocompat/errors.ts";
+import { appendAll } from "../../internal/gocompat/append.ts";
+import type { Set } from "../../internal/resultset/types.ts";
+import {
+  artifacts,
+  invalidReport,
+  markdownFile,
+  schemaFile,
+} from "./folder.ts";
 
 /**
  * check returns the problems found in the report folder dir, where both
@@ -33,30 +45,49 @@ export function check(dir: string): string[] {
  * true, for a folder that a Run with --format json wrote.
  */
 export function checkFiles(dir: string, markdown: boolean): string[] {
-  const problems: string[] = [];
+  const problems = invalidReport(dir);
   const names = markdown ? ["report.json", "report.md"] : ["report.json"];
   for (const name of names) {
     if (!isRegular(join(dir, name))) {
       problems.push(`${name} is missing from ${dir}`);
     }
   }
+  const set = checkReport(dir, problems);
+  appendAll(problems, schemaFile(dir));
+  if (set !== undefined) {
+    appendAll(problems, artifacts(dir, set));
+    if (markdown && isRegular(join(dir, "report.md"))) {
+      appendAll(problems, markdownFile(dir, set));
+    }
+  }
+  return problems;
+}
+
+// checkReport adds the problems of report.json to problems and returns the
+// Report when it could be read, so that the other files are held against it.
+// A Report that breaks a rule is returned too; one that breaks the schema or
+// cannot be decoded is not.
+function checkReport(dir: string, problems: string[]): Set | undefined {
   let data: Uint8Array;
   try {
     data = readFile(join(dir, "report.json"));
   } catch {
-    return problems;
+    return undefined;
   }
   const schemaProblems = validateSchema(data);
   if (schemaProblems.length > 0) {
-    return [...problems, ...schemaProblems];
+    appendAll(problems, schemaProblems);
+    return undefined;
   }
-  let set;
+  let set: Set;
   try {
     set = decodeSet(data);
   } catch (err) {
-    return [...problems, `report.json cannot be read: ${errorMessage(err)}`];
+    problems.push(`report.json cannot be read: ${errorMessage(err)}`);
+    return undefined;
   }
-  return [...problems, ...validateRules(set)];
+  appendAll(problems, validateRules(set));
+  return set;
 }
 
 function isRegular(path: string): boolean {

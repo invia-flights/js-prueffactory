@@ -448,6 +448,18 @@ Text from the project or from a tool is data, and `report.md` shows what is ther
 
 `report.json` holds every text unchanged.
 
+### Checking a report folder
+
+`node dev/reportcheck/main.ts <report-folder>` checks a folder that a Run wrote, for example before a CI job archives it. It reports every problem it finds, one `reportcheck: <problem>` line each on stderr, and checks, in this order:
+
+1. The folder holds no `report.invalid.json`. A Report that failed its own validation is never taken for a missing one.
+2. `report.json` passes `report.schema.json` and the consistency rules of the result set.
+3. `report.schema.json` exists. When its version is the one this build ships, it equals the shipped schema byte for byte.
+4. Every entry of `artifacts` names a file below the folder whose size and SHA-256 match, and the `artifacts` folder holds no file that the Report does not list. A path that leaves the folder, through `..` or a link, is a problem, and its target is not read.
+5. `report.md` is not empty and names the run ID and the exit code that `report.json` holds.
+
+The marker file `.js-prueffactory-run` is ignored. Without a flag the tool expects `report.json` and `report.md`; `-json-only` expects no `report.md`, for a folder that a Run with `--format json` wrote. Exit code 0 means valid, 1 means problems, 2 a usage error.
+
 ### report.json
 
 `report.json` is one UTF-8 JSON document that follows `report.schema.json`, a JSON Schema draft 2020-12 with the format ID `js-prueffactory.report`.
