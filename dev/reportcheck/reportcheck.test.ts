@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
 import { goldenSets } from "../../internal/resultset/helpers.testutil.ts";
+import { SchemaVersion } from "../../internal/resultset/types.ts";
 import { FileName, report } from "../../internal/schema/schema.ts";
 import {
   shiftOfCurrentGolden,
@@ -330,7 +331,7 @@ describe("a damaged report folder is not valid", () => {
       ),
     );
     assert.deepEqual(problems(dir), [
-      "reportcheck: report.schema.json differs from the schema of this build, which has the same version 0.11.0",
+      `reportcheck: report.schema.json differs from the schema of this build, which has the same version ${SchemaVersion}`,
     ]);
   });
 
@@ -339,7 +340,7 @@ describe("a damaged report folder is not valid", () => {
     writeFileSync(
       join(dir, FileName),
       readFileSync(join(dir, FileName), "utf8").replace(
-        `"schema_version": { "const": "0.11.0" }`,
+        `"schema_version": { "const": "${SchemaVersion}" }`,
         `"schema_version": { "const": "0.3.0" }`,
       ),
     );
