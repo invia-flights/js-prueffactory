@@ -495,8 +495,21 @@ export function readCompose(
     const keys = (["extends", "env_file", "profiles"] as const).filter((k) =>
       m.keys.has(k),
     );
-    const path = sortStrings(keys.map((k) => m.keys.get(k) ?? m.definedIn))[0];
-    notFollowed.push({ path: path ?? m.definedIn, service, keys });
+    // The first file in the order the Run reads them (base file, override
+    // file, additive files), not the smallest name.
+    const place = (file: string): number =>
+      ordered.findIndex(([name]) => name === file);
+    let path = m.definedIn;
+    let first = Infinity;
+    for (const k of keys) {
+      const file = m.keys.get(k) ?? m.definedIn;
+      const at = place(file);
+      if (at !== -1 && at < first) {
+        first = at;
+        path = file;
+      }
+    }
+    notFollowed.push({ path, service, keys });
   }
   notFollowed.sort(
     (a, b) =>

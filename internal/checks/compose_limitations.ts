@@ -7,15 +7,13 @@ import type { Project } from "../discovery/discovery.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { quote } from "../resultset/quote.ts";
 import {
+  composeFileUnreadable,
   composeFilesNotUsed,
   composeKeysNotFollowed,
 } from "../resultset/reason_codes.ts";
 import { redactedQuotedTitle, redactedShorten } from "./cut_redacted.ts";
 import { shownPath } from "./shown_text.ts";
 import { shownService } from "./service_not_started.ts";
-
-/** composeFileUnreadable is the code of the Limitation for a compose file that was not read. */
-export const composeFileUnreadable = "compose_file_unreadable";
 
 /** ComposeLimitation is a Limitation of Discovery about the compose files. */
 export interface ComposeLimitation {

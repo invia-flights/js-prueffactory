@@ -20,6 +20,13 @@ export const serviceEnvironmentInvalid = "service_environment_invalid";
 export const possibleInitService = "possible_init_service";
 
 /**
+ * composeFileUnreadable is the code of the Limitation for a compose file of
+ * the project root that was not read, so that the Services it declares are
+ * missing from the Run.
+ */
+export const composeFileUnreadable = "compose_file_unreadable";
+
+/**
  * composeFilesNotUsed is the code of the Limitation that names a compose-named
  * file of the project root that contributed nothing: the base file decides,
  * its override file layers over it, and every other compose file only adds the
@@ -81,6 +88,7 @@ export const reasonCodes = [
   "cancelled",
   "chart_dependencies_not_vendored",
   "check_could_not_run_on_some_files",
+  composeFileUnreadable,
   composeFilesNotUsed,
   composeKeysNotFollowed,
   "container_output_lost",
