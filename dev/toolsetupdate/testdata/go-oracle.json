@@ -238,28 +238,6 @@
       "exitCode": 2,
       "stdout": "",
       "stderr": "invalid boolean value \"nope\" for -dry-run: parse error\nUsage of toolsetupdate:\n  -dir string\n    \tfolder of the toolset table (default \"internal/toolset\")\n  -dry-run\n    \tlist the changes without writing them\n"
-    },
-    {
-      "name": "a folder without a table",
-      "args": [
-        "-dir",
-        "testdata"
-      ],
-      "manifests": null,
-      "exitCode": 0,
-      "stdout": "the table is up to date\n",
-      "stderr": ""
-    },
-    {
-      "name": "a folder that does not exist",
-      "args": [
-        "-dir",
-        "testdata/nothing-here"
-      ],
-      "manifests": null,
-      "exitCode": 0,
-      "stdout": "the table is up to date\n",
-      "stderr": ""
     }
   ]
 }

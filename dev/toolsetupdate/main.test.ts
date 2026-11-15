@@ -1,17 +1,24 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, readdirSync, readFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { Writable } from "node:stream";
-import { describe, test } from "node:test";
+import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { fakeServer, oracle } from "./fakeserver.testutil.ts";
 import { liveSources, run } from "./main.ts";
-import type { Sources } from "./update.ts";
+import type { FileOps, Sources } from "./update.ts";
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
 import {
   allNew,
+  FlakyFiles,
   newDigest,
   oldDigest,
   oldSum,
@@ -35,6 +42,7 @@ class Capture extends Writable {
 async function call(
   args: string[],
   src: Sources,
+  files?: FileOps,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   const stdout = new Capture();
   const stderr = new Capture();
@@ -44,6 +52,7 @@ async function call(
     stdout,
     stderr,
     src,
+    files,
   );
   return { code, stdout: stdout.text, stderr: stderr.text };
 }
@@ -165,8 +174,8 @@ export const schemas = [{ raw: "${plain}", sha256: "${oldSum}" }];
 });
 
 // The Go oracle ran the Go command with recorded registry answers; the
-// TypeScript command must say and exit the same, for the flags and for a
-// folder without a table.
+// TypeScript command must say and exit the same, for the flags. (The two
+// entries for a mistyped folder are dropped: spec 24, ticket 03, finding D8.)
 describe("the command answers what the Go command answered", () => {
   for (const c of oracle.runs) {
     test(c.name, async (t) => {
@@ -181,4 +190,132 @@ describe("the command answers what the Go command answered", () => {
       assert.equal(r.stderr, c.stderr);
     });
   }
+});
+
+// Spec 24, ticket 03, finding D8: the command writes all of its files or none.
+describe("a failing write leaves the table as it was", () => {
+  // Three table files that all change under allNew.
+  function threeFiles(t: TestContext): string {
+    const dir = tempDir(t);
+    for (const name of ["a.ts", "b.ts", "c.ts"]) {
+      writeFileSync(join(dir, name), tableSource);
+    }
+    return dir;
+  }
+  const listing = (dir: string): string[] => readdirSync(dir).sort();
+
+  test("when the second file cannot be written, nothing changed", async (t) => {
+    const dir = threeFiles(t);
+    const files = new FlakyFiles(
+      (op, path) => op === "write" && path.includes("b.ts"),
+    );
+    const r = await call(["-dir", dir], allNew(), files);
+    assert.notEqual(r.code, 0);
+    assert.equal(r.stdout, "");
+    for (const name of ["a.ts", "b.ts", "c.ts"]) {
+      assert.equal(readFileSync(join(dir, name), "utf8"), tableSource, name);
+    }
+    assert.deepEqual(
+      listing(dir),
+      ["a.ts", "b.ts", "c.ts"],
+      "a temporary file is left",
+    );
+    assert.match(r.stderr, /nothing changed/);
+    assert.doesNotMatch(r.stderr, /nothing was written/);
+    assert.match(r.stderr, /writing .*b\.ts/);
+    assert.match(r.stderr, /disk full/);
+  });
+
+  test("when a rename fails after another succeeded, the message names both groups", async (t) => {
+    const dir = threeFiles(t);
+    const files = new FlakyFiles(
+      (op, path) => op === "rename" && path.endsWith("b.ts"),
+    );
+    const r = await call(["-dir", dir], allNew(), files);
+    assert.notEqual(r.code, 0);
+    assert.deepEqual(
+      listing(dir),
+      ["a.ts", "b.ts", "c.ts"],
+      "a temporary file is left",
+    );
+    assert.ok(
+      readFileSync(join(dir, "a.ts"), "utf8").includes(newDigest),
+      "a.ts",
+    );
+    assert.equal(readFileSync(join(dir, "b.ts"), "utf8"), tableSource);
+    assert.equal(readFileSync(join(dir, "c.ts"), "utf8"), tableSource);
+    assert.match(r.stderr, /renaming .*b\.ts/);
+    assert.match(r.stderr, /already replaced:\n\s+\S*a\.ts\n/);
+    assert.match(r.stderr, /not replaced:\n\s+\S*b\.ts\n\s+\S*c\.ts\n/);
+    assert.doesNotMatch(r.stderr, /nothing changed/);
+  });
+
+  test("a temporary file that cannot be removed is named", async (t) => {
+    const dir = threeFiles(t);
+    const files = new FlakyFiles(
+      (op, path) =>
+        (op === "write" && path.includes("b.ts")) ||
+        (op === "remove" && path.includes("a.ts")),
+    );
+    const r = await call(["-dir", dir], allNew(), files);
+    assert.notEqual(r.code, 0);
+    assert.match(r.stderr, /could not be removed:\n\s+\S*a\.ts[^\n]*\n/);
+  });
+
+  test("a run that wrote lists every file, and -dry-run lists the same and writes none", async (t) => {
+    const dir = threeFiles(t);
+    const dry = await call(["-dry-run", "-dir", dir], allNew());
+    assert.equal(dry.code, 0, dry.stderr);
+    for (const name of ["a.ts", "b.ts", "c.ts"]) {
+      assert.equal(readFileSync(join(dir, name), "utf8"), tableSource, name);
+    }
+    const real = await call(["-dir", dir], allNew());
+    assert.equal(real.code, 0, real.stderr);
+    const named = (out: string, verb: string): string[] =>
+      [...out.matchAll(new RegExp(`^${verb} (.*)$`, "gm"))].map(
+        (m) => m[1] ?? "",
+      );
+    const files = ["a.ts", "b.ts", "c.ts"].map((n) => join(dir, n));
+    assert.deepEqual(named(dry.stdout, "would write"), files);
+    assert.deepEqual(named(real.stdout, "wrote"), files);
+    assert.deepEqual(listing(dir), ["a.ts", "b.ts", "c.ts"]);
+  });
+});
+
+// Spec 24, ticket 03, finding D8: the Go build said "the table is up to date"
+// with exit code 0 for a folder that does not exist or holds no table. The
+// two entries of go-oracle.json that recorded that answer are dropped.
+describe("a folder without a toolset is an error with exit code 2", () => {
+  test("a folder that does not exist", async (t) => {
+    const dir = join(tempDir(t), "nothing-here");
+    const r = await call(["-dir", dir], allNew());
+    assert.equal(r.code, 2);
+    assert.equal(r.stdout, "");
+    assert.equal(
+      r.stderr,
+      `toolsetupdate: ${dir}: the folder does not exist\n`,
+    );
+  });
+
+  test("a path that is a file", async (t) => {
+    const dir = writeTable(t, "tool.ts", tableSource);
+    const file = join(dir, "tool.ts");
+    const r = await call(["-dir", file], allNew());
+    assert.equal(r.code, 2);
+    assert.equal(r.stderr, `toolsetupdate: ${file}: not a folder\n`);
+  });
+
+  test("a folder that holds no table", async (t) => {
+    const dir = tempDir(t);
+    writeFileSync(join(dir, "notes.json"), "{}");
+    writeFileSync(join(dir, "plain.ts"), "export const x = 1;\n");
+    mkdirSync(join(dir, "sub"));
+    const r = await call(["-dir", dir], allNew());
+    assert.equal(r.code, 2);
+    assert.equal(r.stdout, "");
+    assert.equal(
+      r.stderr,
+      `toolsetupdate: ${dir}: the folder holds no toolset (no pinned image digest or checksum found)\n`,
+    );
+  });
 });
