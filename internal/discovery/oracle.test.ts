@@ -206,6 +206,41 @@ function withoutBOMManifestAnswer(project: unknown, read: boolean): unknown {
   return p;
 }
 
+// The Go build quoted the whole test script in the reason of a refused step.
+// Spec 22 (finding G8, ticket 18) changes this on purpose: the reason quotes
+// the refused step alone. The test states that answer itself, here and in
+// cli/list_checks_suites.test.ts, and keeps comparing every other field of the
+// project with the recorded answer.
+const chainProject = "testdata/projects/npm-run-chain-unsupported";
+const chainPackage = "packages/shell-step";
+
+function withoutQuotedScript(project: unknown, stated: boolean): unknown {
+  const p = structuredClone(project) as {
+    packages: { path: string; tests: { unsupported: { reason: string } } }[];
+  };
+  for (const pkg of p.packages) {
+    if (pkg.path !== chainPackage) continue;
+    const reason = pkg.tests.unsupported.reason;
+    if (stated) {
+      assert.ok(
+        reason.startsWith(
+          "the step `./scripts/integration.sh` of the test script is not a test runner command",
+        ),
+        reason,
+      );
+    } else {
+      assert.ok(
+        reason.startsWith(
+          "the step `./scripts/integration.sh` of the test script `npm run test:unit && ./scripts/integration.sh` is not a test runner command",
+        ),
+        reason,
+      );
+    }
+    pkg.tests.unsupported.reason = "<stated by the test>";
+  }
+  return p;
+}
+
 function dumpedSuites(t: unknown): unknown {
   return (t as { suites: { origin: string; runner: string }[] }).suites.map(
     (s) => [s.origin, s.runner],
@@ -230,6 +265,13 @@ for (const c of oracle.projects) {
       assert.deepEqual(
         comparable(withoutBOMManifestAnswer(got, true)),
         comparable(withoutBOMManifestAnswer(c.result, false)),
+      );
+      return;
+    }
+    if (c.name === chainProject) {
+      assert.deepEqual(
+        comparable(withoutQuotedScript(got, true)),
+        comparable(withoutQuotedScript(c.result, false)),
       );
       return;
     }

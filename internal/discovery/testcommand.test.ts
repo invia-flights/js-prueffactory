@@ -161,7 +161,7 @@ test("parseTestScript refuses what it cannot run directly", async (t) => {
       "and-chain",
       "npm run lint && mocha",
       "test_command_unsupported",
-      ["npm run lint && mocha", "&&"],
+      ["the step `npm run lint` of the test script", "&&"],
     ],
     ["pipe", "mocha | tee out.log", "test_command_unsupported", ["|"]],
     ["semicolon", "mocha; echo done", "test_command_unsupported", [";"]],
@@ -233,6 +233,12 @@ test("parseTestScript refuses what it cannot run directly", async (t) => {
           got.unsupported.reason.includes(w),
           `${got.unsupported.reason} lacks ${w}`,
         );
+      }
+      if (script.includes("&&")) {
+        // A chain is not quoted whole: the reason names the refused step
+        // (spec 22, finding G8).
+        assert.ok(!got.unsupported.reason.includes(quote(script)));
+        return;
       }
       assert.ok(got.unsupported.reason.includes(script));
       // The script is project text: report.md shows it as a code span.

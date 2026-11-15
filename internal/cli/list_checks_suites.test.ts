@@ -58,10 +58,7 @@ describe("list-checks names the step and the script of a refused chain", () => {
     ["packages/or-chain", ["||", "`npm run test:unit || npm run test:api`"]],
     [
       "packages/shell-step",
-      [
-        "`./scripts/integration.sh`",
-        "`npm run test:unit && ./scripts/integration.sh`",
-      ],
+      ["the step `./scripts/integration.sh` of the test script"],
     ],
     ["packages/lifecycle", ["`pretest:unit`", "`test:unit`"]],
     ["packages/cycle", ["cycle", "test -> test:all -> test:again -> test:all"]],
@@ -97,6 +94,12 @@ test("list-checks Markdown shows quoted text of a reason as a code span", async 
   assert.equal(r.code, 0, r.stderr);
   assert.ok(!r.stdout.includes("&amp;") && !r.stdout.includes("\\`"));
   assert.ok(
-    r.stdout.includes("`npm run test:unit && ./scripts/integration.sh`"),
+    r.stdout.includes("the step `./scripts/integration.sh` of the test script"),
   );
+  // Only the refused step is quoted (spec 22, finding G8), and `&&` of the
+  // reason's own words stays `&&`.
+  assert.ok(
+    !r.stdout.includes("npm run test:unit && ./scripts/integration.sh"),
+  );
+  assert.ok(r.stdout.includes("joined with `&&`"));
 });

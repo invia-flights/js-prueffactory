@@ -107,7 +107,7 @@ function tied(): Set {
     }),
   ];
   s.inventory.suppressions = [
-    { kind: "eslint-disable", file_class: "test", count: 1 },
+    { kind: "eslint-disable", file_class: "test_code", count: 1 },
     { kind: "eslint-disable", file_class: "source", count: 2 },
   ];
   s.inventory.file_hashes = [

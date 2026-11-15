@@ -1,6 +1,7 @@
 import { base } from "../gocompat/path.ts";
 import { trimSpace } from "../gocompat/strings.ts";
-import { quote } from "../resultset/quote.ts";
+import { fields, utf8Length } from "../gocompat/strings.ts";
+import { quote as codeSpan, withoutControls } from "../resultset/quote.ts";
 import { shownCommand } from "../checks/shown_text.ts";
 import {
   CodeTestCommandUnsupported,
@@ -109,10 +110,52 @@ function unsupportedStep(reason: string): { problem: StepProblem } {
   return { problem: { code: CodeTestCommandUnsupported, reason } };
 }
 
+// maxQuotedBytes is the most of a text from the project that a reason quotes,
+// its delimiters not counted. A longer text is cut after a whole word.
+const maxQuotedBytes = 200;
+
+// quote shows a text from the project in a reason as one Markdown code span
+// (see resultset.quote) of bounded length. A text of more than
+// maxQuotedBytes keeps the words that fit, and "(cut)" follows the span; when
+// the first word alone does not fit, nothing of it is shown. The cut falls
+// between words, so a token written as one word is shown whole or not at
+// all: Discovery has no Redactor yet, and the Report redacts the reason as a
+// whole afterwards, which a half of a token would escape.
+function quote(text: string): string {
+  const line = fields(withoutControls(text)).join(" ");
+  if (utf8Length(line) <= maxQuotedBytes) return codeSpan(line);
+  let kept = "";
+  let at = 0;
+  while (at <= line.length) {
+    const space = line.indexOf(" ", at);
+    const next = space < 0 ? line.length : space;
+    const candidate = line.slice(0, next);
+    if (utf8Length(candidate) > maxQuotedBytes) break;
+    kept = candidate;
+    at = next + 1;
+  }
+  if (kept === "") {
+    return `(cut: the first word is longer than ${String(maxQuotedBytes)} bytes)`;
+  }
+  return codeSpan(kept) + " (cut)";
+}
+
 // scriptSubject names a script in a reason.
 function scriptSubject(name: string, text: string): string {
   if (name === "test") return "the test script " + quote(text);
   return `the npm script ${quote(name)} (${quote(text)})`;
+}
+
+// stepSubject names the step of a script that a reason is about. A script
+// that is only that step is named as scriptSubject names it; a longer script
+// is not quoted, and the step is named with the script it stands in.
+function stepSubject(name: string, step: string, script: string): string {
+  if (fields(step).join(" ") === fields(script).join(" ")) {
+    return scriptSubject(name, script);
+  }
+  const of =
+    name === "test" ? "the test script" : `the npm script ${quote(name)}`;
+  return `the step ${quote(step)} of ${of}`;
 }
 
 // maxChainWork caps the references followed and the suites produced for one
@@ -162,13 +205,13 @@ class ChainResolver {
         );
       }
     }
-    const { steps, problem } = splitSteps(text);
+    const { steps, problem, failedStep } = splitSteps(text);
     switch (problem) {
       case "":
         break;
       case "quote":
         return unsupportedStep(
-          `${scriptSubject(name, text)} has an unterminated quote`,
+          `${stepSubject(name, failedStep, text)} has an unterminated quote`,
         );
       case "empty":
         return unsupportedStep(
@@ -176,7 +219,7 @@ class ChainResolver {
         );
       default:
         return unsupportedStep(
-          `${scriptSubject(name, text)} uses shell syntax (${problem}) and is not run through a shell; ${onlyRunners}`,
+          `${stepSubject(name, failedStep, text)} uses shell syntax (${problem === "`" ? quote(problem) : problem}) and is not run through a shell; ${onlyRunners}`,
         );
     }
     if (steps.length > MaxScriptSteps) {
@@ -195,11 +238,8 @@ class ChainResolver {
     const origin = name === "test" ? "scripts.test" : name;
 
     const suites: Suite[] = [];
-    const scriptText = scriptSubject(name, text);
     for (const st of steps) {
-      let subject = scriptText;
-      if (steps.length > 1)
-        subject = `the step ${quote(st.text)} of ${scriptText}`;
+      const subject = stepSubject(name, st.text, text);
       const parsed = parseStep(st.words, env, subject);
       if ("problem" in parsed) return parsed;
       switch (parsed.kind) {
@@ -517,7 +557,11 @@ export interface ChainStep {
 // "quote" for an unterminated quote, "empty" for an empty command next to
 // `&&`, and empty when the script is plain. A script without any command has
 // no steps. It walks the script by code point, as Go walks []rune.
-export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
+export function splitSteps(s: string): {
+  steps: ChainStep[];
+  problem: string;
+  failedStep: string;
+} {
   const steps: ChainStep[] = [];
   let cur = "";
   let words: string[] = [];
@@ -539,23 +583,37 @@ export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
     words = [];
     return true;
   };
-  const fail = (problem: string) => ({ steps: [], problem });
+  // fail ends the split with the problem. failedStep is the text of the step
+  // the problem is in: from where the step began to the next `&&` after the
+  // problem, or "" when there is no step to name.
+  const fail = (problem: string, at: number) => {
+    let end = rs.length;
+    for (let j = at; j + 1 < rs.length; j++) {
+      if (rs[j] === "&" && rs[j + 1] === "&") {
+        end = j;
+        break;
+      }
+    }
+    const failedStep =
+      problem === "empty" ? "" : trimSpace(rs.slice(start, end).join(""));
+    return { steps: [], problem, failedStep };
+  };
   for (let i = 0; i < rs.length; i++) {
     const r = rs[i] ?? "";
     if (r === " " || r === "\t") {
       flush();
     } else if (r === "\n" || r === "\r") {
-      return fail("a line break");
+      return fail("a line break", i);
     } else if (r === "&" && rs[i + 1] === "&") {
-      if (!endStep(i)) return fail("empty");
+      if (!endStep(i)) return fail("empty", i);
       i++;
       start = i + 1;
     } else if ("&|;<>()".includes(r)) {
       let op = r;
       if (rs[i + 1] === r && (r === "|" || r === ">" || r === "<")) op += r;
-      return fail(op);
+      return fail(op, i);
     } else if (r === "`" || r === "$") {
-      return fail(r);
+      return fail(r, i);
     } else if (r === "\\") {
       if (i + 1 < rs.length) {
         i++;
@@ -564,7 +622,7 @@ export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
       inWord = true;
     } else if (r === "'") {
       const end = rs.indexOf("'", i + 1);
-      if (end < 0) return fail("quote");
+      if (end < 0) return fail("quote", i);
       cur += rs.slice(i + 1, end).join("");
       i = end;
       inWord = true;
@@ -577,7 +635,7 @@ export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
           closed = true;
           break;
         }
-        if (c === "`" || c === "$") return fail(c);
+        if (c === "`" || c === "$") return fail(c, i);
         if (
           c === "\\" &&
           i + 1 < rs.length &&
@@ -588,13 +646,13 @@ export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
         }
         cur += c;
       }
-      if (!closed) return fail("quote");
+      if (!closed) return fail("quote", i);
       inWord = true;
     } else {
       cur += r;
       inWord = true;
     }
   }
-  if (!endStep(rs.length) && steps.length > 0) return fail("empty");
-  return { steps, problem: "" };
+  if (!endStep(rs.length) && steps.length > 0) return fail("empty", rs.length);
+  return { steps, problem: "", failedStep: "" };
 }
