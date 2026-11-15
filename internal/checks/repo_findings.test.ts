@@ -195,6 +195,24 @@ test("Redocly's struct error for a field the specification does not list is a wa
   assert.deepEqual(got[0]?.locations[0]?.start, { line: 16, column: 17 });
 });
 
+test("a Redocly problem whose location names no source file sits at the entry file without a line", (t) => {
+  const input = repoInput(t, { "api.yaml": "openapi: 3.0.0\n" });
+  const out = `{"totals":{"errors":1,"warnings":0,"ignored":0},"version":"2.70.0","problems":[
+{"ruleId":"struct","severity":"error","message":"The field \`version\` must be present on this level.","location":[{"pointer":"#/info","start":{"line":2,"col":1}}],"suggest":[]}]}`;
+
+  const got = redoclyFindings(
+    input,
+    { path: "api.yaml", remoteRef: false },
+    Buffer.from(out),
+    new Uint8Array(),
+  );
+
+  assert.equal(got.length, 1);
+  assert.equal(got[0]?.locations[0]?.path, "api.yaml");
+  assert.equal(got[0].locations[0].start?.line, undefined);
+  assert.equal(got[0].rule_id, "struct");
+});
+
 test("Redocly unresolved remote refs are dropped only for files with remote refs", (t) => {
   const input = repoInput(t, { "remote.yaml": "openapi: 3.0.0\n" });
   const out = Buffer.from(redoclyRemoteRef);

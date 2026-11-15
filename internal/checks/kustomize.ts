@@ -55,7 +55,11 @@ export interface KustomizeFiles {
 }
 
 // The top-level keys of a kustomization file whose entries name a file of the
-// project: a string entry is a path, a mapping entry has a `path`.
+// project: a string entry is a path, a mapping entry has a `path`. Kustomize
+// names a folder in `components`, and a folder is no file of the project, so
+// such an entry names nothing; the kustomization file inside that folder is
+// read in its own right and names its patches. An entry that is a file of the
+// project is left out, as the spec says (spec 19, ticket 25).
 const listKeys: ReadonlySet<string> = new Set([
   "patches",
   "patchesStrategicMerge",

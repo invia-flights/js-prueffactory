@@ -296,3 +296,42 @@ void test("hostile input: a Procfile of 100,000 lines and a pm2 file nested 1,00
   assert.ok(message.includes("and 99990 more"), message.slice(-200));
   assert.ok(message.length < 4000, "the Limitation lists 10 commands");
 });
+
+void test("a compose service with an entrypoint script and a command that starts Node still gives the entry point of the command", async (t) => {
+  const dir = plainProject(t, {
+    "compose.yaml":
+      'services:\n  web:\n    build: .\n    entrypoint: ["./docker-entrypoint.sh"]\n    command: ["node", "server.js"]\n',
+  });
+
+  const s = await runCycles(t, dir, cruiseOutput(["server.js", "tools.js"]));
+
+  assert.deepEqual(devImportFiles(s), ["server.js"]);
+  assert.equal(entryPointsUnknown(s), undefined);
+});
+
+void test("a compose service with an entrypoint script and a command that names a missing file is named in the Limitation", async (t) => {
+  const dir = plainProject(t, {
+    "compose.yaml":
+      'services:\n  web:\n    build: .\n    entrypoint: ["./docker-entrypoint.sh"]\n    command: ["node", "missing.js"]\n',
+  });
+
+  const s = await runCycles(t, dir, cruiseOutput(["server.js", "tools.js"]));
+
+  const message = entryPointsUnknown(s)?.message ?? "";
+  assert.ok(message.includes("`node missing.js` (compose.yaml:5)"), message);
+});
+
+void test("pm2 start with a JSON pm2 file reads the file like pm2-runtime start", async (t) => {
+  const dir = plainProject(t, {
+    "package.json": pkgJSON(
+      "entry-point-compose",
+      ', "scripts": {"start": "pm2 start ecosystem.json"}',
+    ),
+    "ecosystem.json": '{"apps": [{"name": "web", "script": "./server.js"}]}',
+  });
+
+  const s = await runCycles(t, dir, cruiseOutput(["server.js", "tools.js"]));
+
+  assert.deepEqual(devImportFiles(s), ["server.js"]);
+  assert.equal(entryPointsUnknown(s), undefined);
+});

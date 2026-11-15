@@ -140,6 +140,26 @@ test("schema.compile hands the helper the files a schema reaches through $ref, a
   assert.deepEqual(notExamined(r), []);
 });
 
+test("schema.compile does not list a *.schema.json without $schema that a target loads through $ref, and lists the one nobody refers to", async (t) => {
+  const dir = project(t, {
+    "order.schema.json": `{${draft07},"type":"object","properties":{"ship":{"$ref":"address.schema.json"}}}`,
+    "address.schema.json": '{"type":"object"}',
+    "alone.schema.json": '{"type":"object"}',
+  });
+
+  const r = await standInRun(t, ["test", dir, "--only", "schema.compile"], {
+    containers: [cleanAnswer("order.schema.json")],
+  });
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(
+    notExamined(r).map((l) => l.message),
+    [
+      "1 JSON Schema file(s) were not examined or not fully loaded: alone.schema.json (no_schema_keyword)",
+    ],
+  );
+});
+
 test("schema.compile stays not applicable for a project whose JSON files name no schema", async (t) => {
   const dir = project(t, {
     "tsconfig.json": '{"$schema":"https://json.schemastore.org/tsconfig"}',

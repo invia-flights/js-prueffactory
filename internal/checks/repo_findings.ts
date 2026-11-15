@@ -642,9 +642,10 @@ export function redoclyFindings(
         ? ({ kind: "entry" } as const)
         : placeOfRef(input, target.path, entryName, ref);
     const at = place.kind === "file" ? place.path : target.path;
-    // A reference that cannot be believed gives no line: the line is a line
-    // of some other file.
-    const known = first !== undefined && place.kind !== "unknown";
+    // A reference that cannot be believed, or no reference at all, gives no
+    // line: the line may be a line of some other file.
+    const known =
+      first !== undefined && ref !== undefined && place.kind !== "unknown";
     out.push(
       repoFinding(input, "api.lint", {
         tool: "redocly",

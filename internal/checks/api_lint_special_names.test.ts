@@ -24,9 +24,9 @@ function fragment(title: string): string {
   return `openapi: 3.0.3\ninfo:\n  title: ${title}\n  version: '1'\n`;
 }
 
-/** problem is one Redocly problem at a line of the file it was given. */
-function problem(rule: string, line: number): string {
-  return `{"ruleId":"${rule}","severity":"error","message":"${rule} here","location":[{"start":{"line":${String(line)},"col":1}}]}`;
+/** problem is one Redocly problem at a line of the file it was given, which its source reference names. */
+function problem(rule: string, line: number, ref: string): string {
+  return `{"ruleId":"${rule}","severity":"error","message":"${rule} here","location":[{"source":{"ref":${JSON.stringify(ref)}},"start":{"line":${String(line)},"col":1}}]}`;
 }
 
 function report(...problems: string[]): string {
@@ -68,7 +68,10 @@ function answerByContent(specs: ContainerSpec[]) {
     if (lintOf(spec) === undefined) {
       return {};
     }
-    return { exitCode: 1, stdout: report(problem("rule-" + titleOf(spec), 2)) };
+    return {
+      exitCode: 1,
+      stdout: report(problem("rule-" + titleOf(spec), 2, lintOf(spec) ?? "")),
+    };
   };
 }
 

@@ -113,12 +113,12 @@ test("a problem in the entry file keeps its file and line, with no related locat
   });
 });
 
-test("a location without a source reference stays at the entry file and its line", async (t) => {
+test("a location without a source reference puts the Finding at the entry file without a line", async (t) => {
   const res = await lint(t, split, () => report(problem(null, 3)));
   const f = found(res)[0];
   assert.ok(f);
   assert.deepEqual(placed(f), {
-    primary: ["api/openapi.yaml", 3],
+    primary: ["api/openapi.yaml", undefined],
     related: [],
   });
 });

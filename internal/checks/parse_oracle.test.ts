@@ -203,8 +203,25 @@ test("Redocly output becomes the Go build's Findings and errors", (t) => {
       continue;
     }
     assert.equal(c.error, "", what);
+    // A location that names no source file gets no line since spec 19
+    // (ticket 18, story 35): the line and column of such a problem are not
+    // compared with the recorded ones; redoclyFindings states them in
+    // repo_findings.test.ts. The problems are in the order of the Findings.
+    const problems =
+      found.length === 0
+        ? []
+        : (
+            JSON.parse(bytes(c.stdout).toString("utf8")) as {
+              problems: {
+                location?: { source?: { ref?: unknown } }[] | null;
+              }[];
+            }
+          ).problems;
+    const unplaced = problems.map(
+      (p) => typeof p.location?.[0]?.source?.ref !== "string",
+    );
     assert.deepEqual(
-      found.map((f) => ({
+      found.map((f, j) => ({
         rule: f.rule_id,
         title: f.title,
         message: f.message,
@@ -213,10 +230,20 @@ test("Redocly output becomes the Go build's Findings and errors", (t) => {
         evidence: f.evidence[0]?.text,
         gate: f.gate,
         severity: f.severity,
+        unplaced: unplaced[j] ?? false,
       })),
       // The Go build made every error a Gate; under execution-v2 api.lint
       // fires none, and every other field is as recorded.
-      (c.findings ?? []).map((f) => ({ ...f, gate: false })),
+      (c.findings ?? []).map((f, j) => {
+        const none = unplaced[j] ?? false;
+        return {
+          ...f,
+          line: none ? 0 : f.line,
+          column: none ? 0 : f.column,
+          gate: false,
+          unplaced: none,
+        };
+      }),
       what,
     );
   }

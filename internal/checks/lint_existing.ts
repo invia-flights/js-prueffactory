@@ -14,6 +14,7 @@ import {
   unsupportedInstallReason,
 } from "./package_install.ts";
 import { readPrefix, regularSize } from "./readcap.ts";
+import { withoutBOM } from "./structured_parse.ts";
 
 export { lintExistingID };
 
@@ -273,7 +274,7 @@ export function lintersOf(root: string, pkg: Package): Linters {
   let m: LintManifest;
   try {
     m = unmarshal(
-      readPrefix(root, rel, size + 1),
+      withoutBOM(readPrefix(root, rel, size + 1)),
       lintManifest,
     ) as LintManifest;
   } catch {

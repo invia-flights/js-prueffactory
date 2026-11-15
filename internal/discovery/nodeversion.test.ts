@@ -425,6 +425,10 @@ test("Dockerfile names that count", () => {
     "Dockerfile.prod",
     "app.Dockerfile",
     "app.dockerfile",
+    "Containerfile",
+    "Containerfile.prod",
+    "Dockerfile-dev",
+    "Dockerfile_prod",
   ]) {
     const n = nodeOf(
       { "package.json": "{}", [name]: "FROM node:22-alpine\n" },
@@ -434,6 +438,9 @@ test("Dockerfile names that count", () => {
   }
   for (const name of [
     "Dockerfile.md",
+    "Dockerfile.bak",
+    "Dockerfile.j2",
+    "Dockerfile.dockerignore",
     "dockerfile-notes.txt",
     "Dockerfilefoo",
     "dist/Dockerfile",

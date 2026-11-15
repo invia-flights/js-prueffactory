@@ -18,6 +18,7 @@ import {
   scanManifestLines,
 } from "./manifest_lines.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { withoutBOM } from "./structured_parse.ts";
 import { join } from "../gocompat/path.ts";
 import { shownIntegrity, shownURL, shownWord } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";
@@ -264,7 +265,7 @@ async function manifestLines(
     return new Map();
   }
   const turns = new Turns(signal);
-  const scan = scanManifestLines(raw, names);
+  const scan = scanManifestLines(withoutBOM(raw), names);
   for (let step = scan.next(); ; step = scan.next()) {
     if (step.done === true) {
       return step.value;

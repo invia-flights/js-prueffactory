@@ -538,8 +538,17 @@ function notExaminedLimitation(left: Left): Limitation[] {
   const add = (path: string, cause: SchemaNotExamined): void => {
     entries.set(`${path}\0${cause}`, { path, cause });
   };
+  // A file that a target loads through `$ref` was compiled as part of it.
+  const loaded = new Set<string>();
+  for (const refs of left.refs?.targets.values() ?? []) {
+    for (const path of refs.loaded) {
+      loaded.add(path);
+    }
+  }
   for (const u of left.unexamined) {
-    add(u.path, u.cause);
+    if (!loaded.has(u.path)) {
+      add(u.path, u.cause);
+    }
   }
   for (const [target, refs] of left.refs?.targets ?? []) {
     for (const path of refs.tooLarge) {
