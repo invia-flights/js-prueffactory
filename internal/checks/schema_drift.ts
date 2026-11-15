@@ -24,6 +24,7 @@ import {
 import { type Check, register } from "./check.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
+import { Turns } from "./turns.ts";
 import {
   nodeImages,
   packageInstallID,
@@ -441,7 +442,14 @@ async function runSchemaDrift(
     );
   }
 
-  const done = driftResult(input, scripts, failures, out, unfinished);
+  const done = await driftResult(
+    new Turns(signal),
+    input,
+    scripts,
+    failures,
+    out,
+    unfinished,
+  );
   if (res.command) done.command = res.command;
   return done;
 }

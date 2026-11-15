@@ -57,6 +57,13 @@ export const coverageNotWritten = "coverage_not_written";
  */
 export const findingsCut = "findings_cut";
 
+/**
+ * yamlComparedAsText is the code of the Limitation of `schema.drift` that
+ * names changed YAML files it compared as text, because their values were too
+ * large to compare as parsed values once the aliases are expanded.
+ */
+export const yamlComparedAsText = "yaml_compared_as_text";
+
 /** reasonCodes lists every reason code of an execution, in alphabetical order. */
 export const reasonCodes = [
   "advisory_database_unavailable",
@@ -153,6 +160,7 @@ export const reasonCodes = [
   "tsc_failed",
   "type_coverage_failed",
   "workspaces_unsupported",
+  yamlComparedAsText,
   "yarn_not_supported",
 ] as const;
 

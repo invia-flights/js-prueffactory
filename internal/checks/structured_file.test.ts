@@ -10,6 +10,7 @@ import { Input } from "./input.ts";
 import { maxProjectFileBytes } from "./readcap.ts";
 import { openAPITargets } from "./repo_targets.ts";
 import { driftDiff } from "./schema_drift_results.ts";
+import { Turns } from "./turns.ts";
 import { schemaTargets } from "./schema_compile.ts";
 import {
   readStructuredBytes,
@@ -80,7 +81,12 @@ async function answersFor(
   if (read instanceof Uint8Array) {
     // The generator left the same text with one more line break: no drift
     // is told only when both count as JSON.
-    const [, differs] = driftDiff(rel, read, bytes(read, "\n"));
+    const [, differs] = await driftDiff(
+      rel,
+      read,
+      bytes(read, "\n"),
+      new Turns(new AbortController().signal),
+    );
     drift = differs ? "bytes" : "json";
   } else if (read.kind !== "too_large") {
     assert.fail(`unexpected read answer ${read.kind}`);
