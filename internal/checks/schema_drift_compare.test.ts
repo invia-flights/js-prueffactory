@@ -181,9 +181,14 @@ test("an alias that contains itself is compared as text and ends", () => {
   }
 });
 
-test("a file that is JSON is compared as parsed values whatever its name", () => {
-  const got = compare("data.txt", '{"b":1,"a":2}', '{"a":2,"b":1}');
-  assert.deepEqual(got, { diff: "", differs: false, compared: "values" });
+test("only a file named .json, .jsonc, .yaml or .yml is compared as parsed values: JSON text under another name is compared as text", () => {
+  for (const name of ["data.txt", "data.lock", "data", "data.json5"]) {
+    const got = compare(name, '{"b":1,"a":2}', '{"a":2,"b":1}');
+    assert.equal(got.compared, "text", name);
+    assert.equal(got.differs, true, name);
+  }
+  const same = compare("data.json", '{"b":1,"a":2}', '{"a":2,"b":1}');
+  assert.deepEqual(same, { diff: "", differs: false, compared: "values" });
 });
 
 test("a text file that differs only in its line endings is no drift", () => {

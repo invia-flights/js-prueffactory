@@ -346,7 +346,7 @@ export type Compared = "values" | "text" | "bytes";
 
 /**
  * driftDiff compares a committed file with what the generators left. When
- * both are JSON, or both are YAML by their name and parse, they are equal if
+ * both are named like JSON or YAML and parse, they are equal if
  * their parsed values are, and the diff shows both as JSON with sorted keys
  * and fixed indentation, so that formatting, key order and comments never hide
  * or add a line. Every other file is compared as text with CRLF and LF alike,
@@ -401,15 +401,17 @@ function lineFeedsOnly(data: Uint8Array): string {
 }
 
 /**
- * parseValue reads a file as a value when it is JSON (valid by the one reader
- * of structured files), or YAML by its name that parses and that fits the
- * read of values. It returns undefined for every other file.
+ * parseValue reads a file as a value when it is named like JSON (`.json`,
+ * `.jsonc`) and valid by the one reader of structured files, or named like
+ * YAML, parses and fits the read of values. It returns undefined for every
+ * other file, whatever its text.
  */
 function parseValue(
   rel: string,
   data: Uint8Array,
 ): { value: JSONValue } | undefined {
-  if (structuredKindOf(rel) === "yaml") {
+  const kind = structuredKindOf(rel);
+  if (kind === "yaml") {
     const text = structuredText(rel, data);
     if (text.kind !== "yaml" || text.yaml === null) {
       return undefined;
@@ -417,7 +419,9 @@ function parseValue(
     const json = yamlAsJSON(text.yaml.docs);
     return json === undefined ? undefined : parseJSONValue(json);
   }
-  return parseJSONValue(data);
+  // Only a file that is named like JSON is compared as values; JSON text
+  // under another name is text.
+  return kind === "json" ? parseJSONValue(data) : undefined;
 }
 
 /**
