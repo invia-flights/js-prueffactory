@@ -65,7 +65,12 @@ import {
   nativeEnvPrefix,
   overrideLimitations,
 } from "./tests_existing_suite.ts";
-import { runNodeTest } from "./tests_existing_nodetest.ts";
+import {
+  nodeTestCommand,
+  nodeTestReporterPath,
+  planNodeTestArgs,
+  runNodeTest,
+} from "./tests_existing_nodetest.ts";
 import { markTooLarge, outputCut } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
@@ -295,11 +300,7 @@ export async function runSuite(
     mochaKnowsDryRun(install.version),
   );
   const launched = await launchSuite(signal, input, res, {
-    cmd: [
-      "node",
-      workPath(pkg) + "/node_modules/mocha/" + install.bin,
-      ...plan.args,
-    ],
+    cmd: mochaCommand(pkg, install.bin, plan),
     native: nativeBase(tc, plan),
     overrides: commandOverrides(input, tc, plan),
     reporterPath,
@@ -421,6 +422,40 @@ export function mochaBin(raw: Uint8Array | null): string {
     return fallback;
   }
   return bin;
+}
+
+/** mochaDefaultBin is the executable of Mocha 9 to 12 below node_modules/mocha, when its manifest names none. */
+const mochaDefaultBin = "bin/mocha.js";
+
+/**
+ * mochaCommand is the command of a Mocha suite's container: Node runs the
+ * executable that the installed Mocha's `bin` names, in the package's folder of
+ * the Working copy.
+ */
+function mochaCommand(pkg: Package, bin: string, plan: MochaPlan): string[] {
+  return ["node", workPath(pkg) + "/node_modules/mocha/" + bin, ...plan.args];
+}
+
+/**
+ * suiteCommand is the command that the Run starts in the container of a suite
+ * of the package (before c8 is put around it), as far as Discovery knows it:
+ * `list-checks` shows it. A Mocha suite runs the executable that the installed
+ * Mocha names in its `bin`; before the install that is Mocha's own default
+ * (`bin/mocha.js`), which the Mocha 9 to 12 of the supported range name. A
+ * runner this release does not run has no command (null).
+ */
+export function suiteCommand(pkg: Package, tc: Suite): string[] | null {
+  if (tc.runner === RunnerNodeTest) {
+    return nodeTestCommand(planNodeTestArgs(tc.args, nodeTestReporterPath));
+  }
+  if (tc.runner === RunnerMocha) {
+    return mochaCommand(
+      pkg,
+      mochaDefaultBin,
+      planMochaArgs(tc.args, reporterPath),
+    );
+  }
+  return null;
 }
 
 /** supportedMochaVersion says whether the installed Mocha is one of 9 to 12. */
