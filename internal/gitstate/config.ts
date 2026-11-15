@@ -92,7 +92,7 @@ export const safeKeyReasons: Readonly<Record<string, string>> = {
 // safeSections lists sections of which every key, with or without a
 // subsection, is safe, each with the reason.
 export const safeSections: Readonly<Record<string, string>> = {
-  gc: "only git gc reads the section; git status never starts it, and gc.* holds expiry times, sizes and switches",
+  gc: "only git gc reads the section; git status never starts it, and gc.* holds expiry times, sizes and switches; a key with hook in its name (gc.recentObjectsHook) is refused all the same",
 };
 
 const safeKeys = new Set(Object.keys(safeKeyReasons));
@@ -148,6 +148,11 @@ export function configFileRisk(text: string): string {
     const key = keyOf(line);
     if (key === "") return "unparseable line";
     const name = sub ? `${section}.*.${key}` : `${section}.${key}`;
+    // A key that names a hook program stays refused in a section that is safe
+    // as a whole (gc.recentObjectsHook): git status never runs it, but the
+    // rule is that a key naming a program is refused. core.hooksPath is the
+    // one exception, because the tool overrides it on the command line.
+    if (key.includes("hook") && name !== "core.hookspath") return name;
     if (!Object.hasOwn(safeSections, section) && !safeKeys.has(name))
       return name;
   }
