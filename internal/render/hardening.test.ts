@@ -7,6 +7,7 @@ import { finding } from "../resultset/resultsettest/findings.testutil.ts";
 import { minimal } from "../resultset/resultsettest/sample.testutil.ts";
 import {
   Applicable,
+  type LocationRole,
   type Set,
   StatusCompleted,
   TrustUntrusted,
@@ -70,12 +71,14 @@ function hostileSet(text: string): Set {
   ];
   const loc = f.locations[0];
   assert.ok(loc);
-  loc.role = text;
+  // The schema fixes the role to two words; the renderers must stay safe for a
+  // document another producer wrote, so the test forces the text in.
+  loc.role = text as LocationRole;
   const g = finding("src/other.js", text, false);
   g.message = text;
   s.findings = [f, g];
   s.limitations = [
-    { reason_code: "r", message: text, check_id: null, path: null },
+    { reason_code: "findings_cut", message: text, check_id: null, path: null },
   ];
   s.metrics = [
     newMetric({
@@ -215,7 +218,7 @@ describe("format characters, bare URLs and quoted lines", () => {
     const s = hostileSet("x");
     s.limitations = [
       {
-        reason_code: "r",
+        reason_code: "findings_cut",
         message: "see `http://evil.example` here",
         check_id: null,
         path: null,

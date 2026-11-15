@@ -67,6 +67,9 @@ const usage = `usage:
                               [--only <checks>] [--exclude <checks>]
   js-prueffactory benchmark <path> [the same flags as test]
   js-prueffactory list-checks <path> [--format markdown|json] [--fast] [--only <checks>] [--exclude <checks>]
+  js-prueffactory help
+
+help, --help and -h print this text and exit with 0.
 
 Checks the JavaScript project in <path> without modifying it and writes
 report.json and report.md into a new report folder. The folder is printed as
@@ -78,14 +81,26 @@ never changes the exit code.
 ID before the first dot) and may repeat. list-checks shows the Catalog and what
 applies to <path> without Docker and without writing files.
 
-The default Budget is 2 hours. --fast skips the slow Checks (list-checks shows
-which) and makes the default Budget 30 minutes; an explicit --budget always wins.
+flags, the commands that take them and their defaults:
+  --only <checks>: all; default: every Check
+  --exclude <checks>: all; default: none
+  --budget <duration>: test, benchmark; default: 2h, 30m with --fast
+  --fast: all; default: off
+  --output-dir <dir>: test, benchmark; default: \${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/
+  --format <list>: test, benchmark; default: both (json,markdown)
+  --format <name>: list-checks; default: markdown
+
+--fast: Lowers the default Budget to 30 minutes and skips the Checks that
+list-checks marks as skipped by --fast. This build marks none. An explicit
+--budget always wins.
+
+--format on list-checks takes markdown or json, never a list, and prints the
+result to stdout.
 
 exit codes: 0 all selected applicable Checks completed, no Gate fired;
 1 a Gate fired; 2 no Gate fired but a Check did not complete; 3 usage error,
 Docker unreachable or internal error; 130 interrupted.
 `;
-
 // main runs js-prueffactory and returns the exit code. args do not include
 // the program name. getenv returns "" for an unset name, like Go's os.Getenv.
 // nodeVersion is the running Node's version; tests pass another one. limits

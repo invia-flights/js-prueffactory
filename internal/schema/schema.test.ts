@@ -331,7 +331,7 @@ describe("a benchmark Report with every state is valid", () => {
       p.add("syntax.parse", "SyntaxError", true);
     },
     unknown: (p) => {
-      p.status("tests.existing", StatusUnsupported, "x");
+      p.status("tests.existing", StatusUnsupported, "no_lockfile");
     },
     "project fault": (p) => {
       p.notApplicable("tests.existing");

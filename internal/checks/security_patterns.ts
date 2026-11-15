@@ -52,6 +52,7 @@ import {
   patternsMaxFileBytes,
   patternsMount,
 } from "./security_patterns_scope.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /**
  * patternsRules are the security rules the tool owns. They run with the
@@ -323,7 +324,7 @@ function shownRef(ref: string): string {
   return shownPath(ref.slice(0, colon)) + ref.slice(colon);
 }
 
-function limitation(code: string, message: string): Limitation {
+function limitation(code: ReasonCode, message: string): Limitation {
   return newLimitation({ reason_code: code, check_id: patternsID, message });
 }
 

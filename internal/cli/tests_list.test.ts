@@ -98,7 +98,7 @@ describe("list-checks names why the tests cannot be run", () => {
         "package.json": '{"scripts":{"test":"npm run lint && mocha"}}',
         "package-lock.json": lock,
       },
-      ["npm run lint && mocha", "&&"],
+      ["the step `npm run lint` of the test script", "&&"],
     ],
     [
       "a script file",

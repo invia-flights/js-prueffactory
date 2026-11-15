@@ -252,7 +252,7 @@ test("a chain refuses what it cannot run and names the step", async (t) => {
       "shell script step",
       { test: "npm run a && ./scripts/it.sh", a: "mocha" },
       "test_command_unsupported",
-      ["`./scripts/it.sh`", "test script `npm run a && ./scripts/it.sh`"],
+      ["the step `./scripts/it.sh` of the test script"],
     ],
     [
       "shell script step in a referenced script",
@@ -429,5 +429,65 @@ test("a chain refuses what it cannot run and names the step", async (t) => {
         );
       }
     });
+  }
+});
+
+// Spec 22 (finding G8): a reason that quotes a script quotes the refused step
+// alone, with the script it stands in; the Go build quoted the whole script.
+// These are the scripts of the Go oracle (testdata/go-oracle.json) whose
+// reason changed on purpose; their entries are dropped from it and this
+// table states the new reasons. The other entries keep their recorded reason.
+test("a reason names the refused step and not the whole script", () => {
+  const onlyRunners =
+    "js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`";
+  const cases: [Record<string, string>, string][] = [
+    [
+      { a: "mocha", test: "npm run a && ./scripts/it.sh" },
+      `the step \`./scripts/it.sh\` of the test script is not a test runner command (it starts with \`./scripts/it.sh\`); ${onlyRunners}`,
+    ],
+    [
+      { all: "mocha a && sh run.sh", test: "npm run all" },
+      `the step \`sh run.sh\` of the npm script \`all\` is not a test runner command (it starts with \`sh\`); ${onlyRunners}`,
+    ],
+    [
+      { test: "tsc && mocha" },
+      `the step \`tsc\` of the test script is not a test runner command (it starts with \`tsc\`); ${onlyRunners}`,
+    ],
+    [
+      { a: "mocha", test: "npm run a && jest" },
+      `the step \`jest\` of the test script runs Jest, which is not supported; ${onlyRunners}`,
+    ],
+    [
+      { test: "npm run nope && mocha" },
+      `the step \`npm run nope\` of the test script refers to the script \`nope\`, which does not exist in the package.json; ${onlyRunners}`,
+    ],
+    [
+      { test: "npm test && mocha" },
+      `the step \`npm test\` of the test script refers to the script \`test\` again, a reference cycle (\`test -> test\`); ${onlyRunners}`,
+    ],
+    [
+      { a: "mocha", test: "npm run a -w pkg && mocha" },
+      `the step \`npm run a -w pkg\` of the test script uses the npm option \`-w\`, which selects another package (workspace options are not supported); ${onlyRunners}`,
+    ],
+    [
+      { a: "mocha", test: 'npm run a && mocha "x' },
+      'the step `mocha "x` of the test script has an unterminated quote',
+    ],
+    [
+      { test: "npm ci && mocha" },
+      `the step \`npm ci\` of the test script runs \`npm ci\`, and only \`npm run\`, \`npm run-script\` and \`npm test\` are followed; ${onlyRunners}`,
+    ],
+    [
+      { test: "npm run lint && mocha" },
+      `the step \`npm run lint\` of the test script refers to the script \`lint\`, which does not exist in the package.json; ${onlyRunners}`,
+    ],
+    [
+      { test: "mocha `ls test`" },
+      `the test script \`\` mocha \`ls test\` \`\` uses shell syntax (\`\` \` \`\`) and is not run through a shell; ${onlyRunners}`,
+    ],
+  ];
+  for (const [input, reason] of cases) {
+    const got = resolveTestScript(scripts(input));
+    assert.equal(got.unsupported?.reason, reason, JSON.stringify(input));
   }
 });

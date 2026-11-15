@@ -47,6 +47,12 @@ import {
   projectESLintFindings,
   projectFile,
 } from "./lint_existing_parse.ts";
+import {
+  type BiomeUnsupported,
+  biomeUnsupported,
+  lockedBiomeVersion,
+} from "./biome_version.ts";
+import { loadPackage } from "./lockfile_support.ts";
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
 import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
@@ -487,7 +493,11 @@ export async function runLintExisting(
     }
     res.status = StatusPartial;
     res.reasonCode =
-      failed === null ? "linter_crashed" : "linter_could_not_run";
+      failed === null
+        ? "linter_crashed"
+        : failed.status === StatusUnsupported && crashed === null
+          ? (failed.reasonCode ?? "linter_could_not_run")
+          : "linter_could_not_run";
     res.reason = [failed, crashed]
       .flatMap((r) => (r?.reason === undefined ? [] : [r.reason]))
       .join(" ");
@@ -966,6 +976,12 @@ async function runBiome(
   outputs: ToolOutputs,
 ): Promise<LintOutcome> {
   const t = biomeTool;
+  // The lockfile says it without a container; the installed version is the
+  // same one, and decides when no lockfile could be read.
+  const locked = biomeUnsupported(lockedBiomeVersion(loadPackage(input).lock));
+  if (locked !== null) {
+    return outcome({ failed: unsupportedBiome(locked) });
+  }
   const v = await installedVersion(signal, input, t);
   if (!v.installed) {
     if (v.failed !== null) {
@@ -975,6 +991,10 @@ async function runBiome(
     return outcome({ findings: notInstalled(input, t) });
   }
   const version = v.version;
+  const installed = biomeUnsupported(version);
+  if (installed !== null) {
+    return outcome({ failed: unsupportedBiome(installed) });
+  }
 
   const cmd = command(t);
   let c: ContainerResult;
@@ -1086,6 +1106,11 @@ async function runBiome(
     );
   }
   return out;
+}
+
+/** unsupportedBiome is the Result of a Biome whose version the reader does not cover. */
+function unsupportedBiome(u: BiomeUnsupported): Result {
+  return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
 }
 
 /**

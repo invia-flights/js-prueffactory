@@ -16,6 +16,7 @@
 import assert from "node:assert/strict";
 
 import { array, marshal, type ObjectShape } from "../gocompat/json.ts";
+import { reasonCodes } from "./reason_codes.ts";
 import { type Finding, FindingShape, SchemaVersion } from "./types.ts";
 
 /** goSchemaVersion is the schema version the Go build wrote. */
@@ -157,11 +158,42 @@ export function upgradeGoDocument(doc: unknown): unknown {
       }
     }
   }
+  // The schema's reason codes are a closed list (spec 22). The Go build's
+  // fixture used the code "x" for a Limitation, and the Finding that names it;
+  // the list has no such code, so the document says findings_cut instead.
+  if (Array.isArray(report.limitations)) {
+    for (const l of report.limitations as unknown[]) {
+      if (typeof l === "object" && l !== null && !Array.isArray(l)) {
+        const limitation = l as Record<string, unknown>;
+        if (!inList(limitation.reason_code)) {
+          limitation.reason_code = "findings_cut";
+        }
+      }
+    }
+  }
   if (Array.isArray(report.findings)) {
     for (const f of report.findings as unknown[]) {
       if (typeof f === "object" && f !== null && !Array.isArray(f)) {
         const finding = f as Record<string, unknown>;
         finding.in_documentation ??= false;
+        if (Array.isArray(finding.limitations)) {
+          finding.limitations = (finding.limitations as unknown[]).map((c) =>
+            inList(c) ? c : "findings_cut",
+          );
+        }
+        // The Go build's fixture named a stack trace "stack"; the schema's
+        // enum of Evidence kinds (0.12.0, spec 22, finding M11) says
+        // "stack_trace", the kind the code assigns.
+        if (Array.isArray(finding.evidence)) {
+          for (const e of finding.evidence as unknown[]) {
+            if (typeof e === "object" && e !== null) {
+              const item = e as Record<string, unknown>;
+              if (item.kind === "stack") {
+                item.kind = "stack_trace";
+              }
+            }
+          }
+        }
         // The Go build kept the words in Evidence only: a Finding of
         // security.dependencies gets them from there, as the Check now does.
         const word = (kind: string, words: readonly string[]): string | null =>
@@ -187,6 +219,14 @@ export function upgradeGoDocument(doc: unknown): unknown {
     }
   }
   return report;
+}
+
+/** inList says whether a Go document's code is on the list of reason codes. */
+function inList(code: unknown): boolean {
+  return (
+    typeof code === "string" &&
+    (reasonCodes as readonly string[]).includes(code)
+  );
 }
 
 /** evidenceWord is the text of the first Evidence item of a kind when it is one of words, else "unknown". */
@@ -234,7 +274,34 @@ export interface UpgradedText {
  */
 export function upgradeGoText(text: string): UpgradedText {
   // Every insert is a place in the Go text and the text that goes there.
-  const inserts: { at: number; add: string }[] = [];
+  const inserts: { at: number; add: string; remove?: number }[] = [];
+  // A code that is not on the list of reason codes (the Go fixture's "x") is
+  // replaced by findings_cut, in a Limitation and in the Finding that names it.
+  const stand = '"findings_cut"';
+  for (const m of text.matchAll(/"reason_code": ("[^"\n]*")/g)) {
+    const word = m[1] ?? "";
+    if (!inList(word.slice(1, -1))) {
+      inserts.push({
+        at: m.index + m[0].length - word.length,
+        remove: word.length,
+        add: stand,
+      });
+    }
+  }
+  for (const m of text.matchAll(/"limitations": \[\n((?: *"[^"\n]*",?\n)*)/g)) {
+    let at = m.index + m[0].length - (m[1] ?? "").length;
+    for (const line of (m[1] ?? "").split("\n")) {
+      const q = /"[^"\n]*"/.exec(line);
+      if (q !== null && !inList(q[0].slice(1, -1))) {
+        inserts.push({
+          at: at + q.index,
+          remove: q[0].length,
+          add: stand,
+        });
+      }
+      at += line.length + 1;
+    }
+  }
   for (const m of text.matchAll(/^( *)"in_test_code": [a-z]+,\n/gm)) {
     inserts.push({
       at: m.index + m[0].length,
@@ -243,6 +310,11 @@ export function upgradeGoText(text: string): UpgradedText {
         `${m[1] ?? ""}"advisory_severity": null,\n` +
         `${m[1] ?? ""}"dependency_scope": null,\n`,
     });
+  }
+  // The Go build's fixture named a stack trace "stack", which the schema 0.12.0
+  // says "stack_trace" (spec 22, finding M11): the rest of the word follows.
+  for (const m of text.matchAll(/^( *)"kind": "stack(?=",?\n)/gm)) {
+    inserts.push({ at: m.index + m[0].length, add: "_trace" });
   }
   // The compose files of a Service (schema 0.11.0, spec 19) follow its
   // declared image; the Go build did not name them.
@@ -304,7 +376,7 @@ export function upgradeGoText(text: string): UpgradedText {
   let last = 0;
   for (const ins of inserts) {
     out += text.slice(last, ins.at) + ins.add;
-    last = ins.at;
+    last = ins.at + (ins.remove ?? 0);
   }
   out += text.slice(last);
   return {
@@ -318,11 +390,17 @@ export function upgradeGoText(text: string): UpgradedText {
       (offset >= versionEnd
         ? schemaVersion.length - goSchemaVersion.length
         : 0) +
-      inserts.reduce(
-        (n, i) =>
-          (isEnd ? offset > i.at : offset >= i.at) ? n + i.add.length : n,
-        0,
-      ),
+      inserts.reduce((n, i) => {
+        const remove = i.remove ?? 0;
+        // A replacement counts once the offset is past what it replaced.
+        const past =
+          remove > 0
+            ? offset >= i.at + remove
+            : isEnd
+              ? offset > i.at
+              : offset >= i.at;
+        return past ? n + i.add.length - remove : n;
+      }, 0),
   };
 }
 

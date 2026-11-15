@@ -193,7 +193,7 @@ test("complexity, duplication and size indicators", () => {
 // Go: TestAnIndicatorWhoseCheckDidNotCompleteHasNoValue.
 test("an indicator whose Check did not complete has no value", () => {
   const p = scoredProject();
-  p.status("modules.cycles", StatusTimedOut, "timed_out");
+  p.status("modules.cycles", StatusTimedOut, "timeout");
   const got = indicator(score(p).benchmark, "import_cycles");
   assert.equal(got.state, PartUnknown);
   assert.equal(got.value, null);

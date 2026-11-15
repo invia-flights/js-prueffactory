@@ -80,6 +80,7 @@ import {
   tooLargeResult,
 } from "./tool_output.ts";
 import { ruleCircularImport } from "./names.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 export const cyclesID = "modules.cycles";
 
@@ -620,7 +621,7 @@ export function interpretCycles(
   // Every Limitation is about this package, so each names its package.json.
   const manifest = input.manifestPath();
   const pkgPath = pkg.path;
-  const limitation = (reasonCode: string, message: string): Limitation =>
+  const limitation = (reasonCode: ReasonCode, message: string): Limitation =>
     newLimitation({
       reason_code: reasonCode,
       check_id: cyclesID,

@@ -47,6 +47,7 @@ import { rel } from "../gocompat/filepath.ts";
 import { clean, dir, isAbs, join } from "../gocompat/path.ts";
 import { Pace } from "../pace/pace.ts";
 import { TarWriter } from "../tarwriter/tarwriter.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 // Algorithm is the ID of the hashing algorithm recorded in the Report.
 export const Algorithm = "sorted-path-sha256-v1";
@@ -98,9 +99,18 @@ function gibibytes(bytes: number): string {
   return String(Number((Math.ceil(n * scale) / scale).toPrecision(2)));
 }
 
+// Comparison is what Snapshot.compare found.
+export interface Comparison {
+  // changed holds the relative paths that differ from the Snapshot.
+  readonly changed: string[];
+  // unreadable holds the relative paths of folders that could not be read, so
+  // what lies below them was not compared.
+  readonly unreadable: string[];
+}
+
 // Limitation is something the Snapshot could not take over.
 export interface Limitation {
-  readonly code: string;
+  readonly code: ReasonCode;
   readonly message: string;
   readonly path: string; // relative to the root, "/" separators
 }
@@ -120,6 +130,7 @@ export class Snapshot {
   readonly limitations: Limitation[];
 
   readonly #entries: ReadonlyMap<string, string>; // relative path (bytes) -> entry hash, hex
+  readonly #states: ReadonlyMap<string, string>; // relative path (bytes) -> type and permission bits
 
   constructor(dest: string, sc: ScanResult, excluded: string[]) {
     this.dir = dest;
@@ -128,20 +139,46 @@ export class Snapshot {
     this.excluded = excluded;
     this.limitations = sc.limitations;
     this.#entries = sc.entries;
+    this.#states = sc.states;
   }
 
-  // compare re-hashes the Original with the same algorithm and exclusions
-  // and returns the relative paths that differ from the Snapshot, sorted.
-  async compare(root: string, opts: Options = {}): Promise<string[]> {
-    const now = (await scan(root, opts, "")).entries;
+  // compare looks at the Original again with the same exclusions and returns
+  // what differs from the Snapshot. It covers, for every path the Snapshot
+  // reads (and for the folders and special files it does not copy), the type,
+  // all permission bits and the content, so an added or removed empty folder,
+  // a new FIFO and a mode change from 644 to 666 count. node_modules, .git at
+  // any depth and the explicit exclusions are not compared. A folder that
+  // cannot be read now is named in `unreadable`: what lies below it was not
+  // looked at, so no path below it is called changed. Both lists are sorted
+  // by the bytes of the paths.
+  async compare(root: string, opts: Options = {}): Promise<Comparison> {
+    const now = await scan(root, opts, "");
+    const unreadable = new Set(now.unreadable);
+    const hidden = (p: string): boolean => {
+      if (unreadable.has(".")) return true;
+      for (let i = p.indexOf("/"); i >= 0; i = p.indexOf("/", i + 1)) {
+        if (unreadable.has(p.slice(0, i))) return true;
+      }
+      return false;
+    };
     const changed = new Set<string>();
-    for (const [p, h] of this.#entries) {
-      if (now.get(p) !== h) changed.add(p);
-    }
-    for (const p of now.keys()) {
-      if (!this.#entries.has(p)) changed.add(p);
-    }
-    return [...changed].sort(byteOrder).map(fromByteString);
+    const differ = (
+      before: ReadonlyMap<string, string>,
+      after: ReadonlyMap<string, string>,
+    ): void => {
+      for (const [p, v] of before) {
+        if (after.get(p) !== v && !hidden(p)) changed.add(p);
+      }
+      for (const p of after.keys()) {
+        if (!before.has(p)) changed.add(p);
+      }
+    };
+    differ(this.#entries, now.entries);
+    differ(this.#states, now.states);
+    return {
+      changed: [...changed].sort(byteOrder).map(fromByteString),
+      unreadable: [...unreadable].sort(byteOrder).map(fromByteString),
+    };
   }
 
   // remove deletes the host-side copy.
@@ -240,6 +277,12 @@ export async function take(
 interface ScanResult {
   hash: string;
   entries: Map<string, string>;
+  // states maps every path the walk kept or noticed (also a folder and a
+  // special file) to its type and permission bits, for the unchanged-check.
+  // The hash of the Snapshot does not cover it.
+  states: Map<string, string>;
+  // unreadable holds the folders that could not be listed, as byte strings.
+  unreadable: string[];
   limitations: Limitation[];
 }
 
@@ -288,11 +331,13 @@ async function scan(
   const root = byteString(rootText);
   const dest = destText === "" ? "" : byteString(destText);
   const entries = new Map<string, string>();
-  const limitations: { code: string; message: string; path: string }[] = [];
+  const states = new Map<string, string>();
+  const unreadable: string[] = [];
+  const limitations: Limitation[] = [];
   const excluded = new Set(
     (opts.excludeAbs ?? []).map((abs) => byteString(clean(abs))),
   );
-  const limit = (code: string, message: string, path: string) => {
+  const limit = (code: ReasonCode, message: string, path: string) => {
     limitations.push({ code, message, path });
   };
 
@@ -307,7 +352,11 @@ async function scan(
         `cannot read ${shownRel(r)}: ${readFailure(err)}`,
         r,
       );
-      return d?.dir ? skipDir : undefined;
+      if (d?.dir) {
+        unreadable.push(r);
+        return skipDir;
+      }
+      return undefined;
     }
     if (r === "." || d === null) return undefined;
     if (d.dir) {
@@ -318,6 +367,7 @@ async function scan(
       ) {
         return skipDir;
       }
+      states.set(r, stateOf(path, "dir"));
       if (dest !== "") mkdirAll(join(dest, r));
       return undefined;
     }
@@ -335,6 +385,7 @@ async function scan(
         return undefined;
       }
       entries.set(r, entryHash(r, "symlink", false, link.target));
+      states.set(r, "symlink");
       if (dest !== "") {
         const to = join(dest, r);
         try {
@@ -345,8 +396,10 @@ async function scan(
         }
       }
     } else if (d.regular) {
+      states.set(r, stateOf(path, "file"));
       await addFile(path, r, dest, entries, limit, pacer);
     } else {
+      states.set(r, stateOf(path, d.mode));
       limit(
         "special_file",
         `${shownRel(r)} is a special file (${d.mode}) and was left out`,
@@ -365,12 +418,25 @@ async function scan(
   return {
     hash: h.digest("hex"),
     entries,
+    states,
+    unreadable,
     limitations: limitations.map((l) => ({
       code: l.code,
       message: fromByteString(l.message),
       path: fromByteString(l.path),
     })),
   };
+}
+
+// stateOf is the type and all permission bits (including setuid, setgid and
+// the sticky bit) of the entry at path, as one string. An entry that cannot be
+// looked at has the state "unknown", so it compares equal to itself only.
+function stateOf(path: string, type: string): string {
+  try {
+    return `${type} ${(lstatSync(fsPath(path)).mode & 0o7777).toString(8)}`;
+  } catch {
+    return `${type} unknown`;
+  }
 }
 
 type Visit = (
@@ -515,7 +581,7 @@ async function addFile(
   r: string,
   dest: string,
   entries: Map<string, string>,
-  limit: (code: string, message: string, path: string) => void,
+  limit: (code: ReasonCode, message: string, path: string) => void,
   pacer: Pace,
 ): Promise<void> {
   // No message names a path of the machine, the Original's or the copy's: a

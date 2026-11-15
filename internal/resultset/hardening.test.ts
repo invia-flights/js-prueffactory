@@ -12,7 +12,7 @@ import {
   onlyEvidence,
   stackTrace,
 } from "./helpers.testutil.ts";
-import { type Evidence, MaxEvidenceBytes } from "./types.ts";
+import { type Evidence, type EvidenceKind, MaxEvidenceBytes } from "./types.ts";
 import { validate } from "./validate.ts";
 
 describe("finalize caps long evidence and keeps the full text in an artifact", () => {
@@ -70,7 +70,7 @@ describe("the Evidence cap cuts UTF-8 at the byte the Go build cuts at", () => {
   const frames = (prefix: string, n: number): string =>
     "Error: boom\n" + `${prefix}at fn (/app/x.js:1:1)\n`.repeat(n);
   // The inputs of testdata/go-oracle.go.txt, by name.
-  const inputs: Record<string, [kind: string, text: string]> = {
+  const inputs: Record<string, [kind: EvidenceKind, text: string]> = {
     "two-byte character across the cap": [
       "tool_output",
       "a".repeat(4095) + "\u00E9" + "b".repeat(100),

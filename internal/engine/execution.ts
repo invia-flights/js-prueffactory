@@ -20,6 +20,7 @@ import {
 } from "../resultset/types.ts";
 import { newExecution } from "../resultset/zero.ts";
 import type { Planned } from "./plan.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** ExecResult is everything one planned execution produced. */
 export interface ExecResult {
@@ -83,8 +84,10 @@ export function execResult(
 }
 
 /** strPtr is Go's strPtr: null for the empty string. */
-export function strPtr(s: string | undefined): string | null {
-  return s === undefined || s === "" ? null : s;
+export function strPtr<T extends string>(
+  s: T | undefined,
+): Exclude<T, ""> | null {
+  return s === undefined || s === "" ? null : (s as Exclude<T, "">);
 }
 
 /** newExec starts the Report entry of a planned execution. */
@@ -119,7 +122,7 @@ export function deselectedResult(p: Planned): ExecResult {
 export function stopped(
   p: Planned,
   status: ExecStatus,
-  code: string,
+  code: ReasonCode | "",
   reason: string,
 ): ExecResult {
   const e = newExec(p);

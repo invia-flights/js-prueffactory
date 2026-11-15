@@ -6,6 +6,7 @@ import { dir as pathDir } from "../gocompat/path.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { Applicable, NotApplicable } from "../resultset/types.ts";
 import { type Check, register } from "./check.ts";
+import { lockedBiomeUnsupported } from "./biome_version.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { lintExistingID } from "./lint_existing_parse.ts";
 import { runLintExisting } from "./lint_existing_run.ts";
@@ -52,7 +53,20 @@ export const lintExisting: Check = {
     return [Applicable, ""];
   },
 
-  unsupported: installUnsupported,
+  unsupported(p, c) {
+    const install = installUnsupported(p, c);
+    if (install !== null || c.package === null) {
+      return install;
+    }
+    const l = lintersOf(p.root, c.package);
+    if (l.biome && !runsESLint(l)) {
+      // Biome is the only linter, so a version the reader does not cover
+      // leaves nothing to run. With ESLint too, the Run lints with ESLint and
+      // ends partial.
+      return lockedBiomeUnsupported(p.root, c.package);
+    }
+    return null;
+  },
 
   prerequisites() {
     return [packageInstallID];

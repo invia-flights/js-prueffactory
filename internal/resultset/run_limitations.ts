@@ -30,7 +30,9 @@ const runLimitationMessages: Readonly<Record<string, string>> = {
 };
 
 /** runLimitation builds the Limitation of the Run for one of the two codes. */
-export function runLimitation(code: string): Limitation {
+export function runLimitation(
+  code: typeof nothingExamined | typeof noPackageFound,
+): Limitation {
   const message = runLimitationMessages[code];
   if (message === undefined) {
     throw new Error(`internal error: ${code} is no Limitation of the Run`);

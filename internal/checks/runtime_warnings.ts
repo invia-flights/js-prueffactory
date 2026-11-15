@@ -57,6 +57,7 @@ import {
 } from "./tests_existing.ts";
 import { ToolOutputs } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 export const runtimeWarningsID = "runtime.warnings";
 
@@ -415,7 +416,7 @@ export function warningLimitations(
   cut: number,
 ): Limitation[] {
   const manifest = input.manifestPath();
-  const add = (code: string, message: string): Limitation => ({
+  const add = (code: ReasonCode, message: string): Limitation => ({
     reason_code: code,
     message,
     check_id: runtimeWarningsID,

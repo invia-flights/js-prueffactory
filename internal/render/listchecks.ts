@@ -53,12 +53,22 @@ export function listChecksMarkdown(l: Listing): Uint8Array {
   for (const c of l.checks) {
     b += `| ${cellCode(c.id)} | ${cell(c.family)} | ${cell(c.status)} | ${yesNo(c.can_fire_gates)} | ${cell(c.benchmark_area)} | ${yesNo(c.skipped_by_fast)} | ${yesNo(c.selected)} | ${applicabilityCell(c)} |\n`;
   }
+  b += listedPrerequisites(l.prerequisites);
   b += listedContexts(l.contexts);
   b += listedLimitations(l.contexts);
   b += listedSuites(l.contexts);
   b += listedGeneratorScripts(l.contexts);
   b += listedServices(l.services);
   return Buffer.from(b, "utf8");
+}
+
+// listedPrerequisites is the line under the table that names the Checks the
+// Run adds to the Selection, or "" when it adds none.
+function listedPrerequisites(ids: readonly string[]): string {
+  if (ids.length === 0) {
+    return "";
+  }
+  return `\nPrerequisites that run although they are not selected: ${joinCode(ids)}.\n`;
 }
 
 // listedServices is the table of the compose services, or "" when the project

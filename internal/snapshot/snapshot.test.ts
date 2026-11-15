@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -8,6 +9,7 @@ import {
   readlinkSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   statSync,
   symlinkSync,
   unlinkSync,
@@ -99,7 +101,7 @@ test("nothing below a nested .git changes the Snapshot, and a change there is no
   assert.equal(s.fileCount, 1);
   write(root, "sub/.git/objects/new", "y");
   write(root, "sub2/.git", "gitdir: /somewhere/else\n");
-  assert.deepEqual(await s.compare(root, {}), []);
+  assert.deepEqual((await s.compare(root, {})).changed, []);
 });
 
 test("the Snapshot keeps the executable bit and nothing else of the mode", async (t) => {
@@ -193,19 +195,84 @@ test("compare finds every changed path of the Original", async (t) => {
   write(root, "gone.txt", "1");
   const s = await takeIn(t, root);
 
-  assert.deepEqual(await s.compare(root, {}), []);
+  assert.deepEqual((await s.compare(root, {})).changed, []);
 
   write(root, "edit.txt", "2");
   unlinkSync(join(root, "gone.txt"));
   write(root, "new/file.txt", "n");
   write(root, "node_modules/x/y.js", "ignored");
 
-  assert.deepEqual(await s.compare(root, {}), [
+  assert.deepEqual((await s.compare(root, {})).changed, [
     "edit.txt",
     "gone.txt",
+    "new",
     "new/file.txt",
   ]);
 });
+
+test("compare covers the type and every permission bit, folders and special files", async (t) => {
+  const root = tempDir(t);
+  write(root, "a.txt", "a", 0o644);
+  write(root, "bin/run.sh", "#!/bin/sh\n", 0o755);
+  mkdirSync(join(root, "empty"));
+  mkdirSync(join(root, "gone"));
+  symlinkSync("a.txt", join(root, "link"));
+  const s = await takeIn(t, root);
+  assert.deepEqual((await s.compare(root, {})).changed, []);
+
+  chmodSync(join(root, "a.txt"), 0o666);
+  chmodSync(join(root, "bin/run.sh"), 0o775);
+  chmodSync(join(root, "empty"), 0o700);
+  rmdirSync(join(root, "gone"));
+  mkdirSync(join(root, "added"));
+  execFileSync("mkfifo", [join(root, "pipe")]);
+
+  assert.deepEqual((await s.compare(root, {})).changed, [
+    "a.txt",
+    "added",
+    "bin/run.sh",
+    "empty",
+    "gone",
+    "pipe",
+  ]);
+});
+
+test("a regular file that becomes a folder or a link counts as changed", async (t) => {
+  const root = tempDir(t);
+  write(root, "a.txt", "a");
+  write(root, "b.txt", "b");
+  const s = await takeIn(t, root);
+
+  unlinkSync(join(root, "a.txt"));
+  mkdirSync(join(root, "a.txt"));
+  unlinkSync(join(root, "b.txt"));
+  symlinkSync("a.txt", join(root, "b.txt"));
+
+  assert.deepEqual((await s.compare(root, {})).changed, ["a.txt", "b.txt"]);
+});
+
+test(
+  "compare names a folder it cannot read and calls nothing below it changed",
+  { skip: process.getuid?.() === 0 && "root reads every folder" },
+  async (t) => {
+    const root = tempDir(t);
+    write(root, "a/b/c.txt", "c");
+    write(root, "a/d.txt", "d");
+    write(root, "z.txt", "z");
+    const s = await takeIn(t, root);
+    chmodSync(join(root, "a", "b"), 0o000);
+    let found;
+    try {
+      found = await s.compare(root, {});
+    } finally {
+      chmodSync(join(root, "a", "b"), 0o755);
+    }
+
+    assert.deepEqual(found.unreadable, ["a/b"]);
+    // the folder's own mode changed, and nothing below it is judged
+    assert.deepEqual(found.changed, ["a/b"]);
+  },
+);
 
 test("symbolic links inside are kept and outside are left out with a Limitation", async (t) => {
   const outside = tempDir(t);
@@ -258,7 +325,7 @@ test("an explicit output folder inside the root is left out and ignored by compa
   ]);
   write(root, ".output/js-prueffactory/report.json", "{}");
   assert.deepEqual(
-    await s.compare(root, opts),
+    (await s.compare(root, opts)).changed,
     [],
     "writing the Report must not count as a change",
   );

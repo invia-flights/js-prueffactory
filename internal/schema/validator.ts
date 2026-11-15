@@ -16,6 +16,7 @@ import { checkValid } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import { goFormats } from "./format.ts";
 import { unescapePointerToken } from "../gocompat/jsonpointer.ts";
+import { TrustMark } from "./trust_marks.ts";
 
 /** Leaf is one violation, as a leaf of the Go library's error tree. */
 export interface Leaf {
@@ -50,6 +51,9 @@ export function compile(schema: AnySchemaObject, draft: Draft): Validator {
   };
   const ajv = draft === "2020-12" ? new Ajv2020(options) : new Ajv(options);
   addFormats(ajv);
+  // The trust mark of the report schema is an annotation: the validator knows
+  // the keyword and ignores it.
+  ajv.addKeyword(TrustMark);
   for (const [name, check] of Object.entries(goFormats)) {
     if (check !== undefined) {
       ajv.addFormat(name, (value: string) => check(value) === undefined);

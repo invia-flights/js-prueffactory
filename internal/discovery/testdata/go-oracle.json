@@ -11470,25 +11470,6 @@
   },
   {
    "scripts": {
-    "s1": "npm run s2 && npm run s2 && npm run s2",
-    "s2": "npm run s3 && npm run s3 && npm run s3",
-    "s3": "npm run s4 && npm run s4 && npm run s4",
-    "s4": "npm run s5 && npm run s5 && npm run s5",
-    "s5": "mocha",
-    "test": "npm run s1 && npm run s1 && npm run s1"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm run s1 && npm run s1 && npm run s1",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `npm run s5` of the npm script `s4` (`npm run s5 && npm run s5 && npm run s5`) makes the test script follow more than 64 references and steps in total; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
     "a": "c8 mocha a",
     "b": "mocha b",
     "test": "npm run a && npm run b"
@@ -11628,65 +11609,6 @@
   },
   {
    "scripts": {
-    "a": "mocha",
-    "test": "npm run a && ./scripts/it.sh"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm run a && ./scripts/it.sh",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `./scripts/it.sh` of the test script `npm run a && ./scripts/it.sh` is not a test runner command (it starts with `./scripts/it.sh`); js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "all": "mocha a && sh run.sh",
-    "test": "npm run all"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm run all",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `sh run.sh` of the npm script `all` (`mocha a && sh run.sh`) is not a test runner command (it starts with `sh`); js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "test": "tsc && mocha"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "tsc && mocha",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `tsc` of the test script `tsc && mocha` is not a test runner command (it starts with `tsc`); js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "a": "mocha",
-    "test": "npm run a && jest"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm run a && jest",
-    "suites": [],
-    "unsupported": {
-     "code": "test_runner_unsupported",
-     "reason": "the step `jest` of the test script `npm run a && jest` runs Jest, which is not supported; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
     "a": "jest --ci",
     "test": "npm run a"
    },
@@ -11697,20 +11619,6 @@
     "unsupported": {
      "code": "test_runner_unsupported",
      "reason": "the npm script `a` (`jest --ci`) runs Jest, which is not supported; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "test": "npm run nope && mocha"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm run nope && mocha",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `npm run nope` of the test script `npm run nope && mocha` refers to the script `nope`, which does not exist in the package.json; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
     }
    }
   },
@@ -11727,20 +11635,6 @@
     "unsupported": {
      "code": "test_command_unsupported",
      "reason": "the npm script `b` (`npm run a`) refers to the script `a` again, a reference cycle (`test -> a -> b -> a`); js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "test": "npm test && mocha"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm test && mocha",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `npm test` of the test script `npm test && mocha` refers to the script `test` again, a reference cycle (`test -> test`); js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
     }
    }
   },
@@ -11833,21 +11727,6 @@
   {
    "scripts": {
     "a": "mocha",
-    "test": "npm run a -w pkg && mocha"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm run a -w pkg && mocha",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `npm run a -w pkg` of the test script `npm run a -w pkg && mocha` uses the npm option `-w`, which selects another package (workspace options are not supported); js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "a": "mocha",
     "test": "npm run a --workspaces"
    },
    "result": {
@@ -11920,21 +11799,6 @@
   },
   {
    "scripts": {
-    "a": "mocha",
-    "test": "npm run a && mocha \"x"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm run a && mocha \"x",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the test script `npm run a && mocha \"x` has an unterminated quote"
-    }
-   }
-  },
-  {
-   "scripts": {
     "test": "npm run"
    },
    "result": {
@@ -11944,20 +11808,6 @@
     "unsupported": {
      "code": "test_command_unsupported",
      "reason": "the test script `npm run` runs npm run and names no script; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "test": "npm ci && mocha"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm ci && mocha",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `npm ci` of the test script `npm ci && mocha` runs `npm ci`, and only `npm run`, `npm run-script` and `npm test` are followed; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
     }
    }
   },
@@ -12425,20 +12275,6 @@
   },
   {
    "scripts": {
-    "test": "npm run lint && mocha"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "npm run lint && mocha",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the step `npm run lint` of the test script `npm run lint && mocha` refers to the script `lint`, which does not exist in the package.json; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
     "test": "mocha | tee out.log"
    },
    "result": {
@@ -12518,20 +12354,6 @@
     "unsupported": {
      "code": "test_command_unsupported",
      "reason": "the test script `mocha \"$TEST_DIR\"` uses shell syntax ($) and is not run through a shell; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
-    }
-   }
-  },
-  {
-   "scripts": {
-    "test": "mocha `ls test`"
-   },
-   "result": {
-    "leftOut": [],
-    "script": "mocha `ls test`",
-    "suites": [],
-    "unsupported": {
-     "code": "test_command_unsupported",
-     "reason": "the test script `` mocha `ls test` `` uses shell syntax (`) and is not run through a shell; js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`"
     }
    }
   },

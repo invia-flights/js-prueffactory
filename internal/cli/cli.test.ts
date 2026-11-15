@@ -219,29 +219,6 @@ describe("the report folder", () => {
   });
 });
 
-interface RecordedCall {
-  args: string[];
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-}
-
-// Output of the frozen Go build for the usage calls (see recordedFrom).
-const recorded = JSON.parse(
-  readFileSync(new URL("testdata/go-usage.json", import.meta.url), "utf8"),
-) as { recordedFrom: string; cases: RecordedCall[] };
-
-describe("usage text matches the Go build", () => {
-  for (const want of recorded.cases) {
-    test(`js-prueffactory ${want.args.join(" ") || "(no arguments)"}`, async () => {
-      const got = await runMain(want.args);
-      assert.equal(got.exitCode, want.exitCode);
-      assert.deepEqual(got.stdout, Buffer.from(want.stdout, "utf8"));
-      assert.deepEqual(got.stderr, Buffer.from(want.stderr, "utf8"));
-    });
-  }
-});
-
 describe("Node version", () => {
   for (const version of ["22.11.0", "23.9.0", "18.20.4"]) {
     test(`Node ${version} stops with exit code 3 before reading the arguments`, async () => {

@@ -99,7 +99,7 @@ export function unreadableManifest(
   folder: string,
   cause: ManifestCause,
 ): {
-  limitation: { reason_code: string; message: string };
+  limitation: { reason_code: ReasonCode; message: string };
   unsupported: { code: ReasonCode; reason: string };
 } {
   const file = folder === "." ? "package.json" : `${folder}/package.json`;

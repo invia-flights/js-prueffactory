@@ -15,6 +15,7 @@ import {
   BenchmarkNotRequested,
   ConfidenceConfirmed,
   type Evidence,
+  type EvidenceKind,
   type Finding,
   FingerprintV1,
   FormatID,
@@ -76,7 +77,7 @@ export const goOracle = JSON.parse(
   validation: Record<string, string[]>;
 };
 
-export function evidence(kind: string, text: string): Evidence {
+export function evidence(kind: EvidenceKind, text: string): Evidence {
   return newEvidence({
     kind,
     text,
