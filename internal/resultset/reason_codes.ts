@@ -267,6 +267,8 @@ export const reasonCodeMeanings = {
     "The package has no test script and no Mocha config file, so there are no tests to run.",
   node_features_not_covered:
     "The pinned eslint-plugin-n does not know the newest Node builtins or syntax, so use of them is not judged.",
+  node_runtime_missing:
+    "The package Context has no Node runtime to install with, so the install and the Checks that need it did not run.",
   node_version_not_understood:
     "The Node version that the project declares cannot be read as a version, so the Run uses its default.",
   node_version_unsupported:
