@@ -27,9 +27,8 @@ export const securityLicensesID = "security.licenses";
  *
  * The root package and `link` entries are not dependencies and are not
  * counted. A `bundled` entry is, so it is counted too. A local package (see
- * classifyEntries: a folder of the project that a link points at, or any
- * entry that is not below a `node_modules` folder) is the project's own code,
- * not a downloaded package: it is not counted under a license but in the one
+ * classifyEntries: an entry that is not below a `node_modules` folder and
+ * records no download) is the project's own code, not a downloaded package: it is not counted under a license but in the one
  * Metric `local_packages`, which is there only when the lockfile has one.
  */
 export const securityLicenses: Check = {
