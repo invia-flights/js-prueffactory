@@ -1509,7 +1509,7 @@
       "status": "unsupported",
       "outcome": "unknown",
       "reason_code": "test_runner_not_implemented",
-      "reason": null,
+      "reason": "The package uses a test runner that the Run does not support yet.",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,

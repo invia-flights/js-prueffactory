@@ -65,6 +65,8 @@ function hostileAsTheEngineWritesIt(): Set {
       e.reason = "left out by --only or --exclude";
     }
   }
+  // The Selection names every Check that has an execution (spec 22, ticket 03).
+  s.selection.effective_checks = ["syntax.parse", "tests.existing"];
   withProjectNames(s);
   finalize(s);
   return s;

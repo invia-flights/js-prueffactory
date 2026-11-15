@@ -129,8 +129,8 @@ Fingerprint: `882336543087`
 
 ## Gaps
 
-- `deps.tree` in C-0002 (package `.`): **blocked**: `prerequisite_failed_project`
-- `tests.existing` in C-0002 (package `.`): **blocked**: `prerequisite_failed_project`
+- `deps.tree` in C-0002 (package `.`): **blocked**: `prerequisite_failed_project`: A Check that this Check needs failed because of the project, so this Check did not run.
+- `tests.existing` in C-0002 (package `.`): **blocked**: `prerequisite_failed_project`: A Check that this Check needs failed because of the project, so this Check did not run.
 - Redaction was not applied: secrets scan not available
 - Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
@@ -185,8 +185,8 @@ None.
 
 ## Setup, tool and infrastructure problems
 
-- E-0004: `deps.tree` in C-0002 (package `.`); **blocked**: `prerequisite_failed_project`
-- E-0032: `tests.existing` in C-0002 (package `.`); **blocked**: `prerequisite_failed_project`
+- E-0004: `deps.tree` in C-0002 (package `.`); **blocked**: `prerequisite_failed_project`: A Check that this Check needs failed because of the project, so this Check did not run.
+- E-0032: `tests.existing` in C-0002 (package `.`); **blocked**: `prerequisite_failed_project`: A Check that this Check needs failed because of the project, so this Check did not run.
 
 ## Inventory
 

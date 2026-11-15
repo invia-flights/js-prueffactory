@@ -95,7 +95,10 @@ test("the schema's enum of reason codes is the list", () => {
 });
 
 test("every reason_code field of the schema is an enum of the list", () => {
-  const fields = reasonCodeFields(schema);
+  const all = reasonCodeFields(schema);
+  // The conditions of an execution (`allOf`, spec 22 ticket 03) narrow the
+  // field to the codes of one state; the next test holds them to the list.
+  const fields = all.filter(([at]) => !at.includes("/allOf/"));
   // Limitations and executions.
   assert.equal(fields.length, 2, JSON.stringify(fields.map(([at]) => at)));
   const ref = { $ref: "#/$defs/reason_code" };
@@ -105,5 +108,28 @@ test("every reason_code field of the schema is an enum of the list", () => {
       JSON.stringify(def) ===
         JSON.stringify({ anyOf: [ref, { type: "null" }] });
     assert.ok(ok, `${at} is ${JSON.stringify(def)}`);
+  }
+});
+
+test("a condition of the schema that narrows reason_code names only codes of the list", () => {
+  const narrowed = reasonCodeFields(schema).filter(([at]) =>
+    at.includes("/allOf/"),
+  );
+  assert.ok(narrowed.length > 0, "the schema has no condition on reason_code");
+  for (const [at, def] of narrowed) {
+    const node = def as { $ref?: string; const?: string; enum?: string[] };
+    const names =
+      node.$ref !== undefined
+        ? []
+        : node.const !== undefined
+          ? [node.const]
+          : (node.enum ?? []);
+    assert.ok(
+      node.$ref === "#/$defs/reason_code" || names.length > 0,
+      `${at} is ${JSON.stringify(def)}`,
+    );
+    for (const code of names) {
+      assert.ok(isReasonCode(code), `${at} names ${code}`);
+    }
   }
 });

@@ -116,7 +116,13 @@ async function assembled(
     fileCount: 0,
     excluded: [],
   } as unknown as Snapshot;
-  const set = await assemble(r, background(), snap, r.proj, selection({}));
+  const set = await assemble(
+    r,
+    background(),
+    snap,
+    r.proj,
+    selection({ effective: checks.map((c) => c.id) }),
+  );
   finishReport(r, set);
   return {
     benchmark: set.benchmark,

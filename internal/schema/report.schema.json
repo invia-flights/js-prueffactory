@@ -641,7 +641,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/execution_id" },
         "check_id": { "type": "string" },
-        "family": { "type": "string" },
+        "family": { "type": "string", "pattern": "^[^.]+$" },
         "context_id": { "$ref": "#/$defs/context_id" },
         "selected": { "type": "boolean" },
         "applicability": { "enum": ["applicable", "not_applicable", "unknown"] },
@@ -674,7 +674,49 @@
         },
         "command": { "type": ["array", "null"], "items": { "type": "string" }, "x-untrusted": true },
         "artifact_ids": { "type": "array", "items": { "$ref": "#/$defs/artifact_id" } }
-      }
+      },
+      "allOf": [
+        {
+          "$comment": "An execution that did not complete says why.",
+          "if": {
+            "required": ["status"],
+            "properties": {
+              "status": {
+                "enum": [
+                  "not_started", "partial", "blocked", "unsupported", "timed_out",
+                  "budget_exhausted", "cancelled", "tool_error", "infrastructure_error"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason_code": { "$ref": "#/$defs/reason_code" },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        {
+          "$comment": "A selected execution that is not applicable carries the engine's code for that state.",
+          "if": {
+            "required": ["selected", "applicability", "status"],
+            "properties": {
+              "selected": { "const": true },
+              "applicability": { "const": "not_applicable" },
+              "status": { "const": "not_started" }
+            }
+          },
+          "then": { "properties": { "reason_code": { "const": "not_applicable" } } }
+        },
+        {
+          "$comment": "An execution that the Selection left out carries the engine's code for that state.",
+          "if": {
+            "required": ["selected", "status"],
+            "properties": { "selected": { "const": false }, "status": { "const": "not_started" } }
+          },
+          "then": { "properties": { "reason_code": { "enum": ["deselected", "deselected_by_fast"] } } }
+        }
+      ]
     },
     "test_case": {
       "type": "object", "additionalProperties": false,

@@ -135,7 +135,7 @@ Fingerprint: `ed7ca2645ee6`
 ## Gaps
 
 - `security.secrets` in C-0001 (project): **deselected**
-- `tests.existing` in C-0002 (package `.`): **unsupported**: `test_runner_not_implemented`
+- `tests.existing` in C-0002 (package `.`): **unsupported**: `test_runner_not_implemented`: The package uses a test runner that the Run does not support yet.
 - Redaction was not applied: secrets scan not available
 - Report completeness: redactions made: 0.
 - Network isolation: `not_probed`
@@ -180,7 +180,7 @@ None.
 
 ## Setup, tool and infrastructure problems
 
-- E-0032: `tests.existing` in C-0002 (package `.`); **unsupported**: `test_runner_not_implemented`
+- E-0032: `tests.existing` in C-0002 (package `.`); **unsupported**: `test_runner_not_implemented`: The package uses a test runner that the Run does not support yet.
 
 ## Inventory
 

@@ -59,6 +59,7 @@ test("an unselected prerequisite has outcome unknown, with or without a reason c
       }),
     ],
   });
+  s.selection.deselected_checks = ["package.install", "package.manifest"];
 
   finalize(s);
 
@@ -114,7 +115,12 @@ describe("validate rejects the old outcome values", () => {
   test("passed for an execution that was not selected", () => {
     const s = handMade();
     s.findings = [];
-    at(s.checks, 1).selected = false;
+    // A prerequisite that ran, of another Check than the selected one.
+    const prerequisite = at(s.checks, 1);
+    prerequisite.selected = false;
+    prerequisite.check_id = "package.install";
+    prerequisite.family = "package";
+    s.selection.deselected_checks = ["package.install"];
     finalize(s);
     assert.equal(at(s.checks, 0).outcome, OutcomeUnknown);
     at(s.checks, 0).outcome = OutcomePassed;
