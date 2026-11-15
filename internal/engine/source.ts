@@ -7,6 +7,7 @@ import { pathError } from "../gocompat/os.ts";
 import { withDeadline } from "../gocompat/context.ts";
 import {
   AbortedError,
+  type Comparison,
   type Options,
   type Snapshot,
   take,
@@ -191,9 +192,9 @@ export async function verifyOriginal(
   snap: Snapshot,
   signal: AbortSignal,
 ): Promise<void> {
-  let changed: string[];
+  let found: Comparison;
   try {
-    changed = await snap.compare(r.cfg.original, {
+    found = await snap.compare(r.cfg.original, {
       ...snapshotOptions(r),
       ...(signal.aborted ? {} : { signal }),
     });
@@ -214,9 +215,11 @@ export async function verifyOriginal(
     r.unverified = true;
     return;
   }
+  const { changed, unreadable } = found;
+  if (unreadable.length > 0) notVerified(r, unreadable);
   r.changed = changed;
   if (changed.length === 0) {
-    r.log.print("the Original is unchanged");
+    if (!r.unverified) r.log.print("the Original is unchanged");
     return;
   }
   r.log.print(
@@ -228,4 +231,29 @@ export async function verifyOriginal(
     check_id: null,
     path: null,
   });
+}
+
+/**
+ * notVerified records that the final comparison could not list some folders:
+ * what lies below them was not compared, so the Report must not say that the
+ * Original is unchanged. The first folder is the Limitation's path (the
+ * project's own text, which the Report marks as such); the message holds only
+ * the count.
+ */
+function notVerified(r: RunState, unreadable: readonly string[]): void {
+  const first = unreadable[0] ?? ".";
+  const root = first === ".";
+  const count = String(unreadable.length);
+  r.log.print(
+    `warning: the Original could not be fully re-hashed: ${count} folder(s) could not be read`,
+  );
+  r.limitations.push({
+    reason_code: "original_not_verified",
+    message: root
+      ? "the project folder could not be read at the end of the Run, so the Original was not compared"
+      : `${count} folder(s) of the Original could not be read at the end of the Run, so what lies below them was not compared (the first is the path)`,
+    check_id: null,
+    path: root ? null : first,
+  });
+  r.unverified = true;
 }
