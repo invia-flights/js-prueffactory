@@ -3,6 +3,7 @@
 // only path they hold is ".", so nothing the project names can be read as an
 // option or a glob. Both run from the package's own node_modules, so the
 // version is the one the lockfile locked.
+import { unsupportedResult } from "./check.ts";
 import { maxCapture } from "../docker/common.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { withTimeout } from "../gocompat/context.ts";
@@ -341,11 +342,7 @@ export async function runLintExisting(
   const pkg = input.pkg();
   const u = installUnsupported(input.project, input.context);
   if (u !== null) {
-    return {
-      status: StatusUnsupported,
-      reasonCode: u.code,
-      reason: u.reason,
-    };
+    return unsupportedResult(u);
   }
   const l = lintersOf(input.snapshotDir, pkg);
 
@@ -1110,7 +1107,7 @@ async function runBiome(
 
 /** unsupportedBiome is the Result of a Biome whose version the reader does not cover. */
 function unsupportedBiome(u: BiomeUnsupported): Result {
-  return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
+  return unsupportedResult(u);
 }
 
 /**

@@ -20,10 +20,9 @@ import {
   SeverityNote,
   SeverityWarning,
   StatusCompleted,
-  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import {
   redactedErrorText,
   redactedQuotedTitle,
@@ -113,11 +112,7 @@ export const runtimeWarnings: Check = {
     const pkg = input.context.package;
     const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
     if (u !== null) {
-      return {
-        status: StatusUnsupported,
-        reasonCode: u.code,
-        reason: u.reason,
-      };
+      return unsupportedResult(u);
     }
     const raw = await sharedSuite(signal, input);
     const out: Result = { status: StatusCompleted };

@@ -20,14 +20,13 @@ import {
   StatusPartial,
   StatusTimedOut,
   StatusToolError,
-  StatusUnsupported,
   TestFailed,
   TestNeverRun,
   type TestOutcome,
   TestPassed,
 } from "../resultset/types.ts";
 import { newFinding, newMetric } from "../resultset/zero.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { redactedOneLine, redactedQuotedTitle } from "./cut_redacted.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
@@ -173,11 +172,7 @@ export const testsFlaky: Check = {
     const pkg = input.context.package;
     const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
     if (u !== null) {
-      return {
-        status: StatusUnsupported,
-        reasonCode: u.code,
-        reason: u.reason,
-      };
+      return unsupportedResult(u);
     }
     const first = await sharedSuite(signal, input);
     const out: Result = { status: StatusCompleted };

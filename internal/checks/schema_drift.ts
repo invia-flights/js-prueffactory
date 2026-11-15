@@ -21,7 +21,7 @@ import {
   NotApplicable,
   StatusUnsupported,
 } from "../resultset/types.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
@@ -235,7 +235,7 @@ async function runSchemaDrift(
   }
   const u = installUnsupported(input.project, input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
+    return unsupportedResult(u);
   }
   const scripts = pkg.generatorScripts;
   const first = scripts[0];

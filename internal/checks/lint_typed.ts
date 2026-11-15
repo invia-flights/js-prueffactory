@@ -45,14 +45,13 @@ import {
   StatusInfrastructureError,
   StatusPartial,
   StatusToolError,
-  StatusUnsupported,
   type ToolRef,
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation, newMetric } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
 import { TestCode } from "../discovery/discovery.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { cutList } from "./cut_text.ts";
 import { redactedOneLineTail, redactedTitle } from "./cut_redacted.ts";
 import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
@@ -811,7 +810,7 @@ async function runLintTyped(
   const pkg = input.pkg();
   const u = typesUnsupportedIn(input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
+    return unsupportedResult(u);
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(

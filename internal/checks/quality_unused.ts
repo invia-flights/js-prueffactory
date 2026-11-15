@@ -31,14 +31,13 @@ import {
   StatusCompleted,
   StatusPartial,
   StatusToolError,
-  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newArtifact, newFinding, newLimitation } from "../resultset/zero.ts";
 import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { cutList } from "./cut_text.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
@@ -240,7 +239,7 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
   }
   const u = installUnsupported(input.project, input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
+    return unsupportedResult(u);
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(input, "Knip");

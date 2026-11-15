@@ -42,7 +42,7 @@ import {
   AdvisoryCacheDir,
   AdvisoryMountPath,
 } from "../toolvolume/advisorydb.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { cutList } from "./cut_text.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
@@ -690,10 +690,7 @@ export function dependencyLockfile(
   }
   const u = pkg.installUnsupported;
   if (u !== null) {
-    return [
-      null,
-      { status: StatusUnsupported, reasonCode: u.code, reason: u.reason },
-    ];
+    return [null, unsupportedResult(u)];
   }
   let raw: Uint8Array = new Uint8Array();
   if (input.shared !== null) {

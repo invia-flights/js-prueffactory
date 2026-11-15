@@ -20,7 +20,7 @@ import {
 } from "../resultset/types.ts";
 import { quote } from "../resultset/quote.ts";
 import { newArtifact, newFinding } from "../resultset/zero.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
 import {
   redactedCutBytes,
@@ -217,7 +217,7 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   const pkg = input.context.package;
   const u = installUnsupported(input.project, input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
+    return unsupportedResult(u);
   }
   const node = input.context.node;
   if (pkg === null || node === null) {
