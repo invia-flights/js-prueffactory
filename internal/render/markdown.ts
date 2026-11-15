@@ -138,42 +138,53 @@ function firstLocation(f: Finding): string {
   return l === undefined ? "" : locationString(l);
 }
 
-/** restOfCheck says how many Findings of one Check report.md leaves out. */
+/** RestOfCheck says how many Findings of one Check report.md leaves out. */
 interface RestOfCheck {
   check: string;
   count: number;
-  first: string;
-  last: string;
 }
 
-function restLine(r: RestOfCheck, suffix: string): string {
-  return `- ... and ${String(r.count)} more Findings, ${r.first} to ${r.last}, in report.json${suffix}`;
+/**
+ * restLine is the closing line under the Findings or Gates of one Check that
+ * report.md cut. It names a number and where the rest is, never a Finding ID:
+ * the IDs of one Check are not a contiguous range, so a range would name
+ * Findings of other Checks.
+ */
+function restLine(r: RestOfCheck, what: "Findings" | "Gates"): string {
+  const where =
+    what === "Gates"
+      ? "the Findings of report.json with `gate` true and `check_id` "
+      : "the Findings of report.json with `check_id` ";
+  return `- ... and ${String(r.count)} more ${what} of ${code(r.check)}, not shown here (at most ${String(maxFindingsPerCheck)} per Check): ${where}${code(r.check)}`;
 }
 
 /**
  * capPerCheck keeps the first maxFindingsPerCheck Findings of every Check, in
- * the order given, and describes what it left out.
+ * the order given, and counts what it left out. used carries the number of
+ * Findings of each Check that earlier calls kept, so that one Check never
+ * shows more than the cap in one section.
  */
-function capPerCheck(list: readonly Finding[]): [Finding[], RestOfCheck[]] {
+function capPerCheck(
+  list: readonly Finding[],
+  used: Map<string, number> = new Map<string, number>(),
+): [Finding[], RestOfCheck[]] {
   const shown: Finding[] = [];
   const rest: RestOfCheck[] = [];
-  const seen = new Map<string, number>();
   const at = new Map<string, RestOfCheck>();
   for (const f of list) {
-    const n = (seen.get(f.check_id) ?? 0) + 1;
-    seen.set(f.check_id, n);
-    if (n <= maxFindingsPerCheck) {
+    const n = used.get(f.check_id) ?? 0;
+    if (n < maxFindingsPerCheck) {
+      used.set(f.check_id, n + 1);
       shown.push(f);
       continue;
     }
     let r = at.get(f.check_id);
     if (r === undefined) {
-      r = { check: f.check_id, count: 0, first: f.id, last: "" };
+      r = { check: f.check_id, count: 0 };
       at.set(f.check_id, r);
       rest.push(r);
     }
     r.count++;
-    r.last = f.id;
   }
   return [shown, rest];
 }
@@ -517,7 +528,7 @@ export class Md {
     }
     this.line("");
     for (const r of rest) {
-      this.line(restLine(r, " (Gates of " + code(r.check) + ")"));
+      this.line(restLine(r, "Gates"));
     }
     if (rest.length > 0) {
       this.line("");
@@ -607,6 +618,9 @@ export class Md {
       ["Quality hints", (f) => f.kind === KindHint],
     ];
     let any = false;
+    // One Check shows at most maxFindingsPerCheck Findings in all groups
+    // together.
+    const used = new Map<string, number>();
     for (const [title, match] of groups) {
       const byCheck = new Map<string, Finding[]>();
       for (const f of this.s.findings) {
@@ -626,7 +640,7 @@ export class Md {
       any = true;
       this.heading(3, title);
       for (const check of sortStrings([...byCheck.keys()])) {
-        const [shown, rest] = capPerCheck(byCheck.get(check) ?? []);
+        const [shown, rest] = capPerCheck(byCheck.get(check) ?? [], used);
         this.heading(4, text(check));
         for (const f of shown) {
           const where: string[] = [];
@@ -645,7 +659,7 @@ export class Md {
           );
         }
         for (const r of rest) {
-          this.line(restLine(r, ""));
+          this.line(restLine(r, "Findings"));
         }
         this.line("");
       }
