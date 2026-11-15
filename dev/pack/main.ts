@@ -11,9 +11,10 @@
 import path from "node:path";
 import process from "node:process";
 
+import { isEntryScript } from "../entry_script.ts";
 import { pack } from "./pack.ts";
 
-if (import.meta.main) {
+if (isEntryScript(import.meta.url, process.argv[1])) {
   process.exitCode = await pack(process.argv.slice(2), {
     root: path.resolve(import.meta.dirname, "..", ".."),
     env: process.env,

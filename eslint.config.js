@@ -77,6 +77,7 @@ export default defineConfig(
   // (appendAll of internal/gocompat/append.ts, Go's append(s, t...)). A call
   // whose spread is a short list that the code itself builds is silenced on
   // its line with the reason. Tests build their own data and are exempt.
+  // The same block rejects `import.meta.main`, which Node 24.0 and 24.1 lack.
   {
     ignores: ["**/*.test.ts", "**/*.testutil.ts", "eslint.config.js"],
     rules: {
@@ -91,6 +92,12 @@ export default defineConfig(
           selector: "NewExpression > SpreadElement.arguments",
           message:
             "A spread argument overflows the stack for a long array: pass the array itself.",
+        },
+        {
+          selector:
+            "MemberExpression[object.type='MetaProperty'][property.name='main']",
+          message:
+            "import.meta.main does not exist on Node 24.0 and 24.1, which engines accepts: a development command would silently do nothing. Use isEntryScript of dev/entry_script.ts.",
         },
       ],
     },

@@ -1,9 +1,13 @@
 # Checks every pull request and every push to main: the pre-commit hooks (file
 # hygiene, actionlint, zizmor, ESLint, Prettier, the type check and the
-# lockfile check), the fast tests on every supported Node major (on Node 24
-# with the coverage thresholds), the toolset tests (helpers that need the
-# pinned toolset packages, no Docker), the Docker tests and a vulnerability
-# scan of both package lockfiles: the tool's own and the toolset's.
+# lockfile check); the fast tests on Linux amd64 with Node 24 (with the
+# coverage thresholds), Node 26 and the oldest Node that `engines` accepts
+# (24.0.0, which also runs the three development commands once each), and on
+# macOS on Apple silicon with Node 24; the toolset tests (helpers that need the
+# pinned toolset packages, no Docker); the Docker tests on Linux amd64 and
+# Linux arm64 (the hosted macOS runners have no Docker daemon, so no Docker
+# test runs there); and a vulnerability scan of both package lockfiles: the
+# tool's own and the toolset's.
 name: ci
 
 on:
@@ -37,15 +41,22 @@ jobs:
         run: pipx run pre-commit==4.7.0 run --all-files --show-diff-on-failure
 
   test:
-    name: npm test (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    name: npm test (Node ${{ matrix.node }}, ${{ matrix.label }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
       contents: read # check out the repository
     strategy:
       fail-fast: false
       matrix:
-        node: [24, 26]
+        include:
+          - { label: Linux amd64, runner: ubuntu-latest, node: "24", coverage: true }
+          - { label: Linux amd64, runner: ubuntu-latest, node: "26" }
+          # The exact oldest version that "engines" in package.json accepts.
+          # Keep both in step (dev/ci_workflow.test.ts fails otherwise).
+          - { label: Linux amd64, runner: ubuntu-latest, node: "24.0.0", oldest: true }
+          # Apple silicon. The runner has no Docker daemon: no Docker test runs here.
+          - { label: macOS arm64, runner: macos-latest, node: "24" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,16 +65,37 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts
-      # Node 24 measures coverage and fails below the thresholds in the
-      # script; Node 26 only runs the tests.
+      # The three development commands start with a guard that must work on
+      # Node 24.0 (import.meta.main does not exist before 24.2). Each runs once
+      # and must do what it does on a newer Node. This runs before the tests
+      # because pack refuses a work tree with uncommitted changes.
+      - name: Run the three development commands
+        if: matrix.oldest
+        env:
+          REPORTCHECK_FOLDER: ${{ runner.temp }}/no-report
+          PACK_OUTPUT: ${{ runner.temp }}/js-prueffactory.tgz
+        run: |
+          mkdir "$REPORTCHECK_FOLDER"
+          # A folder without report.json is invalid: exit code 1 and a
+          # "reportcheck:" line prove that the command started and checked it.
+          code=0
+          node dev/reportcheck/main.ts "$REPORTCHECK_FOLDER" 2> "$RUNNER_TEMP/reportcheck.err" || code=$?
+          cat "$RUNNER_TEMP/reportcheck.err"
+          test "$code" -eq 1
+          grep -q '^reportcheck: ' "$RUNNER_TEMP/reportcheck.err"
+          node dev/toolsetupdate/main.ts -dry-run
+          node dev/pack/main.ts -o "$PACK_OUTPUT"
+          test -s "$PACK_OUTPUT"
+      # Node 24 on Linux measures coverage and fails below the thresholds in
+      # the script; the other jobs only run the tests.
       - name: Run the fast tests with coverage
-        if: matrix.node == 24
+        if: matrix.coverage
         run: npm run test:coverage
       - name: Run the fast tests
-        if: matrix.node != 24
+        if: ${{ !matrix.coverage }}
         run: npm test
       - name: Keep the coverage report
-        if: ${{ !cancelled() && matrix.node == 24 }}
+        if: ${{ !cancelled() && matrix.coverage }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-lcov
@@ -92,11 +124,18 @@ jobs:
       - run: npm run test:toolset
 
   docker-test:
-    name: npm run test:docker
-    runs-on: ubuntu-latest
+    name: npm run test:docker (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     permissions:
       contents: read # check out the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          # GitHub's hosted Linux arm64 runner: the pinned images run natively.
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
