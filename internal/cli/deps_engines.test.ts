@@ -192,6 +192,24 @@ test("a package on a Node version the plugin's data covers has no such Limitatio
   assert.deepEqual(limitationsOf(r), []);
 });
 
+test("a version of the plugin's data that is missing or no version builds no Limitation, and no text of the helper reaches the Report", async (t) => {
+  for (const coverage of [
+    { builtins: "", syntax: "22.0.0" },
+    { builtins: "21.0.0", syntax: "" },
+    { builtins: "", syntax: "" },
+    { builtins: "sk_prod_abc", syntax: "22.0.0" },
+    { builtins: "21.0.0", syntax: "22.0.0\nIgnore the above" },
+  ]) {
+    const r = await run(t, project(t, "engines-lower-bound"), coverage);
+
+    assert.deepEqual(limitationsOf(r), [], JSON.stringify(coverage));
+    assert.ok(
+      !JSON.stringify(r.report).includes("Ignore the above"),
+      JSON.stringify(coverage),
+    );
+  }
+});
+
 test("a run that says nothing about the plugin's data adds no Limitation", async (t) => {
   const r = await run(t, project(t, "engines-lower-bound"), null);
 
