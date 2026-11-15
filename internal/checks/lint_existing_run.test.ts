@@ -789,7 +789,7 @@ test("when one of two linters cannot run the other one's findings are kept and t
   });
   withFakeLinters(t, (cmd) => {
     if (isVersionQuery(cmd)) {
-      return ok("1.0.0\n");
+      return ok("2.1.2\n");
     }
     if (cmd.join(" ").includes("eslint.js")) {
       return cr({ exitCode: 137, oomKilled: true });
@@ -814,7 +814,7 @@ test("a Biome that crashed next to an ESLint that read cleanly is a partial resu
     '{"diagnostics":[{"severity":"error","category":"internalError/panic","description":"x"}]}';
   withFakeLinters(t, (cmd) => {
     if (isVersionQuery(cmd)) {
-      return ok("1.0.0\n");
+      return ok("2.1.2\n");
     }
     if (cmd.join(" ").includes("eslint.js")) {
       return ok("[]");
@@ -833,6 +833,75 @@ test("a Biome that crashed next to an ESLint that read cleanly is a partial resu
     (res.artifacts ?? []).map((a) => a.path.split("/").at(-1)),
     ["linters.json", "lint-biome.stdout.txt", "lint-biome.stderr.txt"],
   );
+});
+
+/** versionsOf answers the version query of each linter with its own version. */
+const versionsOf =
+  (versions: { eslint: string; biome: string }) =>
+  (cmd: string[]): string =>
+    (cmd[2] ?? "").includes("biome") ? versions.biome : versions.eslint;
+
+test("Biome 1.x is unsupported, whatever the installed version says, and never runs", async (t) => {
+  const input = lintTree(t, {
+    "package.json": '{"devDependencies":{"@biomejs/biome":"^1.9.0"}}',
+    "biome.json": "{}\n",
+  });
+  const linters = withFakeLinters(t, (cmd) =>
+    isVersionQuery(cmd)
+      ? ok(versionsOf({ eslint: "9.0.0", biome: "1.9.4" })(cmd) + "\n")
+      : null,
+  );
+
+  const res = await lint(input);
+
+  assert.deepEqual(
+    [res.status, res.reasonCode, res.findings ?? []],
+    [StatusUnsupported, "biome_version_unsupported", []],
+  );
+  assert.match(res.reason ?? "", /Biome 1\.9\.4/);
+  assert.equal(linters.count("--reporter=json"), 0);
+});
+
+test("Biome 1.x next to ESLint leaves the Findings of ESLint and ends partial with biome_version_unsupported", async (t) => {
+  const input = lintTree(t, {
+    "package.json":
+      '{"devDependencies":{"eslint":"^9","@biomejs/biome":"^1.9.0"}}',
+    "eslint.config.js": "export default [];\n",
+  });
+  const linters = withFakeLinters(t, (cmd) => {
+    if (isVersionQuery(cmd)) {
+      return ok(versionsOf({ eslint: "9.0.0", biome: "1.9.4" })(cmd) + "\n");
+    }
+    return ok(
+      '[{"filePath":"/work/a.js","messages":[{"ruleId":"eqeqeq","severity":1,"message":"w","line":1,"column":1}]}]',
+    );
+  });
+
+  const res = await lint(input);
+
+  assert.deepEqual(
+    [res.status, res.reasonCode, res.findings?.length],
+    [StatusPartial, "biome_version_unsupported", 1],
+    res.reason ?? "",
+  );
+  assert.equal(linters.count("--reporter=json"), 0);
+});
+
+test("a version of Biome that is no plain version is never shown and never taken for 1.x", async (t) => {
+  const input = lintTree(t, {
+    "package.json": '{"devDependencies":{"@biomejs/biome":"2.6.4"}}',
+    "biome.json": "{}\n",
+  });
+  withFakeLinters(t, (cmd) =>
+    isVersionQuery(cmd)
+      ? ok("1.0.0 sk_prod_0123456789abcdef\n")
+      : cr({ exitCode: 0, stdout: Buffer.from('{"diagnostics":[]}') }),
+  );
+
+  const res = await lint(input);
+
+  assert.notEqual(res.status, StatusUnsupported);
+  assert.doesNotMatch(res.reason ?? "", /sk_prod_/);
 });
 
 test("a package whose install is unsupported is unsupported", async (t) => {
