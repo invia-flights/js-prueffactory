@@ -18,6 +18,7 @@ import {
   string,
   time,
 } from "../gocompat/json.ts";
+import type { ReasonCode } from "./reason_codes.ts";
 
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
@@ -656,7 +657,7 @@ export interface Execution {
   applicability: Applicability;
   status: ExecStatus;
   outcome: Outcome;
-  reason_code: string | null;
+  reason_code: ReasonCode | null;
   reason: string | null;
   gate: number;
   finding_ids: string[];
@@ -901,7 +902,7 @@ export interface SizeCount {
 
 /** Limitation is an explicitly reported gap. */
 export interface Limitation {
-  reason_code: string;
+  reason_code: ReasonCode;
   message: string;
   check_id: string | null;
   path: string | null;

@@ -29,7 +29,7 @@ test("the profile requires the four core areas", () => {
 // Go: TestAnAreaOfTheProfilesRequiredListBlocksTheSingleScoreWhenNotFullyMeasured.
 test("an area of the profile's required list blocks the single score when not fully measured", () => {
   const p = scoredProject();
-  p.status("lint.correctness", StatusTimedOut, "timed_out");
+  p.status("lint.correctness", StatusTimedOut, "timeout");
   const b = computeWith(p.done(), {
     ...benchmarkV2Profile,
     required: [areaCode],

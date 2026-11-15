@@ -21,6 +21,7 @@ import {
 } from "../types.ts";
 import { newExecution, newFinding, newLocation, newMetric } from "../zero.ts";
 import { minimal, SHA } from "./sample.testutil.ts";
+import type { ReasonCode } from "../reason_codes.ts";
 
 // scoredExecs lists the executions of the clean project: the Check, the
 // Context it runs in and whether it has something to examine.
@@ -115,12 +116,17 @@ export class Project {
     return e;
   }
 
-  /** status gives a Check the status and reason code of a Check that did not complete. */
+  /**
+   * status gives a Check the status and reason code of a Check that did not
+   * complete. The Benchmark reads the code as text, and some scenarios of the
+   * Go oracle use words that are no reason codes ("timed_out", "install_failed"),
+   * so this fixture takes any word; a Report is never built from it.
+   */
   status(checkID: string, status: ExecStatus, reasonCode: string): void {
     const e = this.execution(checkID);
     e.status = status;
     if (reasonCode !== "") {
-      e.reason_code = reasonCode;
+      e.reason_code = reasonCode as ReasonCode;
     }
   }
 

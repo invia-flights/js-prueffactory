@@ -184,7 +184,7 @@ const cases: FieldCase[] = [
       fields: {
         limitations: [
           newLimitation({
-            reason_code: "snapshot_symlink_skipped",
+            reason_code: "special_file",
             check_id: "syntax.parse",
             message: text,
           }),
@@ -240,7 +240,7 @@ test("fields that need no change are kept as they are and nothing is counted", a
         findings: [finding],
         limitations: [
           newLimitation({
-            reason_code: "x",
+            reason_code: "findings_cut",
             message: "Fine text.",
             path: "a",
           }),

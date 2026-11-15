@@ -81,7 +81,7 @@ describe("the single score and Code correctness", () => {
     [
       "timed_out",
       (p, c) => {
-        p.status(c, StatusTimedOut, "timed_out");
+        p.status(c, StatusTimedOut, "timeout");
       },
     ],
     [
@@ -93,7 +93,7 @@ describe("the single score and Code correctness", () => {
     [
       "blocked",
       (p, c) => {
-        p.status(c, StatusBlocked, "install_failed");
+        p.status(c, StatusBlocked, "npm_failed");
       },
     ],
     [

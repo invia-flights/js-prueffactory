@@ -202,7 +202,7 @@ export function populated(): Set {
           },
           verified_by: ["tests.existing"],
         },
-        limitations: ["x"],
+        limitations: ["findings_cut"],
         suite: "scripts.test",
       }),
     ],
@@ -269,7 +269,12 @@ export function populated(): Set {
       ],
     },
     limitations: [
-      { reason_code: "x", message: "m", check_id: "syntax.parse", path: "a" },
+      {
+        reason_code: "findings_cut",
+        message: "m",
+        check_id: "syntax.parse",
+        path: "a",
+      },
     ],
     artifacts: [
       newArtifact({

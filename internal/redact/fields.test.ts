@@ -50,7 +50,6 @@ const freeTextFields = [
   "findings.reproduction.rerun_command",
   "findings.reproduction.test.full_title",
   "findings.reproduction.test.native_command",
-  "findings.limitations",
   "metrics.reason",
   "limitations.message",
   "report_completeness.redaction.reason",
@@ -170,8 +169,11 @@ describe("the string fields of the Report", () => {
     // check_id has the vocabulary tag as well and was never rewritten; spec 20,
     // ticket 09: the areas and the two "counts as" words of the Benchmark's
     // profile_constants; spec 22, ticket 01: the Evidence kind, the role of
-    // a location and the status of a Service, which the schema's enums close; the Go build tagged all three as
-    // vocabulary, so they were never rewritten).
+    // a location and the status of a Service, which the schema's enums close
+    // (the Go build tagged all three as vocabulary, so they were never
+    // rewritten); spec 22, ticket 02: the reason_code of an execution and of a
+    // Limitation and the codes a Finding names, enums of the list of reason
+    // codes).
     const added = [
       "findings.evidence.kind",
       "services.status",
@@ -183,6 +185,9 @@ describe("the string fields of the Report", () => {
       "findings.advisory_severity",
       "findings.dependency_scope",
       "findings.check_id",
+      "checks.reason_code",
+      "limitations.reason_code",
+      "findings.limitations",
     ];
     for (const p of added) {
       assert.ok(closedPaths().has(p), `${p} is not closed`);

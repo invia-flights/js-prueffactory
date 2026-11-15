@@ -5,6 +5,7 @@ import { clean } from "../gocompat/path.ts";
 import { utf8Length } from "../gocompat/strings.ts";
 import { countFrames, evidenceKindStackTrace } from "./evidence.ts";
 import { completeness, sequenceID } from "./finalize.ts";
+import { isReasonCode } from "./reason_codes.ts";
 import {
   type Artifact,
   type Completeness,
@@ -226,7 +227,23 @@ export function consistency(v: Validator, s: Set): void {
   for (const e of s.checks) {
     execByID.set(e.id, e);
   }
-  const limitations = new globalThis.Set(
+  // The schema's enum says which codes exist but not which one is wrong; this
+  // rule names it.
+  for (const e of s.checks) {
+    if (e.reason_code !== null && !isReasonCode(e.reason_code)) {
+      v.add(
+        `execution ${e.id} has the reason code ${quote(e.reason_code)}, which is not on the list of reason codes`,
+      );
+    }
+  }
+  s.limitations.forEach((l, i) => {
+    if (!isReasonCode(l.reason_code)) {
+      v.add(
+        `limitations[${String(i)}] has the reason code ${quote(l.reason_code)}, which is not on the list of reason codes`,
+      );
+    }
+  });
+  const limitations = new globalThis.Set<string>(
     s.limitations.map((l) => l.reason_code),
   );
   for (const f of s.findings) {
