@@ -6,7 +6,14 @@
 // that does not answer within it fails the Run with exit code 3.
 import type { Writable } from "node:stream";
 
-import { Driver, env, type Info, locate } from "../docker/driver.ts";
+import {
+  Driver,
+  env,
+  type Info,
+  locate,
+  proxySource,
+} from "../docker/driver.ts";
+import { newRedactor } from "../redact/redact.ts";
 import { ExitInternalError } from "../resultset/exitcode.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { defaultLimits } from "../limits/limits.ts";
@@ -26,8 +33,12 @@ export async function preflightDocker(
   stderr: Writable,
   callMs: number = defaultLimits.preflightCallMs,
 ): Promise<DockerSetup | number> {
+  // The docker CLI echoes its proxy variables in error messages, and they can
+  // carry credentials: the Run's Redactor does not exist yet, so a message
+  // goes through one that holds them.
+  const redactor = newRedactor();
   const fail = (err: unknown): number => {
-    stderr.write(`js-prueffactory: ${errorMessage(err)}\n`);
+    stderr.write(`js-prueffactory: ${redactor.string(errorMessage(err))[0]}\n`);
     return ExitInternalError;
   };
   let exe: string;
@@ -37,6 +48,7 @@ export async function preflightDocker(
     return fail(err);
   }
   const base = new Driver(exe, env(getenv));
+  redactor.addAllFrom(proxySource, base.secretValues());
   try {
     return { base, info: await base.preflight(signal, callMs) };
   } catch (err) {

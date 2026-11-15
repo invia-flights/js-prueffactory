@@ -5,6 +5,7 @@ import { SecretsCheckID } from "../checks/security_secrets.ts";
 import { shownEnvName } from "../checks/shown_text.ts";
 import { Turns } from "../checks/turns.ts";
 import type { Project } from "../discovery/discovery.ts";
+import { proxySource } from "../docker/driver.ts";
 import { turnOfTheEventLoop } from "../pace/pace.ts";
 import { MaxEnvNames, MaxTextOnlyValues } from "../redact/envregistry.ts";
 import { MaxEnvFiles, snapshotEnvFiles } from "../redact/envfiles.ts";
@@ -83,6 +84,16 @@ export function takeSecretScan(r: RunState, res: ExecResult): ExecResult {
   const stub = deselectedResult(res.p);
   stub.contextTools = res.contextTools;
   return stub;
+}
+
+/**
+ * registerDockerEnvironment hands the Redactor the values of the proxy
+ * variables that the docker CLI runs with, and the userinfo of a URL among
+ * them: the CLI prints them in its error messages, and a Check puts such a
+ * message in a reason. The Run calls it before the first Check.
+ */
+export function registerDockerEnvironment(r: RunState): void {
+  r.redactor.addAllFrom(proxySource, r.cfg.docker?.secretValues() ?? []);
 }
 
 /**
