@@ -1,9 +1,11 @@
 import { ext, split } from "../gocompat/path.ts";
 import { sortStrings, toLower, trim } from "../gocompat/strings.ts";
 
-// FileClass is the File class of a project file.
-export type FileClass =
-  "source" | "test_code" | "test_data" | "build_output" | "documentation";
+import type { FileClass } from "../resultset/types.ts";
+
+// FileClass is the File class of a project file; its list of values is
+// FileClasses of resultset/types.ts, which the schema's enum is checked against.
+export type { FileClass };
 
 export const Source: FileClass = "source";
 export const TestCode: FileClass = "test_code";

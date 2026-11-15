@@ -14,10 +14,11 @@ import {
   newExecution,
   newLimitation,
   newMetric,
+  newService,
   newTestCase,
 } from "../zero.ts";
 import { finding } from "./findings.testutil.ts";
-import { minimal } from "./sample.testutil.ts";
+import { minimal, SHA } from "./sample.testutil.ts";
 import {
   cancelled,
   fast,
@@ -64,7 +65,118 @@ function hostileAsTheEngineWritesIt(): Set {
       e.reason = "left out by --only or --exclude";
     }
   }
+  withProjectNames(s);
+  finalize(s);
   return s;
+}
+
+/**
+ * withProjectNames fills the fields that hold a path or a name of the project
+ * (and the fields a Check of this build fills with text of the project) that
+ * hostile leaves empty: the golden Report of the hostile project then shows a
+ * string of the project in every kind of field. hostile itself stays as it is
+ * because of the redaction oracle (see hostileAsTheEngineWritesIt).
+ */
+function withProjectNames(s: Set): void {
+  s.source.changed_paths = ["src/changed `x`.js"];
+  s.source.excluded_paths = ["vendor/skipped|file.js"];
+  const pkg = s.contexts[1];
+  if (pkg === undefined) {
+    throw new Error("resultsettest: the minimal set has no package Context");
+  }
+  pkg.path = "packages/api|one";
+  pkg.node = {
+    version: "22",
+    source: "nvmrc",
+    image: "node:22-bookworm",
+    image_digest: "sha256:" + SHA,
+    variant: "debian",
+    not_checked_versions: ["18 (engines of `packages/api|one`)"],
+  };
+  s.services = [
+    newService({
+      family: "postgres",
+      compose_service: "db|primary",
+      declared_image: "postgres:17 `pinned`",
+      compose_file: "docker/compose|base.yaml",
+      other_compose_files: ["docker/compose|other.yaml"],
+      status: "not_started",
+      reason: "no test suite ran in this Run, so the Service was not needed",
+    }),
+  ];
+  const e2 = s.checks[1];
+  if (e2 !== undefined) {
+    e2.command = ["node", "--check", "src/a|b.js"];
+  }
+  const gate = s.findings[0];
+  if (gate !== undefined) {
+    gate.rule_id = "rule|of the project";
+    gate.suite = "test:unit|slow";
+    const primary = gate.locations[0];
+    if (primary !== undefined) {
+      primary.snippet = { start_line: 3, text: "const a = `x`; // " + awkward };
+    }
+    gate.reproduction = {
+      rerun_command: [
+        "js-prueffactory",
+        "test",
+        "/work/demo",
+        "--only",
+        "syntax.parse",
+      ],
+      test: {
+        runner: "mocha",
+        file: "test/a|three.js",
+        full_title: "a three | fails `x`",
+        native_command: [
+          "npx",
+          "mocha",
+          "--fgrep",
+          "a three | fails `x`",
+          "test/a|three.js",
+        ],
+        native_command_scope: "test",
+      },
+      verified_by: ["syntax.parse"],
+    };
+  }
+  for (const t of s.test_cases) {
+    if (t.full_title === "a three | fails") {
+      t.suite = "test:unit|slow";
+      t.full_title = "a three | fails `x`";
+    }
+  }
+  s.inventory.test_suites = [
+    {
+      context_id: "C-0002",
+      suite: "test:unit|slow",
+      found: 4,
+      run: 3,
+      passed: 2,
+      failed: 1,
+      skipped: 0,
+      todo: 0,
+      focused: 0,
+      never_run: 1,
+    },
+  ];
+  s.inventory.test_files = [
+    {
+      context_id: "C-0002",
+      suite: "test:unit|slow",
+      file: "test/a|three.js",
+      found: 4,
+      passed: 2,
+      passed_focused: 0,
+    },
+  ];
+  s.inventory.file_hashes = [
+    { path: "package|x.json", role: "config", sha256: SHA },
+  ];
+  s.inventory.size = [
+    { group: "extension", name: ".j|s", lines: 10, non_blank_lines: 8 },
+  ];
+  s.report_completeness.redaction.env_names_left_readable = ["API|KEY"];
 }
 
 /** awkward is project and tool text that is as awkward as it gets. */

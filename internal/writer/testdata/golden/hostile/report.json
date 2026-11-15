@@ -36,8 +36,12 @@
     "file_count": 2,
     "git": null,
     "original_unchanged": true,
-    "changed_paths": [],
-    "excluded_paths": []
+    "changed_paths": [
+      "src/changed `x`.js"
+    ],
+    "excluded_paths": [
+      "vendor/skipped|file.js"
+    ]
   },
   "profiles": {
     "catalog_version": "1",
@@ -74,8 +78,17 @@
     {
       "id": "C-0002",
       "kind": "package",
-      "path": ".",
-      "node": null,
+      "path": "packages/api|one",
+      "node": {
+        "version": "22",
+        "source": "nvmrc",
+        "image": "node:22-bookworm",
+        "image_digest": "sha256:abababababababababababababababababababababababababababababababab",
+        "variant": "debian",
+        "not_checked_versions": [
+          "18 (engines of `packages/api|one`)"
+        ]
+      },
       "npm_version": null,
       "tools": [],
       "limits": {
@@ -84,7 +97,22 @@
       }
     }
   ],
-  "services": [],
+  "services": [
+    {
+      "family": "postgres",
+      "compose_service": "db|primary",
+      "image": null,
+      "image_digest": null,
+      "declared_image": "postgres:17 `pinned`",
+      "compose_file": "docker/compose|base.yaml",
+      "other_compose_files": [
+        "docker/compose|other.yaml"
+      ],
+      "context_ids": [],
+      "status": "not_started",
+      "reason": "no test suite ran in this Run, so the Service was not needed"
+    }
+  ],
   "summary": {
     "findings_by_severity": {
       "error": 1,
@@ -158,7 +186,11 @@
       "started_at": null,
       "duration_ms": null,
       "tool": null,
-      "command": [],
+      "command": [
+        "node",
+        "--check",
+        "src/a|b.js"
+      ],
       "artifact_ids": [
         "A-0003",
         "A-0002",
@@ -191,8 +223,8 @@
       "id": "T-0001",
       "execution_id": "E-0002",
       "file": "test/a.js",
-      "suite": "scripts.test",
-      "full_title": "a three | fails",
+      "suite": "test:unit|slow",
+      "full_title": "a three | fails `x`",
       "suite_path": [
         "a"
       ],
@@ -230,7 +262,7 @@
       "check_id": "syntax.parse",
       "execution_id": "E-0002",
       "context_id": "C-0002",
-      "rule_id": "SyntaxError",
+      "rule_id": "rule|of the project",
       "fingerprint": {
         "algorithm": "v1",
         "value": "a2939851f5256aed48d0ec32454c96647635debc026be3665919c59198f716d0"
@@ -257,7 +289,10 @@
           },
           "end": null,
           "file_sha256": "abababababababababababababababababababababababababababababababab",
-          "snippet": null
+          "snippet": {
+            "start_line": 3,
+            "text": "const a = `x`; // line1\r\nline2\ttabbed | pipe <script>alert(1)</script> ``` fence ```` \u0007bell 😀\n# not a heading\n- not a list\n[link](http://example.invalid)"
+          }
         }
       ],
       "expected": "line1\r\nline2\ttabbed | pipe <script>alert(1)</script> ``` fence ```` \u0007bell 😀\n# not a heading\n- not a list\n[link](http://example.invalid)",
@@ -296,13 +331,25 @@
           "--only",
           "syntax.parse"
         ],
-        "test": null,
+        "test": {
+          "runner": "mocha",
+          "file": "test/a|three.js",
+          "full_title": "a three | fails `x`",
+          "native_command": [
+            "npx",
+            "mocha",
+            "--fgrep",
+            "a three | fails `x`",
+            "test/a|three.js"
+          ],
+          "native_command_scope": "test"
+        },
         "verified_by": [
           "syntax.parse"
         ]
       },
       "limitations": [],
-      "suite": null
+      "suite": "test:unit|slow"
     },
     {
       "id": "F-0002",
@@ -381,11 +428,46 @@
   ],
   "inventory": {
     "tests": [],
-    "test_suites": [],
-    "test_files": [],
+    "test_suites": [
+      {
+        "context_id": "C-0002",
+        "suite": "test:unit|slow",
+        "found": 4,
+        "run": 3,
+        "passed": 2,
+        "failed": 1,
+        "skipped": 0,
+        "todo": 0,
+        "focused": 0,
+        "never_run": 1
+      }
+    ],
+    "test_files": [
+      {
+        "context_id": "C-0002",
+        "suite": "test:unit|slow",
+        "file": "test/a|three.js",
+        "found": 4,
+        "passed": 2,
+        "passed_focused": 0
+      }
+    ],
     "suppressions": [],
-    "file_hashes": [],
-    "size": [],
+    "file_hashes": [
+      {
+        "path": "package|x.json",
+        "role": "config",
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      }
+    ],
+    "size": [
+      {
+        "group": "extension",
+        "name": ".j|s",
+        "lines": 10,
+        "non_blank_lines": 8
+      }
+    ],
     "moved_test_files": [
       {
         "context_id": "C-0002",
@@ -460,7 +542,9 @@
       "count": 0,
       "reason": "secrets scan not available",
       "unread_values": 0,
-      "env_names_left_readable": []
+      "env_names_left_readable": [
+        "API|KEY"
+      ]
     },
     "trusted_text_repaired": 0
   }

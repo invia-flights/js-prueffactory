@@ -4,6 +4,7 @@ import { newFingerprint } from "../fingerprint.ts";
 import {
   Applicable,
   ConfidenceLikely,
+  type EvidenceKind,
   type ExecStatus,
   type Execution,
   type Finding,
@@ -462,7 +463,7 @@ export function advisoryMods(severity: string, scope: string): FindingMod[] {
 }
 
 /** evidence adds an evidence item to a Finding. */
-export function evidence(kind: string, text: string): FindingMod {
+export function evidence(kind: EvidenceKind, text: string): FindingMod {
   return (f) => {
     f.evidence.push({
       kind,

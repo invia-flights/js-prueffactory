@@ -183,7 +183,7 @@ export function populated(): Set {
         actual: "2",
         evidence: [
           {
-            kind: "stack",
+            kind: "stack_trace",
             text: "x",
             origin: "mocha",
             trust: TrustUntrusted,

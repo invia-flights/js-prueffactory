@@ -18,6 +18,7 @@ import {
   DependencyScopeDev,
   DependencyScopeProd,
   type Evidence,
+  type EvidenceKind,
   type ExecStatus,
   FieldUnknown,
   type Finding,
@@ -840,7 +841,7 @@ export function dependencyFinding(
     ? "the lockfile that npm install produced, because the package has none"
     : "the lockfile";
   const evidence: Evidence[] = [];
-  const add = (kind: string, text: string): void => {
+  const add = (kind: EvidenceKind, text: string): void => {
     evidence.push(untrusted(kind, text, "osv-scanner"));
   };
   add("advisory_ids", a.ids.join(", "));

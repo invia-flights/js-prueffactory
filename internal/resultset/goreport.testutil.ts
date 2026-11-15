@@ -181,6 +181,19 @@ export function upgradeGoDocument(doc: unknown): unknown {
             inList(c) ? c : "findings_cut",
           );
         }
+        // The Go build's fixture named a stack trace "stack"; the schema's
+        // enum of Evidence kinds (0.12.0, spec 22, finding M11) says
+        // "stack_trace", the kind the code assigns.
+        if (Array.isArray(finding.evidence)) {
+          for (const e of finding.evidence as unknown[]) {
+            if (typeof e === "object" && e !== null) {
+              const item = e as Record<string, unknown>;
+              if (item.kind === "stack") {
+                item.kind = "stack_trace";
+              }
+            }
+          }
+        }
         // The Go build kept the words in Evidence only: a Finding of
         // security.dependencies gets them from there, as the Check now does.
         const word = (kind: string, words: readonly string[]): string | null =>
@@ -297,6 +310,11 @@ export function upgradeGoText(text: string): UpgradedText {
         `${m[1] ?? ""}"advisory_severity": null,\n` +
         `${m[1] ?? ""}"dependency_scope": null,\n`,
     });
+  }
+  // The Go build's fixture named a stack trace "stack", which the schema 0.12.0
+  // says "stack_trace" (spec 22, finding M11): the rest of the word follows.
+  for (const m of text.matchAll(/^( *)"kind": "stack(?=",?\n)/gm)) {
+    inserts.push({ at: m.index + m[0].length, add: "_trace" });
   }
   // The compose files of a Service (schema 0.11.0, spec 19) follow its
   // declared image; the Go build did not name them.

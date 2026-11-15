@@ -168,10 +168,16 @@ describe("the string fields of the Report", () => {
     // schema's rule "only security.dependencies has them" names by a const;
     // check_id has the vocabulary tag as well and was never rewritten; spec 20,
     // ticket 09: the areas and the two "counts as" words of the Benchmark's
-    // profile_constants; spec 22, ticket 02: the reason_code of an execution
-    // and of a Limitation and the codes a Finding names, enums of the list of
-    // reason codes).
+    // profile_constants; spec 22, ticket 01: the Evidence kind, the role of
+    // a location and the status of a Service, which the schema's enums close
+    // (the Go build tagged all three as vocabulary, so they were never
+    // rewritten); spec 22, ticket 02: the reason_code of an execution and of a
+    // Limitation and the codes a Finding names, enums of the list of reason
+    // codes).
     const added = [
+      "findings.evidence.kind",
+      "services.status",
+      "findings.locations.role",
       "benchmark.profile_constants.areas.id",
       "benchmark.profile_constants.unknown_scope_counts_as",
       "benchmark.profile_constants.unknown_severity_counts_as",
