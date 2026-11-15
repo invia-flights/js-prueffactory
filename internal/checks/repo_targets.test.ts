@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { tree } from "./checks.testutil.ts";
+import { dockerfileHeadBytes } from "./dockerfile_head.ts";
+import { dockerfileLimitation } from "./repository_dockerfile.ts";
 import {
   dockerfileName,
+  dockerfileRefusals,
   dockerfileTargets,
   openAPITargets,
   shellTargets,
@@ -207,4 +210,39 @@ test("a script named for a shell is a target unless its shebang names another in
     "bin/d": "dash",
     "bin/k": "ksh",
   });
+});
+
+test("a file with a Dockerfile name that holds a NUL byte, or no instruction in its first 64 KiB, is named as refused", (t) => {
+  const proj = tree(t, {
+    Dockerfile: "FROM scratch\n",
+    "binary/Dockerfile": "FROM scratch\n\0\n",
+    "late/Dockerfile":
+      "# ".padEnd(dockerfileHeadBytes + 10, "c") + "\nFROM x\n",
+    "note/Dockerfile": "RUN echo hi\n",
+    "empty/Dockerfile": "",
+  });
+  assert.deepEqual(dockerfileTargets(proj), ["Dockerfile"]);
+  assert.deepEqual(dockerfileRefusals(proj), [
+    { path: "binary/Dockerfile", cause: "binary" },
+    { path: "late/Dockerfile", cause: "head_too_long" },
+  ]);
+});
+
+test("the Limitation of refused Dockerfile candidates names each with its cause", () => {
+  assert.deepEqual(dockerfileLimitation("repository.dockerfile", []), []);
+  assert.deepEqual(
+    dockerfileLimitation("repository.dockerfile", [
+      { path: "a/Dockerfile", cause: "binary" },
+      { path: "b/Dockerfile", cause: "head_too_long" },
+    ]),
+    [
+      {
+        reason_code: "dockerfile_not_recognized",
+        message:
+          "2 file(s) with a Dockerfile name were not checked with hadolint, because the tool recognizes a Dockerfile by its first instruction within the first 64 KiB and a file with a NUL byte is binary: a/Dockerfile (binary), b/Dockerfile (head_too_long)",
+        check_id: "repository.dockerfile",
+        path: null,
+      },
+    ],
+  );
 });

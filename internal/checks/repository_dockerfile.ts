@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import {
   Applicable,
   type Finding,
+  type Limitation,
   NotApplicable,
   StatusCompleted,
 } from "../resultset/types.ts";
@@ -13,7 +14,15 @@ import { Hadolint } from "../toolset/hadolint.ts";
 import { type Check, register } from "./check.ts";
 import type { Input, Result } from "./input.ts";
 import { hadolintFindings } from "./repo_findings.ts";
-import { dockerfileTargets } from "./repo_targets.ts";
+import { dockerfileHeadBytes } from "./dockerfile_head.ts";
+import {
+  type DockerfileRefusal,
+  dockerfileRefusals,
+  dockerfileTargets,
+} from "./repo_targets.ts";
+import { cutList } from "./cut_text.ts";
+import { shownPath } from "./shown_text.ts";
+import { dockerfileNotRecognized } from "../resultset/reason_codes.ts";
 import {
   projectImages,
   recordedCommand,
@@ -58,6 +67,33 @@ export const dockerfileCheck: Check = {
 
 register(dockerfileID, dockerfileCheck);
 
+/**
+ * dockerfileLimitation names the files with a Dockerfile name that the tool
+ * did not take for a Dockerfile because of the first-instruction rule's own
+ * limits (a NUL byte, or no instruction in the first 64 KiB), each with its
+ * cause, or returns nothing when there are none.
+ */
+export function dockerfileLimitation(
+  checkID: string,
+  refusals: readonly DockerfileRefusal[],
+): Limitation[] {
+  if (refusals.length === 0) {
+    return [];
+  }
+  const named = cutList(
+    refusals.map((r) => `${shownPath(r.path)} (${r.cause})`),
+    20,
+  ).join(", ");
+  return [
+    {
+      reason_code: dockerfileNotRecognized,
+      message: `${String(refusals.length)} file(s) with a Dockerfile name were not checked with hadolint, because the tool recognizes a Dockerfile by its first instruction within the first ${String(dockerfileHeadBytes >> 10)} KiB and a file with a NUL byte is binary: ${named}`,
+      check_id: checkID,
+      path: null,
+    },
+  ];
+}
+
 async function runDockerfile(
   signal: AbortSignal,
   input: Input,
@@ -100,6 +136,13 @@ async function runDockerfile(
       appendAll(findings, hadolintFindings(input, c.stdout));
     },
   );
+  const refused = dockerfileLimitation(
+    dockerfileID,
+    dockerfileRefusals(input.project),
+  );
+  if (refused.length > 0) {
+    res.limitations = [...(res.limitations ?? []), ...refused];
+  }
   if (ok) {
     res.status = StatusCompleted;
     outputs.apply(res);

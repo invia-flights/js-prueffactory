@@ -22,6 +22,7 @@ import { parseStructured } from "./artifacts_structured.ts";
 import { repoInput } from "./checks.testutil.ts";
 import { redoclyFindings } from "./repo_findings.ts";
 import { schemaHelperInput } from "./schema_compile.ts";
+import { Turns } from "./turns.ts";
 import {
   driftDiff,
   driftDiffArtifact,
@@ -112,12 +113,13 @@ test("structured files parse as in the Go build: verdict, rule, line, column and
   }
 });
 
-test("drift diffs match the Go build byte for byte", () => {
+test("drift diffs match the Go build byte for byte", async () => {
   for (const [i, c] of oracle.drift.entries()) {
-    const [diff, differs] = driftDiff(
+    const [diff, differs] = await driftDiff(
       c.rel,
       bytes(c.committed),
       bytes(c.generated),
+      new Turns(new AbortController().signal),
     );
     assert.equal(differs, c.differs, `case ${String(i)}: ${c.rel}`);
     assert.equal(

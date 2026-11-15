@@ -13,11 +13,14 @@ import type { Entry, Lock } from "./lockfile.ts";
  *   workspace member).
  * - "local": a local package, the project's own code: an entry whose key is
  *   not below a `node_modules` folder (`libs/shared-lib`, `packages/app`,
- *   `../shared`) or that a link entry points at, and that records nothing
- *   npm downloads: no `resolved` URL, git reference or tarball and no
- *   `integrity`. An entry that records a download is never local, wherever
- *   its key is and whatever points at it; it is a registry or a git or URL
- *   package, so no link can hide a download from a Check.
+ *   `../shared`) and that records nothing npm downloads: no `resolved` URL,
+ *   git reference or tarball and no `integrity`. This is the one rule of every
+ *   lockfile Check (spec 19, review fix A3). An entry below `node_modules` is
+ *   never local, even when a link points at it and it records no `resolved` and
+ *   no `integrity`: `npm ci` downloads it. An entry that records a download is
+ *   never local either, wherever its key is and whatever points at it; it is a
+ *   registry or a git or URL package, so no link can hide a download from a
+ *   Check.
  * - "git-or-url": a package that npm fetches from a git repository, a file or
  *   a URL outside the registry shape.
  *
@@ -35,20 +38,13 @@ const known = new WeakMap<Lock, ReadonlyMap<string, EntryClass>>();
  *
  * A key is read as the path it names: `node_modules/../evil` is the folder
  * `evil`, and `libs/../node_modules/a` is a package below `node_modules`. A
- * link points at the entry whose key is its `resolved` path; a link that
- * points at a key that is no entry makes no local package.
+ * link entry is "link" and makes nothing local: whether an entry is local
+ * depends on its own key and record alone.
  */
 export function classifyEntries(lock: Lock): ReadonlyMap<string, EntryClass> {
   const cached = known.get(lock);
   if (cached !== undefined) {
     return cached;
-  }
-  const targets = new Set<string>();
-  for (const e of lock.packages.values()) {
-    const target = linkTarget(e);
-    if (target !== null) {
-      targets.add(target);
-    }
   }
   const out = new Map<string, EntryClass>();
   for (const [key, e] of lock.packages) {
@@ -59,12 +55,11 @@ export function classifyEntries(lock: Lock): ReadonlyMap<string, EntryClass> {
       out.set(key, "link");
       continue;
     }
-    const path = normalizedPath(key);
-    const named = !belowNodeModules(path) || targets.has(path.join("/"));
-    // An entry that npm downloads is never local, whatever its key or the
-    // links that point at it: a lockfile must not hide a download from the
-    // Checks by putting a link in front of it.
-    if (named && !downloads(e)) {
+    // Local is a folder of the project that records no download. What sits
+    // below node_modules is installed by npm ci, whatever links point at it
+    // and whatever the entry records: a lockfile must not hide a download
+    // from the Checks by putting a link in front of it.
+    if (isProjectFolder(key) && !downloads(e)) {
       out.set(key, "local");
     } else {
       out.set(
@@ -78,17 +73,25 @@ export function classifyEntries(lock: Lock): ReadonlyMap<string, EntryClass> {
 }
 
 /**
- * localFolders is the keys of the local packages that are folders of the
- * project: class "local" and a key that is not below a `node_modules` folder.
- * An entry below `node_modules` is never in it, even when a link points at it
- * and it records no `resolved` and no `integrity`: a Check that leaves
- * entries out of what it examines uses this set, so a lockfile cannot hide a
- * package that is installed under `node_modules` by making it look local.
+ * isProjectFolder says whether a lockfile key names a folder of the project:
+ * a key that is not below a `node_modules` folder, read as the path it names
+ * (`node_modules/../evil` is the folder `evil`).
+ */
+function isProjectFolder(key: string): boolean {
+  return !belowNodeModules(normalizedPath(key));
+}
+
+/**
+ * localFolders is the keys of the local packages: the entries of class
+ * "local", which by the rule of classifyEntries are all folders of the
+ * project. A Check that leaves entries out of what it examines uses this
+ * set, so a lockfile cannot hide a package that is installed under
+ * `node_modules` by making it look local.
  */
 export function localFolders(lock: Lock): Set<string> {
   const out = new Set<string>();
   for (const [key, class_] of classifyEntries(lock)) {
-    if (class_ === "local" && !belowNodeModules(normalizedPath(key))) {
+    if (class_ === "local") {
       out.add(key);
     }
   }

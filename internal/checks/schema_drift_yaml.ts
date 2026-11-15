@@ -7,10 +7,14 @@
 // and a changed tag are.
 //
 // The walk uses its own stack, so the depth of the file cannot overflow the
-// call stack. An alias counts as the node it names, so a file of aliases can
-// ask for far more nodes than it has: the walk stops after driftMaxYAMLNodes
-// nodes and answers undefined, and the caller then compares the two files as
-// text and says so in the Finding (the cap has its row in the README).
+// call stack, and it gives the event loop a turn every few hundred nodes. An
+// alias counts as the node it names, so a file of aliases can ask for far more
+// nodes than it has, and an alias of a large scalar for far more text: the
+// walk stops after driftMaxYAMLNodes nodes or driftMaxYAMLBytes of JSON text
+// and answers which cap it met. The caller then compares the two files as text
+// and says so in the Finding and in the Limitation `yaml_compared_as_text`
+// (both caps have their rows in the README).
+import type { Turns } from "./turns.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { GoUint64 } from "../yamlv3/decode.ts";
 import {
@@ -42,21 +46,45 @@ import {
  */
 export const driftMaxYAMLNodes = 1_000_000;
 
+/**
+ * driftMaxYAMLBytes is the most JSON text, aliases expanded, that one YAML file
+ * is written as. A file that needs more is compared as text.
+ */
+export const driftMaxYAMLBytes = 16 << 20;
+
+/** nodesPerTurn is how many nodes the walk visits between two looks at the clock. */
+const nodesPerTurn = 256;
+
+/** YAMLCut names the cap a file met: its nodes or the bytes of its values. */
+export type YAMLCut = "nodes" | "bytes";
+
+/**
+ * YAMLValues is the answer of yamlAsJSON: the JSON text, or the cap that the
+ * file met (it is then compared as text), or undefined for a file that cannot
+ * be read as values for another reason.
+ */
+export type YAMLValues = { json: Uint8Array } | { cut: YAMLCut } | undefined;
+
 /** A work item is a literal piece of the JSON text or a node still to write. */
 type Work = string | Node;
 
 /**
  * yamlAsJSON writes the documents of a YAML file as one JSON value: the
  * document itself for a single document, a list of them for several, null for
- * none. It returns undefined where the file cannot be read as values: more
- * than driftMaxYAMLNodes nodes, a key that is not a scalar, or JSON text that
- * is not valid.
+ * none. It answers the cap that the file met (more than driftMaxYAMLNodes
+ * nodes, or more than driftMaxYAMLBytes of text) and undefined where the file
+ * cannot be read as values for another reason: a key that is not a scalar.
+ * The turns end the walk with the error of the Run's signal.
  */
-export function yamlAsJSON(
+export async function yamlAsJSON(
   docs: readonly Node[],
-  maxNodes: number = driftMaxYAMLNodes,
-): Uint8Array | undefined {
+  turns: Turns,
+  caps: { maxNodes?: number; maxBytes?: number } = {},
+): Promise<YAMLValues> {
+  const maxNodes = caps.maxNodes ?? driftMaxYAMLNodes;
+  const maxBytes = caps.maxBytes ?? driftMaxYAMLBytes;
   const parts: string[] = [];
+  let bytes = 0;
   const work: Work[] = [];
   let visits = 0;
   const only = docs.length === 1 ? docs[0] : undefined;
@@ -75,17 +103,27 @@ export function yamlAsJSON(
   for (let item = work.pop(); item !== undefined; item = work.pop()) {
     if (typeof item === "string") {
       parts.push(item);
+      bytes += item.length;
       continue;
     }
     if (++visits > maxNodes) {
-      return undefined;
+      return { cut: "nodes" };
+    }
+    if (visits % nodesPerTurn === 0) {
+      await turns.next();
+    }
+    if (bytes > maxBytes) {
+      return { cut: "bytes" };
     }
     let node = item;
     // An alias is the node it names; a chain of aliases ends at a node that
     // is none (the parser accepts an alias of an alias only through one).
     while (node.kind === AliasNode) {
-      if (node.alias === null || ++visits > maxNodes) {
+      if (node.alias === null) {
         return undefined;
+      }
+      if (++visits > maxNodes) {
+        return { cut: "nodes" };
       }
       node = node.alias;
     }
@@ -98,13 +136,18 @@ export function yamlAsJSON(
     // brace goes on the stack first, so that it is written after the node.
     const wrap = explicitTag(node);
     if (wrap !== "") {
-      parts.push("{" + quoteJSONString(wrap, false) + ":");
+      const open = "{" + quoteJSONString(wrap, false) + ":";
+      parts.push(open);
+      bytes += open.length;
       work.push("}");
     }
     switch (node.kind) {
-      case ScalarNode:
-        parts.push(scalarJSON(node));
+      case ScalarNode: {
+        const written = scalarJSON(node);
+        parts.push(written);
+        bytes += written.length;
         break;
+      }
       case SequenceNode: {
         const items: Work[] = ["["];
         node.content.forEach((c, i) => {
@@ -138,7 +181,10 @@ export function yamlAsJSON(
         return undefined;
     }
   }
-  return Buffer.from(parts.join(""), "utf8");
+  if (bytes > maxBytes) {
+    return { cut: "bytes" };
+  }
+  return { json: Buffer.from(parts.join(""), "utf8") };
 }
 
 /**

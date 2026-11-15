@@ -20,6 +20,13 @@ export const serviceEnvironmentInvalid = "service_environment_invalid";
 export const possibleInitService = "possible_init_service";
 
 /**
+ * composeFileUnreadable is the code of the Limitation for a compose file of
+ * the project root that was not read, so that the Services it declares are
+ * missing from the Run.
+ */
+export const composeFileUnreadable = "compose_file_unreadable";
+
+/**
  * composeFilesNotUsed is the code of the Limitation that names a compose-named
  * file of the project root that contributed nothing: the base file decides,
  * its override file layers over it, and every other compose file only adds the
@@ -57,6 +64,21 @@ export const coverageNotWritten = "coverage_not_written";
  */
 export const findingsCut = "findings_cut";
 
+/**
+ * yamlComparedAsText is the code of the Limitation of `schema.drift` that
+ * names changed YAML files it compared as text, because their values were too
+ * large to compare as parsed values once the aliases are expanded.
+ */
+export const yamlComparedAsText = "yaml_compared_as_text";
+
+/**
+ * dockerfileNotRecognized is the code of the Limitation of
+ * `repository.dockerfile` that names files with a Dockerfile name that the tool
+ * did not take for a Dockerfile: they hold a NUL byte, or have no instruction
+ * in their first 64 KiB.
+ */
+export const dockerfileNotRecognized = "dockerfile_not_recognized";
+
 /** reasonCodes lists every reason code of an execution, in alphabetical order. */
 export const reasonCodes = [
   "advisory_database_unavailable",
@@ -66,6 +88,7 @@ export const reasonCodes = [
   "cancelled",
   "chart_dependencies_not_vendored",
   "check_could_not_run_on_some_files",
+  composeFileUnreadable,
   composeFilesNotUsed,
   composeKeysNotFollowed,
   "container_output_lost",
@@ -75,6 +98,7 @@ export const reasonCodes = [
   "dependency_download_failed",
   "docker_error",
   "docker_setup_failed",
+  dockerfileNotRecognized,
   "eslint_failed",
   "eslint_legacy_mode_not_decided",
   "files_not_checked",
@@ -153,6 +177,7 @@ export const reasonCodes = [
   "tsc_failed",
   "type_coverage_failed",
   "workspaces_unsupported",
+  yamlComparedAsText,
   "yarn_not_supported",
 ] as const;
 

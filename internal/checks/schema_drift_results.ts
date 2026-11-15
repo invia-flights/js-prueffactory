@@ -34,14 +34,23 @@ import { cutList } from "./cut_text.ts";
 import { unifiedDiff } from "./schema_drift_diff.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { maxProjectFileBytes } from "./readcap.ts";
-import { yamlAsJSON } from "./schema_drift_yaml.ts";
+import {
+  driftMaxYAMLBytes,
+  driftMaxYAMLNodes,
+  yamlAsJSON,
+  type YAMLCut,
+} from "./schema_drift_yaml.ts";
+import type { Turns } from "./turns.ts";
 import {
   readStructuredBytes,
   strictJSON,
   structuredText,
 } from "./structured_file.ts";
 import { structuredKindOf } from "./structured_parse.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  type ReasonCode,
+  yamlComparedAsText,
+} from "../resultset/reason_codes.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { ruleDriftChanged } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -131,14 +140,17 @@ export interface DriftFailure {
  * the Check's Result. scripts are all the generator scripts that ran, in
  * order; unfinished are those that were stopped at their time limit.
  */
-export function driftResult(
+export async function driftResult(
+  turns: Turns,
   input: Input,
   scripts: readonly GeneratorScript[],
   failures: readonly DriftFailure[],
   out: DriftCompareOutput,
   unfinished: readonly GeneratorScript[] = [],
-): Result {
+): Promise<Result> {
   const findings: Finding[] = [];
+  /** textCut holds the YAML files that differ as text because values were too large to compare. */
+  const textCut: string[] = [];
   const artifacts: Artifact[] = [];
   const limitations: Limitation[] = [];
   const res: Result = { status: StatusCompleted };
@@ -153,6 +165,7 @@ export function driftResult(
   let nChanged = 0;
   const used = new Set<string>();
   for (const f of changed) {
+    await turns.next();
     if (!validDriftPath(f.path)) {
       continue;
     }
@@ -171,10 +184,11 @@ export function driftResult(
       }
       continue;
     }
-    const [diff, differs, compared] = driftDiff(
+    const [diff, differs, compared, valuesCut] = await driftDiff(
       f.path,
       committed,
       generatedBytes,
+      turns,
     );
     if (!differs) {
       continue;
@@ -182,6 +196,9 @@ export function driftResult(
     if (++nChanged > driftMaxFindings) {
       cut++;
       continue;
+    }
+    if (valuesCut !== null) {
+      textCut.push(f.path);
     }
     const artifact = driftDiffArtifact(
       input.redactor,
@@ -270,6 +287,14 @@ export function driftResult(
       res.reason += ". Also: " + later.join(". Also: ");
     }
   }
+  if (textCut.length > 0) {
+    limitations.push({
+      reason_code: yamlComparedAsText,
+      check_id: schemaDriftID,
+      path: null,
+      message: `${String(textCut.length)} changed YAML file(s) were compared as text, not as parsed values, because their values are too large once the aliases are expanded (more than ${String(driftMaxYAMLNodes)} nodes or ${String(driftMaxYAMLBytes >> 20)} MiB of text), so a difference that is only one of formatting or key order may be reported as drift: ${cutList(textCut.map(shownPath), 20).join(", ")}`,
+    });
+  }
   if (cut > 0) {
     limitations.push({
       reason_code: reasonDriftCut,
@@ -352,22 +377,28 @@ export type Compared = "values" | "text" | "bytes";
  * or add a line. Every other file is compared as text with CRLF and LF alike,
  * and the diff shows the lines without their carriage returns; a file with a
  * NUL byte is compared byte for byte. It returns the unified diff as a byte
- * string, whether the files differ, and how they were compared.
+ * string, whether the files differ, how they were compared and, for a YAML
+ * file compared as text because its values met a cap, which cap (else null).
+ * The turns end the comparison with the error of the Run's signal.
  */
-export function driftDiff(
+export async function driftDiff(
   rel: string,
   committed: Uint8Array,
   generated: Uint8Array,
-): [diff: string, differs: boolean, compared: Compared] {
+  turns: Turns,
+): Promise<
+  [diff: string, differs: boolean, compared: Compared, cut: YAMLCut | null]
+> {
   const header = utf8ByteString(cleanForHeader(rel));
   const oldName = "a/" + header;
   const newName = "b/" + header;
-  const a = parseValue(rel, committed);
-  if (a !== undefined) {
-    const b = parseValue(rel, generated);
-    if (b !== undefined) {
+  let cut: YAMLCut | null = null;
+  const a = await parseValue(rel, committed, turns);
+  if (a !== undefined && "value" in a) {
+    const b = await parseValue(rel, generated, turns);
+    if (b !== undefined && "value" in b) {
       if (jsonValuesEqual(a.value, b.value)) {
-        return ["", false, "values"];
+        return ["", false, "values", null];
       }
       return [
         unifiedDiff(
@@ -378,21 +409,30 @@ export function driftDiff(
         ),
         true,
         "values",
+        null,
       ];
     }
+    cut = b !== undefined ? b.cut : null;
+  } else if (a !== undefined) {
+    cut = a.cut;
   }
   if (committed.includes(0) || generated.includes(0)) {
     if (Buffer.from(committed).equals(generated)) {
-      return ["", false, "bytes"];
+      return ["", false, "bytes", cut];
     }
-    return [`Binary files ${oldName} and ${newName} differ\n`, true, "bytes"];
+    return [
+      `Binary files ${oldName} and ${newName} differ\n`,
+      true,
+      "bytes",
+      cut,
+    ];
   }
   const before = lineFeedsOnly(committed);
   const after = lineFeedsOnly(generated);
   if (before === after) {
-    return ["", false, "text"];
+    return ["", false, "text", cut];
   }
-  return [unifiedDiff(oldName, newName, before, after), true, "text"];
+  return [unifiedDiff(oldName, newName, before, after), true, "text", cut];
 }
 
 /** lineFeedsOnly is a text as a byte string with CRLF line endings written as LF. */
@@ -406,18 +446,22 @@ function lineFeedsOnly(data: Uint8Array): string {
  * YAML, parses and fits the read of values. It returns undefined for every
  * other file, whatever its text.
  */
-function parseValue(
+async function parseValue(
   rel: string,
   data: Uint8Array,
-): { value: JSONValue } | undefined {
+  turns: Turns,
+): Promise<{ value: JSONValue } | { cut: YAMLCut } | undefined> {
   const kind = structuredKindOf(rel);
   if (kind === "yaml") {
     const text = structuredText(rel, data);
     if (text.kind !== "yaml" || text.yaml === null) {
       return undefined;
     }
-    const json = yamlAsJSON(text.yaml.docs);
-    return json === undefined ? undefined : parseJSONValue(json);
+    const got = await yamlAsJSON(text.yaml.docs, turns);
+    if (got === undefined || "cut" in got) {
+      return got;
+    }
+    return parseJSONValue(got.json);
   }
   // Only a file that is named like JSON is compared as values; JSON text
   // under another name is text.

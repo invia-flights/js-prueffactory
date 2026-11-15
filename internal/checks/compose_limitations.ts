@@ -7,15 +7,13 @@ import type { Project } from "../discovery/discovery.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { quote } from "../resultset/quote.ts";
 import {
+  composeFileUnreadable,
   composeFilesNotUsed,
   composeKeysNotFollowed,
 } from "../resultset/reason_codes.ts";
 import { redactedQuotedTitle, redactedShorten } from "./cut_redacted.ts";
 import { shownPath } from "./shown_text.ts";
 import { shownService } from "./service_not_started.ts";
-
-/** composeFileUnreadable is the code of the Limitation for a compose file that was not read. */
-export const composeFileUnreadable = "compose_file_unreadable";
 
 /** ComposeLimitation is a Limitation of Discovery about the compose files. */
 export interface ComposeLimitation {
@@ -85,6 +83,9 @@ function effect(key: ComposeKey): string {
 
 const notValid = "it is not valid YAML of the compose format: ";
 
+/** composeParserTextBytes is the most of the YAML parser's own words (they quote the file) that a Limitation shows. */
+const composeParserTextBytes = 200;
+
 /**
  * composeProblemText is why a compose file was not read, for a Limitation. A
  * file that does not fit the compose format shows its first messages, each
@@ -104,6 +105,12 @@ function composeProblemText(
   }
   return p.reason.startsWith(notValid)
     ? notValid +
-        quote(redactedShorten(redactor, p.reason.slice(notValid.length), 200))
+        quote(
+          redactedShorten(
+            redactor,
+            p.reason.slice(notValid.length),
+            composeParserTextBytes,
+          ),
+        )
     : p.reason;
 }

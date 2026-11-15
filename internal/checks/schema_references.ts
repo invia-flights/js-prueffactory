@@ -36,7 +36,11 @@ export const maxReferencedFiles = 200;
  */
 export const maxReferencedTotalBytes = 32 << 20;
 
-/** maxUnloadedNamed is how many files a target names to the helper as not loaded. */
+/**
+ * maxUnloadedNamed is how many files a target names to the helper as not
+ * loaded. A target with more is capped (TargetReferences.capped), which the
+ * Limitation names with the cause too_many_references.
+ */
 const maxUnloadedNamed = 1000;
 
 /** TargetReferences is what one target reaches. */
@@ -63,10 +67,16 @@ export interface ReferenceSet {
   targets: Map<string, TargetReferences>;
 }
 
-/** ReferenceCaps are the two caps; a test passes smaller ones. */
+/**
+ * ReferenceCaps are the caps; a test passes smaller ones. unloaded is how many
+ * files a target names to the helper as not loaded; a target with more is
+ * capped, so that the Limitation says that it reaches more than the helper
+ * is told of.
+ */
 export interface ReferenceCaps {
   files: number;
   bytes: number;
+  unloaded?: number;
 }
 
 /** Doc is a file that was read for its references. */
@@ -288,8 +298,10 @@ export async function schemaReferences(
           continue;
         }
         const leave = (): void => {
-          if (mine.unloaded.length < maxUnloadedNamed) {
+          if (mine.unloaded.length < (caps.unloaded ?? maxUnloadedNamed)) {
             mine.unloaded.push(path);
+          } else {
+            mine.capped = true;
           }
         };
         if (size > maxSchemaBytes) {

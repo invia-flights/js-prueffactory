@@ -217,6 +217,9 @@ export async function scanKustomize(p: Project, turns: Turns): Promise<void> {
   found.set(p, c.result());
 }
 
+/** maxPatchesNamed is how many patches and components the Limitation names; the message counts the rest. */
+export const maxPatchesNamed = 20;
+
 /**
  * kustomizePatchesLimitation names the patches and components that were left
  * out, at most 20 of them, or returns nothing when there are none.
@@ -231,7 +234,7 @@ export function kustomizePatchesLimitation(
   return [
     {
       reason_code: reasonKustomizePatches,
-      message: `${String(patches.length)} files that a kustomization file names as patches or components were not validated, because a patch is a partial resource and Kustomize completes it: ${cutList(patches.map(shownPath), 20).join(", ")}`,
+      message: `${String(patches.length)} files that a kustomization file names as patches or components were not validated, because a patch is a partial resource and Kustomize completes it: ${cutList(patches.map(shownPath), maxPatchesNamed).join(", ")}`,
       check_id: checkID,
       path: null,
     },

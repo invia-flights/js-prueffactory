@@ -41,8 +41,14 @@ function shortens(name: string): boolean {
 // Exported functions of these modules shorten no text: cutList shortens a
 // list of names, which holds no tool output, and outputCut says whether a
 // container's output was cut by the driver, readStructuredBytes reads a file
-// and returns all its bytes or says why it did not.
-const exempt = new Set(["cutList", "outputCut", "readStructuredBytes"]);
+// and returns all its bytes or says why it did not, dockerfileHead reads the
+// first bytes of a file and returns a word for what its first instruction is.
+const exempt = new Set([
+  "cutList",
+  "outputCut",
+  "readStructuredBytes",
+  "dockerfileHead",
+]);
 
 function sources(): { path: string; text: string }[] {
   const out: { path: string; text: string }[] = [];

@@ -120,7 +120,13 @@ export function engineNodeVersion(c: Context): string {
 export function interpretDepsEngines(input: Input, run: ESLintRun): Result {
   const [res] = eslintHitsResult(input, run, depsEnginesID, () => "warning");
   const coverage = run.output.node_coverage;
-  if (coverage !== null) {
+  // The two versions are the helper's words: only a version of numbers and
+  // dots goes into the message, and a missing one builds no Limitation.
+  if (
+    coverage !== null &&
+    plainVersion.test(coverage.builtins) &&
+    plainVersion.test(coverage.syntax)
+  ) {
     const nodeVersion = engineNodeVersion(input.context);
     if (
       newerVersion(nodeVersion, coverage.builtins) ||
@@ -139,6 +145,9 @@ export function interpretDepsEngines(input: Input, run: ESLintRun): Result {
   return res;
 }
 
+/** plainVersion is a version of one to three numbers with dots ("24", "22.11", "24.22.1"). */
+const plainVersion = /^[0-9]{1,9}(?:\.[0-9]{1,9}){0,2}$/;
+
 /** majorOf is the major of a version that is made of numbers only. */
 function majorOf(version: string): string {
   return version.split(".")[0] ?? version;
@@ -147,12 +156,11 @@ function majorOf(version: string): string {
 /**
  * newerVersion says whether version is newer than known. Both are numbers
  * with dots ("24.22.1", "22.11", "22"); a part that is missing counts as 0.
- * A known version that is empty (the plugin's data named none) is older than
- * every version.
+ * Both match plainVersion.
  */
 function newerVersion(version: string, known: string): boolean {
   const a = version.split(".").map((p) => BigInt(p));
-  const b = known === "" ? [] : known.split(".").map((p) => BigInt(p));
+  const b = known.split(".").map((p) => BigInt(p));
   for (let i = 0; i < 3; i++) {
     const x = a[i] ?? 0n;
     const y = b[i] ?? 0n;

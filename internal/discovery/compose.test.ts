@@ -650,6 +650,23 @@ test("an environment entry nested 33 levels reports a variable the tool could no
   ]);
 });
 
+test("the file of a key that is not followed is the first of the base file, its override file and the additive files that uses one, not the smallest name", () => {
+  // The override file sorts before the base file by name, and the additive
+  // file sorts before both; the base file comes first in the order of the Run.
+  const p = project({
+    "docker-compose.yml":
+      "services:\n  db:\n    image: postgres:16\n    profiles: [dev]\n",
+    "docker-compose.override.yml": "services:\n  db:\n    env_file: .env.db\n",
+  });
+  assert.deepEqual(p.composeKeysNotFollowed, [
+    {
+      path: "docker-compose.yml",
+      service: "db",
+      keys: ["env_file", "profiles"],
+    },
+  ]);
+});
+
 test("a compose file that cannot be read is noted without the path of the host", (t) => {
   if (process.getuid?.() === 0) {
     t.skip("a user that may read every file");

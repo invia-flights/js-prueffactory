@@ -152,6 +152,61 @@ test("an error in the base file is reported once, not again by every set that ha
   assert.equal(found[0]?.locations[0]?.path, "compose.yaml");
 });
 
+const unset = (name: string): string =>
+  `time="2026-10-27T11:03:13Z" level=warning msg="The \\"${name}\\" variable is not set. Defaulting to a blank string."\n`;
+
+test("a missing variable that only an additive file uses is reported in that file", async (t) => {
+  const r = await run(
+    t,
+    {
+      "compose.yaml": services,
+      "compose.ci.yaml": "services:\n  web:\n    image: nginx:${TAG}\n",
+    },
+    [{ name: "compose-2", code: 0, stderr: unset("TAG") }],
+  );
+
+  const found = r.report.findings.filter((f) => f.check_id === id);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0]?.rule_id, "compose.variable-missing");
+  assert.equal(found[0].locations[0]?.path, "compose.ci.yaml");
+});
+
+test("a missing variable that the base file uses is reported in the base file", async (t) => {
+  const r = await run(
+    t,
+    {
+      "compose.yaml": "services:\n  web:\n    image: nginx:${TAG}\n",
+      "compose.ci.yaml": "services:\n  db:\n    image: redis:${TAG}\n",
+    },
+    [{ name: "compose-2", code: 0, stderr: unset("TAG") }],
+  );
+
+  const found = r.report.findings.filter((f) => f.check_id === id);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0]?.locations[0]?.path, "compose.yaml");
+});
+
+test("the same missing variable in two additive files is reported once in each", async (t) => {
+  const r = await run(
+    t,
+    {
+      "compose.yaml": services,
+      "compose.ci.yaml": "services:\n  db:\n    image: redis:${TAG}\n",
+      "compose.dev.yaml": "services:\n  db:\n    image: redis:${TAG}\n",
+    },
+    [
+      { name: "compose-2", code: 0, stderr: unset("TAG") },
+      { name: "compose-3", code: 0, stderr: unset("TAG") },
+    ],
+  );
+
+  const found = r.report.findings.filter((f) => f.check_id === id);
+  assert.deepEqual(
+    found.map((f) => f.locations[0]?.path),
+    ["compose.ci.yaml", "compose.dev.yaml"],
+  );
+});
+
 test("a real error in an additive file is reported in that file", async (t) => {
   const r = await run(
     t,

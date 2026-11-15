@@ -290,6 +290,19 @@ const cases: Case[] = [
     incomplete: 1,
   },
   {
+    // npm ci downloads what sits below node_modules; a link in front of it,
+    // and a lockfile entry that records no hash, do not make it the project's.
+    name: "an entry below node_modules that a link points at and that records no download is still downloaded code",
+    manifest: { dependencies: { a: "file:node_modules/b" } },
+    packages: {
+      "node_modules/b": { version: "1.0.0", license: "MIT" },
+      "node_modules/a": { resolved: "node_modules/b", link: true },
+    },
+    integrity: [["integrity-missing", "b"]],
+    licenses: { "license:MIT": 1 },
+    incomplete: 1,
+  },
+  {
     name: "a link that points at a link, or at itself, makes no loop",
     manifest: { dependencies: { a: "file:b" } },
     packages: {

@@ -95,13 +95,13 @@ const cases: {
     },
   },
   {
-    name: "the target of a link below node_modules is a local package too",
+    name: "the target of a link below node_modules is no local package: npm ci installs it",
     packages: {
       "": {},
       "node_modules/store/a": { version: "1.0.0" },
       "node_modules/a": { resolved: "node_modules/store/a", link: true },
     },
-    want: { "node_modules/store/a": "local", "node_modules/a": "link" },
+    want: { "node_modules/store/a": "registry", "node_modules/a": "link" },
   },
   {
     name: "a link target written with ./ and a trailing slash still matches",

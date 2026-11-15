@@ -59,8 +59,8 @@ function isTrusted(trusted: ReadonlySet<string>, host: string): boolean {
  * 3 and warns about what weakens npm's guarantee that a locked version is the
  * same code on every install. It is native: it reads the host-side Snapshot
  * copy and starts no container. Entries with `inBundle` (shipped inside
- * another package) and local packages (the folders that a link points at,
- * and every entry that is not below a `node_modules` folder: the project's own
+ * another package) and local packages (the folders of the project that record no download,
+ * that is, every entry that is not below a `node_modules` folder: the project's own
  * code, nothing was downloaded) and the links themselves are skipped. A link
  * to a local package that package.json declares with `file:` gives the
  * `dependency-file` Finding at the dependency's line of package.json.
