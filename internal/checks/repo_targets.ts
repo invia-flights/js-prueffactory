@@ -115,6 +115,34 @@ export function dockerfileTargets(p: Project): string[] {
   return out;
 }
 
+/** DockerfileRefusal is a file with a Dockerfile name that the tool did not take for one, for a reason it names. */
+export interface DockerfileRefusal {
+  path: string;
+  cause: "binary" | "head_too_long";
+}
+
+/**
+ * dockerfileRefusals returns the files with a Dockerfile name that are no
+ * target because they hold a NUL byte ("binary") or have no instruction in
+ * their first dockerfileHeadBytes ("head_too_long"), in path order. A file
+ * whose first instruction is another one, and a file that cannot be read, are
+ * not named: they are no Dockerfile by the rule.
+ */
+export function dockerfileRefusals(p: Project): DockerfileRefusal[] {
+  const index = targetIndex(p);
+  const out: DockerfileRefusal[] = [];
+  for (const f of candidates(p)) {
+    if (!dockerfileName(base(f.path))) {
+      continue;
+    }
+    const head = index.dockerfileHead(f.path);
+    if (head === "binary" || head === "head_too_long") {
+      out.push({ path: f.path, cause: head });
+    }
+  }
+  return out;
+}
+
 /** ShellTarget is a shell script and the dialect ShellCheck reads it as. */
 export interface ShellTarget {
   path: string;

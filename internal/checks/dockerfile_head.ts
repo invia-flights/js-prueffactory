@@ -13,17 +13,41 @@ import { readGuarded } from "./readcap.ts";
 export const dockerfileHeadBytes = 64 << 10;
 
 /**
+ * DockerfileHead is what the head of a file with a Dockerfile name says: its
+ * first instruction is FROM ("from"), it is another one or the file cannot be
+ * read ("other"), the file holds a NUL byte ("binary"), or it has no
+ * instruction in its first dockerfileHeadBytes ("head_too_long"). The last two
+ * are refusals that repository.dockerfile names in a Limitation.
+ */
+export type DockerfileHead = "from" | "other" | "binary" | "head_too_long";
+
+/**
+ * dockerfileHead reads the head of the file at rel under root and says what it
+ * says. A file that cannot be read is "other".
+ */
+export function dockerfileHead(root: string, rel: string): DockerfileHead {
+  const read = readGuarded(root, rel, {
+    limit: dockerfileHeadBytes,
+    over: "truncate",
+  });
+  if (read.kind !== "ok") {
+    return "other";
+  }
+  const first = firstInstruction(read.data);
+  if (first === "none") {
+    return read.data.length >= dockerfileHeadBytes ? "head_too_long" : "other";
+  }
+  return first;
+}
+
+/**
  * startsWithFrom says whether the file at rel under root has FROM as its first
  * instruction. A file that cannot be read, a file that holds a NUL byte (a
  * binary file) and a file without any instruction in its first
  * dockerfileHeadBytes say no.
  */
 export function startsWithFrom(root: string, rel: string): boolean {
-  const read = readGuarded(root, rel, {
-    limit: dockerfileHeadBytes,
-    over: "truncate",
-  });
-  return read.kind === "ok" && firstInstructionIsFrom(read.data);
+  return dockerfileHead(root, rel) === "from";
 }
 
 /** escapeDirective is the parser directive that changes the line continuation character. */
@@ -34,8 +58,15 @@ const directive = /^#[ \t]*[a-z]+[ \t]*=/i;
 
 /** firstInstructionIsFrom is the rule of startsWithFrom on the bytes read. */
 export function firstInstructionIsFrom(data: Uint8Array): boolean {
+  return firstInstruction(data) === "from";
+}
+
+/** firstInstruction says what the first instruction of the bytes is: FROM, another one, none, or the bytes are binary. */
+function firstInstruction(
+  data: Uint8Array,
+): "from" | "other" | "none" | "binary" {
   if (data.includes(0)) {
-    return false;
+    return "binary";
   }
   let text = Buffer.from(
     data.buffer,
@@ -79,10 +110,10 @@ export function firstInstructionIsFrom(data: Uint8Array): boolean {
         continued = line.endsWith(escape);
         break;
       case "FROM":
-        return true;
+        return "from";
       default:
-        return false;
+        return "other";
     }
   }
-  return false;
+  return "none";
 }

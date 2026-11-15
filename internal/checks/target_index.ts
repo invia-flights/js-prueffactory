@@ -52,7 +52,7 @@ import {
   type StructuredText,
   type TextKind,
 } from "./structured_file.ts";
-import { startsWithFrom } from "./dockerfile_head.ts";
+import { type DockerfileHead, dockerfileHead } from "./dockerfile_head.ts";
 import {
   draftOf,
   type Keyword,
@@ -188,7 +188,7 @@ export class TargetIndex {
   readonly #files = new Map<string, FileFacts>();
   readonly #heavy = new Map<string, Heavy>();
   readonly #interpreters = new Map<string, string>();
-  readonly #dockerfiles = new Map<string, boolean>();
+  readonly #dockerfiles = new Map<string, DockerfileHead>();
   readonly #budget: number;
   #retained = 0;
 
@@ -249,12 +249,20 @@ export class TargetIndex {
    * startsWithFrom), reading the first bytes of the file at the first call.
    */
   isDockerfile(rel: string): boolean {
-    let is = this.#dockerfiles.get(rel);
-    if (is === undefined) {
-      is = startsWithFrom(this.root, rel);
-      this.#dockerfiles.set(rel, is);
+    return this.dockerfileHead(rel) === "from";
+  }
+
+  /**
+   * dockerfileHead says what the head of a file with a Dockerfile name says
+   * (see dockerfileHead), reading it at the first call.
+   */
+  dockerfileHead(rel: string): DockerfileHead {
+    let head = this.#dockerfiles.get(rel);
+    if (head === undefined) {
+      head = dockerfileHead(this.root, rel);
+      this.#dockerfiles.set(rel, head);
     }
-    return is;
+    return head;
   }
 
   /** manifestDocs returns the documents of a file whose facts say manifest. */

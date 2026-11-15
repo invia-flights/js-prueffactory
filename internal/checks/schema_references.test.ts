@@ -9,6 +9,7 @@ import { test, type TestContext } from "node:test";
 import { discover } from "../discovery/discovery.ts";
 import { writeTree } from "./checks.testutil.ts";
 import { schemaTargets } from "./schema_compile.ts";
+import { maxSchemaBytes } from "./schema_drafts.ts";
 import {
   type ReferenceCaps,
   resolveRef,
@@ -89,6 +90,38 @@ test("a target whose references pass the cap of files names the rest as not load
     unloaded: ["3.json"],
     capped: true,
   });
+});
+
+test("a target with more too large files than the Check names to the helper is capped, so the Limitation says so", async (t) => {
+  const big = "{" + " ".repeat(maxSchemaBytes + 1) + "}";
+  const refs = await reach(
+    t,
+    {
+      "a.schema.json": `{${draft07},"properties":{"a":{"$ref":"1.json"},"b":{"$ref":"2.json"},"c":{"$ref":"3.json"}}}`,
+      "1.json": big,
+      "2.json": big,
+      "3.json": big,
+    },
+    { files: 200, bytes: 1 << 20, unloaded: 2 },
+  );
+  const mine = refs.targets.get("a.schema.json");
+  assert.deepEqual(mine?.tooLarge, ["1.json", "2.json", "3.json"]);
+  assert.deepEqual(mine.unloaded, ["1.json", "2.json"]);
+  assert.equal(mine.capped, true);
+});
+
+test("a target with as many too large files as the Check names is not capped", async (t) => {
+  const big = "{" + " ".repeat(maxSchemaBytes + 1) + "}";
+  const refs = await reach(
+    t,
+    {
+      "a.schema.json": `{${draft07},"properties":{"a":{"$ref":"1.json"},"b":{"$ref":"2.json"}}}`,
+      "1.json": big,
+      "2.json": big,
+    },
+    { files: 200, bytes: 1 << 20, unloaded: 2 },
+  );
+  assert.equal(refs.targets.get("a.schema.json")?.capped, false);
 });
 
 test("files of all targets together stay within the cap of bytes", async (t) => {

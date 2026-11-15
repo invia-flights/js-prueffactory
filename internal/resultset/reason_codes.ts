@@ -64,6 +64,14 @@ export const findingsCut = "findings_cut";
  */
 export const yamlComparedAsText = "yaml_compared_as_text";
 
+/**
+ * dockerfileNotRecognized is the code of the Limitation of
+ * `repository.dockerfile` that names files with a Dockerfile name that the tool
+ * did not take for a Dockerfile: they hold a NUL byte, or have no instruction
+ * in their first 64 KiB.
+ */
+export const dockerfileNotRecognized = "dockerfile_not_recognized";
+
 /** reasonCodes lists every reason code of an execution, in alphabetical order. */
 export const reasonCodes = [
   "advisory_database_unavailable",
@@ -82,6 +90,7 @@ export const reasonCodes = [
   "dependency_download_failed",
   "docker_error",
   "docker_setup_failed",
+  dockerfileNotRecognized,
   "eslint_failed",
   "eslint_legacy_mode_not_decided",
   "files_not_checked",
