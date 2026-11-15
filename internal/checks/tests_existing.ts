@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import type {
   Context,
   Package,
+  Project,
   Suite,
   Unsupported,
 } from "../discovery/discovery.ts";
@@ -127,6 +128,8 @@ export const testsExisting: Check = {
     return testRunApplicability(c.package);
   },
 
+  unsupported: testsUnsupported,
+
   /**
    * prerequisites: the dependencies have to be installed first. A package
    * whose tests cannot run has nothing to install for.
@@ -172,9 +175,8 @@ export const mochaVersionUnknown =
  * dependencies is unknown). The Check runs either way.
  */
 export function testRunApplicability(pkg: Package): [Applicability, string] {
-  const reason = unsupportedTestsReason(pkg);
-  if (reason !== "") {
-    return [Applicable, "unsupported: " + reason];
+  if (unsupportedTests(pkg) !== null) {
+    return [Applicable, ""];
   }
   for (const s of pkg.tests?.suites ?? []) {
     if (s.runner === RunnerMocha) {
@@ -209,8 +211,13 @@ export function unsupportedTests(pkg: Package): Unsupported | null {
   return pkg.installUnsupported;
 }
 
-export function unsupportedTestsReason(pkg: Package): string {
-  return unsupportedTests(pkg)?.reason ?? "";
+/**
+ * testsUnsupported is why the Checks that read the test run of a package
+ * cannot examine it, as their `unsupported` method: the tests are refused
+ * (see unsupportedTests).
+ */
+export function testsUnsupported(_p: Project, c: Context): Unsupported | null {
+  return c.package === null ? null : unsupportedTests(c.package);
 }
 
 /**

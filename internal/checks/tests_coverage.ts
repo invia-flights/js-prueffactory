@@ -44,7 +44,12 @@ import {
   noteFailures,
   testsCoverageID,
 } from "./tests_coverage_report.ts";
-import { runnable, testsExisting, testsExistingID } from "./tests_existing.ts";
+import {
+  runnable,
+  testsExisting,
+  testsExistingID,
+  testsUnsupported,
+} from "./tests_existing.ts";
 import {
   type RawFile,
   requireShape,
@@ -84,6 +89,8 @@ export const testsCoverage: Check = {
     }
     return testsExisting.applicability(p, c);
   },
+
+  unsupported: testsUnsupported,
 
   prerequisites(c) {
     return testsExisting.prerequisites?.(c) ?? [];

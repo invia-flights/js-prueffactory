@@ -143,12 +143,12 @@ test("a test script of 8,000 steps ends list-checks within seconds with tests.ex
   });
   const row = l.checks.find((c) => c.id === "tests.existing");
   const a = row?.applicability.find((x) => x.kind === "package");
-  // list-checks words an unsupported test setup as the reason of a Check
-  // that applies: the Run reports tests.existing as unsupported with it.
-  assert.equal(
-    a?.reason,
-    "unsupported: the test script has more than 200 steps",
-  );
+  // list-checks shows an unsupported test setup as the status of a Check that
+  // applies, with the code and reason the Run reports for tests.existing.
+  assert.equal(a?.applicability, "applicable");
+  assert.equal(a.status, "unsupported");
+  assert.equal(a.reason_code, "test_command_unsupported");
+  assert.equal(a.reason, "the test script has more than 200 steps");
 });
 
 test("200 steps are accepted and 201 are not", async (t) => {

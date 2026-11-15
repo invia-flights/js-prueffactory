@@ -47,7 +47,8 @@ import {
   typesTargets,
   typesTsconfigFor,
   tscUnreadable,
-  typesUnsupported,
+  typesCheckUnsupported,
+  typesUnsupportedIn,
 } from "./types_javascript.ts";
 import { unreadableResult, tooLargeResult } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -116,6 +117,8 @@ export const typesStrictness: Check = {
     }
     return typesApplicability(c);
   },
+
+  unsupported: typesCheckUnsupported,
 
   // Prerequisites, working copy, images and toolset are those of
   // types.javascript, which the Go Check embeds.
@@ -402,13 +405,9 @@ async function runTypesStrictness(
   if (pkg === null) {
     throw new Error("types.strictness examines packages");
   }
-  const u = pkg.installUnsupported;
+  const u = typesUnsupportedIn(input.context);
   if (u !== null) {
     return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
-  }
-  const [code, reason] = typesUnsupported(pkg);
-  if (reason !== "") {
-    return { status: StatusUnsupported, reasonCode: code, reason };
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(input, "TypeScript 6 and type-coverage");

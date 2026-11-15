@@ -98,9 +98,11 @@ test("types.strictness is applicable where types.javascript is and unsupported f
     "src/a.ts": "export {};\n",
     "tsconfig.json": '{"compilerOptions":{"outDir":"dist"}}',
   });
-  const [got, reason] = check.applicability(build, packageContext(build, "."));
+  const [got] = check.applicability(build, packageContext(build, "."));
   assert.equal(got, Applicable);
-  assert.ok(reason.startsWith("unsupported: "), reason);
+  const u = check.unsupported?.(build, packageContext(build, "."));
+  assert.equal(u?.code, "build_step_required");
+  assert.ok(u.reason.includes("build step"), u.reason);
   assert.deepEqual(
     check.prerequisites?.(packageContext(build, ".")),
     [],

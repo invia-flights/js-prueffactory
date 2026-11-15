@@ -7,7 +7,12 @@ import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import type { ListedTests } from "../checks/listing.ts";
-import { listChecksJSON, projectWith, rowOf } from "./listchecks.testutil.ts";
+import {
+  listChecksJSON,
+  projectWith,
+  rowOf,
+  shownReason,
+} from "./listchecks.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
 
 const lock = '{"lockfileVersion":3,"packages":{}}';
@@ -46,7 +51,10 @@ async function listed(
   const checks = new Map<string, [string, string]>();
   for (const id of dependentChecks) {
     const a = rowOf(l, id).applicability.find((x) => x.kind === "package");
-    checks.set(id, [a?.applicability ?? "(none)", a?.reason ?? "(none)"]);
+    checks.set(id, [
+      a?.applicability ?? "(none)",
+      a === undefined ? "(none)" : shownReason(a),
+    ]);
   }
   return { tests, checks };
 }

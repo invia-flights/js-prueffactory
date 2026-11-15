@@ -23,7 +23,7 @@ import { sortStrings } from "../gocompat/strings.ts";
 import { newRedactor } from "../redact/redact.ts";
 import { composeLimitations } from "./compose_limitations.ts";
 import type { Applicability } from "../resultset/types.ts";
-import { ContextProject } from "../resultset/types.ts";
+import { ContextProject, StatusUnsupported } from "../resultset/types.ts";
 import {
   shownArgument,
   shownEnvName,
@@ -285,6 +285,14 @@ export interface ListedApplicability {
    * whether it applies; reason then says so, followed by the error's class.
    */
   applicability: Applicability | typeof ListedToolError;
+  /**
+   * status is "unsupported" when Discovery already decides that the Check ends
+   * unsupported in this Context, and "" when the status is known only while
+   * the Run goes on. reason_code and reason are then the ones the Run reports.
+   */
+  status: typeof StatusUnsupported | "";
+  /** reason_code is the code of the status, or "" when there is none. */
+  reason_code: string;
   reason: string;
 }
 
@@ -320,6 +328,8 @@ export const ListingShape: ObjectShape = object<Listing>([
               ["kind", string],
               ["path", string],
               ["applicability", string],
+              ["status", string],
+              ["reason_code", string],
               ["reason", string],
             ]),
           ),
@@ -538,10 +548,12 @@ export function list(
           kind: p.context.kind,
           path: p.context.path,
           applicability: p.failure === null ? p.applicability : ListedToolError,
+          status: p.unsupported === null ? "" : StatusUnsupported,
+          reason_code: p.unsupported?.code ?? "",
           reason:
-            p.failure === null
-              ? p.reason
-              : applicabilityFailedReason(p.failure),
+            p.failure !== null
+              ? applicabilityFailedReason(p.failure)
+              : (p.unsupported?.reason ?? p.reason),
         });
       }
     }
