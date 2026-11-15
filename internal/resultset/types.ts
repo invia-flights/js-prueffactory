@@ -175,6 +175,69 @@ export const ServiceBlocked = "blocked";
 /** ServiceInfrastructureError: it did not come up in a suite. */
 export const ServiceInfrastructureError = "infrastructure_error";
 
+// The closed vocabularies of four fields of report.json (spec 22, finding
+// M11). Each is one list: the TypeScript union is derived from it, and a test
+// compares it with the enum of the same name in report.schema.json, so a value
+// added to one side alone fails. A consumer can write a complete switch over
+// each field.
+
+/** FileClasses are the File classes: the `file_class` of a Suppression count. */
+export const FileClasses = [
+  "source",
+  "test_code",
+  "test_data",
+  "build_output",
+  "documentation",
+] as const;
+export type FileClass = (typeof FileClasses)[number];
+
+/** ServiceStatuses are the values of a Service's `status`. */
+export const ServiceStatuses = [
+  ServiceStarted,
+  ServiceNotStarted,
+  ServiceBlocked,
+  ServiceInfrastructureError,
+] as const;
+export type ServiceStatus = (typeof ServiceStatuses)[number];
+
+/** LocationRoles are the values of a Finding location's `role`. */
+export const LocationRoles = ["primary", "related"] as const;
+export type LocationRole = (typeof LocationRoles)[number];
+
+/** EvidenceKinds are the values of an Evidence item's `kind`. */
+export const EvidenceKinds = [
+  "advisory_database_date",
+  "advisory_ids",
+  "advisory_severity",
+  "advisory_severity_note",
+  "advisory_summary",
+  "assertion",
+  "created_file",
+  "deprecation_text",
+  "dependency_kind",
+  "dependency_name",
+  "dependency_range",
+  "dependency_scope",
+  "diff",
+  "fixed_version",
+  "latest_deprecation_text",
+  "latest_version",
+  "libyears",
+  "locked_package",
+  "locked_version",
+  "lockfile_entry",
+  "lockfile_range",
+  "package_version",
+  "parser_message",
+  "registry_data_date",
+  "script",
+  "script_output",
+  "stack_trace",
+  "test_run",
+  "tool_output",
+] as const;
+export type EvidenceKind = (typeof EvidenceKinds)[number];
+
 // NetworkIsolation values.
 export const IsolationNotProbed = "not_probed";
 export const IsolationConfirmed = "confirmed";
@@ -375,7 +438,7 @@ export interface Service {
    */
   other_compose_files: string[];
   context_ids: string[];
-  status: string;
+  status: ServiceStatus;
   reason: string | null;
 }
 
@@ -686,7 +749,7 @@ export interface Fingerprint {
 
 /** Location says where in the project a Finding points. */
 export interface Location {
-  role: string;
+  role: LocationRole;
   /** path_base is always "project_root" in milestone 1. */
   path_base: string;
   path: string;
@@ -716,7 +779,7 @@ export interface Snippet {
 
 /** Evidence is the concrete material behind a Finding. */
 export interface Evidence {
-  kind: string;
+  kind: EvidenceKind;
   text: string;
   origin: string;
   trust: string;
@@ -816,7 +879,7 @@ export interface TestFileCount {
 /** SuppressionCount counts Suppressions of one kind in one File class. */
 export interface SuppressionCount {
   kind: string;
-  file_class: string;
+  file_class: FileClass;
   count: number;
 }
 
@@ -1343,7 +1406,7 @@ export const TestFileCountShape = object<TestFileCount>([
 
 export const SuppressionCountShape = object<SuppressionCount>([
   ["kind", string, "vocabulary"],
-  ["file_class", string],
+  ["file_class", string, "vocabulary"],
   ["count", number],
 ]);
 

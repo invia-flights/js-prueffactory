@@ -199,7 +199,7 @@ describe("vocabulary fields", () => {
         "mocha",
         "syntax",
         "credentials",
-        "stack",
+        "stack_trace",
         "primary",
       ]);
       const s = populated();
@@ -224,7 +224,7 @@ describe("vocabulary fields", () => {
       assert.equal(lim.reason_code, code, "limitation reason code");
       assert.equal(check.tool?.name, "mocha", "tool name");
       assert.equal(f.check_id, "tests.existing", "check ID");
-      assert.equal(ev.kind, "stack", "evidence kind");
+      assert.equal(ev.kind, "stack_trace", "evidence kind");
       assert.equal(ev.origin, "mocha", "evidence origin");
       assert.equal(loc.role, "primary", "location role");
       assert.equal(loc.path_base, "project_root", "path base");

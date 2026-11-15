@@ -25,7 +25,11 @@ import type {
   ToolRef,
 } from "../resultset/types.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
-import { TrustUntrusted } from "../resultset/types.ts";
+import {
+  type EvidenceKind,
+  type LocationRole,
+  TrustUntrusted,
+} from "../resultset/types.ts";
 import { newRedactor, type Redactor } from "../redact/redact.ts";
 import { newLocation } from "../resultset/zero.ts";
 import { sha256File } from "./readcap.ts";
@@ -210,7 +214,12 @@ export class Input implements InputFields {
    * zero line means the position is unknown; a zero column means the column
    * is.
    */
-  location(role: string, rel: string, line: number, column: number): Location {
+  location(
+    role: LocationRole,
+    rel: string,
+    line: number,
+    column: number,
+  ): Location {
     const loc = newLocation({
       role,
       path_base: "project_root",
@@ -303,7 +312,7 @@ export class Input implements InputFields {
  * original size and saves the full text as an artifact.
  */
 export function untrusted(
-  kind: string,
+  kind: EvidenceKind,
   text: string,
   origin: string,
 ): Evidence {

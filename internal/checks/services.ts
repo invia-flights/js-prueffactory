@@ -27,6 +27,7 @@ import type { Redactor } from "../redact/redact.ts";
 import { redacted } from "./cut_redacted.ts";
 import {
   type Service,
+  type ServiceStatus,
   ServiceBlocked,
   ServiceInfrastructureError,
   ServiceNotStarted,
@@ -80,7 +81,7 @@ export function composeFiles(
 function serviceReport(
   ctxID: string,
   s: ComposeService,
-  status: string,
+  status: ServiceStatus,
   reason: string,
 ): Service {
   return {

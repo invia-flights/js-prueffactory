@@ -358,7 +358,18 @@
     "execution_id": { "type": "string", "pattern": "^E-[0-9]{4,}$" },
     "finding_id": { "type": "string", "pattern": "^F-[0-9]{4,}$" },
     "artifact_id": { "type": "string", "pattern": "^A-[0-9]{4,}$" },
-    "file_class": { "enum": ["source", "test_code", "test_data", "build_output"] },
+    "file_class": { "enum": ["source", "test_code", "test_data", "build_output", "documentation"] },
+    "service_status": { "enum": ["started", "not_started", "blocked", "infrastructure_error"] },
+    "location_role": { "enum": ["primary", "related"] },
+    "evidence_kind": {
+      "enum": [
+        "advisory_database_date", "advisory_ids", "advisory_severity", "advisory_severity_note", "advisory_summary",
+        "assertion", "created_file", "deprecation_text", "dependency_kind", "dependency_name", "dependency_range",
+        "dependency_scope", "diff", "fixed_version", "latest_deprecation_text", "latest_version", "libyears",
+        "locked_package", "locked_version", "lockfile_entry", "lockfile_range", "package_version", "parser_message",
+        "registry_data_date", "script", "script_output", "stack_trace", "test_run", "tool_output"
+      ]
+    },
     "score_range": {
       "type": "object", "additionalProperties": false,
       "required": ["low", "high"],
@@ -562,7 +573,7 @@
         "compose_file": { "type": "string", "x-untrusted": true },
         "other_compose_files": { "type": "array", "items": { "type": "string" }, "x-untrusted": true },
         "context_ids": { "type": "array", "items": { "$ref": "#/$defs/context_id" } },
-        "status": { "type": "string" },
+        "status": { "$ref": "#/$defs/service_status" },
         "reason": { "type": ["string", "null"] }
       }
     },
@@ -705,7 +716,7 @@
             "type": "object", "additionalProperties": false,
             "required": ["role", "path_base", "path", "start", "end", "file_sha256", "snippet"],
             "properties": {
-              "role": { "type": "string" },
+              "role": { "$ref": "#/$defs/location_role" },
               "path_base": { "const": "project_root" },
               "path": { "type": "string", "x-untrusted": true },
               "start": { "$ref": "#/$defs/position" },
@@ -738,7 +749,7 @@
             "type": "object", "additionalProperties": false,
             "required": ["kind", "text", "origin", "trust", "original_size", "artifact_id"],
             "properties": {
-              "kind": { "type": "string" },
+              "kind": { "$ref": "#/$defs/evidence_kind" },
               "text": { "type": "string", "maxLength": 4096, "x-untrusted": true },
               "origin": { "type": "string" },
               "trust": { "const": "untrusted_data" },
