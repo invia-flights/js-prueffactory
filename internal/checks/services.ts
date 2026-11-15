@@ -8,6 +8,7 @@ import {
   serviceEnvironmentInvalid,
   startable,
 } from "../discovery/discovery.ts";
+import { serviceVariableUnresolved } from "../resultset/reason_codes.ts";
 import { nestedTooDeep } from "../discovery/compose_env.ts";
 import { contextError } from "../docker/common.ts";
 import { withTimeout } from "../gocompat/context.ts";
@@ -113,8 +114,7 @@ export function shownUnresolved(name: string): string {
   return name === nestedTooDeep ? name : shownEnvName(name);
 }
 
-/** serviceVariableUnresolved is the reason code of a Service that a variable blocks. */
-export const serviceVariableUnresolved = "service_variable_unresolved";
+export { serviceVariableUnresolved };
 
 /**
  * unresolvedWhy is why one Service is blocked: the variables of its compose
@@ -131,9 +131,7 @@ export function unresolvedWhy(s: ComposeService): string {
  * of the suite. It is null when every variable is resolved. A Run and
  * `list-checks` read the answer here.
  */
-export function unresolvedBlock(
-  p: Project,
-): { blocked: ComposeService[]; reason: string } | null {
+export function unresolvedBlock(p: Project): { reason: string } | null {
   const blocked = testServices(p).filter((s) => s.unresolved.length > 0);
   if (blocked.length === 0) {
     return null;
@@ -143,7 +141,6 @@ export function unresolvedBlock(
       `Service ${shownService(s.name)} needs ${s.unresolved.map(shownUnresolved).join(", ")}`,
   );
   return {
-    blocked,
     reason:
       parts.join("; ") +
       ", and neither the project's .env file nor a default in the compose file answers",

@@ -1,6 +1,5 @@
 import { base } from "../gocompat/path.ts";
-import { trimSpace } from "../gocompat/strings.ts";
-import { fields, utf8Length } from "../gocompat/strings.ts";
+import { fields, trimSpace, utf8Length } from "../gocompat/strings.ts";
 import { quote as codeSpan, withoutControls } from "../resultset/quote.ts";
 import { shownCommand } from "../checks/shown_text.ts";
 import {
