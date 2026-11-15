@@ -8,6 +8,13 @@
 // the artifact builders ask. The notes live in a WeakMap beside the objects:
 // they are no part of the Report's shape and no copy of an object carries
 // them.
+//
+// The notes live on the set's own objects, so the flag fails open: code that
+// replaces a set object by a copy (spread, structuredClone, a rebuilt Evidence
+// entry) between the redaction and finalize makes `redacted` read false for an
+// artifact that holds a replaced value. Nothing on the Run's path copies them
+// (assemble, then finishReport); artifact_redacted_assemble.test.ts walks that
+// path and fails when something does.
 
 const changed = new WeakMap<object, Set<string>>();
 
