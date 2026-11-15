@@ -469,7 +469,7 @@ Text from the project or from a tool is data, and `report.md` shows what is ther
 
 1. The folder holds no `report.invalid.json`. A Report that failed its own validation is never taken for a missing one.
 2. `report.json` passes `report.schema.json` and the consistency rules of the result set.
-3. `report.schema.json` exists. When its version is the one this build ships, it equals the shipped schema byte for byte.
+3. `report.schema.json` exists and is the schema of the version that `report.json` declares in `schema_version`. When that version is the one this build ships, it equals the shipped schema byte for byte.
 4. Every entry of `artifacts` names a file below the folder whose size and SHA-256 match, and the `artifacts` folder holds no file that the Report does not list. A path that leaves the folder, through `..` or a link, is a problem, and its target is not read.
 5. `report.md` is not empty and names the run ID and the exit code that `report.json` holds.
 
@@ -478,7 +478,7 @@ The marker file `.js-prueffactory-run` is ignored. The tool has one mode for eve
 | Mode | Folder of a Run with | Expects |
 |---|---|---|
 | no flag | `--format json,markdown` (the default) | `report.json` and `report.md` |
-| `-json-only` | `--format json` | `report.json`, no `report.md` |
+| `-json-only` | `--format json` | `report.json`; a `report.md` in the folder is a problem |
 | `-markdown-only` | `--format markdown` | `report.md`, no `report.json` |
 
 `-markdown-only` has no `report.json` to hold `report.md` against, so it checks what `report.md` says about itself: the folder holds no `report.invalid.json` and no `report.json`; `report.md` is not empty and names a run ID; and every artifact in its list of artifacts exists below the folder with the size and SHA-256 that `report.md` records, with no other file in the `artifacts` folder. `-json-only` and `-markdown-only` together are a usage error. Exit code 0 means valid, 1 means problems, 2 a usage error.
