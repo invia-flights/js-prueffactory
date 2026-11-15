@@ -82,6 +82,7 @@ export const dockerfileNotRecognized = "dockerfile_not_recognized";
 /** reasonCodes lists every reason code of an execution, in alphabetical order. */
 export const reasonCodes = [
   "advisory_database_unavailable",
+  "biome_version_unsupported",
   "budget_exhausted",
   "build_step_required",
   "cache_lock_busy",
