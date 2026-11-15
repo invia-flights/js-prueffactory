@@ -388,6 +388,20 @@ test("the stand-in never talks to a daemon", (t) => {
   assert.equal(call(d, ["network", "create", "n"], { env }).status, 0);
 });
 
+test("the stand-in records the environment the CLI was started with", (t) => {
+  const d = standInDocker(t);
+  const before = d.cliEnvironment();
+  assert.ok(before === undefined, "no call was made yet");
+  const env = { FOO_BAR: "a=b", EMPTY: "" };
+  assert.equal(call(d, ["info", "--format", "{{json .}}"], { env }).status, 0);
+  const seen = d.cliEnvironment();
+  assert.ok(seen !== undefined, "the call was not recorded");
+  assert.equal(seen.get("FOO_BAR"), "a=b");
+  assert.equal(seen.get("EMPTY"), "");
+  assert.equal(seen.get("PATH"), "/nonexistent");
+  assert.equal(seen.has("HOME"), false);
+});
+
 test("a create that is killed in the middle leaves nothing or a whole container, so that a cleanup finds everything that exists", async (t) => {
   // A real daemon makes a container in one step, and a test that cancels a Run
   // kills the docker client at any moment. A half-made container, one that
