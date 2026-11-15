@@ -37,6 +37,7 @@ import {
   idFormats,
   testCaseRules,
 } from "./validate_rules.ts";
+import { executionRules } from "./validate_executions.ts";
 
 /**
  * validate checks the consistency rules the JSON Schema cannot express: every
@@ -49,6 +50,7 @@ export function validate(s: Set): string[] {
   const v = new Validator();
   references(v, s);
   executions(v, s);
+  executionRules(v, s);
   summary(v, s);
   bounds(v, s);
   benchmark(v, s);

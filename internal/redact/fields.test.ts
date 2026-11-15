@@ -173,7 +173,9 @@ describe("the string fields of the Report", () => {
     // (the Go build tagged all three as vocabulary, so they were never
     // rewritten); spec 22, ticket 02: the reason_code of an execution and of a
     // Limitation and the codes a Finding names, enums of the list of reason
-    // codes).
+    // codes); spec 22, ticket 03: the family of an execution, which the
+    // schema's pattern closes (it holds no dot, as the part of a Check ID before
+    // the first dot).
     const added = [
       "findings.evidence.kind",
       "services.status",
@@ -188,6 +190,7 @@ describe("the string fields of the Report", () => {
       "checks.reason_code",
       "limitations.reason_code",
       "findings.limitations",
+      "checks.family",
     ];
     for (const p of added) {
       assert.ok(closedPaths().has(p), `${p} is not closed`);
