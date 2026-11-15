@@ -341,7 +341,7 @@ describe("at most 50 Findings per Check, the rest in report.json", () => {
       assert.equal(shown, 50);
       assert.ok(
         out.includes(
-          `70 more Findings, ${s.findings[50]?.id ?? ""} to ${s.findings[119]?.id ?? ""}, in report.json`,
+          `70 more ${gate ? "Gates" : "Findings"} of \`syntax.parse\`, not shown here`,
         ),
       );
       assert.ok(out.includes(`Gates: ${gate ? "120" : "0"}.`));
@@ -369,7 +369,7 @@ test("the cap does not mix different Checks", () => {
   s.findings.push(other);
   finalize(s);
   const out = md(s);
-  assert.ok(section(out, "## Findings").includes("10 more Findings"));
+  assert.ok(section(out, "## Findings").includes("10 more Findings of"));
   assert.equal(out.split("more Findings").length - 1, 1);
 });
 

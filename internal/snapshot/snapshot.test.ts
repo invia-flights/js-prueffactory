@@ -54,6 +54,54 @@ test("the Snapshot keeps everything except node_modules and .git", async (t) => 
   assert.equal(Algorithm, "sorted-path-sha256-v1");
 });
 
+test("the Snapshot leaves out a .git folder and a .git file at any depth, and keeps the files next to them", async (t) => {
+  const root = tempDir(t);
+  write(root, "package.json", "{}");
+  write(root, "fixtures/repo/.git/HEAD", "ref: refs/heads/main");
+  write(root, "fixtures/repo/.git/config", "[core]\n");
+  write(root, "fixtures/repo/index.js", "x");
+  write(root, "vendor/sub/.git", "gitdir: ../../.git/modules/sub\n"); // a submodule's .git file
+  write(root, "vendor/sub/lib.js", "x");
+  write(root, "a/b/c/.git/objects/pack/p", "x");
+  write(root, "a/b/c/c.js", "x");
+
+  const s = await takeIn(t, root);
+
+  for (const rel of [
+    "package.json",
+    "fixtures/repo/index.js",
+    "vendor/sub/lib.js",
+    "a/b/c/c.js",
+  ]) {
+    assert.ok(exists(join(s.dir, rel)), `${rel} missing from the Snapshot`);
+  }
+  for (const rel of ["fixtures/repo/.git", "vendor/sub/.git", "a/b/c/.git"]) {
+    assert.ok(!exists(join(s.dir, rel)), `${rel} must not be in the Snapshot`);
+  }
+  assert.equal(s.fileCount, 4);
+  const tar = readTar(await tarOf(s)).map((e) => e.name);
+  assert.deepEqual(
+    tar.filter((n) => /(^|\/)\.git(\/|$)/.test(n)),
+    [],
+  );
+});
+
+test("nothing below a nested .git changes the Snapshot, and a change there is no change of the project", async (t) => {
+  const root = tempDir(t);
+  write(root, "a.txt", "a");
+  const plain = await takeIn(t, root);
+  write(root, "sub/.git/HEAD", "ref: refs/heads/main");
+  write(root, "sub2/.git", "gitdir: /elsewhere\n");
+
+  const s = await takeIn(t, root);
+
+  assert.equal(s.hash, plain.hash);
+  assert.equal(s.fileCount, 1);
+  write(root, "sub/.git/objects/new", "y");
+  write(root, "sub2/.git", "gitdir: /somewhere/else\n");
+  assert.deepEqual(await s.compare(root, {}), []);
+});
+
 test("the Snapshot keeps the executable bit and nothing else of the mode", async (t) => {
   const root = tempDir(t);
   write(root, "run.sh", "#!/bin/sh\n", 0o755);
@@ -332,6 +380,45 @@ function build(t: TestContext, spec: SpecEntry[]): string {
   }
   return root;
 }
+
+// Spec 22 (ticket 11, finding E11) changed what the Go build recorded for the
+// project "exclusions, links and modes": a nested .git folder is left out now,
+// so that entry of go-oracle.json is dropped and this test states the result.
+test("a project with links, modes and a nested .git keeps the same files as without the .git", async (t) => {
+  const spec: SpecEntry[] = [
+    { path: "README.md", content: "readme" },
+    { path: "run.sh", content: "#!/bin/sh\n", mode: 0o755 },
+    { path: "empty.txt", content: "" },
+    { path: "group-exec", content: "g", mode: 0o654 },
+    { path: "node_modules/dep/index.js", content: "x" },
+    { path: "sub/node_modules/dep/index.js", content: "x" },
+    { path: ".git/HEAD", content: "ref: refs/heads/main\n" },
+    { path: "emptydir", dir: true },
+    { path: "deep/er/est/f.txt", content: "deep" },
+    { path: "docs/index.md", link: "../README.md" },
+    { path: "abs-link.md", link: "@ROOT/README.md" },
+    { path: "escape.txt", link: "@OUTSIDE/secret.txt" },
+    { path: "dir-link", link: "deep" },
+    { path: "loop-a", link: "loop-b" },
+    { path: "loop-b", link: "loop-a" },
+  ];
+  const nested: SpecEntry[] = [
+    { path: "sub/.git/HEAD", content: "kept" },
+    { path: "sub/.git", dir: true },
+    { path: "deeper/sub/.git", content: "gitdir: /elsewhere\n" },
+  ];
+  const plain = await takeIn(t, build(t, spec));
+  const withNested = await takeIn(t, build(t, [...spec, ...nested]));
+
+  assert.equal(withNested.hash, plain.hash);
+  assert.equal(withNested.fileCount, 8);
+  assert.equal(plain.fileCount, 8);
+  assert.ok(!exists(join(withNested.dir, "sub", ".git")));
+  assert.deepEqual(
+    withNested.limitations.map((l) => l.path),
+    ["escape.txt", "loop-a", "loop-b"],
+  );
+});
 
 describe("the Snapshot matches the Go build", () => {
   const repo = new URL("../../", import.meta.url);

@@ -113,8 +113,8 @@ export class Snapshot {
   // hash is the SHA-256 over the sorted entry hashes, as hex.
   readonly hash: string;
   readonly fileCount: number;
-  // excluded names what was left out by rule: "node_modules/" at any depth,
-  // ".git" at the root, and every explicit exclusion as a root-relative
+  // excluded names what was left out by rule: "node_modules/" and ".git" at
+  // any depth, and every explicit exclusion as a root-relative
   // path.
   readonly excluded: string[];
   readonly limitations: Limitation[];
@@ -313,7 +313,7 @@ async function scan(
     if (d.dir) {
       if (
         basename(path) === "node_modules" ||
-        r === ".git" ||
+        basename(path) === ".git" ||
         excluded.has(path)
       ) {
         return skipDir;
@@ -321,7 +321,9 @@ async function scan(
       if (dest !== "") mkdirAll(join(dest, r));
       return undefined;
     }
-    if (r === ".git") return undefined; // a .git file, as in worktrees and submodules
+    // A .git file (as in worktrees and submodules) or a link of that name, at
+    // any depth, is repository data and is left out like a .git folder.
+    if (basename(path) === ".git") return undefined;
     if (d.symlink) {
       const link = linkTarget(root, path);
       if ("why" in link) {
@@ -428,12 +430,12 @@ async function measure(
     if (r === ".") return undefined;
     if (d.dir) {
       return basename(path) === "node_modules" ||
-        r === ".git" ||
+        basename(path) === ".git" ||
         excluded.has(path)
         ? skipDir
         : undefined;
     }
-    if (d.regular && r !== ".git") {
+    if (d.regular && basename(path) !== ".git") {
       try {
         total += lstatSync(fsPath(path)).size;
       } catch {

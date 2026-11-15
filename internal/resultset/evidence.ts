@@ -7,11 +7,13 @@ import {
   utf8Length,
 } from "../gocompat/strings.ts";
 import {
+  type Artifact,
   type Execution,
   MaxEvidenceBytes,
   MaxStackFrames,
   type Set,
 } from "./types.ts";
+import { holdsReplaced } from "./replaced.ts";
 import { newArtifact } from "./zero.ts";
 
 /** evidenceKindStackTrace is the evidence kind whose frames are counted. */
@@ -36,7 +38,7 @@ export function capEvidence(s: Set): void {
   for (const e of s.checks) {
     execByKey.set(e.id, e);
   }
-  const have = new Map<string, string>(); // content hash -> temporary artifact ID
+  const have = new Map<string, Artifact>(); // content hash -> its artifact
   for (const f of s.findings) {
     for (const ev of f.evidence) {
       if (ev.original_size !== null) {
@@ -48,20 +50,24 @@ export function capEvidence(s: Set): void {
       }
       const content = utf8Bytes(ev.text);
       const hash = sha256Hex(content);
-      let key = have.get(hash);
-      if (key === undefined) {
-        key = "evidence-" + hash.slice(0, 16);
-        have.set(hash, key);
-        s.artifacts.push(
-          newArtifact({
-            id: key,
-            path: "artifacts/evidence/" + hash.slice(0, 16) + ".txt",
-            media_type: "text/plain; charset=utf-8",
-            check_id: f.check_id,
-            content,
-          }),
-        );
+      let made = have.get(hash);
+      if (made === undefined) {
+        made = newArtifact({
+          id: "evidence-" + hash.slice(0, 16),
+          path: "artifacts/evidence/" + hash.slice(0, 16) + ".txt",
+          media_type: "text/plain; charset=utf-8",
+          check_id: f.check_id,
+          content,
+        });
+        have.set(hash, made);
+        s.artifacts.push(made);
       }
+      if (holdsReplaced(ev, ["text"])) {
+        // The text was redacted before this artifact was made from it, so the
+        // flag comes from the Redactor's note, never from the placeholder.
+        made.redacted = true;
+      }
+      const key = made.id;
       const size = utf8Length(ev.text);
       ev.text = capped;
       ev.original_size = size;
