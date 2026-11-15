@@ -972,8 +972,8 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 | Size of an `.npmrc` that is read for secret values (`MaxNpmrcBytes`; `npmrc_not_fully_read` counts the files cut) | 16 MiB |
 | Values of env files and compose `environment` sections that the env rule redacts (`MaxTextOnlyValues`; `env_values_left_readable` counts the rest) | 10,000 |
 | Names of environment variables that the env rule keeps, per kind (left readable, beyond the cap on values, replaced as whole words only, registered), each cut to 256 characters (`MaxEnvNames`; `report_completeness.redaction.env_names_left_readable` lists them; the Limitation `env_values_left_readable` says how many were not kept) | 10,000 names per kind |
-| Steps of a test script that Discovery follows | 200 |
-| Text of the project that a reason of a refused test script quotes (a step, a script name; each span, delimiters not counted; a longer text is cut after a whole word and the reason says `(cut)`) | 200 bytes |
+| Steps of a test script that Discovery follows (`MaxScriptSteps`) | 200 |
+| Text of the project that a reason of a refused test script quotes (a step, a script name; each span, delimiters not counted; a longer text is cut after a whole word and the reason says `(cut)`; `maxQuotedBytes`) | 200 bytes |
 | Value of an `ARG` and image of a `FROM` line, once the defaults of `ARG` are filled in (`maxArgValue`; a value over it stands for nothing, and the Limitation `node_version_not_understood` names a Dockerfile whose Node version this left unread) | 512 characters |
 | A dependency range that `package.manifest` judges against the lockfile (`maxRangeBytes`; a longer one is not judged, and the Limitation `lockfile_range_not_judged` counts those whose record is unchanged) | 256 bytes |
 | Words of the steps of a package's scripts that `lint.existing` reads to find out whether they ask ESLint for its legacy mode (`maxWalkWords`; the Limitation `eslint_legacy_mode_not_decided` says when it was not enough) | 100,000 |

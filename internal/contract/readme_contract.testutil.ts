@@ -54,6 +54,7 @@ import { defaultBudget, fastBudget } from "../cli/budget.ts";
 import { maxProblemMessages } from "../discovery/compose.ts";
 import { discover } from "../discovery/discovery.ts";
 import { maxArgValue } from "../discovery/nodeversion.ts";
+import { MaxScriptSteps, maxQuotedBytes } from "../discovery/testchain.ts";
 import { maxWorkspaceFileBytes } from "../discovery/pnpm_workspace.ts";
 import { maxCapture } from "../docker/common.ts";
 import { plan } from "../engine/plan.ts";
@@ -434,6 +435,8 @@ const constants: Record<string, number> = {
   MaxTextOnlyValues,
   maxPatchesNamed,
   maxProblemMessages,
+  MaxScriptSteps,
+  maxQuotedBytes,
   maxProcessFileBytes,
   maxProjectFileBytes,
   maxRangeBytes,
@@ -466,8 +469,6 @@ const rowsWithoutConstant = [
   "Content of a generated file that",
   "Test event file of a Suite run",
   "One line of a test event file",
-  "Steps of a test script that Discovery follows",
-  "Text of the project that a reason of a refused test script quotes",
   "Patterns that the brace groups",
 ];
 

@@ -112,7 +112,7 @@ function unsupportedStep(reason: string): { problem: StepProblem } {
 
 // maxQuotedBytes is the most of a text from the project that a reason quotes,
 // its delimiters not counted. A longer text is cut after a whole word.
-const maxQuotedBytes = 200;
+export const maxQuotedBytes = 200;
 
 // quote shows a text from the project in a reason as one Markdown code span
 // (see resultset.quote) of bounded length. A text of more than
