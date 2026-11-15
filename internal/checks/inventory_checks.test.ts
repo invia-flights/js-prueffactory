@@ -4,6 +4,7 @@
 // numbers were counted with wc, grep and shasum, not with the code under test
 // (Go: inventory_checks_test.go).
 import assert from "node:assert/strict";
+import { symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -272,6 +273,43 @@ test("size ignores binary files", async (t) => {
     false,
     "a binary extension has a line count",
   );
+});
+
+// Spec report-contract, ticket 20, finding Q15: the files that quality.size
+// leaves out are counted, so the line counts can be checked by hand.
+test("size reports the number of files it left out: a binary file and a link each count one", async (t) => {
+  const root = project(t, {
+    "src/a.js": "one\ntwo\n",
+    "src/logo.png": "\x89PNG\x00\x00\n\n\n\n",
+  });
+  const outside = project(t, { "secret.js": "x\ny\nz\n" });
+  symlinkSync(join(outside, "secret.js"), join(root, "src/linked.js"));
+  const res = await runNativeCheck("quality.size", root);
+  const metric = (res.metrics ?? []).find((m) => m.name === "files_left_out");
+  assert.ok(metric, "the metric is reported");
+  assert.equal(metric.value, 2);
+  assert.equal(metric.unit, "files");
+  assert.equal(
+    metricsByName(res).get("lines.file_class:source"),
+    2,
+    "neither of the two is counted",
+  );
+});
+
+test("size reports zero files left out when it counted every file", async (t) => {
+  const root = project(t, { "src/a.js": "one\n", "README.md": "text\n" });
+  const got = metricsByName(await runNativeCheck("quality.size", root));
+  assert.equal(got.get("files_left_out"), 0);
+});
+
+test("a NUL byte after the first 8,000 bytes does not make a file binary", async (t) => {
+  const root = project(t, {
+    "src/early.js": "a\x00b\n",
+    "src/late.js": "x".repeat(8000) + "\x00\n",
+  });
+  const got = metricsByName(await runNativeCheck("quality.size", root));
+  assert.equal(got.get("files_left_out"), 1, "only the file with an early NUL");
+  assert.equal(got.get("lines.file_class:source"), 1);
 });
 
 function suppressionCounts(inv: Inventory): Map<string, number> {

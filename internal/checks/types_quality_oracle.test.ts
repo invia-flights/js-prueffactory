@@ -385,6 +385,15 @@ describe("what quality.metrics makes of the combined ESLint run", () => {
   });
 });
 
+/**
+ * filesLeftOut is the number of files with a NUL byte in their first 8,000
+ * bytes that quality.size leaves out, by case; every other case has none.
+ */
+const filesLeftOut: Record<string, number> = {
+  // src/logo.png and src/nul.js; src/late-nul.js has its NUL byte later.
+  "binary and odd files": 2,
+};
+
 describe("quality.size and quality.suppressions on a tree of files", () => {
   cases.native.forEach((c, i) => {
     test(c.name, async (t: TestContext) => {
@@ -404,7 +413,17 @@ describe("quality.size and quality.suppressions on a tree of files", () => {
             originalPath: dir,
           }),
         );
-        same(resultOf(res), want[id], `${c.name}: ${id}`);
+        let got = resultOf(res);
+        if (id === "quality.size") {
+          // Spec report-contract ticket 20, finding Q15: quality.size adds the
+          // Metric files_left_out, which the Go build did not know. The
+          // comparison stops at that one Metric and the test states its value.
+          const metrics = got.metrics as { name: string; value: unknown }[];
+          const left = metrics.find((m) => m.name === "files_left_out");
+          assert.equal(left?.value, filesLeftOut[c.name] ?? 0, c.name);
+          got = { ...got, metrics: metrics.filter((m) => m !== left) };
+        }
+        same(got, want[id], `${c.name}: ${id}`);
       }
       const classes = proj.files
         .map((f) => `${f.path}=${f.class}`)
