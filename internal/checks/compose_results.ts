@@ -15,6 +15,7 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import type { ComposeSet } from "./compose_sets.ts";
 import { type Input, untrusted } from "./input.ts";
+import { readGuarded } from "./readcap.ts";
 import { snapshotMount, snapshotPath } from "./repo_tools.ts";
 import { composeID } from "./repository_compose.ts";
 import { shownEnvName, shownPath } from "./shown_text.ts";
@@ -98,18 +99,70 @@ export function composeSetFindings(
   if (exitCode !== 0 && (errLines.length > 0 || !stoppedAtVariable)) {
     out.push(composeInvalid(input, set, errLines));
   }
+  const used = new Map<string, Set<string>>();
   for (const name of sortStrings([...variables.keys()])) {
+    const line = variables.get(name) ?? "";
     out.push(
       composeVariable(
         input,
         set,
         name,
-        variables.get(name) ?? "",
+        line,
         stoppedAtVariable && exitCode !== 0,
+        variableFile(input, set, name, line, used),
       ),
     );
   }
   return out;
+}
+
+/** maxVariableFileBytes is how much of a compose file is read to find the variables it uses. */
+const maxVariableFileBytes = 1 << 20;
+
+/** variableUse matches `$NAME` and `${NAME` of a compose file; it has no nested repeat. */
+const variableUse = /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g;
+
+/**
+ * variableFile is the file of the set a missing variable belongs to: the file
+ * that compose names in its message when it names one of the set's, else the
+ * first file of the set (in the order compose reads them: base, override,
+ * additive) whose text uses the variable as `$NAME` or `${NAME`, else the
+ * first file of the set. Compose's warning about a variable names no file, so
+ * the text of the files decides there; each file is read once per set and
+ * scanned once, so the work does not grow with the number of variables.
+ */
+function variableFile(
+  input: Input,
+  set: ComposeSet,
+  name: string,
+  line: string,
+  used: Map<string, Set<string>>,
+): string {
+  const named = set.files.find((f) => line.includes(snapshotPath(f)));
+  if (named !== undefined) {
+    return named;
+  }
+  for (const f of set.files) {
+    let names = used.get(f);
+    if (names === undefined) {
+      names = new Set();
+      const read = readGuarded(input.snapshotDir, f, {
+        limit: maxVariableFileBytes,
+        over: "truncate",
+      });
+      if (read.kind === "ok") {
+        const text = Buffer.from(read.data).toString("utf8");
+        for (const m of text.matchAll(variableUse)) {
+          names.add(m[1] ?? "");
+        }
+      }
+      used.set(f, names);
+    }
+    if (names.has(name)) {
+      return f;
+    }
+  }
+  return set.files[0] ?? "";
 }
 
 /**
@@ -161,10 +214,10 @@ function composeVariable(
   name: string,
   line: string,
   stopped: boolean,
+  at: string,
 ): Finding {
   const shown = shownEnvName(name);
   const label = composeSetLabel(set);
-  const first = set.files[0] ?? "";
   let msg = `The compose set ${label} uses the variable ${shown}, which neither the project's .env file nor a default in the compose file answers, and the Run passes no environment variables of the host. This is only a warning, because a CI system may set it.`;
   if (stopped) {
     msg +=
@@ -177,7 +230,7 @@ function composeVariable(
     fingerprint: newFingerprint(
       composeID,
       ruleComposeVariableMissing,
-      first,
+      at,
       set.files.join("+") + " " + name,
     ),
     kind: KindHint,
@@ -188,7 +241,7 @@ function composeVariable(
       "Compose variable " + shown + " has no value",
     ),
     message: msg,
-    locations: [input.location("primary", first, 0, 0)],
+    locations: [input.location("primary", at, 0, 0)],
     evidence: [untrusted("tool_output", composeText([line]), "docker compose")],
     reproduction: input.reproduction(composeID),
   });

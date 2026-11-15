@@ -176,12 +176,14 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
 
 /**
  * firstReport says whether a Finding is new among the sets so far: an error
- * is the same when compose's message is, a missing variable when its title is.
+ * is the same when compose's message and its file are, a missing variable when
+ * its title and its file are (the same variable used in two files is two
+ * Findings, one at each).
  */
 function firstReport(reported: Set<string>, f: Finding): boolean {
   const same =
     f.rule_id === "compose.invalid" ? (f.evidence[0]?.text ?? "") : f.title;
-  const key = `${f.rule_id ?? ""}\n${same}`;
+  const key = `${f.rule_id ?? ""}\n${f.locations[0]?.path ?? ""}\n${same}`;
   if (reported.has(key)) {
     return false;
   }
