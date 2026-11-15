@@ -468,7 +468,7 @@ Text from the project or from a tool is data, and `report.md` shows what is ther
 | `metrics` | Measurements such as Coverage or duplication |
 | `inventory` | Test counts per package, Suite and file, Suppression counts, hashes of test code and config files |
 | `limitations` | Everything that was not checked, with reason codes |
-| `artifacts` | Every artifact file with path, SHA-256 and size |
+| `artifacts` | Every artifact file with path, SHA-256 and size. `redacted` is true when the file holds a value that redaction replaced, wherever the replacement happened (also in the full text of a cut Evidence item and in the list of passed tests); a file that holds the word `[REDACTED]` only because the project wrote it says false |
 | `report_completeness` | Whether the Report holds everything it should: `all_findings_included` (false when any Check cut its Findings at its cap and so added the Limitation `findings_cut`; `report.md` then says that Findings were cut and names the Checks, and the score does not change), artifacts included, cut Evidence items, how much was redacted (`redaction`: the count, `unread_values`, how many flagged values the tool could not read and so did not redact, 0 in a healthy Run, above 0 do not publish the Report before you have looked for them, and `env_names_left_readable`), and `trusted_text_repaired`, the number of trusted fields the tool had to repair (0 in a healthy Run) |
 
 A Finding, shortened:
