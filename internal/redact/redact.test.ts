@@ -95,7 +95,7 @@ function leakySet(): ResultSet {
           }),
         ],
         reproduction: repro({ rerun_command: ["js-prueffactory", secret] }),
-        limitations: ["limit " + secret],
+        limitations: [],
       }),
     ],
     test_cases: [

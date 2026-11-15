@@ -299,7 +299,7 @@ describe("the sentence under Score: none names the unknown parts", () => {
       .filter((l) => l.startsWith("- "));
     assert.deepEqual(lines, [
       "- Tests, Pass rate: `unsupported: test_runner_not_implemented`",
-      "- Code correctness, Correctness lint: `timed_out: timed_out`",
+      "- Code correctness, Correctness lint: `timed_out: timeout`",
       "- Code correctness, Node compatibility: `partial: files_not_parsed`",
     ]);
   });

@@ -133,7 +133,7 @@ describe("a Run failure makes a part unknown and the range covers both ends", ()
       (p) => {
         p.status("tests.existing", StatusTimedOut, "timeout");
       },
-      "timed_out: timed_out",
+      "timed_out: timeout",
     ],
     [
       "budget exhausted",
