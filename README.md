@@ -1086,7 +1086,7 @@ internal/
   contract/     the contract test: the README's tables against the Catalog, the schema, the reason codes and the flags (tests only)
   gocompat/, yamlv3/, jsonschema/, tarwriter/   exact ports of the Go behaviour the Report depends on: encoding, durations, YAML errors and positions, tar bytes (see docs/adr/0005-typescript-on-node.md)
 dev/
-  ci-readiness.sh   the local GitLab CI check
+  ci-readiness.sh   installs the packed tarball next to a docker:dind service and checks a Run
   pack/             builds js-prueffactory.tgz, stamped with the commit
   reportcheck/      validates a report folder against schema and rules
   toolsettest/      npm run test:toolset: installs the toolset's lockfile into toolset-install/ (git ignores it) and runs the *.toolset.test.ts files
@@ -1096,13 +1096,14 @@ testdata/projects/  made-up projects with deliberate defects
 
 The tool was ported from Go to TypeScript without a change of behaviour. The Go answers the tests compare with are kept as JSON next to the tests (`go-*.json`, `*-oracle.json`), and the Go programs that recorded them as plain text (`*.go.txt`). Source comments of the form "Go: `name.go`" name a file of the last Go build, commit `238e07f66d8cafab24ef363cb79e207bd48babd8`. Recording an oracle again needs that commit's Go sources; see [ADR-0005](docs/adr/0005-typescript-on-node.md), which also has the rule for changing what an oracle records.
 
-`dev/ci-readiness.sh` tests the CI setup locally without GitLab. It packs the npm tarball, starts `docker:dind` and a Node container with the Docker CLI, installs the tarball there with `npm install --global`, runs the tool against a testdata project with `DOCKER_HOST=tcp://docker:2375` and no TTY, and checks the exit code, the Report and that nothing was left behind. It needs `npm ci` first.
+`dev/ci-readiness.sh` tests the documented way to run the tool in a CI job with a `docker:dind` service, on a machine with a Docker daemon. It packs the npm tarball (or takes one that exists), starts `docker:dind` and a Node container with the Docker CLI, installs the tarball there with `npm install --global`, runs the tool against a testdata project with `DOCKER_HOST=tcp://docker:2375` and no TTY, and checks the exit code, the Report (which must name the commit stamped into the tarball) and that nothing was left behind, on the dind daemon and on yours. The Docker CLI and the dind service have the version that the toolset pins for the tool's own Docker CLI, and every image is named by digest; a fast test fails when they drift apart. It needs `npm ci` first.
 
 ```sh
-dev/ci-readiness.sh                  # clean-mocha
+dev/ci-readiness.sh                  # clean-mocha, packs the current commit
 dev/ci-readiness.sh valkey-service   # another project from testdata/projects
-ONLY=package.manifest dev/ci-readiness.sh   # run only some Checks (--only)
-KEEP=1 dev/ci-readiness.sh           # keep the containers for inspection
+dev/ci-readiness.sh --tarball js-prueffactory.tgz   # install a tarball that exists, do not pack
+ONLY=package.manifest dev/ci-readiness.sh   # run only some Checks (--only, one argument, quotes are safe)
+KEEP=1 dev/ci-readiness.sh           # keep the containers, the volume and the network for inspection
 ```
 
 ## License
