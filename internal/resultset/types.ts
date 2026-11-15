@@ -22,7 +22,7 @@ import {
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.11.0";
+export const SchemaVersion = "0.12.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
