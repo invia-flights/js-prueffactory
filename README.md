@@ -331,11 +331,11 @@ Every file belongs to one class. The class decides which Checks look at it and h
 
 | Class | Which files | Effect |
 |---|---|---|
-| Test data | paths with a folder named `fixtures`, `__fixtures__`, `testdata` or `__mocks__` | Parse errors are notes. Secrets are reported but marked "in test data". Left out of Coverage, metrics and duplication. |
-| Test code | files the project's test runner loads, and folders named `test`, `tests`, `__tests__` or `spec` | Linted with test-runner globals. Left out of Coverage and quality metrics. Findings are marked `in_test_code`. |
-| Build output | `dist/`, `build/` and `coverage/` directly in a package's folder (or in the project's root folder), `*.min.js`, `*.min.mjs`, `*.min.cjs` | Examined only by `security.secrets` and `quality.size`. Every other Check leaves it out, the Checks of Dockerfiles, shell scripts, API descriptions and JSON Schema files among them. The table is [`file_class_table.ts`](internal/checks/file_class_table.ts). |
-| Documentation | files with the extension `.md`, `.mdx`, `.markdown`, `.rst`, `.adoc` or `.txt`, wherever they are, and every file below a folder named `docs` or `doc` that is not JavaScript or TypeScript | Examined by the Checks of description and data files (secrets, JSON and YAML, API descriptions, JSON Schema), but a Finding there is never a Gate. Its errors keep severity `error`. Findings are marked `in_documentation`. `quality.size` counts its lines as a class of its own. JavaScript and TypeScript files below `docs/` stay Source code, so a runnable example is still linted and type-checked. |
-| Source code | everything else | Checked fully. |
+| Test data (`test_data`) | paths with a folder named `fixtures`, `__fixtures__`, `testdata` or `__mocks__` | Parse errors are notes. Secrets are reported but marked "in test data". Left out of Coverage, metrics and duplication. |
+| Test code (`test_code`) | files the project's test runner loads, and folders named `test`, `tests`, `__tests__` or `spec` | Linted with test-runner globals. Left out of Coverage and quality metrics. Findings are marked `in_test_code`. |
+| Build output (`build_output`) | `dist/`, `build/` and `coverage/` directly in a package's folder (or in the project's root folder), `*.min.js`, `*.min.mjs`, `*.min.cjs` | Examined only by `security.secrets` and `quality.size`. Every other Check leaves it out, the Checks of Dockerfiles, shell scripts, API descriptions and JSON Schema files among them. The table is [`file_class_table.ts`](internal/checks/file_class_table.ts). |
+| Documentation (`documentation`) | files with the extension `.md`, `.mdx`, `.markdown`, `.rst`, `.adoc` or `.txt`, wherever they are, and every file below a folder named `docs` or `doc` that is not JavaScript or TypeScript | Examined by the Checks of description and data files (secrets, JSON and YAML, API descriptions, JSON Schema), but a Finding there is never a Gate. Its errors keep severity `error`. Findings are marked `in_documentation`. `quality.size` counts its lines as a class of its own. JavaScript and TypeScript files below `docs/` stay Source code, so a runnable example is still linted and type-checked. |
+| Source code (`source`) | everything else | Checked fully. |
 
 Folder names match without regard to case: `Test/` is Test code like `test/`, `Docs/` is Documentation like `docs/`. `dist`, `build` and `coverage` mean Build output only directly in a package's folder, so `src/build/x.js` and `scripts/build/run.js` are Source code, while `dist/bundle.js` in the package's folder and `dist/lib/x.js` below it are Build output. A package's folder is the folder of a package (see "Packages and Node versions"); the project's root folder counts as one even without a `package.json`.
 
@@ -527,6 +527,10 @@ A Check execution has independent fields, so a crashed tool never reads as a fai
 | Test case outcome | `passed`, `failed`, `skipped`, `todo`, `never_run` |
 | Finding severity | `error`, `warning`, `note`. Whether a Finding is a Gate is the separate boolean `gate`. |
 | Confidence | `confirmed` for test failures and parse errors, `likely` for lint results, `suspected` for secrets and heuristics |
+| File class | `source`, `test_code`, `test_data`, `build_output`, `documentation`. The `file_class` of a Suppression count; the classes are described under "File classes". |
+| Service status | `started` (the Service came up and passed its probe in every suite that used it), `not_started` (the Run never started it; the `reason` says why), `blocked` (a variable of its compose entry could not be resolved), `infrastructure_error` (it did not come up in a suite) |
+| Location role | `primary` (the place the Finding is about), `related` (another place that belongs to it) |
+| Evidence kind | `advisory_database_date`, `advisory_ids`, `advisory_severity`, `advisory_severity_note`, `advisory_summary`, `assertion`, `created_file`, `deprecation_text`, `dependency_kind`, `dependency_name`, `dependency_range`, `dependency_scope`, `diff`, `fixed_version`, `latest_deprecation_text`, `latest_version`, `libyears`, `locked_package`, `locked_version`, `lockfile_entry`, `lockfile_range`, `package_version`, `parser_message`, `registry_data_date`, `script`, `script_output`, `stack_trace`, `test_run`, `tool_output`. A consumer can write a complete switch over each of these four fields: the schema fixes the values. |
 
 An execution that does not end `completed` carries a `reason_code` and a `reason`. One code is worth knowing when you triage a Report:
 
