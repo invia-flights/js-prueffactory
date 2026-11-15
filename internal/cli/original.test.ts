@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -12,6 +13,7 @@ import { type TestContext, test } from "node:test";
 
 import { standInDocker } from "../testkit/docker.testutil.ts";
 import { tempDir } from "./cli.testutil.ts";
+import { filesOf } from "./redact_before_cut.testutil.ts";
 import { copyProject, treeFingerprint } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 
@@ -221,6 +223,79 @@ test("a repository configuration that is not known to be harmless gives git_dirt
     },
   ]);
   assert.equal(limitationsOf(r, "git_state_unreadable").length, 0);
+});
+
+// gitThatSaysDirty puts a git on PATH that answers the two calls of the tool:
+// the commit, and a status with one changed file. It stands for a repository
+// with an uncommitted change.
+function gitThatSaysDirty(t: TestContext, standInDir: string): string {
+  const bin = tempDir(t);
+  const exe = join(bin, "git");
+  writeFileSync(
+    exe,
+    `#!/bin/sh\ncase "$*" in\n*rev-parse*) echo ${commit};;\n*status*) echo " M a.txt";;\nesac\n`,
+  );
+  chmodSync(exe, 0o755);
+  return `${standInDir}:${bin}`;
+}
+
+test("a clone made by actions/checkout has its dirty state read, and the token header appears nowhere", async (t) => {
+  const token = "sk_prod_0123456789abcdefghij";
+  const original = gitOriginal(
+    t,
+    commit,
+    "[core]\n\thooksPath = .husky/_\n[gc]\n\tauto = 0\n" +
+      '[http "https://github.com/"]\n\textraheader = AUTHORIZATION: basic ' +
+      token +
+      "\n",
+  );
+  const docker = standInDocker(t, {});
+
+  const r = await standInRun(
+    t,
+    ["test", original],
+    {},
+    { docker, env: { PATH: gitThatSaysDirty(t, docker.dir) } },
+  );
+
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.report.source.git, { commit, dirty: "dirty" });
+  assert.equal(limitationsOf(r, "git_dirty_state_not_read").length, 0);
+  assert.ok(!r.stdout.includes(token) && !r.stderr.includes(token));
+  for (const file of filesOf(r.reportDir)) {
+    assert.ok(
+      !readFileSync(file, "latin1").includes(token),
+      `${file} holds the value of http.*.extraheader`,
+    );
+  }
+});
+
+test("a key that names a program is named in the Limitation, and the value of a key before it is not", async (t) => {
+  const token = "sk_prod_0123456789abcdefghij";
+  const original = gitOriginal(
+    t,
+    commit,
+    '[http "https://github.com/"]\n\textraheader = AUTHORIZATION: basic ' +
+      token +
+      "\n[diff]\n\texternal = sh -c true\n",
+  );
+  const docker = standInDocker(t, {});
+
+  const r = await standInRun(
+    t,
+    ["test", original],
+    {},
+    { docker, env: { PATH: gitOnPath(t, docker.dir) } },
+  );
+
+  assert.deepEqual(r.report.source.git, { commit, dirty: "unknown" });
+  const found = limitationsOf(r, "git_dirty_state_not_read");
+  assert.equal(found.length, 1);
+  assert.match(found[0]?.message ?? "", /\(diff\.external\)$/);
+  assert.ok(!r.stdout.includes(token) && !r.stderr.includes(token));
+  for (const file of filesOf(r.reportDir)) {
+    assert.ok(!readFileSync(file, "latin1").includes(token), file);
+  }
 });
 
 test("the Snapshot that cannot get its temporary folder ends the Run with exit 3, the message on stderr and no Report folder", async (t) => {
