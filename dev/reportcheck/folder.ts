@@ -7,6 +7,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { errorMessage } from "../../internal/gocompat/errors.ts";
+import { appendAll } from "../../internal/gocompat/append.ts";
 import { sortStrings } from "../../internal/gocompat/strings.ts";
 import { SchemaVersion, type Set } from "../../internal/resultset/types.ts";
 import { FileName, report } from "../../internal/schema/schema.ts";
@@ -86,9 +87,19 @@ function versionOf(data: Buffer): string | undefined {
  * and is never opened.
  */
 export function artifacts(dir: string, set: Set): string[] {
+  return artifactEntries(dir, set.artifacts, "the Report");
+}
+
+// artifactEntries is artifacts for any list of entries: source says whose
+// list it is in the problem of an unlisted file.
+function artifactEntries(
+  dir: string,
+  entries: readonly { path: string; size: number; sha256: string }[],
+  source: string,
+): string[] {
   const problems: string[] = [];
   const listed = new globalThis.Set<string>();
-  for (const a of set.artifacts) {
+  for (const a of entries) {
     listed.add(a.path);
     const problem = artifactProblem(dir, a.path, a.size, a.sha256);
     if (problem !== "") {
@@ -98,7 +109,7 @@ export function artifacts(dir: string, set: Set): string[] {
   const unlisted: string[] = [];
   for (const rel of filesBelow(dir)) {
     if (!listed.has(rel)) {
-      unlisted.push(`${rel} is in ${dir} but the Report does not list it`);
+      unlisted.push(`${rel} is in ${dir} but ${source} does not list it`);
     }
   }
   return [...problems, ...sortStrings(unlisted)];
@@ -213,4 +224,77 @@ export function markdownFile(dir: string, set: Pick<Set, "run">): string[] {
     );
   }
   return problems;
+}
+
+/**
+ * markdownOnly checks the folder of a Run with --format markdown, which has
+ * no report.json: the folder holds no report.invalid.json and no report.json,
+ * report.md exists, is not empty and names a run ID, and the artifacts that
+ * its list names are what it says (path, size and SHA-256), with no other
+ * file in the artifacts folder.
+ */
+export function markdownOnly(dir: string): string[] {
+  const problems = invalidReport(dir);
+  if (lstat(join(dir, "report.json")) !== undefined) {
+    problems.push(
+      `report.json is in ${dir}, but a folder of a Run with --format markdown holds none`,
+    );
+  }
+  const name = "report.md";
+  if (!lstat(join(dir, name))?.isFile()) {
+    problems.push(`${name} is missing from ${dir}`);
+    return problems;
+  }
+  let text: string;
+  try {
+    text = readFileSync(join(dir, name), "utf8");
+  } catch (err) {
+    problems.push(`${name} cannot be read: ${errorMessage(err)}`);
+    return problems;
+  }
+  if (text.trim() === "") {
+    problems.push(`${name} is empty`);
+    return problems;
+  }
+  // Only lines at the left edge count, as in markdownFile.
+  const lines = text.split("\n");
+  if (!lines.some((l) => /^- Run ID: `[^`]+`$/.test(l))) {
+    problems.push(`${name} names no run ID`);
+  }
+  const at = lines.indexOf("Artifacts:");
+  if (at < 0) {
+    problems.push(`${name} has no list of artifacts`);
+    return problems;
+  }
+  const entries: { path: string; size: number; sha256: string }[] = [];
+  // The list ends at the first line that is not an item, after the blank
+  // line that follows "Artifacts:".
+  for (const l of lines.slice(at + 2)) {
+    const m = artifactItem.exec(l);
+    if (m === null) {
+      break;
+    }
+    entries.push({
+      path: decodeTarget(m[1] ?? ""),
+      size: Number(m[2]),
+      sha256: m[3] ?? "",
+    });
+  }
+  appendAll(problems, artifactEntries(dir, entries, name));
+  return problems;
+}
+
+// artifactItem is one line of the artifact list of report.md: the link
+// target, the size and the SHA-256 (see artifacts() of internal/render/markdown.ts).
+const artifactItem =
+  /^- [^:]+: \[.*\]\(([^)]*)\) \(.*, (\d+) bytes, SHA-256 `([0-9a-f]{64})`\)$/;
+
+// decodeTarget undoes linkTarget of internal/render/escape.ts.
+function decodeTarget(target: string): string {
+  return target
+    .replaceAll("%28", "(")
+    .replaceAll("%29", ")")
+    .replaceAll("%20", " ")
+    .replaceAll("%3C", "<")
+    .replaceAll("%3E", ">");
 }

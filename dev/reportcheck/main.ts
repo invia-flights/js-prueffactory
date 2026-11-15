@@ -7,7 +7,13 @@
 // code of report.json. It reports every problem it finds. It backs
 // dev/ci-readiness.sh and is not part of the package.
 //
-//   node dev/reportcheck/main.ts [-json-only] <report-folder>
+// Three modes, one for every --format choice: without a flag the folder
+// holds report.json and report.md (--format json,markdown, the default);
+// -json-only expects no report.md (--format json); -markdown-only expects no
+// report.json and checks report.md and the artifacts it lists (--format
+// markdown).
+//
+//   node dev/reportcheck/main.ts [-json-only | -markdown-only] <report-folder>
 //
 // Exit code 0: valid; 1: problems, one "reportcheck: <problem>" line each on
 // stderr; 2: usage error.
@@ -28,6 +34,7 @@ import {
   artifacts,
   invalidReport,
   markdownFile,
+  markdownOnly,
   schemaFile,
 } from "./folder.ts";
 
@@ -98,7 +105,8 @@ function isRegular(path: string): boolean {
   }
 }
 
-const usage = "usage: reportcheck [-json-only] <report-folder>\n";
+const usage =
+  "usage: reportcheck [-json-only | -markdown-only] <report-folder>\n";
 
 /**
  * main runs the command with the arguments after the program name and
@@ -108,6 +116,7 @@ const usage = "usage: reportcheck [-json-only] <report-folder>\n";
 export function main(args: readonly string[], stderr: Writable): number {
   const flags = new FlagSet();
   const jsonOnly = flags.bool("json-only", false);
+  const markdownOnlyMode = flags.bool("markdown-only", false);
   try {
     flags.parse(args);
   } catch (err) {
@@ -124,7 +133,15 @@ export function main(args: readonly string[], stderr: Writable): number {
     stderr.write(usage);
     return 2;
   }
-  const problems = checkFiles(dir, !jsonOnly.value);
+  if (jsonOnly.value && markdownOnlyMode.value) {
+    stderr.write(
+      `reportcheck: -json-only and -markdown-only exclude each other\n${usage}`,
+    );
+    return 2;
+  }
+  const problems = markdownOnlyMode.value
+    ? markdownOnly(dir)
+    : checkFiles(dir, !jsonOnly.value);
   for (const p of problems) {
     stderr.write(`reportcheck: ${p}\n`);
   }
