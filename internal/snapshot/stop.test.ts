@@ -66,6 +66,7 @@ test("a project of exactly maxBytes is copied; node_modules, .git and an exclude
   sparse(root, "node_modules/x/big.bin", 50 * MiB);
   sparse(root, "pkg/node_modules/x/big.bin", 50 * MiB);
   sparse(root, ".git/pack", 50 * MiB);
+  sparse(root, "vendor/clone/.git/pack", 50 * MiB);
   sparse(root, "reports/r.bin", 50 * MiB);
   const opts: Options = {
     maxBytes: 10 * MiB,
