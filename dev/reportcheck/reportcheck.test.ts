@@ -611,6 +611,10 @@ function sameProblem(go: string, ts: string): boolean {
 // A few oracle entries recorded an answer without the problem that these
 // checks add. The entries stay as the Go build recorded them; the test states
 // the added problem, which follows the recorded ones, itself.
+const populatedAdded = [
+  'execution E-0001 is selected but Check "tests.existing" is not in selection.effective_checks',
+  "artifacts/a.json is missing from <dir>",
+];
 const addedByTheFolderChecks: Record<string, string[]> = {
   "an exit code that does not fit the Report": [
     "report.md does not say exit code 1, the exit code of report.json",
@@ -619,16 +623,12 @@ const addedByTheFolderChecks: Record<string, string[]> = {
     "report.md does not say exit code 1, the exit code of report.json",
   ],
   // The populated Report lists an artifact whose file the oracle never held.
-  "populated contexts.limits.cpus = 1.0": [
-    "artifacts/a.json is missing from <dir>",
-  ],
-  "populated summary.scope_completeness.ratio = 1.0": [
-    "artifacts/a.json is missing from <dir>",
-  ],
-  "populated summary.standard_completeness.ratio = 1.0": [
-    "artifacts/a.json is missing from <dir>",
-  ],
-  "populated metrics.value = 1.0": ["artifacts/a.json is missing from <dir>"],
+  // Its execution of tests.existing is selected, and the recorded Selection
+  // names only syntax.parse: a state spec 22, ticket 03 forbids.
+  "populated contexts.limits.cpus = 1.0": populatedAdded,
+  "populated summary.scope_completeness.ratio = 1.0": populatedAdded,
+  "populated summary.standard_completeness.ratio = 1.0": populatedAdded,
+  "populated metrics.value = 1.0": populatedAdded,
 };
 
 describe("report folders are judged as the Go command judged them", () => {

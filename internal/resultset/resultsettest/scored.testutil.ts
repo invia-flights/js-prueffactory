@@ -14,14 +14,21 @@ import {
   type Set,
   SeverityError,
   SeverityWarning,
+  StatusBudgetExhausted,
+  StatusCancelled,
   StatusCompleted,
   StatusNotStarted,
+  StatusTimedOut,
   type TestFileCount,
   TrustUntrusted,
 } from "../types.ts";
 import { newExecution, newFinding, newLocation, newMetric } from "../zero.ts";
 import { minimal, SHA } from "./sample.testutil.ts";
-import type { ReasonCode } from "../reason_codes.ts";
+import {
+  isReasonCode,
+  type ReasonCode,
+  reasonCodeMeanings,
+} from "../reason_codes.ts";
 
 // scoredExecs lists the executions of the clean project: the Check, the
 // Context it runs in and whether it has something to examine.
@@ -79,6 +86,20 @@ function notApplicableReason(e: Execution | undefined): void {
   e.reason = "the project has nothing for this Check to examine";
 }
 
+/** engineCodeOf is the reason code the engine writes for a status that ended an execution without a code of its own. */
+function engineCodeOf(status: ExecStatus): ReasonCode {
+  switch (status) {
+    case StatusCancelled:
+      return "cancelled";
+    case StatusBudgetExhausted:
+      return "budget_exhausted";
+    case StatusTimedOut:
+      return "timeout";
+    default:
+      return "internal_error";
+  }
+}
+
 function family(check: string): string {
   const dot = check.indexOf(".");
   return dot < 0 ? check : check.slice(0, dot);
@@ -128,6 +149,13 @@ export class Project {
     if (reasonCode !== "") {
       e.reason_code = reasonCode as ReasonCode;
     }
+    // An execution that did not complete always says why (spec 22, ticket 03):
+    // a scenario that gives no code takes the engine's code for the status
+    // (reasonFor in schedule.ts) and every scenario gets a reason text.
+    e.reason_code ??= engineCodeOf(status);
+    e.reason ??= isReasonCode(e.reason_code)
+      ? reasonCodeMeanings[e.reason_code]
+      : `the fixture ended this Check with the status ${status}`;
   }
 
   /** applicable makes a Check that has nothing to examine applicable and completed. */

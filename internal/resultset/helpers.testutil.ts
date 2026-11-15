@@ -123,7 +123,7 @@ export function handMade(): Set {
       evidence: [],
       limitations: [],
     });
-  return newSet({
+  const set = newSet({
     format: FormatID,
     schema_version: SchemaVersion,
     run: newRun({ status: RunCompleted }),
@@ -159,6 +159,9 @@ export function handMade(): Set {
       finding("k3", "a.js", "gate a", true, "error"),
     ],
   });
+  // The Selection names the Check of every execution (spec 22, ticket 03).
+  set.selection.effective_checks = ["syntax.parse"];
+  return set;
 }
 
 export function testCase(

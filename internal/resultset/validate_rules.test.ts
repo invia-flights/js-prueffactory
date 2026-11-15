@@ -148,6 +148,10 @@ const mutations: Record<string, (s: Set) => void> = {
   },
   "run completed although a selected Check did not complete": (s) => {
     at(s.checks, 0).status = StatusBudgetExhausted;
+    // The Go build never read the reason; the engine always writes one (spec
+    // 22, ticket 03), so the mutation carries what reasonFor writes.
+    at(s.checks, 0).reason_code = "budget_exhausted";
+    at(s.checks, 0).reason = "the Budget ran out";
     at(s.checks, 0).outcome = OutcomeUnknown;
   },
   "finding ID is not in sequence": (s) => {
@@ -189,9 +193,6 @@ const mutations: Record<string, (s: Set) => void> = {
   },
   "failed without a Gate": (s) => {
     at(s.checks, 0).outcome = OutcomeFailed;
-  },
-  "unselected execution with Findings": (s) => {
-    at(s.checks, 1).selected = false;
   },
   "metric and service in unknown contexts": (s) => {
     s.metrics.push(
@@ -259,8 +260,32 @@ test("deselected by --fast although the Run was not fast", () => {
   at(s.checks, 0).reason_code = ReasonDeselectedByFast;
   assert.deepEqual(normalizePointers(validate(s)), [
     "execution E-0001 has outcome passed but was not selected",
+    'execution E-0001 is not selected but Check "syntax.parse" is in selection.effective_checks',
+    'execution E-0001 is not selected but Check "syntax.parse" is not in selection.deselected_checks',
     "summary.scope_completeness {Required:2 Completed:2 Ratio:<pointer>} does not match the executions {Required:1 Completed:1 Ratio:<pointer>}",
     "execution E-0001 is deselected by --fast but selected is false and selection.fast is false",
+  ]);
+});
+
+// Spec 22, ticket 03 (finding M5): an execution that is not selected has no
+// Finding and no Gate, and the Selection says the same as `selected`. The Go
+// build's oracle entry for this mutation ("unselected execution with
+// Findings") was dropped, because its answer lacks the rules of this ticket;
+// the messages are stated here.
+test("an execution that is not selected but lists Findings", () => {
+  const s = fullSet();
+  s.selection.effective_checks = ["syntax.parse"];
+  assert.deepEqual(validate(s), [], "fixture invalid before the mutation");
+  at(s.checks, 1).selected = false;
+  assert.deepEqual(normalizePointers(validate(s)), [
+    "finding F-0001 belongs to execution E-0002, which was not selected and may not report Findings",
+    "finding F-0002 belongs to execution E-0002, which was not selected and may not report Findings",
+    "finding F-0003 belongs to execution E-0002, which was not selected and may not report Findings",
+    "execution E-0002 is not selected but lists 3 Findings and has gate=2; an execution that is not applicable or not selected has no Findings",
+    'execution E-0002 is not selected but Check "syntax.parse" is in selection.effective_checks',
+    'execution E-0002 is not selected but Check "syntax.parse" is not in selection.deselected_checks',
+    "summary.scope_completeness {Required:2 Completed:2 Ratio:<pointer>} does not match the executions {Required:1 Completed:1 Ratio:<pointer>}",
+    "run.exit_code is 1 but the results map to 0",
   ]);
 });
 

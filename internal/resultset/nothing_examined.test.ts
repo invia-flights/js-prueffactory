@@ -39,6 +39,8 @@ function emptyRun(): Set {
   for (const e of s.checks) {
     e.applicability = NotApplicable;
     e.status = StatusNotStarted;
+    e.reason_code = "not_applicable";
+    e.reason = "the project has nothing for this Check to examine";
   }
   finalize(s);
   return s;
@@ -61,6 +63,7 @@ function folderSet(withFindings: boolean): Set {
   if (!withFindings) {
     s.findings = [];
   }
+  s.selection.effective_checks = ["quality.size"];
   s.limitations.push(runLimitation(noPackageFound));
   return s;
 }
@@ -137,9 +140,15 @@ test("a deselected Check that ran as a prerequisite does not count as examined",
   assert.ok(first !== undefined && second !== undefined);
   first.applicability = NotApplicable;
   first.status = StatusNotStarted;
+  first.reason_code = "not_applicable";
+  first.reason = "the project has nothing for this Check to examine";
+  // A prerequisite is another Check than the one that is selected.
+  second.check_id = "package.install";
+  second.family = "package";
   second.selected = false;
   second.applicability = Applicable;
   second.status = StatusCompleted;
+  s.selection.deselected_checks = ["package.install"];
   finalize(s);
 
   assert.deepEqual(nothingExaminedOf(s), [nothingExaminedMessage]);

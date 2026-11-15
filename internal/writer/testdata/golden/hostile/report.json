@@ -53,7 +53,8 @@
     "only": [],
     "exclude": [],
     "effective_checks": [
-      "syntax.parse"
+      "syntax.parse",
+      "tests.existing"
     ],
     "deselected_checks": [
       "quality.size"

@@ -99,8 +99,14 @@ test("a deselected Check lowers Standard but not Scope completeness, and never t
   const s = handMade();
   s.findings = [];
   // One of the two applicable Checks is left out by --exclude.
-  at(s.checks, 0).selected = false;
-  at(s.checks, 0).status = StatusNotStarted;
+  const left = at(s.checks, 0);
+  left.check_id = "lint.existing";
+  left.family = "lint";
+  left.selected = false;
+  left.status = StatusNotStarted;
+  left.reason_code = "deselected";
+  left.reason = "left out by --only or --exclude";
+  s.selection.deselected_checks = ["lint.existing"];
   finalize(s);
 
   assert.deepEqual(s.summary.scope_completeness, {

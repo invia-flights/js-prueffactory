@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { catalog, Planned } from "../checks/catalog.ts";
+import { catalog, implementedIDs, Planned } from "../checks/catalog.ts";
 import { SchemaVersion } from "../resultset/types.ts";
 import { runProject, selection, tempDir } from "./engine.testutil.ts";
 
@@ -40,12 +40,24 @@ test("deselected Checks are reported and do not change the exit code", async (t)
   assert.equal(syntax.applicability, "applicable");
   assert.equal(syntax.reason_code, "deselected");
 
-  const s = report.selection;
+  const s = report.selection as {
+    only: string[];
+    exclude: string[];
+    effective_checks: string[];
+    deselected_checks: string[];
+    prerequisites_run: string[];
+    is_standard_scope: boolean;
+  };
   assert.equal(s.is_standard_scope, false);
   assert.deepEqual(s.only, ["package.manifest"]);
   assert.deepEqual(s.exclude, ["syntax"]);
-  assert.deepEqual(s.deselected_checks, ["syntax.parse"]);
+  // Every implemented Check is in one of the two lists (spec 22, ticket 03).
+  assert.ok(s.deselected_checks.includes("syntax.parse"));
   assert.deepEqual(s.effective_checks, ["package.manifest"]);
+  assert.deepEqual(
+    [...s.effective_checks, ...s.deselected_checks].sort(),
+    implementedIDs().sort(),
+  );
   assert.deepEqual(s.prerequisites_run, ["security.secrets"]);
 
   const red = report.report_completeness.redaction;

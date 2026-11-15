@@ -81,7 +81,7 @@ export function populated(): Set {
     selection: {
       only: ["syntax"],
       exclude: [],
-      effective_checks: ["syntax.parse"],
+      effective_checks: ["syntax.parse", "tests.existing"],
       deselected_checks: [],
       prerequisites_run: [],
       is_standard_scope: false,
