@@ -56,7 +56,7 @@ import {
   testRunApplicability,
   testsUnsupported,
   testsExisting,
-  unsupportedTests,
+  shownUnsupportedTests,
 } from "./tests_existing.ts";
 import {
   type FlakyTests,
@@ -171,7 +171,7 @@ export const testsFlaky: Check = {
 
   async run(signal, input) {
     const pkg = input.context.package;
-    const u = pkg === null ? null : unsupportedTests(pkg);
+    const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
     if (u !== null) {
       return {
         status: StatusUnsupported,

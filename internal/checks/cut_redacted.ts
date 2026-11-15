@@ -248,6 +248,89 @@ export function redactedQuotedTitle(
 }
 
 /**
+ * codeSpans are the Markdown code spans of a text, as CommonMark reads them: a
+ * run of n backticks opens a span, the next run of exactly n backticks closes
+ * it, and a run without a closing partner is plain text. Each is the index of
+ * its first backtick, of the end of its closing run, and the span's content
+ * with the one space of padding on each side removed. Linear in the text: no
+ * run looks for its partner by scanning ahead.
+ */
+function codeSpans(
+  text: string,
+): { from: number; to: number; content: string }[] {
+  const runs: { at: number; len: number }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "`") {
+      continue;
+    }
+    let j = i;
+    while (text[j] === "`") {
+      j++;
+    }
+    runs.push({ at: i, len: j - i });
+    i = j - 1;
+  }
+  // partner[i] is the index of the next run of the same length after run i.
+  const partner = new Array<number>(runs.length).fill(-1);
+  const nextOfLength = new Map<number, number>();
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const run = runs[i];
+    if (run === undefined) {
+      continue;
+    }
+    partner[i] = nextOfLength.get(run.len) ?? -1;
+    nextOfLength.set(run.len, i);
+  }
+  const spans: { from: number; to: number; content: string }[] = [];
+  for (let i = 0; i < runs.length; i++) {
+    const open = runs[i];
+    const close = runs[partner[i] ?? -1];
+    if (open === undefined || close === undefined) {
+      continue;
+    }
+    let content = text.slice(open.at + open.len, close.at);
+    if (
+      content.length > 2 &&
+      content.startsWith(" ") &&
+      content.endsWith(" ") &&
+      content.trim() !== ""
+    ) {
+      content = content.slice(1, -1);
+    }
+    spans.push({ from: open.at, to: close.at + close.len, content });
+    i = partner[i] ?? i;
+  }
+  return spans;
+}
+
+/**
+ * redactedShortQuotes is a reason that quotes text of the project in code
+ * spans, with every span of more than maxQuotedTitleBytes bytes shortened as
+ * redactedQuotedTitle shortens a title ("..." inside the span). The whole
+ * reason is redacted first, so that a secret with a space in it is replaced
+ * before any span is cut; the words around the spans are the tool's own and
+ * stay as they are. Discovery keeps such a text whole (up to
+ * maxQuotedSourceBytes there) because it has no Redactor yet.
+ */
+export function redactedShortQuotes(
+  redactor: Redactor,
+  reason: string,
+): string {
+  const text = redacted(redactor, reason);
+  let out = "";
+  let at = 0;
+  for (const span of codeSpans(text)) {
+    if (utf8Length(span.content) <= maxQuotedTitleBytes - 2) {
+      continue;
+    }
+    out += text.slice(at, span.from);
+    out += redactedQuotedTitle(redactor, span.content);
+    at = span.to;
+  }
+  return out + text.slice(at);
+}
+
+/**
  * redactedErrorText is the text of an error, a warning or a tool for the
  * message of a Finding: the redacted text on one line, without control and
  * format characters, cut to about n bytes with "..." where it was cut. The

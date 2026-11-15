@@ -37,7 +37,12 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
+import { newRedactor, type Redactor } from "../redact/redact.ts";
+import {
+  redactedOneLine,
+  redactedShortQuotes,
+  redactedTail,
+} from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { packageInstallID, workMount, workPath } from "./package_install.ts";
@@ -217,12 +222,32 @@ export function unsupportedTests(pkg: Package): Unsupported | null {
 }
 
 /**
+ * shownUnsupportedTests is unsupportedTests with the reason made fit for the
+ * Report: the reason is redacted, then each quoted text of the project in it is
+ * shortened (redactedShortQuotes). Discovery keeps such a text whole, so a
+ * reason that goes into a Result, a Limitation or list-checks passes through
+ * here and not straight from unsupportedTests.
+ */
+export function shownUnsupportedTests(
+  pkg: Package,
+  redactor: Redactor,
+): Unsupported | null {
+  const u = unsupportedTests(pkg);
+  return u === null
+    ? null
+    : { code: u.code, reason: redactedShortQuotes(redactor, u.reason) };
+}
+
+/**
  * testsUnsupported is why the Checks that read the test run of a package
  * cannot examine it, as their `unsupported` method: the tests are refused
- * (see unsupportedTests).
+ * (see unsupportedTests). list-checks is its only reader, and it has no
+ * secrets to redact.
  */
 export function testsUnsupported(_p: Project, c: Context): Unsupported | null {
-  return c.package === null ? null : unsupportedTests(c.package);
+  return c.package === null
+    ? null
+    : shownUnsupportedTests(c.package, newRedactor());
 }
 
 /**
@@ -235,7 +260,7 @@ export async function runSuite(
   input: Input,
 ): Promise<Result> {
   const pkg = input.context.package;
-  const u = pkg === null ? null : unsupportedTests(pkg);
+  const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
   if (pkg === null || u !== null) {
     return {
       status: StatusUnsupported,

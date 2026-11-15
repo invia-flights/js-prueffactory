@@ -49,7 +49,7 @@ import type { SuiteEvents } from "./test_events.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { redactedOneLine } from "./cut_redacted.ts";
 import { projectRel } from "./test_report.ts";
-import { unsupportedTests } from "./tests_existing.ts";
+import { shownUnsupportedTests, unsupportedTests } from "./tests_existing.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { outputCut, tooLargeSummary } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -455,7 +455,7 @@ export function unprobedSuiteLimitations(input: Input): Limitation[] {
   if (pkg === null) {
     return [];
   }
-  const u = unsupportedTests(pkg);
+  const u = shownUnsupportedTests(pkg, input.redactor);
   if (pkg.tests === null || u === null) {
     return [];
   }

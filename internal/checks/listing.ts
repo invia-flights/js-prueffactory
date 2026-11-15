@@ -24,6 +24,7 @@ import {
 } from "../gocompat/json.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { newRedactor } from "../redact/redact.ts";
+import { redactedShortQuotes } from "./cut_redacted.ts";
 import {
   type ComposeProblemListing,
   composeLimitations,
@@ -845,7 +846,10 @@ function listedTests(proj: Project, pkg: Package, t: TestSetup): ListedTests {
     unsupported:
       t.unsupported === null
         ? null
-        : { code: t.unsupported.code, reason: t.unsupported.reason },
+        : {
+            code: t.unsupported.code,
+            reason: redactedShortQuotes(newRedactor(), t.unsupported.reason),
+          },
     left_out: t.leftOut.map((l) => ({
       step: l.step,
       script: l.script,

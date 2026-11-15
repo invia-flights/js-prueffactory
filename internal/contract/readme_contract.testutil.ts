@@ -51,10 +51,12 @@ import {
 import { maxProcessFileBytes } from "../checks/start_sources.ts";
 import { flagNames, parse } from "../cli/options.ts";
 import { defaultBudget, fastBudget } from "../cli/budget.ts";
+import { maxQuotedTitleBytes } from "../checks/cut_redacted.ts";
 import { maxProblemMessages } from "../discovery/compose.ts";
 import { discover } from "../discovery/discovery.ts";
 import { maxArgValue } from "../discovery/nodeversion.ts";
 import { maxWorkspaceFileBytes } from "../discovery/pnpm_workspace.ts";
+import { maxQuotedSourceBytes } from "../discovery/testchain.ts";
 import { maxCapture } from "../docker/common.ts";
 import { plan } from "../engine/plan.ts";
 import { plannedPrerequisites } from "../engine/prerequisites.ts";
@@ -450,6 +452,8 @@ const constants: Record<string, number> = {
   maxUnresolvedStarts,
   maxWalkWords,
   maxWorkspaceFileBytes,
+  maxQuotedSourceBytes,
+  maxQuotedTitleBytes,
   ringNamesShown,
 };
 
@@ -467,7 +471,6 @@ const rowsWithoutConstant = [
   "Test event file of a Suite run",
   "One line of a test event file",
   "Steps of a test script that Discovery follows",
-  "Text of the project that a reason of a refused test script quotes",
   "Patterns that the brace groups",
 ];
 

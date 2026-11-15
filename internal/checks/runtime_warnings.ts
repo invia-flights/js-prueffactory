@@ -53,7 +53,7 @@ import {
   testsUnsupported,
   testsExisting,
   testsExistingID,
-  unsupportedTests,
+  shownUnsupportedTests,
 } from "./tests_existing.ts";
 import { ToolOutputs } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -111,7 +111,7 @@ export const runtimeWarnings: Check = {
 
   async run(signal, input) {
     const pkg = input.context.package;
-    const u = pkg === null ? null : unsupportedTests(pkg);
+    const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
     if (u !== null) {
       return {
         status: StatusUnsupported,
