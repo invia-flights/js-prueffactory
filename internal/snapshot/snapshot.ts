@@ -99,6 +99,47 @@ function gibibytes(bytes: number): string {
   return String(Number((Math.ceil(n * scale) / scale).toPrecision(2)));
 }
 
+// pathsPerTurn is how many paths the comparison looks at between two looks at
+// the signal.
+const pathsPerTurn = 256;
+
+// hiddenBelow makes the test of compare for a path whose folder, or a folder
+// above it, could not be read now: what lies below such a folder was not
+// looked at. The work is linear in the length of the paths: a folder is looked
+// up once, and its verdict (and that of the folders between it and the first
+// one that is known) is kept, so a path costs one look-up of its own folder.
+function hiddenBelow(unreadable: ReadonlySet<string>): (p: string) => boolean {
+  if (unreadable.size === 0) return () => false;
+  const everything = unreadable.has(".");
+  const verdicts = new Map<string, boolean>();
+  const folderHidden = (folder: string): boolean => {
+    const unknown: string[] = [];
+    let verdict = false;
+    for (let at = folder; ;) {
+      const known = verdicts.get(at);
+      if (known !== undefined) {
+        verdict = known;
+        break;
+      }
+      if (unreadable.has(at)) {
+        verdict = true;
+        break;
+      }
+      unknown.push(at);
+      const slash = at.lastIndexOf("/");
+      if (slash < 0) break;
+      at = at.slice(0, slash);
+    }
+    for (const f of unknown) verdicts.set(f, verdict);
+    return verdict;
+  };
+  return (p) => {
+    if (everything) return true;
+    const slash = p.lastIndexOf("/");
+    return slash >= 0 && folderHidden(p.slice(0, slash));
+  };
+}
+
 // Comparison is what Snapshot.compare found.
 export interface Comparison {
   // changed holds the relative paths that differ from the Snapshot.
@@ -154,27 +195,31 @@ export class Snapshot {
   async compare(root: string, opts: Options = {}): Promise<Comparison> {
     const now = await scan(root, opts, "");
     const unreadable = new Set(now.unreadable);
-    const hidden = (p: string): boolean => {
-      if (unreadable.has(".")) return true;
-      for (let i = p.indexOf("/"); i >= 0; i = p.indexOf("/", i + 1)) {
-        if (unreadable.has(p.slice(0, i))) return true;
-      }
-      return false;
-    };
+    const hidden = hiddenBelow(unreadable);
+    const pacer = pacerOf(opts.signal);
     const changed = new Set<string>();
-    const differ = (
+    // The maps hold every path of the project, so the loops watch the signal
+    // and give the event loop a turn, like the walk does. A turn is asked for
+    // every few hundred paths: one path costs microseconds.
+    let n = 0;
+    const turn = async (): Promise<void> => {
+      if (++n % pathsPerTurn === 0) await pacer.next();
+    };
+    const differ = async (
       before: ReadonlyMap<string, string>,
       after: ReadonlyMap<string, string>,
-    ): void => {
+    ): Promise<void> => {
       for (const [p, v] of before) {
+        await turn();
         if (after.get(p) !== v && !hidden(p)) changed.add(p);
       }
       for (const p of after.keys()) {
+        await turn();
         if (!before.has(p)) changed.add(p);
       }
     };
-    differ(this.#entries, now.entries);
-    differ(this.#states, now.states);
+    await differ(this.#entries, now.entries);
+    await differ(this.#states, now.states);
     return {
       changed: [...changed].sort(byteOrder).map(fromByteString),
       unreadable: [...unreadable].sort(byteOrder).map(fromByteString),
