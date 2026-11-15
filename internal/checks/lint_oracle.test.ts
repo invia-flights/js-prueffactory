@@ -433,6 +433,14 @@ const noBannerSinceGo = new Set([
   "eslint config fails to load",
 ]);
 
+// Answers that Go recorded with the version 1.0.0 for Biome (the two cases
+// answer every version query with it), and that spec 22 (ticket 19, finding
+// L14) changed on purpose: Biome 1.x is unsupported, because no test covers
+// the reader of its JSON report. Biome never runs, so the answer of ESLint,
+// which ran out of memory in both cases, is the whole answer. The recorded
+// files are not edited; these cases assert the new answer instead.
+const biomeUnsupportedSinceGo = new Set(["one of two fails", "both fail"]);
+
 describe("the project linters' output is read as Go reads it", () => {
   cases.parsing.forEach((c, i) => {
     test(c.name, (t) => {
@@ -711,6 +719,19 @@ describe("lint.existing runs the project's linters as Go does", () => {
           [res.status, res.reasonCode, res.findings ?? []],
           ["tool_error", "lint_failed_unrecognized", []],
           res.reason ?? "",
+        );
+        return;
+      }
+      if (biomeUnsupportedSinceGo.has(c.name)) {
+        assert.deepEqual(
+          [res.status, res.reasonCode, res.findings ?? []],
+          ["tool_error", "linter_failed", []],
+          res.reason ?? "",
+        );
+        assert.deepEqual(
+          commands.filter((cmd) => cmd.includes("lint")),
+          [],
+          "Biome 1.x never runs",
         );
         return;
       }

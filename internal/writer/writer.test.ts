@@ -606,3 +606,29 @@ function captured(fn: () => void): string {
   }
   return assert.fail("the call did not fail");
 }
+
+// Spec 22, finding M11: a reason code that is not on the list of reason codes
+// makes the Report invalid, for the schema and for the rules, and the problem
+// names the code.
+test("a Report with an unknown reason code is kept as report.invalid.json and the problems name the code", (t) => {
+  const s = minimal();
+  s.limitations.push({
+    reason_code: "made_up_code" as never,
+    message: "m",
+    check_id: null,
+    path: null,
+  });
+  const dir = join(tempDir(t), "run");
+  const err = invalidError(() => {
+    write(dir, s, { json: true, markdown: true });
+  });
+  assert.deepEqual(names(dir), ["report.invalid.json"]);
+  assert.ok(
+    err.problems.some((p) => p.startsWith("/limitations/0/reason_code: ")),
+    err.problems.join("\n"),
+  );
+  assert.ok(
+    err.problems.some((p) => p.includes('"made_up_code"')),
+    err.problems.join("\n"),
+  );
+});

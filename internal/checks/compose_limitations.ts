@@ -10,6 +10,7 @@ import {
   composeFileUnreadable,
   composeFilesNotUsed,
   composeKeysNotFollowed,
+  type ReasonCode,
 } from "../resultset/reason_codes.ts";
 import { redactedQuotedTitle, redactedShorten } from "./cut_redacted.ts";
 import { shownPath } from "./shown_text.ts";
@@ -17,7 +18,7 @@ import { shownService } from "./service_not_started.ts";
 
 /** ComposeLimitation is a Limitation of Discovery about the compose files. */
 export interface ComposeLimitation {
-  reason_code: string;
+  reason_code: ReasonCode;
   check_id: null;
   path: string;
   message: string;

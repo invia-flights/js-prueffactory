@@ -308,3 +308,49 @@ describe("artifact paths are compared without regard to case", () => {
     ]);
   });
 });
+
+// Spec 22, finding M11: the schema's enum says which codes exist, but its
+// message lists the whole enum and does not name the offender. The rules name
+// the code that is not on the list of reason codes.
+describe("a reason code that is not on the list", () => {
+  test("an execution with an unknown code is named", () => {
+    const s = fullSet();
+    s.selection.effective_checks = ["syntax.parse"];
+    at(s.checks, 0).reason_code = "made_up_code" as never;
+    assert.ok(
+      validate(s).includes(
+        'execution E-0001 has the reason code "made_up_code", which is not on the list of reason codes',
+      ),
+      validate(s).join("\n"),
+    );
+  });
+
+  test("a Limitation with an unknown code is named", () => {
+    const s = fullSet();
+    s.selection.effective_checks = ["syntax.parse"];
+    s.limitations.push({
+      reason_code: "another_made_up_code" as never,
+      message: "m",
+      check_id: null,
+      path: null,
+    });
+    assert.ok(
+      validate(s).includes(
+        'limitations[0] has the reason code "another_made_up_code", which is not on the list of reason codes',
+      ),
+      validate(s).join("\n"),
+    );
+  });
+
+  test("every code on the list is accepted", () => {
+    const s = fullSet();
+    s.selection.effective_checks = ["syntax.parse"];
+    s.limitations.push({
+      reason_code: "findings_cut",
+      message: "m",
+      check_id: null,
+      path: null,
+    });
+    assert.deepEqual(validate(s), []);
+  });
+});

@@ -1,7 +1,9 @@
 "use strict";
 // Embedded helper of the quality.clones Check. It runs the toolset's jscpd once
-// per group of files, in classic token mode with its default minimum tokens, and
-// prints one JSON document on stdout. Paths are literal, never globs.
+// per group of files and prints one JSON document on stdout. Paths are literal,
+// never globs. The thresholds are passed on every call and written here, so a
+// new jscpd release cannot change them: a clone is at least 50 tokens and 5
+// lines, the mode is mild, and a file above 1 MiB is skipped.
 //
 // Input:  { jscpd, root, groups: [{ name, files: [relative path] }] }
 // Output: { version, groups: [{ name, files, percentage, duplicated_lines, lines,
@@ -32,6 +34,13 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), "jscpd-"));
 // The start of an unreadable report that goes to the Go side, which redacts it
 // and keeps less.
 const maxRawReport = 4 * 1024 * 1024;
+
+const minTokens = 50;
+const minLines = 5;
+const mode = "mild";
+// In bytes, not "1mb": a unit could be read as 1,000,000 by one release and as
+// 1,048,576 by another.
+const maxFileBytes = 1024 * 1024;
 
 const env = { ...process.env, JSCPD_NO_TIPS: "1", NO_COLOR: "1" };
 
@@ -86,6 +95,14 @@ for (const group of input.groups) {
     groupConfig,
     "--no-gitignore",
     "--no-tips",
+    "--min-tokens",
+    String(minTokens),
+    "--min-lines",
+    String(minLines),
+    "--mode",
+    mode,
+    "--max-size",
+    String(maxFileBytes),
     "--silent",
     "--no-colors",
     "--absolute",

@@ -15,7 +15,10 @@ import {
   StatusCompleted,
   StatusPartial,
 } from "../resultset/types.ts";
-import { testResultsIncomplete } from "../resultset/reason_codes.ts";
+import {
+  type ReasonCode,
+  testResultsIncomplete,
+} from "../resultset/reason_codes.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { ContainerMemoryMB } from "../toolset/toolset.ts";
 import { failedToRun } from "./helper_result.ts";
@@ -403,7 +406,7 @@ export function overrideLimitations(
   overrides: readonly string[],
 ): Limitation[] {
   const manifest = input.manifestPath();
-  const add = (code: string, message: string): Limitation => ({
+  const add = (code: ReasonCode, message: string): Limitation => ({
     reason_code: code,
     message,
     check_id: testsExistingID,

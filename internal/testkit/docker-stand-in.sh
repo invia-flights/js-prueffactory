@@ -8,9 +8,13 @@
 #   <data>/state      what the Run did: calls, containers, networks, volumes
 #
 # It never talks to a daemon and ignores DOCKER_HOST and the other variables.
+# It records the environment the CLI was started with, as `env -0` prints it,
+# in <data>/state/env: the first call writes it, and a Run starts every call
+# with the same environment.
 D='__DIR__'
 S="$D/state"
 A="$D/scenario"
+[ -f "$S/env" ] || /usr/bin/env -0 >"$S/env"
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 # The record separators are the control characters that the test kit puts in
 # place of the two names below, so that no command substitution forks here.

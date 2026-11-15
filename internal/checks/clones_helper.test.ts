@@ -6,7 +6,7 @@
 // package: the tool is a script of this test. The helpers against the real
 // tools are in clones.toolset.test.ts and modules_cycles.toolset.test.ts.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -24,7 +24,7 @@ function runClonesHelper(
   t: TestContext,
   report: string,
   exit = 0,
-): { groups: Answer[] } {
+): { groups: Answer[]; jscpdArgs: string[] } {
   const root = tempDir(t);
   const tool = tempDir(t);
   writeFiles(root, { "src/a.js": "module.exports = 1;\n" });
@@ -39,6 +39,10 @@ function runClonesHelper(
         process.exit(0);
       }
       const out = args[args.indexOf("--output") + 1];
+      fs.writeFileSync(
+        path.join(__dirname, "args.json"),
+        JSON.stringify(args),
+      );
       fs.mkdirSync(out, { recursive: true });
       fs.writeFileSync(
         path.join(out, "jscpd-report.json"),
@@ -60,7 +64,13 @@ function runClonesHelper(
     }),
   );
   assert.equal(run.status, 0, run.stderr);
-  return JSON.parse(run.stdout.toString("utf8")) as { groups: Answer[] };
+  const answer = JSON.parse(run.stdout.toString("utf8")) as {
+    groups: Answer[];
+  };
+  const jscpdArgs = JSON.parse(
+    readFileSync(join(tool, "args.json"), "utf8"),
+  ) as string[];
+  return { groups: answer.groups, jscpdArgs };
 }
 
 const goodReport = JSON.stringify({
@@ -82,6 +92,20 @@ void test("jscpd's report is read when it has the documented shape", (t) => {
   assert.equal(source?.unreadable, undefined);
   assert.equal(source?.percentage, 12.5);
   assert.equal((source.clones as unknown[]).length, 1);
+});
+
+// Spec report-contract, ticket 20, finding Q15: the thresholds are ours, so a
+// new jscpd release cannot change them silently.
+void test("the helper passes jscpd the four thresholds itself: 50 tokens, 5 lines, mode mild, files above 1 MiB skipped", (t) => {
+  const { jscpdArgs } = runClonesHelper(t, goodReport);
+  const valueOf = (flag: string): string | undefined => {
+    const at = jscpdArgs.indexOf(flag);
+    return at < 0 ? undefined : jscpdArgs[at + 1];
+  };
+  assert.equal(valueOf("--min-tokens"), "50");
+  assert.equal(valueOf("--min-lines"), "5");
+  assert.equal(valueOf("--mode"), "mild");
+  assert.equal(valueOf("--max-size"), "1048576");
 });
 
 void test("a report that is no JSON is handed on as it is, marked not_json, and is no group error", (t) => {

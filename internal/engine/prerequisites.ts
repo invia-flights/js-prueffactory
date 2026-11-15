@@ -8,6 +8,7 @@ import { implementedIDs } from "../checks/catalog.ts";
 import { SecretsCheckID } from "../checks/security_secrets.ts";
 import { hasTestFileProbe } from "../checks/test_files_probe.ts";
 import type { Context } from "../discovery/discovery.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 import {
   NotApplicable,
   StatusBlocked,
@@ -219,7 +220,7 @@ export function blockedByPrerequisite(
         `${q.entry.id} did not finish: ${qr.exec.reason ?? ""}`,
       );
     }
-    let code = reasonPrerequisiteFailedRun;
+    let code: ReasonCode = reasonPrerequisiteFailedRun;
     const specific = qr.exec.reason_code ?? "";
     if (
       specific !== "" &&
