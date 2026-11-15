@@ -19,6 +19,7 @@ import {
 } from "../resultset/types.ts";
 import type { Input } from "./input.ts";
 import { readPrefix, regularSize } from "./readcap.ts";
+import { withoutBOM } from "./structured_parse.ts";
 import { snapshotMount } from "./repo_tools.ts";
 
 /**
@@ -331,7 +332,7 @@ function manifestType(input: Input, manifest: string): PackageFacts {
   }
   try {
     const m = unmarshal(
-      readPrefix(input.snapshotDir, rel, size + 1),
+      withoutBOM(readPrefix(input.snapshotDir, rel, size + 1)),
       typeOnly,
     ) as { type: string };
     return { moduleType: m.type === "module" };
