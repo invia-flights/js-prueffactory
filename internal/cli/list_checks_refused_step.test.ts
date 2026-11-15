@@ -2,7 +2,7 @@
 // script that the tool refuses names the refused step and not the whole
 // script, it survives a backtick, a pipe and a line break in both formats of
 // list-checks, a script of 10,000 characters gives a reason of bounded length
-// with a note that the step was cut, and a Run on the same project reports the
+// whose quoted step is shortened with "..." inside its code span, and a Run on the same project reports the
 // same reason for tests.existing.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -118,7 +118,7 @@ test("a runner step that is refused is named with the script it stands in", asyn
   assert.ok(!reason.includes("mocha test/"), reason);
 });
 
-test("a script of 10,000 characters gives a reason of bounded length and says it cut the step", async (t) => {
+test("a script of 10,000 characters gives a reason of bounded length and shortens the step with ... inside its code span", async (t) => {
   const step = "echo " + "word ".repeat(2000) + "end | tee out";
   const dir = projectWith(t, demo(`mocha && ${step} && mocha`));
   const reason = await jsonReason(t, dir);
@@ -127,21 +127,22 @@ test("a script of 10,000 characters gives a reason of bounded length and says it
     reason.startsWith("the step `echo word word word"),
     reason.slice(0, 80),
   );
-  assert.match(reason, /` \(cut\) of the test script uses shell syntax \(\|\)/);
+  assert.match(reason, /\.\.\.` of the test script uses shell syntax \(\|\)/);
   const rows = await markdownRows(t, dir);
   assert.ok(rows.length > 0);
   for (const row of rows) {
     assert.ok(row.length < 1200, `${String(row.length)} characters`);
-    assert.match(row, / \(cut\) of the test script uses shell syntax/);
+    assert.match(row, /\.\.\.` of the test script uses shell syntax/);
   }
 });
 
-test("a step of one long word is not shown, and the reason says it cut it", async (t) => {
+test("a step of one long word is shortened with ... inside its code span", async (t) => {
   const dir = projectWith(t, demo(`mocha && ${"x".repeat(10_000)} | tee`));
   const reason = await jsonReason(t, dir);
   assert.ok(reason.length < 700, `${String(reason.length)} characters`);
-  assert.ok(!reason.includes("xxxxxxxxxx"), reason.slice(0, 80));
-  assert.ok(reason.startsWith("the step (cut"), reason.slice(0, 80));
+  assert.ok(!reason.includes("x".repeat(300)), reason.slice(0, 80));
+  assert.ok(reason.startsWith("the step `xxxxxxxxxx"), reason.slice(0, 80));
+  assert.match(reason, /x\.\.\.` of the test script uses shell syntax \(\|\)/);
 });
 
 test("a Run reports the same reason for tests.existing as list-checks", async (t) => {
