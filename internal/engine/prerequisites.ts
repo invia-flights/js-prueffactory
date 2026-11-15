@@ -5,6 +5,7 @@
 // after its prerequisites finished (Job.after), and the engine decides, from
 // how they finished, whether the dependent can run at all.
 import { implementedIDs } from "../checks/catalog.ts";
+import { SecretsCheckID } from "../checks/security_secrets.ts";
 import { hasTestFileProbe } from "../checks/test_files_probe.ts";
 import type { Context } from "../discovery/discovery.ts";
 import {
@@ -132,24 +133,41 @@ export function findPlanned(
  * being selected because a selected Check needed them.
  */
 export function prerequisitesRun(r: RunState): string[] {
-  const seen = new Set<string>();
-  const ids: string[] = [];
   // The secret scan reports itself in r.prerequisites (see takeSecretScan).
-  for (const id of r.prerequisites) {
-    if (!seen.has(id)) {
-      seen.add(id);
-      ids.push(id);
-    }
-  }
-  for (const p of r.planned) {
-    if (p.prerequisite && runnable(p) && !seen.has(p.entry.id)) {
-      seen.add(p.entry.id);
-      ids.push(p.entry.id);
-    }
-  }
+  return inCatalogOrder([
+    ...r.prerequisites,
+    ...preparedPrerequisites(r.planned),
+  ]);
+}
+
+/**
+ * plannedPrerequisites lists the IDs of the Checks that the plan runs without
+ * their being selected, because a runnable execution needs them: what a Run
+ * of the Selection reports as prerequisites_run, apart from the secret scan,
+ * which every Run performs for redaction. `list-checks` shows it before the
+ * Run.
+ */
+export function plannedPrerequisites(all: readonly Planned[]): string[] {
+  return inCatalogOrder(
+    preparedPrerequisites(all).filter((id) => id !== SecretsCheckID),
+  );
+}
+
+// preparedPrerequisites are the IDs of the runnable executions that run as
+// prerequisites, the secret scan included.
+function preparedPrerequisites(all: readonly Planned[]): string[] {
+  return all
+    .filter((p) => p.prerequisite && runnable(p))
+    .map((p) => p.entry.id);
+}
+
+// inCatalogOrder returns the distinct IDs in Catalog order.
+function inCatalogOrder(ids: readonly string[]): string[] {
   const order = new Map(implementedIDs().map((id, i) => [id, i]));
   // The IDs are distinct, so the unstable sort of Go and this stable one agree.
-  return ids.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+  return [...new Set(ids)].sort(
+    (a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0),
+  );
 }
 
 /**

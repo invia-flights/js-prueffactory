@@ -88,7 +88,7 @@ test("Evidence keeps its link to an artifact the Check keyed", async (t) => {
             text: "other",
             artifact_id: "diff-nowhere",
           }),
-          newEvidence({ kind: "text", text: "plain" }),
+          newEvidence({ kind: "script", text: "plain" }),
         ],
       }),
     ],

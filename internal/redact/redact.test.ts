@@ -310,7 +310,7 @@ describe("Redactor.apply", () => {
               snippet: snippet(word + "()"),
             }),
           ],
-          evidence: [newEvidence({ kind: "k", text: "in " + word })],
+          evidence: [newEvidence({ kind: "script", text: "in " + word })],
         }),
       ],
       limitations: [
