@@ -48,7 +48,10 @@ import { registerSecretScan, takeSecretScan } from "./redaction.ts";
 import { SecretsCheckID } from "../checks/security_secrets.ts";
 import { recordNPM, recordTools } from "./tools.ts";
 import { errorMessage } from "../gocompat/errors.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  type ReasonCode,
+  reasonCodeMeanings,
+} from "../resultset/reason_codes.ts";
 
 /**
  * executionFailedReason is the reason of an execution that threw: fixed words
@@ -488,6 +491,15 @@ export async function execute(
   e.status = res.status;
   e.reason_code = strPtr(res.reasonCode);
   e.reason = strPtr(res.reason);
+  if (
+    e.status !== StatusCompleted &&
+    e.reason === null &&
+    e.reason_code !== null
+  ) {
+    // The Check's own words are optional, the Report's reason is not (spec 22,
+    // ticket 03): a code without a sentence gets the sentence of the list.
+    e.reason = reasonCodeMeanings[e.reason_code];
+  }
   e.started_at = started;
   e.duration_ms = elapsedMs(startedMono);
   e.tool = res.tool ?? null;
