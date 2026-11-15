@@ -900,54 +900,54 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 
 | Limit | Value |
 |---|---|
-| Budget for the whole Run, the copy of the project included | 2 hours, 30 minutes with `--fast`, or `--budget` |
-| Reserve at the end of the Budget for writing the Report | 60 seconds |
-| Each `docker` call of the Docker setup check at the start of a Run | 30 seconds |
-| Sweep of the leftovers of dead Runs in Docker, in total | 2 minutes |
+| Budget for the whole Run, the copy of the project included (`defaultBudget`, `fastBudget`) | 2 hours, 30 minutes with `--fast`, or `--budget` |
+| Reserve at the end of the Budget for writing the Report (`reserveMs`) | 60 seconds |
+| Each `docker` call of the Docker setup check at the start of a Run (`preflightCallMs`) | 30 seconds |
+| Sweep of the leftovers of dead Runs in Docker, in total (`sweepMs`) | 2 minutes |
 | Sweep of the temporary folders of dead Runs, in total | 2 minutes |
-| Removal of the toolset volumes of other versions at the start of a Run, in total | 1 minute |
-| Smallest Budget (the reserve plus 60 seconds of work) | 2 minutes |
-| Install per package | 15 minutes |
+| Removal of the toolset volumes of other versions at the start of a Run, in total (`oldToolsetCleanupMs`) | 1 minute |
+| Smallest Budget (the reserve plus 60 seconds of work: `reserveMs` and `minimumWorkMs`) | 2 minutes |
+| Install per package (`installMs`) | 15 minutes |
 | Wait for the lock of the toolset volume, of the advisory database volume or of the Kubernetes schema volume (`toolsetStepMs`, `cacheStepMs`); a holder's deadline lies that long after it took the lock | 20 minutes each |
 | Pause between two attempts to take such a lock (`daemonLockPollMs`) | 2 seconds |
-| Wait of the cleanup at the start of a Run for the lock of an old toolset volume | 5 seconds |
+| Wait of the cleanup at the start of a Run for the lock of an old toolset volume (`cleanupLockWaitMs`) | 5 seconds |
 | Waits between the attempts to pull one image (`pullRetryFirstMs`, `pullRetrySecondMs`) | 2 seconds, then 10 seconds |
-| One Suite run, including each repeat run | 30 minutes for every Suite run, counted from its own start: the second Suite of a package does not use the time of the first. An execution that runs the Suites of a package once (`tests.existing`) has the sum of their limits, cut by the Budget |
+| One Suite run, including each repeat run (`suiteRunMs`) | 30 minutes for every Suite run, counted from its own start: the second Suite of a package does not use the time of the first. An execution that runs the Suites of a package once (`tests.existing`) has the sum of their limits, cut by the Budget |
 | Waiting time of the tool's test reporters before they end a run that does not end by itself (`reporterQuietMs`): the Mocha reporter ends a process 30 seconds after the last test, the `node:test` reporter writes its end event after 30 seconds without an event. The reporters have no other source for it than a settings file that the Run writes next to them; a variable in the project's environment changes nothing | 30 seconds |
 | Grace period of a test container after the end marker (`exitGraceMs`), after which the host stops a container whose process blocks its own exit | 40 seconds |
-| Registry data | 5 minutes |
+| Registry data (`registryMs`) | 5 minutes |
 | Redirects the registry-data step follows for one package (only to `https` addresses; a sixth redirect or one to an `http` address makes the package unknown, and the Limitation of `deps.outdated` and `deps.deprecated` says that the registry gave no answer) | 5 |
 | Copy of ESLint's result file out of the tool's folder in `lint.existing` (`readResultFileMs`) | 1 minute |
 | One generator script of `schema.drift` (`generatorMs`; inside the 10 minutes of the Check; a script that is still running is stopped and named in `generator_not_finished`) | 2 minutes |
-| Any other Check | 10 minutes |
+| Any other Check (`checkMs`) | 10 minutes |
 | Findings of `quality.clones` (`clonesMaxFindings`; the largest clones are kept, and the Limitation `findings_cut` says how many were left out) | 2,000 |
-| Wait for a Service to become healthy | 60 seconds |
+| Wait for a Service to become healthy (`serviceReadyMs`) | 60 seconds |
 | Reading the test events of a Suite run (`readEventsMs`, `readEventsAfterInterruptMs`, `readEventsAfterBudgetMs`) | 60 seconds; 10 seconds after Ctrl-C; 20 seconds after the end of the Budget (part of the 60 second reserve) |
 | Checks in parallel | the smallest of half the Docker daemon's CPUs, its memory divided by 4 GiB (rounded down) and 4, and at least 1. A daemon that reports no memory is judged by its CPUs. When memory lowers the number, stderr says so; with less than 4 GiB it warns that a container may be stopped for lack of memory. `report.json` holds the number in `run.docker.parallel_checks` and `report.md` shows it |
 | Project and tool containers | 2 CPUs, 4 GB memory each, swap equal to the memory limit (none beyond it), log of at most 64 MiB in two files |
 | Service containers | 1 CPU, 1 GB memory each, swap equal to the memory limit, log of at most 64 MiB in two files |
-| Size of the project that a Run copies (Snapshot), `node_modules` and `.git` not counted | 4 GiB |
-| Lockfile and `package.json` read on the host | 16 MiB each |
-| YAML or JSON file read to find targets | 16 MiB |
+| Size of the project that a Run copies (Snapshot), `node_modules` and `.git` not counted (`snapshotMaxBytes`) | 4 GiB |
+| Lockfile and `package.json` read on the host (`maxProjectFileBytes`) | 16 MiB each |
+| YAML or JSON file read to find targets (`maxProjectFileBytes`) | 16 MiB |
 | Templated YAML files that the Limitation `templated_files_not_examined` names | 20 paths, then "and N more" (the Findings are not cut) |
 | Patches that the Limitation `kustomize_patches_not_validated` names (`maxPatchesNamed`) | 20 paths, then "and N more" (a kustomization file with any number of entries is read in full and keeps only the files of the project that it names) |
-| `pnpm-workspace.yaml` read to find the members of a pnpm workspace (a package below a larger one gets the Limitation `files_too_large_to_read`) | 1 MiB |
+| `pnpm-workspace.yaml` read to find the members of a pnpm workspace (`maxWorkspaceFileBytes`; a package below a larger one gets the Limitation `files_too_large_to_read`) | 1 MiB |
 | Content of a generated file that `schema.drift` compares, and of all generated files together (the helper states both limits in its answer; a changed file over either is named in `files_too_large_to_compare`) | 4 MiB per file, 12 MiB in total |
 | Nodes of a YAML file that `schema.drift` compares as values, aliases expanded (`driftMaxYAMLNodes`; a file that needs more is compared as text, the Finding says "as text" and the Limitation `yaml_compared_as_text` names the file) | 1,000,000 |
 | JSON text that the values of one YAML file are written as in that comparison, aliases expanded (`driftMaxYAMLBytes`; a file that needs more is compared as text, as above; the walk gives the event loop a turn every 256 nodes) | 16 MiB |
-| Output of one container, per stream (stdout and stderr) | 32 MiB |
-| Nesting of a YAML or JSON file that a Check converts or walks | 1,000 levels |
+| Output of one container, per stream (stdout and stderr) (`maxCapture`) | 32 MiB |
+| Nesting of a YAML or JSON file that a Check converts or walks (`maxDocumentDepth`) | 1,000 levels |
 | Files that one schema of `schema.compile` names to the helper as reached and not loaded (`maxUnloadedNamed`; a schema with more counts as capped and is named in `schema_files_not_examined` with `too_many_references`) | 1,000 |
 | Files that one schema of `schema.compile` loads through `$ref` (`maxReferencedFiles`; the Limitation `schema_files_not_examined` names the schema with `too_many_references`), a file of at most 4 MiB each, and 32 MiB of such files for all schemas together (`maxReferencedTotalBytes`; a schema that needs more is named in the same way) | 200 files, 4 MiB each, 32 MiB in all |
 | Test event file of a Suite run, read by `tests.existing` and the repeat runs | 256 MiB |
 | One line of a test event file | 1 MiB |
-| Env files read for secret-looking values, and the size of each (`env_files_not_read` counts the rest) | 200 files, 1 MiB each |
-| Size of an `.npmrc` that is read for secret values (`npmrc_not_fully_read` counts the files cut) | 16 MiB |
-| Values of env files and compose `environment` sections that the env rule redacts (`env_values_left_readable` counts the rest) | 10,000 |
-| Names of environment variables that the env rule keeps, per kind (left readable, beyond the cap on values, replaced as whole words only, registered), each cut to 256 characters (`report_completeness.redaction.env_names_left_readable` lists them; the Limitation `env_values_left_readable` says how many were not kept) | 10,000 names per kind |
+| Env files read for secret-looking values, and the size of each (`MaxEnvFiles`, `MaxEnvFileBytes`; `env_files_not_read` counts the rest) | 200 files, 1 MiB each |
+| Size of an `.npmrc` that is read for secret values (`MaxNpmrcBytes`; `npmrc_not_fully_read` counts the files cut) | 16 MiB |
+| Values of env files and compose `environment` sections that the env rule redacts (`MaxTextOnlyValues`; `env_values_left_readable` counts the rest) | 10,000 |
+| Names of environment variables that the env rule keeps, per kind (left readable, beyond the cap on values, replaced as whole words only, registered), each cut to 256 characters (`MaxEnvNames`; `report_completeness.redaction.env_names_left_readable` lists them; the Limitation `env_values_left_readable` says how many were not kept) | 10,000 names per kind |
 | Steps of a test script that Discovery follows | 200 |
 | Text of the project that a reason of a refused test script quotes (a step, a script name; each span, delimiters not counted; a longer text is cut after a whole word and the reason says `(cut)`) | 200 bytes |
-| Value of an `ARG` and image of a `FROM` line, once the defaults of `ARG` are filled in (a value over it stands for nothing, and the Limitation `node_version_not_understood` names a Dockerfile whose Node version this left unread) | 512 characters |
+| Value of an `ARG` and image of a `FROM` line, once the defaults of `ARG` are filled in (`maxArgValue`; a value over it stands for nothing, and the Limitation `node_version_not_understood` names a Dockerfile whose Node version this left unread) | 512 characters |
 | A dependency range that `package.manifest` judges against the lockfile (`maxRangeBytes`; a longer one is not judged, and the Limitation `lockfile_range_not_judged` counts those whose record is unchanged) | 256 bytes |
 | Words of the steps of a package's scripts that `lint.existing` reads to find out whether they ask ESLint for its legacy mode (`maxWalkWords`; the Limitation `eslint_legacy_mode_not_decided` says when it was not enough) | 100,000 |
 | Patterns that the brace groups of the test file patterns of one script step expand to | 1,024 |
@@ -1036,17 +1036,26 @@ internal/
   checks/config/, checks/data/   pinned tool configurations and data files, read from the package folder
   docker/       thin wrapper over the docker CLI, labels, leftover sweep
   toolset/      the pinned table of images and npm tools
+  toolset/npm/  package.json and lockfile of the npm packages that run in the containers
   toolvolume/   cache volumes for the tools and the advisory database
   lockfile/     reading npm lockfiles
   gitstate/     commit and dirty state, read without writing to the repo
   redact/       secret redaction
   resultset/    the in-memory Report, its consistency rules, exit-code mapping
+  resultset/resultsettest/   hand-built result sets for the tests
   benchmark/    the scorer: a pure function from results to the score section
   render/       JSON and Markdown rendering, escaping
   schema/       report.schema.json and its validator
   writer/       validating and writing the report folder
   limits/       the time limits of a Run in one table; only tests shorten it (via main's last parameter)
   runid/, progress/
+  safefile/     the one guarded reader of files from the project or from `.git`: it names why a file was not read
+  failure/      the end of a Run for a reason the user can act on
+  lastresort/   what the tool removes when it ends on an error nothing planned for
+  pace/         the turns of the event loop that long loops take, so that an interrupt gets through
+  glob/         path patterns with `**`
+  testkit/      the test kit: the stand-in `docker`, temporary folders, the process seam (tests only)
+  contract/     the contract test: the README's tables against the Catalog, the schema, the reason codes and the flags (tests only)
   gocompat/, yamlv3/, jsonschema/, tarwriter/   exact ports of the Go behaviour the Report depends on: encoding, durations, YAML errors and positions, tar bytes (see docs/adr/0005-typescript-on-node.md)
 dev/
   ci-readiness.sh   the local GitLab CI check

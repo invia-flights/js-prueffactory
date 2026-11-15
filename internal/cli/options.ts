@@ -55,6 +55,20 @@ export interface Options {
 const onceOnly = ["format", "output-dir", "budget"];
 
 /**
+ * flagNames are the flags of test, benchmark and list-checks, without their
+ * dashes. The README's flag table has one name here for each of its rows, and
+ * its contract test fails when the two disagree.
+ */
+export const flagNames = [
+  "format",
+  "output-dir",
+  "only",
+  "exclude",
+  "budget",
+  "fast",
+] as const;
+
+/**
  * parse reads the arguments after the command name. Flags may come before or
  * after the single positional argument, the project path. It throws ErrHelp
  * for -h or -help, else a usage error.
@@ -108,11 +122,7 @@ export function parse(command: string, args: readonly string[]): Options {
       "--output-dir is empty; name a folder, or leave the flag out for the default folder",
     );
   }
-  const set = new Set(
-    ["format", "output-dir", "only", "exclude", "budget", "fast"].filter((n) =>
-      fs.isSet(n),
-    ),
-  );
+  const set = new Set<string>(flagNames.filter((n) => fs.isSet(n)));
   const [path] = positional;
   if (path === undefined) {
     throw usageError(`missing project path: js-prueffactory ${command} <path>`);
