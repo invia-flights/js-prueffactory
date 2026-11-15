@@ -4,12 +4,13 @@ import { quote } from "../gocompat/fmt.ts";
 import { clean } from "../gocompat/path.ts";
 import { utf8Length } from "../gocompat/strings.ts";
 import { countFrames, evidenceKindStackTrace } from "./evidence.ts";
-import { completeness, sequenceID } from "./finalize.ts";
+import { compareFindingKeys, completeness, sequenceID } from "./finalize.ts";
 import { isReasonCode } from "./reason_codes.ts";
 import {
   type Artifact,
   type Completeness,
   type Execution,
+  EvidenceKinds,
   MaxEvidenceBytes,
   MaxStackFrames,
   ReasonDeselectedByFast,
@@ -88,6 +89,65 @@ export function idFormats(v: Validator, s: Set): void {
     if (!contextIDPattern.test(c.id)) {
       v.add(`context ID ${quote(c.id)} is not of the form C-0001`);
     }
+  }
+}
+
+/**
+ * locationPathProblem says why a location path may not be joined to a copy of
+ * the project, or null when it may: it is not empty, is relative, uses "/" and
+ * has no ".." segment and no backslash.
+ */
+function locationPathProblem(path: string): string | null {
+  if (path === "") {
+    return "is empty";
+  }
+  if (path.startsWith("/")) {
+    return "is absolute";
+  }
+  if (path.includes("\\")) {
+    return "has a backslash";
+  }
+  if (path.split("/").includes("..")) {
+    return "has a .. segment";
+  }
+  return null;
+}
+
+const evidenceKinds: readonly string[] = EvidenceKinds;
+
+/**
+ * findingRules checks what a consumer relies on in every Finding: its location
+ * paths are relative project paths, its Evidence items say where they came
+ * from and what they are, and the Findings follow each other in the documented
+ * order (Gate, severity, Check ID, path, line, rule). The IDs ascend in that
+ * order: idFormats checks them against the position in the list.
+ */
+export function findingRules(v: Validator, s: Set): void {
+  let previous: (typeof s.findings)[number] | undefined;
+  for (const f of s.findings) {
+    f.locations.forEach((l, k) => {
+      const problem = locationPathProblem(l.path);
+      if (problem !== null) {
+        v.add(
+          `finding ${f.id} locations[${String(k)}].path ${quote(l.path)} ${problem}`,
+        );
+      }
+    });
+    f.evidence.forEach((ev, k) => {
+      const where = `finding ${f.id} evidence[${String(k)}]`;
+      if (ev.origin === "") {
+        v.add(`${where}.origin is empty`);
+      }
+      if (!evidenceKinds.includes(ev.kind)) {
+        v.add(`${where}.kind ${quote(ev.kind)} is not an Evidence kind`);
+      }
+    });
+    if (previous !== undefined && compareFindingKeys(previous, f) > 0) {
+      v.add(
+        `finding ${f.id} comes after ${previous.id} but sorts before it: Findings are in the order of Gate, severity, Check ID, path, line and rule`,
+      );
+    }
+    previous = f;
   }
 }
 

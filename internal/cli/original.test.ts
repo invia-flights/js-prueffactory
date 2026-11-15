@@ -108,10 +108,10 @@ test("a Run that does not meet a change of the Original says that the Original i
   assert.equal(treeFingerprint(original), before, "the Original changed");
 });
 
-// The Limitation original_not_verified needs a final hash pass that throws.
-// None of the ways a user can make the Original unreadable does that: the
-// pass counts every path it cannot read as a path that changed. The branch is
-// tested in internal/engine/source.test.ts; this is what the user sees.
+// A final hash pass that throws is tested in internal/engine/source.test.ts.
+// The Original that is gone at the end is no throw either: every path of it
+// reads as changed. A folder that cannot be read at the end gives
+// original_not_verified (internal/cli/original_changes.test.ts).
 test("an Original that is gone at the end of the Run is reported as changed and not as unchanged", async (t) => {
   const original = copyProject(t, "typed-js-handlers");
   let gone = false;
@@ -138,6 +138,7 @@ test("an Original that is gone at the end of the Run is reported as changed and 
   assert.deepEqual(r.report.source.changed_paths, [
     "package-lock.json",
     "package.json",
+    "src",
     "src/handler.js",
   ]);
   r.docker.assertNothingLeft();
