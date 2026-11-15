@@ -113,6 +113,19 @@ describe("an execution that did not complete says why", () => {
     ]);
   });
 
+  test("no reason at all", (t) => {
+    const s = minimal();
+    const e = at(s.checks, 0);
+    e.status = StatusToolError;
+    e.reason_code = "internal_error";
+    e.reason = null;
+    s.run.status = RunIncomplete;
+    finalize(s);
+    assert.deepEqual(rejected(t, s), [
+      'execution E-0001 has status "tool_error" but reason is null; an execution that did not complete has a reason',
+    ]);
+  });
+
   test("an execution that is not applicable carries the code not_applicable", (t) => {
     const s = twoChecks();
     const e = at(s.checks, 1);
