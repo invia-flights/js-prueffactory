@@ -5,8 +5,9 @@
 // (spec 21, ticket 10) and its redaction has neither unread_values (spec 21,
 // ticket 03) nor env_names_left_readable (spec 21, ticket 05), and the native
 // command of a test has no native_command_scope (spec 17, ticket 11): the Go
-// build ran one test with it, and the summary has no planned_catalog_entries
-// (spec 20, ticket 12). Its recorded
+// build ran one test with it, the summary has no planned_catalog_entries
+// (spec 20, ticket 12), and report_completeness still has missing_artifacts,
+// which no producer ever filled (spec 22, ticket 04, finding M3). Its recorded
 // answers (oracle files that may not be
 // edited) hold Reports of that shape. The oracle tests read them through
 // these helpers, so that everything else a recording says is still compared
@@ -88,6 +89,11 @@ export function asGoReport(json: string): string {
       .replace(/,\n *"parallel_checks": \d+\n/, "\n")
       // trusted_text_repaired is the last field of report_completeness.
       .replace(/,\n *"trusted_text_repaired": \d+\n/, "\n")
+      // missing_artifacts followed truncated_evidence_items, always empty.
+      .replace(
+        /^( *)"truncated_evidence_items": (\d+),\n/m,
+        '$1"truncated_evidence_items": $2,\n$1"missing_artifacts": [],\n',
+      )
       // native_command_scope is the last field of the test of a Finding's
       // reproduction.
       .replaceAll(/,\n *"native_command_scope": "[a-z_]+"/g, "")
@@ -137,6 +143,9 @@ export function upgradeGoDocument(doc: unknown): unknown {
     !Array.isArray(completeness)
   ) {
     (completeness as Record<string, unknown>).trusted_text_repaired ??= 0;
+    // The Go build wrote a list nobody filled; the schema 0.12.0 has no such
+    // field (spec 22, ticket 04).
+    delete (completeness as Record<string, unknown>).missing_artifacts;
     const redaction = (completeness as Record<string, unknown>).redaction;
     if (
       typeof redaction === "object" &&
@@ -246,8 +255,14 @@ export interface UpgradedText {
  * that damages the text at a byte offset still can.
  */
 export function upgradeGoText(text: string): UpgradedText {
-  // Every insert is a place in the Go text and the text that goes there.
-  const inserts: { at: number; add: string }[] = [];
+  // Every insert is a place in the Go text and the text that goes there; a
+  // cut also drops that many bytes of the Go text at the place.
+  const inserts: { at: number; add: string; cut?: number }[] = [];
+  // The list missing_artifacts, which no producer filled, is gone from
+  // report_completeness (schema 0.12.0, spec 22, ticket 04).
+  for (const m of text.matchAll(/^ *"missing_artifacts": \[\],\n/gm)) {
+    inserts.push({ at: m.index, add: "", cut: m[0].length });
+  }
   for (const m of text.matchAll(/^( *)"in_test_code": [a-z]+,\n/gm)) {
     inserts.push({
       at: m.index + m[0].length,
@@ -322,7 +337,7 @@ export function upgradeGoText(text: string): UpgradedText {
   let last = 0;
   for (const ins of inserts) {
     out += text.slice(last, ins.at) + ins.add;
-    last = ins.at;
+    last = ins.at + (ins.cut ?? 0);
   }
   out += text.slice(last);
   return {
@@ -336,11 +351,18 @@ export function upgradeGoText(text: string): UpgradedText {
       (offset >= versionEnd
         ? schemaVersion.length - goSchemaVersion.length
         : 0) +
-      inserts.reduce(
-        (n, i) =>
-          (isEnd ? offset > i.at : offset >= i.at) ? n + i.add.length : n,
-        0,
-      ),
+      inserts.reduce((n, i) => {
+        const cut = i.cut ?? 0;
+        if (cut > 0) {
+          // A place inside the dropped bytes moves to where they were.
+          return offset >= i.at + cut
+            ? n + i.add.length - cut
+            : offset > i.at
+              ? n + i.at - offset
+              : n;
+        }
+        return (isEnd ? offset > i.at : offset >= i.at) ? n + i.add.length : n;
+      }, 0),
   };
 }
 
@@ -368,6 +390,17 @@ export function shiftOfCurrentGolden(
     /^ *"compose_file": "[^"\n]*",\n *"other_compose_files": (?:\[\]|\[\n(?: *"[^"\n]*",?\n)* *\]),\n/gm,
   )) {
     added.push({ at: c.index, length: c[0].length });
+  }
+  // The Go text had a line "missing_artifacts": [], before the redaction
+  // object of report_completeness, which this build's text does not have: a
+  // negative length. It is as long as the line of the key before it.
+  const truncated = /^( *)"truncated_evidence_items": \d+,\n/m.exec(text);
+  if (truncated !== null) {
+    const indent = (truncated[1] ?? "").length;
+    added.push({
+      at: truncated.index + truncated[0].length,
+      length: -(indent + `"missing_artifacts": [],\n`.length),
+    });
   }
   const planned = /^ *"planned_catalog_entries": \d+,\n/m.exec(text);
   if (planned !== null) {
@@ -410,10 +443,17 @@ export function shiftOfCurrentGolden(
   });
   return (offset, isEnd = false) =>
     offset +
-    places.reduce(
-      (n, p) => ((isEnd ? offset > p.at : offset >= p.at) ? n + p.length : n),
-      0,
-    );
+    places.reduce((n, p) => {
+      if (p.length < 0) {
+        // A line the Go text had: a place inside it moves to where it was.
+        return offset >= p.at - p.length
+          ? n + p.length
+          : offset > p.at
+            ? n + p.at - offset
+            : n;
+      }
+      return (isEnd ? offset > p.at : offset >= p.at) ? n + p.length : n;
+    }, 0);
 }
 
 /**
