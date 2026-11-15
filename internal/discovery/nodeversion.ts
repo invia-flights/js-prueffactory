@@ -1,7 +1,7 @@
 import { dirname, join as joinPath } from "node:path";
 
 import { readGuarded } from "../checks/readcap.ts";
-import { base, ext } from "../gocompat/path.ts";
+import { base } from "../gocompat/path.ts";
 import { fields, sortStrings, trimSpace } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
@@ -21,6 +21,7 @@ import { imageRef } from "../toolset/toolset.ts";
 import { BuildOutput, TestData } from "./classify.ts";
 import type { Package } from "./discovery.ts";
 import { readManifest } from "./manifest.ts";
+import { dockerfileName } from "./dockerfile_name.ts";
 import { type NodeRange, parseNodeRange } from "./nodeengines.ts";
 import type { Steps } from "./steps.ts";
 import type { Unsupported } from "./testcommand.ts";
@@ -318,28 +319,6 @@ export function readSmallFile(root: string, rel: string): Uint8Array | null {
 
 // ---- Dockerfiles
 
-// isDockerfileName says whether a file name is that of a Dockerfile:
-// Dockerfile, Dockerfile.<suffix> or <name>.Dockerfile, in any case of the
-// extension form.
-function isDockerfileName(name: string): boolean {
-  if (name === "Dockerfile") return true;
-  if (name.startsWith("Dockerfile.")) {
-    // Dockerfile.md and the like are documents, not build files.
-    const e = ext(name).toLowerCase();
-    return ![
-      ".md",
-      ".txt",
-      ".json",
-      ".yml",
-      ".yaml",
-      ".sh",
-      ".js",
-      ".html",
-    ].includes(e);
-  }
-  return name.endsWith(".Dockerfile") || name.endsWith(".dockerfile");
-}
-
 // DockerDecl is the Node image the last `FROM` line of a Dockerfile names.
 interface DockerDecl {
   // where is the path of the Dockerfile in the project, as it may be shown.
@@ -367,7 +346,7 @@ function dockerfileDecls(root: string, pkg: Package): DockerDecl[] {
       f.class === TestData ||
       f.class === BuildOutput ||
       f.packageRel.includes("/") ||
-      !isDockerfileName(base(f.path))
+      !dockerfileName(base(f.path))
     ) {
       continue;
     }
