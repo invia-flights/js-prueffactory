@@ -538,6 +538,15 @@ test("a focused test that passed still counts as not passed", () => {
   wantScore("pass rate", part(score(p).benchmark, "pass_rate").score, 75);
 });
 
+// Spec 22, finding S12: the README says a test that passed under a committed
+// `.only` counts as not passed.
+test("every test passed but one is under a committed .only: the pass rate is below 100", () => {
+  const p = scoredProject();
+  p.testFiles(fileCount("test/a.test.js", 4, 4, 1));
+  const got = part(score(p).benchmark, "pass_rate").score;
+  assert.ok(got !== null && got < 100, `pass rate ${String(got)}`);
+});
+
 // Go: TestAFileThatFailedToLoadCountsAsOneFileWithRateZero.
 test("a file that failed to load counts as one file with rate 0", () => {
   const p = scoredProject();

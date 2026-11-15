@@ -427,13 +427,18 @@ A Report is whole or absent. The tool writes the artifacts and `report.schema.js
 
 `report.md` puts the most important parts first:
 
-1. The result line: exit code, the sentence of the Limitation `nothing_examined` or `no_package_found` when the Run has one, Gate count, Scope completeness, Standard completeness with the number of planned Catalog entries beside it, and whether the Original stayed unchanged.
-2. The Benchmark section.
-3. Gaps: Checks that did not complete, Limitations, and the network isolation status.
-4. A summary per Check family and package.
-5. Gates with evidence, re-run commands and the Checks that verify a fix.
-6. Other Findings, at most 50 per Check. The rest are in `report.json`.
-7. Measurements, the Inventory, versions, Contexts and Services.
+1. The result line, which has no heading: exit code, the sentence of the Limitation `nothing_examined` or `no_package_found` when the Run has one, Gate count, Scope completeness, Standard completeness with the number of planned Catalog entries beside it, and whether the Original stayed unchanged.
+2. `Benchmark`: the score or its range, the Verdict, the areas and parts, the constants, the side indicators and the fingerprint.
+3. `Gaps`: Checks that did not complete, Limitations, and the network isolation status.
+4. `Summary`: one row per Check family and package.
+5. `Gates`: Gates with evidence, re-run commands and the Checks that verify a fix, at most 50 per Check. When a Check has more Gates, a line under its rows says how many were left out; all of them are in `report.json`.
+6. `Findings`: the other Findings, at most 50 per Check across all groups. When a Check has more, a line under its list says how many were left out, without a Finding ID; the rest are in `report.json`.
+7. `Measurements`.
+8. `Setup, tool and infrastructure problems`: every Check that ended `tool_error`, `infrastructure_error`, `timed_out`, `budget_exhausted`, `blocked`, `unsupported`, `cancelled` or `partial`, with its reason.
+9. `Inventory`.
+10. `Artifacts, versions, Contexts and Services`: the artifact list, the versions of the tool, the Catalog and the toolset, the Docker host, the Contexts and the Services.
+
+Open `report.json` when a line of `report.md` says that something was left out, and when a script is to read the Report: it holds every Finding, every text unchanged and every field `report.md` summarizes.
 
 Text from the project or from a tool is data, and `report.md` shows what is there and nothing more:
 
@@ -601,7 +606,7 @@ How the numbers combine:
 3. Vulnerabilities are weighted by the `advisory_severity` and the `dependency_scope` of each `security.dependencies` Finding. An `unknown` severity counts as moderate and an `unknown` scope as production (`unknownSeverityCountsAs` and `unknownScopeCountsAs` in the profile module). The severity weights are 10, 5, 2 and 0.5 for critical, high, moderate and low, and the scope weights 1 for production and 0.25 for development.
 4. An area scores its worst part. Excellent linting can't hide a leaked secret.
 5. The total is the weighted mean of the areas. Counts are absolute, not scaled by project size.
-6. The pass rate is the mean over (Suite, test file) pairs of passed divided by found. Skipped, todo and never-run tests count as not passed. A project without tests gets 0.
+6. The pass rate is the mean over (Suite, test file) pairs of passed divided by found. Skipped, todo and never-run tests count as not passed, and so does a test that passed under a committed `.only`: when every test passed and one of them is focused, the pass rate is below 100. A project without tests gets 0.
 7. Any secret outside Test data and Test code sets the Secrets part to 0.
 8. The Manifest part scores its worst package: 0 when a package is broken or inconsistent, 50 when only a lockfile is missing, and 100 otherwise.
 
