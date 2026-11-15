@@ -15,6 +15,7 @@ import {
   type TestCase,
   TestPassed,
 } from "./types.ts";
+import { holdsReplaced } from "./replaced.ts";
 import { newArtifact } from "./zero.ts";
 
 /** PassedTestsFile is the content of the artifact that holds the passed test cases of one execution. */
@@ -60,6 +61,9 @@ const PassedTestsFileShape = object<PassedTestsFile>([
   ],
   ["passed", array(PassedCaseShape)],
 ]);
+
+/** passedFields are the fields of a test case that the passed-tests file holds. */
+const passedFields = ["file", "suite", "full_title", "suite_path", "attempts"];
 
 /**
  * movePassedTestCases takes the passed test cases out of the list. report.json
@@ -128,6 +132,8 @@ export function movePassedTestCases(s: Set): void {
           "artifacts/tests/" + e.check_id + "-" + e.context_id + "-passed.json",
         media_type: "application/json",
         check_id: e.check_id,
+        // The test cases were redacted before this file was made from them.
+        redacted: list.some((tc) => holdsReplaced(tc, passedFields)),
         content,
       }),
     );
