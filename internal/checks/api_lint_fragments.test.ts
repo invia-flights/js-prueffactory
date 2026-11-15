@@ -15,9 +15,9 @@ const complete =
   "openapi: 3.0.3\ninfo:\n  title: Complete\n  version: '1'\npaths: {}\n";
 const modern = "openapi: 3.1.0\ninfo:\n  title: Modern\n  version: '1'\n";
 
-/** problem is one Redocly problem at a line of the file it was given. */
-function problem(rule: string, line: number): string {
-  return `{"ruleId":"${rule}","severity":"warn","message":"${rule} here","location":[{"start":{"line":${String(line)},"col":3}}]}`;
+/** problem is one Redocly problem at a line of the file it was given, which its source reference names. */
+function problem(rule: string, line: number, ref: string): string {
+  return `{"ruleId":"${rule}","severity":"warn","message":"${rule} here","location":[{"source":{"ref":${JSON.stringify(ref)}},"start":{"line":${String(line)},"col":3}}]}`;
 }
 
 function report(...problems: string[]): string {
@@ -79,7 +79,9 @@ test("a file without paths is linted as a copy with an empty paths map and the L
         return {};
       }
       return {
-        stdout: report(problem("rule-in-" + file.replace(".yaml", ""), 4)),
+        stdout: report(
+          problem("rule-in-" + file.replace(".yaml", ""), 4, file),
+        ),
       };
     },
   );
