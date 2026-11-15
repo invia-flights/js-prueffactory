@@ -19,7 +19,7 @@ The tool never calls an LLM and never repairs code.
 
 ## How a Run works
 
-1. **Snapshot.** Copy every file except `node_modules/` and `.git/`, uncommitted changes included, and hash the copy.
+1. **Snapshot.** Copy every file except `node_modules/` and `.git` (a folder, or the file of a submodule or worktree) at any depth, uncommitted changes included, and hash the copy. A project that keeps a nested repository as a test fixture loses its `.git` in the Run, so a test that needs that repository's history or config fails there.
 2. **Discovery.** Read files to find packages, Node versions, test commands and compose Services. No project code runs.
 3. **Preparation.** Pull pinned images, run `npm ci --ignore-scripts` and then the lifecycle scripts per package, and fetch the vulnerability database, the Kubernetes schemas and the registry data. Containers have internet access.
 4. **Execution.** Run the secret scan first, then every selected Check in containers on a Docker network without internet access, with fresh Services such as Valkey.
@@ -49,7 +49,7 @@ The code, the Report and this README use a fixed vocabulary.
 - Node 24 or newer, with `npm`. The tool is a TypeScript program that runs on Node. On an older Node it exits with code 3 and says so.
 - The `docker` CLI and a running Docker daemon with API 1.41 or newer, which is Docker Engine 20.10 or newer. Docker Desktop works. The tool calls only the `docker` command, so Docker contexts and `DOCKER_HOST` work as usual.
 - Internet access for the Preparation phase.
-- Optional: the `git` CLI. With it, the Report records the commit and whether the working tree is dirty. Without it, the dirty state is `unknown`.
+- Optional: the `git` CLI. With it, the Report records the commit and whether the working tree is dirty. The dirty state is `unknown` in two cases. One is that there is no `git`. The other is that the repository's own `.git/config` (or `config.worktree`) holds a key outside a fixed list of keys that cannot start a program for `git status`: a filter driver, `core.fsmonitor`, `diff.external`, `core.sshCommand`, an `include` and the like. Then `git` does not run, the commit is read from `HEAD`, and the Limitation `git_dirty_state_not_read` names the first key it refused (never its value). The list holds the keys that Husky, `actions/checkout`, VS Code and `gh` write, among them `core.hooksPath` and `http.*.extraheader` (the value of the second is never printed), and the keys of the `gc` section; the full list is `safeKeyReasons` in [`internal/gitstate/config.ts`](internal/gitstate/config.ts).
 
 The project's own Node, npm and every linter run in pinned images, so the Node on your machine only runs the tool itself.
 
