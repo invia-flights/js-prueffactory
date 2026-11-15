@@ -124,6 +124,28 @@ test("the CLI gets only the Docker-related variables of the environment", () => 
   assert.equal(env(envOf({})), undefined);
 });
 
+test("the CLI gets the SSH agent socket and the proxy variables in both spellings, and only the ones the lookup holds", () => {
+  assert.deepEqual(
+    env(
+      envOf({
+        PATH: "/bin",
+        SSH_AUTH_SOCK: "/run/agent.sock",
+        HTTPS_PROXY: "http://proxy.example.test:3128",
+        https_proxy: "http://proxy.example.test:3129",
+        NO_PROXY: "",
+        ALL_PROXY: "socks5://proxy.example.test:1080",
+      }),
+    ),
+    [
+      "PATH=/bin",
+      "SSH_AUTH_SOCK=/run/agent.sock",
+      "HTTPS_PROXY=http://proxy.example.test:3128",
+      "https_proxy=http://proxy.example.test:3129",
+      "ALL_PROXY=socks5://proxy.example.test:1080",
+    ],
+  );
+});
+
 test("labels carry the deadline as RFC 3339 in UTC without fractions", () => {
   assert.equal(
     rfc3339(new Date("2026-10-25T10:15:00.123+02:00")),

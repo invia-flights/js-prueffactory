@@ -127,7 +127,10 @@ export interface Scope {
 }
 
 // envKeys are the only variables handed to the docker CLI: enough for contexts,
-// credential helpers and DOCKER_HOST, nothing else of the host environment.
+// credential helpers and DOCKER_HOST, the SSH agent socket that a daemon behind
+// ssh:// needs, and the proxy variables that a daemon behind a proxy needs, in
+// both spellings. Nothing else of the host environment, and no container gets
+// any of them: a container's environment is only what a spec states.
 const envKeys = [
   "PATH",
   "HOME",
@@ -142,6 +145,15 @@ const envKeys = [
   "DOCKER_CERT_PATH",
   "DOCKER_API_VERSION",
   "DOCKER_DEFAULT_PLATFORM",
+  "SSH_AUTH_SOCK",
+  "HTTP_PROXY",
+  "http_proxy",
+  "HTTPS_PROXY",
+  "https_proxy",
+  "NO_PROXY",
+  "no_proxy",
+  "ALL_PROXY",
+  "all_proxy",
 ];
 
 // env builds the CLI environment, "KEY=value" lines, from an environment

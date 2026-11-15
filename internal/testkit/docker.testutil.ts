@@ -20,7 +20,13 @@
 // cleanup unless it took the call with takeUnexpected().
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 
@@ -422,6 +428,38 @@ export class StandInDocker {
   /** calls returns every call so far as its argument list, in order. */
   calls(): string[][] {
     return readRecords(join(this.#state, "calls"));
+  }
+
+  /**
+   * cliEnvironment returns the variables that the docker CLI was started
+   * with, as the stand-in's first call saw them, or undefined when no call
+   * was made.
+   */
+  cliEnvironment(): Map<string, string> | undefined {
+    const file = join(this.#state, "env");
+    if (!existsSync(file)) {
+      return undefined;
+    }
+    const out = new Map<string, string>();
+    for (const entry of readFileSync(file, "utf8").split("\0")) {
+      const eq = entry.indexOf("=");
+      if (eq > 0) {
+        out.set(entry.slice(0, eq), entry.slice(eq + 1));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * copiedArchives returns the raw bytes of every archive that the Run
+   * copied into a container, for a test that looks for a value anywhere in
+   * what was copied.
+   */
+  copiedArchives(): Buffer[] {
+    return readdirSync(this.#state)
+      .filter((f) => f.startsWith("in-") && f.endsWith(".tar"))
+      .sort()
+      .map((f) => readFileSync(join(this.#state, f)));
   }
 
   /** lines returns every call so far as its arguments joined by spaces. */
