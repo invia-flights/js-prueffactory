@@ -54,6 +54,14 @@ describe("help, --help and -h", () => {
   test("the text names the help command", () => {
     assert.match(usageText, /^ {2}js-prueffactory help$/m);
   });
+
+  test("the text lists the version command with one line and says what it prints", () => {
+    assert.match(usageText, /^ {2}js-prueffactory version$/m);
+    assert.match(
+      usageText,
+      /^version and --version print one line, the name, the version and the commit\nof the build \(source for a build run from the sources\), and exit with 0\.$/m,
+    );
+  });
 });
 
 describe("a missing or unknown command prints the text on stderr", () => {
