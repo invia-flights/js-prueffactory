@@ -56,7 +56,8 @@ const hostileTexts: Record<string, string> = {
 
 function hostileSet(text: string): Set {
   const s = minimal();
-  const f = finding("src/" + text + ".js", text, true);
+  // A backslash in a project path is written as %5C: the Report refuses it.
+  const f = finding("src/" + text.replaceAll("\\", "%5C") + ".js", text, true);
   f.message = text;
   f.rule_id = text;
   f.expected = text;
@@ -100,18 +101,7 @@ describe("hostile text becomes inert text", () => {
   for (const [name, text] of Object.entries(hostileTexts)) {
     test(name, () => {
       const s = hostileSet(text);
-      // The renderer must stay safe for a document another producer wrote, so
-      // the path holds the text, backslash and all; the validator (spec 22,
-      // ticket 04) refuses a backslash in a location path, and only that
-      // problem is allowed here.
-      assert.deepEqual(
-        validateRules(s).filter(
-          (p) =>
-            !/^finding F-\d+ locations\[0\]\.path .* has a backslash$/.test(p),
-        ),
-        [],
-        "fixture invalid",
-      );
+      assert.deepEqual(validateRules(s), [], "fixture invalid");
       const out = md(s);
       assert.ok(!out.includes("\r"), "report.md has a carriage return");
       assert.ok(!/[\ud800-\udfff]/u.test(out), "report.md has invalid UTF-8");
