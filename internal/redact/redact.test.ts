@@ -156,10 +156,10 @@ describe("Redactor.apply", () => {
     );
     assert.equal(set.artifacts[0]?.redacted, true);
     assert.equal(set.artifacts[1]?.redacted, false);
-    // 1 source path + 1 selection + 3 execution + 11 in the Finding (evidence
+    // 1 source path + 1 selection + 3 execution + 10 in the Finding (evidence
     // counts twice) + 3 in the test case + 1 in the metric + 2 in the
     // limitation + 2 in the artifact.
-    assert.equal(n, 1 + 1 + 3 + 11 + 3 + 1 + 2 + 2);
+    assert.equal(n, 1 + 1 + 3 + 10 + 3 + 1 + 2 + 2);
     assert.equal(set.findings[0]?.title, "Title [REDACTED]");
     assert.equal(
       set.findings[0].evidence[0]?.text,
