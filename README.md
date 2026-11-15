@@ -19,7 +19,7 @@ The tool never calls an LLM and never repairs code.
 
 ## How a Run works
 
-1. **Snapshot.** Copy every file except `node_modules/` and `.git/`, uncommitted changes included, and hash the copy.
+1. **Snapshot.** Copy every file except `node_modules/` and `.git` (a folder, or the file of a submodule or worktree) at any depth, uncommitted changes included, and hash the copy. A project that keeps a nested repository as a test fixture loses its `.git` in the Run, so a test that needs that repository's history or config fails there.
 2. **Discovery.** Read files to find packages, Node versions, test commands and compose Services. No project code runs.
 3. **Preparation.** Pull pinned images, run `npm ci --ignore-scripts` and then the lifecycle scripts per package, and fetch the vulnerability database, the Kubernetes schemas and the registry data. Containers have internet access.
 4. **Execution.** Run the secret scan first, then every selected Check in containers on a Docker network without internet access, with fresh Services such as Valkey.
