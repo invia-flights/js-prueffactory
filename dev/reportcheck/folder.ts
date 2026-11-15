@@ -37,10 +37,13 @@ export function invalidReport(dir: string): string[] {
 }
 
 /**
- * schemaFile checks report.schema.json: it exists, and when it is the schema
- * of the version this build ships, it equals the shipped schema byte for
- * byte. A schema of another version is the schema of another build and is
- * only read.
+ * schemaFile checks report.schema.json: it exists, it is the schema of the
+ * version that report.json declares in schema_version (a folder whose Report
+ * says 0.12.0 and whose schema file is an older one fails), and when it is the
+ * schema of the version this build ships, it equals the shipped schema byte
+ * for byte. A schema of another version that report.json declares too is the
+ * schema of another build and is only read. Without a readable report.json
+ * there is no declared version to hold the file against.
  */
 export function schemaFile(dir: string): string[] {
   const path = join(dir, FileName);
@@ -57,12 +60,32 @@ export function schemaFile(dir: string): string[] {
   if (version === undefined) {
     return [`${FileName} is not valid JSON`];
   }
+  const declared = declaredVersion(dir);
+  if (version !== "" && declared !== undefined && version !== declared) {
+    return [
+      `${FileName} is the schema of version ${version}, but report.json declares schema_version ${declared}`,
+    ];
+  }
   if (version === SchemaVersion && !data.equals(report())) {
     return [
       `${FileName} differs from the schema of this build, which has the same version ${SchemaVersion}`,
     ];
   }
   return [];
+}
+
+// declaredVersion is the schema_version that report.json of the folder says,
+// or undefined when the file is missing, is not JSON or declares none.
+function declaredVersion(dir: string): string | undefined {
+  try {
+    const doc = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as {
+      schema_version?: unknown;
+    } | null;
+    const v = doc?.schema_version;
+    return typeof v === "string" ? v : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 // versionOf is the Report version a schema document pins, "" when it pins

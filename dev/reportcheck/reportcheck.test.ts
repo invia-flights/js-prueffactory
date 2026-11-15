@@ -335,15 +335,23 @@ describe("a damaged report folder is not valid", () => {
     ]);
   });
 
-  test("report.schema.json of another version is not compared", (t) => {
+  test("report.schema.json of another version than report.json declares is a problem", (t) => {
     const dir = written(t);
     writeFileSync(
       join(dir, FileName),
       readFileSync(join(dir, FileName), "utf8").replace(
         `"schema_version": { "const": "${SchemaVersion}" }`,
-        `"schema_version": { "const": "0.3.0" }`,
+        `"schema_version": { "const": "0.11.0" }`,
       ),
     );
+    assert.deepEqual(problems(dir), [
+      `reportcheck: report.schema.json is the schema of version 0.11.0, but report.json declares schema_version ${SchemaVersion}`,
+    ]);
+  });
+
+  test("report.schema.json that pins no version is only read", (t) => {
+    const dir = written(t);
+    writeFileSync(join(dir, FileName), "{}");
     assert.deepEqual(run([dir]), { exitCode: 0, stderr: "" });
   });
 
@@ -478,6 +486,14 @@ describe("a damaged report folder is not valid", () => {
     assert.equal(existsSync(join(dir, "report.md")), false);
     assert.deepEqual(run(["-json-only", dir]), { exitCode: 0, stderr: "" });
     assert.match(problems(dir).join("\n"), /report\.md is missing/);
+  });
+
+  test("a report.md in the folder of a Run with --format json is a problem", (t) => {
+    const dir = written(t, false);
+    writeFileSync(join(dir, "report.md"), "# left over\n");
+    assert.deepEqual(problems(dir, "-json-only"), [
+      `reportcheck: report.md is in <dir>, but a folder of a Run with --format json holds none`,
+    ]);
   });
 
   test("a folder with both formats passes without a flag", (t) => {
@@ -631,6 +647,18 @@ const addedByTheFolderChecks: Record<string, string[]> = {
   "populated metrics.value = 1.0": populatedAdded,
 };
 
+// Spec 22 (review of finding M9): a folder checked with -json-only holds no
+// report.md. The Go command did not look; the recorded -json-only entries whose
+// folder still has a report.md stay as recorded, and the test states the
+// problem that follows the recorded ones.
+function jsonOnlyWithMarkdown(jsonOnly: boolean, dir: string): string[] {
+  return jsonOnly && existsSync(join(dir, "report.md"))
+    ? [
+        "report.md is in <dir>, but a folder of a Run with --format json holds none",
+      ]
+    : [];
+}
+
 describe("report folders are judged as the Go command judged them", () => {
   test("the oracle was recorded from the freeze commit", () => {
     assert.equal(
@@ -641,7 +669,10 @@ describe("report folders are judged as the Go command judged them", () => {
   for (const c of oracle.folders) {
     test(c.name, (t) => {
       const dir = folder(t, c);
-      const added = addedByTheFolderChecks[c.name] ?? [];
+      const added = [
+        ...(addedByTheFolderChecks[c.name] ?? []),
+        ...jsonOnlyWithMarkdown(c.jsonOnly, dir),
+      ];
       const want = [...(c.problems ?? []), ...added];
       const got = checkFiles(dir, !c.jsonOnly).map((p) =>
         p.replaceAll(dir, "<dir>"),
@@ -683,15 +714,21 @@ describe("command lines are handled as the Go command handled them", () => {
       copyGolden("clean", cleanDir);
       const args = u.args.map((a) => (a === "<golden clean>" ? cleanDir : a));
       const r = run(args);
+      // Spec 22: -json-only on the folder of the golden clean Report, which
+      // holds a report.md, is a problem now (see jsonOnlyWithMarkdown).
+      const mdProblem =
+        u.exitCode === 0 && u.args.includes("--json-only")
+          ? "reportcheck: report.md is in <golden clean>, but a folder of a Run with --format json holds none\n"
+          : "";
       // The folder does not exist: the Go build named the two Report files; the
       // schema file is the third that is missing (spec 22, finding M9).
       const gone = u.args.includes("/nonexistent/reportcheck-oracle")
         ? "reportcheck: report.schema.json is missing from /nonexistent/reportcheck-oracle\n"
         : "";
-      assert.equal(r.exitCode, u.exitCode);
+      assert.equal(r.exitCode, mdProblem === "" ? u.exitCode : 1);
       assert.equal(
         r.stderr.replaceAll(cleanDir, "<golden clean>"),
-        u.stderr.replaceAll(goUsage, usageNow) + gone,
+        u.stderr.replaceAll(goUsage, usageNow) + gone + mdProblem,
       );
       assert.equal(u.stdout, "");
     });

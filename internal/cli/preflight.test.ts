@@ -109,6 +109,31 @@ test("a daemon whose version cannot be read names the subcommand and the exit co
   );
 });
 
+test("a proxy password that the failing docker call echoes is not on stderr (spec 22, review of ticket 21)", async (t) => {
+  const proxy =
+    "http://builder:sk_prod_pxy9f3a7c1d5e8b2@proxy.example.invalid:3128";
+  const docker = standInDocker(t, {
+    calls: [
+      {
+        match: "version *",
+        exit: 1,
+        stderr: `error during connect: proxyconnect tcp: dial ${proxy}: refused\n`,
+      },
+    ],
+  });
+  const out = collect();
+
+  const got = await preflightDocker(
+    (k) => (k === "PATH" ? docker.dir : k === "HTTPS_PROXY" ? proxy : ""),
+    new AbortController().signal,
+    out.stderr,
+  );
+
+  assert.equal(got, 3);
+  assert.match(out.text(), /proxyconnect tcp/);
+  assert.doesNotMatch(out.text(), /sk_prod_pxy9f3a7c1d5e8b2/);
+});
+
 test("an interrupt during the Docker check exits 130", async (t) => {
   // The daemon never answers.
   const docker = standInDocker(t, { calls: [{ match: "*", hang: true }] });

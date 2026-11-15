@@ -17,6 +17,7 @@
 //
 // Exit code 0: valid; 1: problems, one "reportcheck: <problem>" line each on
 // stderr; 2: usage error.
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import type { Writable } from "node:stream";
@@ -67,6 +68,11 @@ export function checkFiles(dir: string, markdown: boolean): string[] {
       appendAll(problems, markdownFile(dir, set));
     }
   }
+  if (!markdown && lstatExists(join(dir, "report.md"))) {
+    problems.push(
+      `report.md is in ${dir}, but a folder of a Run with --format json holds none`,
+    );
+  }
   return problems;
 }
 
@@ -95,6 +101,16 @@ function checkReport(dir: string, problems: string[]): Set | undefined {
   }
   appendAll(problems, validateRules(set));
   return set;
+}
+
+// lstatExists is true when anything, a link included, is at path.
+function lstatExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isRegular(path: string): boolean {

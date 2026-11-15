@@ -21,7 +21,7 @@ import {
 import { quote } from "../resultset/quote.ts";
 import { newArtifact, newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { installUnsupported } from "./unsupported.ts";
+import { installUnsupported, noRuntime } from "./unsupported.ts";
 import {
   redactedCutBytes,
   redactedLastBuffer,
@@ -223,7 +223,8 @@ async function install(signal: AbortSignal, input: Input): Promise<Result> {
   if (pkg === null || node === null) {
     return {
       status: StatusUnsupported,
-      reason: "the package has no Node runtime to install with",
+      reasonCode: noRuntime.code,
+      reason: noRuntime.reason,
     };
   }
   const res: Result = { status: StatusCompleted };

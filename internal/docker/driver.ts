@@ -170,6 +170,51 @@ export function env(getenv: (name: string) => string): string[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
+/** proxySource names, for the Redactor's diagnostics, where the proxy values come from. */
+export const proxySource = "docker CLI environment (proxy variables)";
+
+// proxyKeys are the variables of envKeys that hold the address of a proxy, in
+// both spellings. NO_PROXY and no_proxy hold a list of hosts, never a
+// credential, and registering the words of it would blank out host names.
+const proxyKeys = envKeys.filter(
+  (k) =>
+    k.toUpperCase().endsWith("_PROXY") && !k.toUpperCase().startsWith("NO"),
+);
+
+// proxySecrets is what the value of a proxy variable can give away: the value
+// itself, the userinfo of a URL (`user:password` or a bare token before the
+// `@` of the authority, with or without a scheme) and the password after its
+// colon, as written and percent-decoded. It cuts by position, with no pattern
+// that a hostile value could make slow.
+export function proxySecrets(value: string): string[] {
+  if (value === "") return [];
+  const out = [value];
+  const scheme = value.indexOf("://");
+  const rest = scheme < 0 ? value : value.slice(scheme + 3);
+  let end = rest.length;
+  for (const stop of ["/", "?", "#"]) {
+    const at = rest.indexOf(stop);
+    if (at >= 0 && at < end) end = at;
+  }
+  const authority = rest.slice(0, end);
+  const at = authority.lastIndexOf("@");
+  if (at < 0) return out;
+  const userinfo = authority.slice(0, at);
+  out.push(userinfo);
+  const colon = userinfo.indexOf(":");
+  if (colon >= 0) {
+    const password = userinfo.slice(colon + 1);
+    out.push(password);
+    try {
+      const decoded = decodeURIComponent(password);
+      if (decoded !== password) out.push(decoded);
+    } catch {
+      // not percent-encoded text: the written form is registered already
+    }
+  }
+  return out.filter((v) => v !== "");
+}
+
 // locate finds the docker executable on the PATH the lookup reports.
 export function locate(getenv: (name: string) => string): string {
   for (const dir of getenv("PATH").split(delimiter)) {
@@ -418,6 +463,18 @@ export class Driver {
     this.#seq = seq;
     this.#warn = warn;
     this.scope = scope;
+  }
+
+  // secretValues are the values in the environment of the CLI that can be
+  // secrets: the proxy addresses, which can carry `user:password@`, and their
+  // userinfo. The CLI prints them in its error messages, so the Run registers
+  // them with its Redactor before the first Check.
+  secretValues(): string[] {
+    const out: string[] = [];
+    for (const k of proxyKeys) {
+      appendAll(out, proxySecrets(this.#env?.[k] ?? ""));
+    }
+    return out;
   }
 
   // warn says that a cleanup call failed. The Driver has no log of its own;

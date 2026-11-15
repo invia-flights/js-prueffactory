@@ -210,9 +210,11 @@ export class Input implements InputFields {
    * location builds a location in the project with the SHA-256 of its file,
    * so an agent can tell whether its copy still matches before it patches. The
    * hash is null when the path is not a regular file of the Snapshot: there is
-   * no Snapshot content to compare. A
-   * zero line means the position is unknown; a zero column means the column
-   * is.
+   * no Snapshot content to compare. A zero line means the position is
+   * unknown; a zero column means the column is. Every location of a Report
+   * is built here, so this is where the location rule holds: a backslash in a
+   * project path (a POSIX file name may have one) is written as %5C, because
+   * the Report refuses a backslash in a location path.
    */
   location(
     role: LocationRole,
@@ -223,7 +225,7 @@ export class Input implements InputFields {
     const loc = newLocation({
       role,
       path_base: "project_root",
-      path: rel,
+      path: rel.replaceAll("\\", "%5C"),
       file_sha256: this.fileSHA256(rel),
     });
     if (line > 0) {

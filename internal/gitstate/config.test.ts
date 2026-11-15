@@ -112,6 +112,23 @@ test("keys that name a program or a path are refused and the first one is named"
   );
 });
 
+test("a key that names a hook program is refused even in a section that is safe as a whole", () => {
+  const refused: [string, string][] = [
+    [
+      "[gc]\n\tauto = 0\n\trecentObjectsHook = /bin/x\n",
+      "gc.recentobjectshook",
+    ],
+    ['[gc "x"]\n\trecentObjectsHook = /bin/x\n', "gc.*.recentobjectshook"],
+    ["[gc]\n\tfutureHookCommand = /bin/x\n", "gc.futurehookcommand"],
+    ["[core]\n\thooksPath = .husky/_\n[core]\n\tmyhook = x\n", "core.myhook"],
+  ];
+  for (const [text, name] of refused) {
+    assert.equal(configFileRisk(text), name, text);
+  }
+  // core.hooksPath stays allowed: the tool's command line overrides it.
+  assert.equal(configFileRisk("[core]\n\thooksPath = .husky/_\n"), "");
+});
+
 test("a key name outside the fixed character set is never printed", () => {
   assert.equal(
     configFileRisk("[core]\n\tba\u0001d$name = sk_prod_x\n"),

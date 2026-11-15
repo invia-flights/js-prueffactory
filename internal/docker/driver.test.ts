@@ -12,6 +12,7 @@ import {
   Driver,
   env,
   locate,
+  proxySecrets,
   rfc3339,
 } from "./driver.ts";
 
@@ -432,3 +433,44 @@ test(
     rec.assertNothingLeft();
   },
 );
+
+test("the secrets of a proxy value are the value, its userinfo and the password, written and decoded", () => {
+  assert.deepEqual(
+    proxySecrets("http://builder:sk_prod_a%2Fb@proxy.example.test:3128/x@y"),
+    [
+      "http://builder:sk_prod_a%2Fb@proxy.example.test:3128/x@y",
+      "builder:sk_prod_a%2Fb",
+      "sk_prod_a%2Fb",
+      "sk_prod_a/b",
+    ],
+  );
+  // A token in place of the user name, and a value without a scheme.
+  assert.deepEqual(proxySecrets("https://sk_prod_tok@proxy.example.test"), [
+    "https://sk_prod_tok@proxy.example.test",
+    "sk_prod_tok",
+  ]);
+  assert.deepEqual(proxySecrets("u:sk_prod_pw@proxy.example.test:3128"), [
+    "u:sk_prod_pw@proxy.example.test:3128",
+    "u:sk_prod_pw",
+    "sk_prod_pw",
+  ]);
+  // No userinfo: only the value; an @ after the authority is not userinfo.
+  assert.deepEqual(proxySecrets("http://proxy.example.test:3128/a@b"), [
+    "http://proxy.example.test:3128/a@b",
+  ]);
+  assert.deepEqual(proxySecrets(""), []);
+});
+
+test("the Driver names the proxy variables but not NO_PROXY as secrets", () => {
+  const d = new Driver("docker", [
+    "PATH=/bin",
+    "HTTPS_PROXY=http://u:sk_prod_pw@p.example.test:3128",
+    "NO_PROXY=localhost,.example.test",
+  ]);
+  assert.deepEqual(d.secretValues(), [
+    "http://u:sk_prod_pw@p.example.test:3128",
+    "u:sk_prod_pw",
+    "sk_prod_pw",
+  ]);
+  assert.deepEqual(new Driver("docker", undefined).secretValues(), []);
+});

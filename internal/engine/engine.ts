@@ -49,6 +49,7 @@ import { plan, type Planned } from "./plan.ts";
 import {
   collectEnvFileSecrets,
   collectNpmrcSecrets,
+  registerDockerEnvironment,
   collectServiceSecrets,
   explainInvalid,
   type SecretScan,
@@ -376,6 +377,9 @@ async function runWithState(r: RunState, signal: AbortSignal): Promise<Result> {
 async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
   const cfg = r.cfg;
   r.log.print(`run ${cfg.runID} started on ${cfg.original}`);
+  // The docker CLI echoes its proxy variables in error messages, and they can
+  // carry credentials: known before the first Check, like the other secrets.
+  registerDockerEnvironment(r);
 
   // Whatever happens below, nothing of this Run stays behind. cleanup runs
   // once, and the normal path calls it before the Report is written.

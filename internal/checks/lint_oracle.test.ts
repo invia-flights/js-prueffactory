@@ -433,14 +433,6 @@ const noBannerSinceGo = new Set([
   "eslint config fails to load",
 ]);
 
-// Answers that Go recorded with the version 1.0.0 for Biome (the two cases
-// answer every version query with it), and that spec 22 (ticket 19, finding
-// L14) changed on purpose: Biome 1.x is unsupported, because no test covers
-// the reader of its JSON report. Biome never runs, so the answer of ESLint,
-// which ran out of memory in both cases, is the whole answer. The recorded
-// files are not edited; these cases assert the new answer instead.
-const biomeUnsupportedSinceGo = new Set(["one of two fails", "both fail"]);
-
 describe("the project linters' output is read as Go reads it", () => {
   cases.parsing.forEach((c, i) => {
     test(c.name, (t) => {
@@ -722,23 +714,69 @@ describe("lint.existing runs the project's linters as Go does", () => {
         );
         return;
       }
-      if (biomeUnsupportedSinceGo.has(c.name)) {
-        assert.deepEqual(
-          [res.status, res.reasonCode, res.findings ?? []],
-          ["tool_error", "linter_failed", []],
-          res.reason ?? "",
-        );
-        assert.deepEqual(
-          commands.filter((cmd) => cmd.includes("lint")),
-          [],
-          "Biome 1.x never runs",
-        );
-        return;
-      }
       const got = resultOf(res);
       got.commands = commands.length === 0 ? null : commands;
       withOldESLintCommand(got);
       same(got, oracle.existing?.[i], c.name);
     });
   });
+});
+
+// Spec 22 (ticket 19, finding L14) changed on purpose what Go recorded for two
+// cases that answer every version query with 1.0.0: Biome 1.x is unsupported,
+// because no test covers the reader of its JSON report. The entries "one of
+// two fails" and "both fail" are dropped from the oracle, and these tests state
+// the new answer: Biome never runs, so the answer of ESLint, which ran out of
+// memory in both, is the whole answer.
+describe("lint.existing with Biome 1.x, which is unsupported (spec 22, L14)", () => {
+  for (const [name, biomeAnswer] of [
+    ["one of two fails", { exit: 1, stdout: '{"diagnostics":[]}' }],
+    ["both fail", { exit: 126, stderr: "no" }],
+  ] as const) {
+    test(name, async (t) => {
+      const input = inputOf(t, undefined, {
+        "package.json":
+          '{"devDependencies":{"eslint":"^9","@biomejs/biome":"2.1.2"}}',
+        "eslint.config.js": "export default [];\n",
+      });
+      const commands: string[][] = [];
+      t.after(
+        useLintContainer((_s, _in, _name, cmd) => {
+          commands.push(cmd);
+          const joined = cmd.join(" ");
+          const a =
+            cmd[1] === "-p"
+              ? { exit: 0, stdout: "1.0.0\n" }
+              : joined.includes("eslint.js")
+                ? { exit: 137, oom: true }
+                : biomeAnswer;
+          const result: ContainerResult = {
+            exitCode: a.exit,
+            oomKilled: "oom" in a,
+            stdout: Buffer.from("stdout" in a ? a.stdout : ""),
+            stderr: Buffer.from("stderr" in a ? a.stderr : ""),
+            stoppedAfterGrace: false,
+          };
+          return Promise.resolve(asFileRun(cmd, result));
+        }),
+      );
+
+      const res = await impl("lint.existing").run(
+        new AbortController().signal,
+        input,
+      );
+
+      assert.ok(res);
+      assert.deepEqual(
+        [res.status, res.reasonCode, res.findings ?? []],
+        ["tool_error", "linter_failed", []],
+        res.reason ?? "",
+      );
+      assert.deepEqual(
+        commands.filter((cmd) => cmd.includes("lint")),
+        [],
+        "Biome 1.x never runs",
+      );
+    });
+  }
 });
