@@ -41,7 +41,7 @@ export const maxReferencedTotalBytes = 32 << 20;
  * loaded. A target with more is capped (TargetReferences.capped), which the
  * Limitation names with the cause too_many_references.
  */
-const maxUnloadedNamed = 1000;
+export const maxUnloadedNamed = 1000;
 
 /** TargetReferences is what one target reaches. */
 export interface TargetReferences {

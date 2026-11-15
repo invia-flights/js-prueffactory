@@ -422,7 +422,7 @@ const tagSuffix = /^[A-Za-z0-9._-]{0,64}$/;
 // are filled in: a value over it stands for nothing, so that ARG values made
 // of each other cannot grow without a bound. A FROM line that needs such a
 // value is a Node version the tool does not understand.
-const maxArgValue = 512;
+export const maxArgValue = 512;
 
 // expandArgs fills the defaults of ARG instructions into text: `$NAME`,
 // `${NAME}`, `${NAME:-default}` and `${NAME-default}`. ok is false when a

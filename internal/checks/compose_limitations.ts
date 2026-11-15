@@ -85,7 +85,7 @@ function effect(key: ComposeKey): string {
 const notValid = "it is not valid YAML of the compose format: ";
 
 /** composeParserTextBytes is the most of the YAML parser's own words (they quote the file) that a Limitation shows. */
-const composeParserTextBytes = 200;
+export const composeParserTextBytes = 200;
 
 /**
  * composeProblemText is why a compose file was not read, for a Limitation. A
