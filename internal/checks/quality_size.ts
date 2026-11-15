@@ -35,10 +35,22 @@ export const qualitySizeID = "quality.size";
 /** largestFileCount is how many of the biggest files are listed. */
 const largestFileCount = 20;
 
+/**
+ * filesLeftOutMetric is the name of the Metric that counts the files the Check
+ * did not count: a file with a NUL byte in its first 8,000 bytes (binary) and a
+ * file that is not a regular file of the Snapshot (a link to a file outside it,
+ * a link that leads nowhere, a special file). A file over the size limit for
+ * reading and a file that cannot be read are named in a Limitation and in the
+ * reason of the Check, not in this count.
+ */
+export const filesLeftOutMetric = "files_left_out";
+
 // qualitySize counts lines per File class (Documentation is a class of its
 // own) and per file extension, counts the
-// lines of JavaScript and TypeScript in Source code, and lists the largest
-// JavaScript and TypeScript files of Source code and Test code. It is native:
+// lines of JavaScript and TypeScript in Source code, and lists the 20 largest
+// JavaScript and TypeScript files of Source code and Test code. It leaves out
+// the files with a NUL byte in their first 8,000 bytes and the files that are
+// no regular file of the Snapshot, and counts them in files_left_out. It is native:
 // it reads the host-side Snapshot copy and starts no container. The counts are
 // Metrics, and they are also recorded in the Inventory so attempts at the same
 // project can be compared.
@@ -87,6 +99,7 @@ async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
   const files: { path: string; lines: number }[] = [];
   let codeLines = 0;
   let unreadable = 0;
+  let leftOut = 0;
   let firstErr = "";
   const tooLarge: string[] = [];
   const turns = new Turns(signal);
@@ -98,6 +111,7 @@ async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
       data = readProjectFile(input, f.path);
     } catch (err) {
       if (err === errNotRegular) {
+        leftOut++;
         continue;
       }
       if (err === errTooLarge) {
@@ -110,6 +124,7 @@ async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
       continue;
     }
     if (isBinary(data)) {
+      leftOut++;
       continue;
     }
     const n = countLines(data);
@@ -174,6 +189,9 @@ async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
   // The side indicator: lines of code in Source code, without the lockfiles,
   // data files and specifications that the class total holds.
   metrics.push(lineMetric(sourceCodeLinesMetric, codeLines));
+  metrics.push(
+    newMetric({ name: filesLeftOutMetric, value: leftOut, unit: "files" }),
+  );
 
   files.sort((a, b) => b.lines - a.lines || compareBytes(a.path, b.path));
   for (const f of files.slice(0, largestFileCount)) {
