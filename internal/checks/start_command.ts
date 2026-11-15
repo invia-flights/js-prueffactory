@@ -7,7 +7,7 @@
 //
 // It skips environment assignments and the wrappers `exec`, `tini`,
 // `dumb-init`, `cross-env`, `dotenv`, `nodemon` and `pm2-runtime`, with their
-// `--`. A JSON or YAML file that `pm2-runtime start` names is read through
+// `--` (`pm2 start` counts as `pm2-runtime start`). A JSON or YAML file that `pm2-runtime start` names is read through
 // `processFile`: each app of it is a command of its own. It opens `sh -c`, `bash -c` and the steps of a chain (`&&`, `||`, `;`,
 // `|`) and reads every `node`, `npm start` and `npm run <script>` step. A
 // token counts as the entry file only when `resolve` finds a file of the
@@ -132,6 +132,10 @@ const nodeOptionsWithValue = new Set([
   "--v8-pool-size",
   "--network-family-autoselection-attempt-timeout",
   "--localstorage-file",
+  "--allow-fs-read",
+  "--allow-fs-write",
+  "--snapshot-blob",
+  "--experimental-config-file",
   "--test-reporter",
   "--test-reporter-destination",
   "--test-name-pattern",
@@ -504,7 +508,6 @@ function run(
 
 /** readJob reads the steps of one shell string. It returns false when the command was cut. */
 function readJob(st: State, job: Job): boolean {
-  const before = st.files.length;
   for (const step of job.steps) {
     if (st.budget-- <= 0) {
       st.failed = true;
@@ -513,10 +516,8 @@ function readJob(st: State, job: Job): boolean {
     const words = withoutEnvAssignments(step);
     const first = words[0];
     if (first !== undefined && changesDirectory.has(base(first))) {
-      // The steps after a `cd` run in a folder the parser does not follow.
-      for (const f of st.files.splice(before)) {
-        st.seen.delete(f);
-      }
+      // The steps after a `cd` run in a folder the parser does not follow;
+      // the files that the steps before it started stay.
       st.failed = true;
       return true;
     }
@@ -551,7 +552,7 @@ function readStep(st: State, input: readonly string[], nesting: number): void {
   }
   const name = base(first);
   if (name === "node" || name === "nodejs") {
-    readNode(st, words);
+    readNode(st, words, nesting);
   } else if (name === "npm") {
     const script = npmRunScript(words);
     if (script !== "") {
@@ -563,14 +564,14 @@ function readStep(st: State, input: readonly string[], nesting: number): void {
     if (token !== undefined) {
       entry(st, token);
     }
-  } else if (name === "pm2-runtime") {
-    readPm2(st, words, nesting);
+  } else if (name === "pm2-runtime" || name === "pm2") {
+    readPm2(st, words, nesting, name === "pm2");
   } else if (shells.has(name)) {
     readShell(st, words, nesting);
   }
 }
 
-function readNode(st: State, words: readonly string[]): void {
+function readNode(st: State, words: readonly string[], nesting: number): void {
   const runIndex = words.indexOf("--run");
   if (
     runIndex > 0 &&
@@ -579,7 +580,7 @@ function readNode(st: State, words: readonly string[]): void {
     // `node --run <script>` runs a script of package.json, like npm run.
     const script = words[runIndex + 1];
     if (script !== undefined) {
-      readScript(st, script, 0);
+      readScript(st, script, nesting);
     }
     return;
   }
@@ -589,10 +590,21 @@ function readNode(st: State, words: readonly string[]): void {
   }
 }
 
-function readPm2(st: State, words: readonly string[], nesting: number): void {
+/**
+ * readPm2 reads `pm2-runtime [start] <file>` and `pm2 start <file>`. The
+ * other commands of `pm2` (logs, stop, list) start nothing.
+ */
+function readPm2(
+  st: State,
+  words: readonly string[],
+  nesting: number,
+  needsStart: boolean,
+): void {
   let at = skipOptions(words, 1, pm2ValueOptions);
   if (words[at] === "start") {
     at = skipOptions(words, at + 1, pm2ValueOptions);
+  } else if (needsStart) {
+    return;
   }
   const token = words[at];
   if (token === undefined) {

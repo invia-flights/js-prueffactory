@@ -232,6 +232,60 @@ const rows: [
     false,
   ],
   [
+    "pm2 start with a script",
+    { scripts: { start: "pm2 start server.js --name api" } },
+    ["server.js"],
+    false,
+  ],
+  [
+    "pm2 start with a JSON pm2 file",
+    {
+      scripts: { start: "pm2 start pm2.json" },
+      files: { "pm2.json": '{"apps": [{"script": "./server.js"}]}' },
+    },
+    ["server.js"],
+    false,
+  ],
+  [
+    "pm2 with another command starts nothing",
+    { scripts: { start: "pm2 logs server.js" } },
+    [],
+    false,
+  ],
+  [
+    "--allow-fs-read and --allow-fs-write",
+    {
+      scripts: {
+        start:
+          "node --permission --allow-fs-read /data --allow-fs-write /tmp server.js",
+      },
+    },
+    ["server.js"],
+    false,
+  ],
+  [
+    "--snapshot-blob",
+    { scripts: { start: "node --snapshot-blob snap.blob server.js" } },
+    ["server.js"],
+    false,
+  ],
+  [
+    "--experimental-config-file",
+    {
+      scripts: {
+        start: "node --experimental-config-file node.config.json server.js",
+      },
+    },
+    ["server.js"],
+    false,
+  ],
+  [
+    "the steps before a cd keep their files",
+    { scripts: { start: "node migrate.js && cd tools && node serve.js" } },
+    ["migrate.js"],
+    true,
+  ],
+  [
     "pm2-runtime with start and options",
     { scripts: { start: "pm2-runtime start -i max --name api -- server.js" } },
     ["server.js"],
@@ -604,6 +658,29 @@ void test("sh -c a thousand times, nested and flat, ends", () => {
     shallow = `sh -c "${shallow.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
   }
   assert.deepEqual(parseStartScript(shallow, ctx).files, ["server.js"]);
+});
+
+/** viaRun builds scripts s0 .. s<levels>: each opens one `sh -c` and runs the next one with `node --run`, the last one runs node server.js. */
+function viaRun(levels: number): Map<string, string> {
+  const scripts = new Map<string, string>();
+  for (let i = 0; i < levels; i++) {
+    scripts.set(`s${String(i)}`, `sh -c "node --run s${String(i + 1)}"`);
+  }
+  scripts.set(`s${String(levels)}`, "node server.js");
+  return scripts;
+}
+
+void test("node --run keeps the nesting of the shells around it, so the cap holds", () => {
+  const within = parseStartCommand(["node", "--run", "s0"], {
+    scripts: viaRun(maxStartNesting),
+    resolve: ctx.resolve,
+  });
+  assert.deepEqual(within, { files: ["server.js"], unresolved: false });
+  const over = parseStartCommand(["node", "--run", "s0"], {
+    scripts: viaRun(maxStartNesting + 1),
+    resolve: ctx.resolve,
+  });
+  assert.deepEqual(over, { files: [], unresolved: true });
 });
 
 void test("an unterminated quote starts nothing and is not resolved", () => {

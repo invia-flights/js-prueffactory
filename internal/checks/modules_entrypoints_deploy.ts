@@ -896,39 +896,55 @@ function composeCommands(
       continue;
     }
     const { command, entrypoint } = s;
-    let file = "";
-    let key = "";
-    let argv: string[] = [];
-    let text = "";
+    // Both keys give the joined command and then each of them alone, as a
+    // Dockerfile does: an entrypoint script that the tool cannot read would
+    // otherwise hide the command that starts Node.
+    const candidates: {
+      file: string;
+      key: string;
+      argv: string[];
+      text: string;
+    }[] = [];
     if (command !== null && entrypoint !== null) {
-      file = s.entrypointFile;
-      key = "entrypoint";
-      argv = [...composeArgv(entrypoint), ...composeArgv(command)];
-      text = argv.join(" ");
-    } else if (entrypoint !== null) {
-      file = s.entrypointFile;
-      key = "entrypoint";
-      argv = composeArgv(entrypoint);
-      text = entrypoint.text;
-    } else if (command !== null) {
-      file = s.commandFile;
-      key = "command";
-      argv = composeArgv(command);
-      text = command.text;
+      const argv = [...composeArgv(entrypoint), ...composeArgv(command)];
+      candidates.push({
+        file: s.entrypointFile,
+        key: "entrypoint",
+        argv,
+        text: argv.join(" "),
+      });
     }
-    if (file === "" || argv.length === 0 || read(file) === undefined) {
-      continue;
+    if (entrypoint !== null) {
+      candidates.push({
+        file: s.entrypointFile,
+        key: "entrypoint",
+        argv: composeArgv(entrypoint),
+        text: entrypoint.text,
+      });
     }
-    const list = out.get(file) ?? [];
-    list.push({
-      deploymentFile: file,
-      argv,
-      workDir: "",
-      package: s.buildContext,
-      line: keyLine(file, s.name, key),
-      text,
-    });
-    out.set(file, list);
+    if (command !== null) {
+      candidates.push({
+        file: s.commandFile,
+        key: "command",
+        argv: composeArgv(command),
+        text: command.text,
+      });
+    }
+    for (const { file, key, argv, text } of candidates) {
+      if (file === "" || argv.length === 0 || read(file) === undefined) {
+        continue;
+      }
+      const list = out.get(file) ?? [];
+      list.push({
+        deploymentFile: file,
+        argv,
+        workDir: "",
+        package: s.buildContext,
+        line: keyLine(file, s.name, key),
+        text,
+      });
+      out.set(file, list);
+    }
   }
   return out;
 }
