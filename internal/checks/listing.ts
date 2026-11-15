@@ -62,6 +62,14 @@ export interface Listing {
   fast: boolean;
   checks: ListedCheck[];
   /**
+   * prerequisites are the Checks that a Run of the Selection runs although
+   * the Selection leaves them out, because a selected Check needs them
+   * (`package.install` for a Check that needs the installed packages), in
+   * Catalog order, each once however many Contexts it runs in. The secret
+   * scan is not listed: every Run performs it. Empty when no Check needs one.
+   */
+  prerequisites: string[];
+  /**
    * contexts lists the project Context and every package Context with the
    * Node runtime discovery chose for it.
    */
@@ -292,6 +300,7 @@ export const ListingShape: ObjectShape = object<Listing>([
   ["only", strings],
   ["exclude", strings],
   ["fast", bool],
+  ["prerequisites", strings],
   [
     "checks",
     array(
@@ -444,7 +453,8 @@ export const ListingShape: ObjectShape = object<Listing>([
  * list builds the Listing from discovery data alone. implementation returns
  * the implementation of a Check ID, or undefined for a planned Check. warn
  * gets one line for every Check and Context where the Check failed while the
- * tool decided whether it applies.
+ * tool decided whether it applies. prerequisites are the IDs of the Checks
+ * the Run of the Selection adds (the engine's plan knows them).
  */
 export function list(
   proj: Project,
@@ -452,6 +462,7 @@ export function list(
   sel: Selection,
   implementation: (id: string) => Check | undefined,
   warn: (line: string) => void = () => undefined,
+  prerequisites: readonly string[] = [],
 ): Listing {
   const l: Listing = {
     catalog_version: CatalogVersion,
@@ -459,6 +470,7 @@ export function list(
     only: [...sel.only],
     exclude: [...sel.exclude],
     fast: sel.fast,
+    prerequisites: [...prerequisites],
     checks: [],
     contexts: [],
     services: listedServices(proj),
