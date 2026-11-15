@@ -27,6 +27,7 @@ import { ErrHelp, FlagSet } from "../../internal/gocompat/flag.ts";
 import { readFile } from "../../internal/gocompat/os.ts";
 import { validate as validateRules } from "../../internal/resultset/validate.ts";
 import { validate as validateSchema } from "../../internal/schema/schema.ts";
+import { isEntryScript } from "../entry_script.ts";
 import { decodeSet } from "./decode.ts";
 import { errorMessage } from "../../internal/gocompat/errors.ts";
 import { appendAll } from "../../internal/gocompat/append.ts";
@@ -164,6 +165,6 @@ export function main(args: readonly string[], stderr: Writable): number {
   return problems.length > 0 ? 1 : 0;
 }
 
-if (import.meta.main) {
+if (isEntryScript(import.meta.url, process.argv[1])) {
   process.exitCode = main(process.argv.slice(2), process.stderr);
 }

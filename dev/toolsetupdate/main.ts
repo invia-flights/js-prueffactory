@@ -21,6 +21,7 @@ import process from "node:process";
 import type { Writable } from "node:stream";
 
 import { ErrHelp, FlagSet } from "../../internal/gocompat/flag.ts";
+import { isEntryScript } from "../entry_script.ts";
 import { ReleaseServer } from "./checksum.ts";
 import { type Fetch, Registry } from "./registry.ts";
 import { changeString, type Sources, update } from "./update.ts";
@@ -97,7 +98,7 @@ const timed: Fetch = (input, init) =>
     ]),
   });
 
-if (import.meta.main) {
+if (isEntryScript(import.meta.url, process.argv[1])) {
   const controller = new AbortController();
   process.once("SIGINT", () => {
     controller.abort();
