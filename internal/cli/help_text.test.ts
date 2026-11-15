@@ -5,7 +5,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { call, project, runMain } from "./cli.testutil.ts";
-import { noDockerEnv } from "./listchecks.testutil.ts";
+import {
+  listChecksJSON,
+  noDockerEnv,
+  testdataProject,
+} from "./listchecks.testutil.ts";
 import { usageText } from "./usage_text.testutil.ts";
 
 describe("help, --help and -h", () => {
@@ -25,6 +29,27 @@ describe("help, --help and -h", () => {
       assert.equal(got.stdout.toString(), usageText);
     });
   }
+
+  test("the sentence about --fast is true: list-checks marks only planned Checks as skipped by it", async (t) => {
+    const l = await listChecksJSON(
+      t,
+      testdataProject("clean-mocha"),
+      "--fast",
+      "--format",
+      "json",
+    );
+    const marked = l.checks.filter((c) => c.skipped_by_fast);
+    assert.ok(marked.length > 0, "the planned Checks are marked");
+    assert.deepEqual(
+      marked.filter((c) => c.status !== "planned").map((c) => c.id),
+      [],
+      "an implemented Check is marked: reword the sentence about --fast in the help text and the README",
+    );
+    assert.match(
+      usageText,
+      /This build implements none of them:\nlist-checks marks only planned Checks\./,
+    );
+  });
 
   test("the text names the help command", () => {
     assert.match(usageText, /^ {2}js-prueffactory help$/m);
