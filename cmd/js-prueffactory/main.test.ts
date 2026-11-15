@@ -2,25 +2,37 @@
 // wiring and main together.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+
+import { usageText } from "../../internal/cli/usage_text.testutil.ts";
 
 const command = fileURLToPath(
   new URL("../../bin/js-prueffactory.js", import.meta.url),
 );
 
-const recorded = JSON.parse(
-  readFileSync(
-    new URL("../../internal/cli/testdata/go-usage.json", import.meta.url),
-    "utf8",
-  ),
-) as {
-  cases: { args: string[]; stdout: string; stderr: string; exitCode: number }[];
-};
+const cases: {
+  args: string[];
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}[] = [
+  ...[["help"], ["-h"], ["--help"], ["help", "test"]].map((args) => ({
+    args,
+    stdout: usageText,
+    stderr: "",
+    exitCode: 0,
+  })),
+  {
+    args: [],
+    stdout: "",
+    stderr: "js-prueffactory: no command given\n" + usageText,
+    exitCode: 3,
+  },
+];
 
-for (const want of recorded.cases) {
-  test(`the command prints what the Go build prints: ${want.args.join(" ") || "(no arguments)"}`, () => {
+for (const want of cases) {
+  test(`the command prints the usage text: ${want.args.join(" ") || "(no arguments)"}`, () => {
     const got = spawnSync(process.execPath, [command, ...want.args], {
       encoding: "utf8",
     });

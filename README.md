@@ -128,9 +128,10 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 | `--only <checks>` | all | every Check | Check IDs or family names, comma-separated, repeatable. |
 | `--exclude <checks>` | all | none | Applied after `--only`. Same syntax. |
 | `--budget <duration>` | `test`, `benchmark` | `2h`, `30m` with `--fast` | Maximum time of the whole Run as a Go duration, such as `45m`. Always wins over `--fast`. The smallest Budget is 2 minutes: the last 60 seconds of every Budget are kept for writing the Report, and 60 seconds are left for the work. A smaller value is a usage error (exit code 3) that says so, before any other work. Given twice, it is a usage error. |
-| `--fast` | all | off | Lowers the default Budget to 30 minutes. |
-| `--output-dir <dir>` | `test`, `benchmark` | see below | Where the Report goes. The folder must be new or empty; the Run creates it at the start and claims it with a marker (see below). An empty value, or the flag given twice, is a usage error. |
-| `--format <list>` | all | both | `json`, `markdown` or `json,markdown`. `list-checks` prints one of them to stdout. Given twice, it is a usage error. |
+| `--fast` | all | off | Lowers the default Budget to 30 minutes and skips the Checks that `list-checks` marks as skipped by `--fast`. This build marks none. |
+| `--output-dir <dir>` | `test`, `benchmark` | `${XDG_STATE_HOME:-~/.local/state}/js-prueffactory/runs/<run-id>/` | Where the Report goes. The folder must be new or empty; the Run creates it at the start and claims it with a marker (see below). An empty value, or the flag given twice, is a usage error. |
+| `--format <list>` | `test`, `benchmark` | both (`json,markdown`) | `json`, `markdown` or `json,markdown`: which of `report.json` and `report.md` are written. Given twice, it is a usage error. |
+| `--format <name>` | `list-checks` | `markdown` | `markdown` or `json`, printed to stdout. A list such as `json,markdown` is a usage error that names the two allowed values. Given twice, it is a usage error. |
 
 The rules for all flags:
 
