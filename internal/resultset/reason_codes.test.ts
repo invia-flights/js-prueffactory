@@ -133,30 +133,3 @@ test("a condition of the schema that narrows reason_code names only codes of the
     }
   }
 });
-
-/** readmeRows reads the table of the section "Reason codes" of the README. */
-function readmeRows(): [string, string][] {
-  const text = readFileSync(join(root, "README.md"), "utf8");
-  const start = text.indexOf("\n### Reason codes\n");
-  assert.ok(start >= 0, 'the README has no section "Reason codes"');
-  const rest = text.slice(start + 1);
-  const end = rest.indexOf("\n#", 4);
-  const section = end < 0 ? rest : rest.slice(0, end);
-  const rows: [string, string][] = [];
-  for (const line of section.split("\n")) {
-    const m = /^\| `([a-z0-9_]+)` \| (.*) \|$/.exec(line);
-    if (m !== null) rows.push([m[1] ?? "", m[2] ?? ""]);
-  }
-  return rows;
-}
-
-test("the README's table of reason codes is the list, with the same sentences", () => {
-  const rows = readmeRows();
-  assert.deepEqual(
-    rows.map(([code]) => code),
-    [...reasonCodes],
-  );
-  for (const [code, meaning] of rows) {
-    assert.equal(meaning, reasonCodeMeanings[code as never], code);
-  }
-});

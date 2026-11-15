@@ -365,8 +365,8 @@ function trimPrefix(s: string, prefix: string): string {
 
 // walk is filepath.WalkDir without following symbolic links: it yields the
 // root-relative "/" path of every entry that is not a folder, in byte order
-// of names, and undefined for every folder it has read. node_modules and .git
-// folders are skipped at any depth. A folder that cannot be read stops the
+// of names, and undefined for every folder it has read. node_modules folders
+// and .git folders, files and links are skipped at any depth. A folder that cannot be read stops the
 // walk with Go's error text.
 function* walk(root: string): Generator<string | undefined, void, undefined> {
   let rootInfo;
@@ -396,8 +396,12 @@ function* walk(root: string): Generator<string | undefined, void, undefined> {
     const dirs: string[] = [];
     for (const e of entries) {
       const p = rel === "" ? e.name : rel + "/" + e.name;
+      // A `.git` file or link (a worktree, a submodule) is repository data
+      // as a `.git` folder is, and the Snapshot leaves it out too: a Run
+      // never sees it, so `list-checks` does not count it.
+      if (e.name === ".git") continue;
       if (e.isDirectory()) {
-        if (e.name === "node_modules" || e.name === ".git") continue;
+        if (e.name === "node_modules") continue;
         dirs.push(p);
         continue;
       }

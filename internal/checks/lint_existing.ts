@@ -7,13 +7,10 @@ import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { Applicable, NotApplicable } from "../resultset/types.ts";
 import { type Check, register } from "./check.ts";
 import { lockedBiomeUnsupported } from "./biome_version.ts";
+import { installUnsupported } from "./unsupported.ts";
 import { lintExistingID } from "./lint_existing_parse.ts";
 import { runLintExisting } from "./lint_existing_run.ts";
-import {
-  nodeImages,
-  packageInstallID,
-  unsupportedInstallReason,
-} from "./package_install.ts";
+import { nodeImages, packageInstallID } from "./package_install.ts";
 import { readPrefix, regularSize } from "./readcap.ts";
 import { withoutBOM } from "./structured_parse.ts";
 
@@ -53,17 +50,22 @@ export const lintExisting: Check = {
         "the package has neither ESLint nor Biome as a dependency, so there is no locked version of either to run (a configuration file alone does not count)",
       ];
     }
-    const install = unsupportedInstallReason(c);
-    if (install === "" && l.biome && !runsESLint(l)) {
+    return [Applicable, ""];
+  },
+
+  unsupported(p, c) {
+    const install = installUnsupported(p, c);
+    if (install !== null || c.package === null) {
+      return install;
+    }
+    const l = lintersOf(p.root, c.package);
+    if (l.biome && !runsESLint(l)) {
       // Biome is the only linter, so a version the reader does not cover
       // leaves nothing to run. With ESLint too, the Run lints with ESLint and
       // ends partial.
-      const u = lockedBiomeUnsupported(p.root, c.package);
-      if (u !== null) {
-        return [Applicable, "unsupported: " + u.reason];
-      }
+      return lockedBiomeUnsupported(p.root, c.package);
     }
-    return [Applicable, install];
+    return null;
   },
 
   prerequisites() {

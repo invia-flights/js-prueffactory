@@ -17,6 +17,7 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
@@ -24,7 +25,6 @@ import {
   nodeImages,
   npmEnv,
   packageInstallID,
-  unsupportedInstallReason,
   workMount,
   workPath,
 } from "./package_install.ts";
@@ -54,8 +54,10 @@ export const depsTree: Check = {
         "deps.tree examines packages, and this is the project Context",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   prerequisites() {
     return [packageInstallID];
@@ -75,8 +77,8 @@ export const depsTree: Check = {
     if (pkg === null) {
       throw new Error("deps.tree needs a package Context");
     }
-    const u = pkg.installUnsupported;
-    if (u != null) {
+    const u = installUnsupported(input.project, input.context);
+    if (u !== null) {
       return {
         status: StatusUnsupported,
         reasonCode: u.code,

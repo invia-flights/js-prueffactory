@@ -57,14 +57,10 @@ import {
   loadPackageLockfile,
   type PackageLockfile,
   readNpmrc,
-  unsupportedLockfileReason,
+  lockedOrInstalledUnsupported,
 } from "./lockfile_support.ts";
 import { scopeRegistries } from "./public_registry.ts";
-import {
-  packageInstallID,
-  producedLockfileKey,
-  unsupportedInstallReason,
-} from "./package_install.ts";
+import { packageInstallID, producedLockfileKey } from "./package_install.ts";
 import {
   type Advisory,
   firstID,
@@ -130,11 +126,10 @@ export const securityDependencies: Check = {
           " examines the lockfile of a package, and this is the project Context",
       ];
     }
-    if (c.package.npmLockfile === "") {
-      return [Applicable, unsupportedInstallReason(c)];
-    }
-    return [Applicable, unsupportedLockfileReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: lockedOrInstalledUnsupported,
 
   // Prerequisites asks for the install only when the package has no lockfile.
   prerequisites(c) {

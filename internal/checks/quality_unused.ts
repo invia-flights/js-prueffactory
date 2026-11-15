@@ -39,16 +39,12 @@ import { npmTool } from "../toolset/npmtools.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
 import { cutList } from "./cut_text.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { shownIdentifier, shownPath, shownSpecifier } from "./shown_text.ts";
-import {
-  packageInstallID,
-  unsupportedInstallReason,
-  workMount,
-  workPath,
-} from "./package_install.ts";
+import { packageInstallID, workMount, workPath } from "./package_install.ts";
 import {
   knipErrorText,
   type KnipErrorText,
@@ -157,8 +153,10 @@ export const unused: Check = {
         "the package has no JavaScript or TypeScript files outside Test data and Build output",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   prerequisites() {
     return [packageInstallID];
@@ -240,7 +238,7 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
   if (pkg === null) {
     throw new Error("quality.unused runs in a package Context");
   }
-  const u = pkg.installUnsupported;
+  const u = installUnsupported(input.project, input.context);
   if (u !== null) {
     return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
   }

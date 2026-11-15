@@ -3,6 +3,7 @@
 // under its compose service name, probed until they answer.
 import {
   type ComposeService,
+  type Package,
   type Project,
   serviceEnvironmentInvalid,
   startable,
@@ -108,8 +109,45 @@ function withImage(r: Service, f: ServiceFamily | undefined): Service {
  * name through the shown-text helper, and the fixed text for a value that nests
  * ${...} too deep.
  */
-function shownUnresolved(name: string): string {
+export function shownUnresolved(name: string): string {
   return name === nestedTooDeep ? name : shownEnvName(name);
+}
+
+/** serviceVariableUnresolved is the reason code of a Service that a variable blocks. */
+export const serviceVariableUnresolved = "service_variable_unresolved";
+
+/**
+ * unresolvedWhy is why one Service is blocked: the variables of its compose
+ * entry that nothing answers. The Report's Service row and `list-checks` show
+ * it.
+ */
+export function unresolvedWhy(s: ComposeService): string {
+  return `the compose entry uses ${s.unresolved.map(shownUnresolved).join(", ")}, which neither the project's .env file nor a default answers; the host environment is never used`;
+}
+
+/**
+ * unresolvedBlock says what blocks every suite of the project while a test
+ * Service needs a variable that nothing answers: those Services and the reason
+ * of the suite. It is null when every variable is resolved. A Run and
+ * `list-checks` read the answer here.
+ */
+export function unresolvedBlock(
+  p: Project,
+): { blocked: ComposeService[]; reason: string } | null {
+  const blocked = testServices(p).filter((s) => s.unresolved.length > 0);
+  if (blocked.length === 0) {
+    return null;
+  }
+  const parts = blocked.map(
+    (s) =>
+      `Service ${shownService(s.name)} needs ${s.unresolved.map(shownUnresolved).join(", ")}`,
+  );
+  return {
+    blocked,
+    reason:
+      parts.join("; ") +
+      ", and neither the project's .env file nor a default in the compose file answers",
+  };
 }
 
 /**
@@ -118,17 +156,17 @@ function shownUnresolved(name: string): string {
  * resolved. It needs no Docker.
  */
 export function unresolvedServices(input: Input): Result | null {
-  const services = testServices(input.project);
-  if (!services.some((s) => s.unresolved.length > 0)) {
+  const block = unresolvedBlock(input.project);
+  if (block === null) {
     return null;
   }
   const res: Result = {
     status: StatusBlocked,
-    reasonCode: "service_variable_unresolved",
+    reasonCode: serviceVariableUnresolved,
     services: [],
+    reason: block.reason,
   };
-  const parts: string[] = [];
-  for (const s of services) {
+  for (const s of testServices(input.project)) {
     if (s.unresolved.length === 0) {
       res.services?.push(
         serviceReport(
@@ -140,58 +178,75 @@ export function unresolvedServices(input: Input): Result | null {
       );
       continue;
     }
-    const why = `the compose entry uses ${s.unresolved.map(shownUnresolved).join(", ")}, which neither the project's .env file nor a default answers; the host environment is never used`;
-    res.services?.push(serviceReport(input.context.id, s, ServiceBlocked, why));
-    parts.push(
-      `Service ${shownService(s.name)} needs ${s.unresolved.map(shownUnresolved).join(", ")}`,
+    res.services?.push(
+      serviceReport(input.context.id, s, ServiceBlocked, unresolvedWhy(s)),
     );
   }
-  res.reason =
-    parts.join("; ") +
-    ", and neither the project's .env file nor a default in the compose file answers";
   return res;
 }
 
 /**
- * invalidServices is the Result of a suite that needs a Service whose
- * `environment` the Run cannot hand to a container (a NUL byte in a name or a
- * value), or null when the package refers to no such Service. The suite ends
- * as one with a variable that nothing answers does. The Service itself is not
- * started and no suite starts it, and a suite that does not refer to it runs
- * with the other Services. It needs no Docker. The reasons name
- * variables, never values.
+ * invalidBlock says what blocks the suites of a package that refers to a
+ * Service whose `environment` the Run cannot hand to a container (a NUL byte in
+ * a name or a value): those Services with their reasons, and the reason of the
+ * suite. It is null when the package refers to no such Service. The reasons
+ * name variables, never values. A Run and `list-checks` read the answer here.
  */
-export function invalidServices(input: Input): Result | null {
+export function invalidBlock(
+  p: Project,
+  pkg: Package | null,
+): { needed: [ComposeService, string][]; reason: string } | null {
   const invalid = new Map<string, string>();
-  for (const s of input.project.services) {
+  for (const s of p.services) {
     if (s.notStarted?.code === serviceEnvironmentInvalid) {
       invalid.set(s.name, s.notStarted.reason);
     }
   }
-  const needed = [
+  const names = [
     ...new Set(
-      (input.context.package?.serviceRefs ?? [])
+      (pkg?.serviceRefs ?? [])
         .map((r) => r.service)
         .filter((name) => invalid.has(name)),
     ),
   ].sort();
+  const needed: [ComposeService, string][] = [];
+  for (const name of names) {
+    const s = p.services.find((x) => x.name === name);
+    if (s !== undefined) needed.push([s, invalid.get(name) ?? ""]);
+  }
   if (needed.length === 0) {
+    return null;
+  }
+  return {
+    needed,
+    reason: needed
+      .map(([s, why]) => `Service ${shownService(s.name)}: ${why}`)
+      .join("; "),
+  };
+}
+
+/**
+ * invalidServices is the Result of a suite that needs a Service whose
+ * `environment` the Run cannot hand to a container (see invalidBlock), or null
+ * when the package refers to no such Service. The suite ends as one with a
+ * variable that nothing answers does. The Service itself is not started and no
+ * suite starts it, and a suite that does not refer to it runs with the other
+ * Services. It needs no Docker.
+ */
+export function invalidServices(input: Input): Result | null {
+  const block = invalidBlock(input.project, input.context.package);
+  if (block === null) {
     return null;
   }
   const res: Result = {
     status: StatusBlocked,
     reasonCode: serviceEnvironmentInvalid,
     services: [],
+    reason: block.reason,
   };
-  const parts: string[] = [];
-  for (const name of needed) {
-    const s = input.project.services.find((x) => x.name === name);
-    if (s === undefined) continue;
-    const why = invalid.get(name) ?? "";
+  for (const [s, why] of block.needed) {
     res.services?.push(serviceReport(input.context.id, s, ServiceBlocked, why));
-    parts.push(`Service ${shownService(name)}: ${why}`);
   }
-  res.reason = parts.join("; ");
   return res;
 }
 

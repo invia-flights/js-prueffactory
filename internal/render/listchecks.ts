@@ -1,6 +1,8 @@
 // The output of `list-checks`, as JSON and as Markdown.
 import type {
+  ListedBlocked,
   ListedCheck,
+  ListedComposeProblem,
   ListedContext,
   ListedHostUse,
   ListedInitService,
@@ -56,8 +58,11 @@ export function listChecksMarkdown(l: Listing): Uint8Array {
   b += listedPrerequisites(l.prerequisites);
   b += listedContexts(l.contexts);
   b += listedLimitations(l.contexts);
+  b += listedFileClasses(l.contexts);
+  b += listedServiceRefs(l.contexts);
   b += listedSuites(l.contexts);
   b += listedGeneratorScripts(l.contexts);
+  b += listedComposeProblems(l.compose_problems);
   b += listedServices(l.services);
   return Buffer.from(b, "utf8");
 }
@@ -69,6 +74,71 @@ function listedPrerequisites(ids: readonly string[]): string {
     return "";
   }
   return `\nPrerequisites that run although they are not selected: ${joinCode(ids)}.\n`;
+}
+
+// listedComposeProblems is the table of the compose files that were not read,
+// with the first error and its line, or "" when every file was read. The error
+// is shown text of the project, so it is escaped like any reason.
+function listedComposeProblems(
+  problems: readonly ListedComposeProblem[],
+): string {
+  if (problems.length === 0) {
+    return "";
+  }
+  let b = "\nCompose files that could not be read:\n\n";
+  b += "| File | Line | First error | More errors |\n";
+  b += "|---|---|---|---|\n";
+  for (const p of problems) {
+    const line = p.line === 0 ? "-" : String(p.line);
+    b += `| ${cellCode(p.path)} | ${line} | ${reasonCell(p.error)} | ${String(p.more)} |\n`;
+  }
+  return b;
+}
+
+// listedFileClasses is the table of the number of files of each File class per
+// Context, or "" when the project has no file.
+function listedFileClasses(contexts: readonly ListedContext[]): string {
+  const rows: string[] = [];
+  for (const c of contexts) {
+    if (c.file_classes.every((f) => f.files === 0)) {
+      continue;
+    }
+    rows.push(
+      `| ${cell(c.id)} | ${cellCode(c.path)} | ${c.file_classes.map((f) => String(f.files)).join(" | ")} |`,
+    );
+  }
+  if (rows.length === 0) {
+    return "";
+  }
+  const names = contexts[0]?.file_classes.map((f) => f.class) ?? [];
+  return (
+    "\nFile classes:\n\n" +
+    `| Context | Path | ${names.map((n) => cell(n)).join(" | ")} |\n` +
+    `|---|---|${names.map(() => "---").join("|")}|\n` +
+    rows.map((r) => r + "\n").join("")
+  );
+}
+
+// listedServiceRefs is the table of the Services that the env files or Test
+// code of a package name, or "" when no package names one.
+function listedServiceRefs(contexts: readonly ListedContext[]): string {
+  const rows: string[] = [];
+  for (const c of contexts) {
+    for (const r of c.service_refs) {
+      rows.push(
+        `| ${cell(c.id)} | ${cellCode(c.path)} | ${cellCode(r.service)} | ${cellCode(r.file)} | ${String(r.line)} |`,
+      );
+    }
+  }
+  if (rows.length === 0) {
+    return "";
+  }
+  return (
+    "\nServices named by the env files and Test code of a package:\n\n" +
+    "| Context | Path | Service | File | Line |\n" +
+    "|---|---|---|---|---|\n" +
+    rows.map((r) => r + "\n").join("")
+  );
 }
 
 // listedServices is the table of the compose services, or "" when the project
@@ -83,7 +153,11 @@ function listedServices(services: readonly ListedService[]): string {
   b += "|---|---|---|---|---|\n";
   for (const s of services) {
     const family = s.family === "" ? "-" : cell(s.family);
-    const status = s.started ? "started" : "not started";
+    const status = s.blocked
+      ? "blocked"
+      : s.started
+        ? "started"
+        : "not started";
     let note = s.reason === "" ? "-" : reasonCell(s.reason);
     if (s.init_service !== null) {
       // The reason it is not started says the same as the criteria.
@@ -183,7 +257,9 @@ function applicabilityCell(c: ListedCheck): string {
     .map((a) => {
       const where =
         a.kind === "package" ? "package " + cellCode(a.path) : "project";
-      let s = `${where} (${cell(a.context_id)}): ${cell(a.applicability)}`;
+      // A status that Discovery decides is what the Run will report.
+      const state = a.status === "" ? a.applicability : a.status;
+      let s = `${where} (${cell(a.context_id)}): ${cell(state)}`;
       if (a.reason !== "") {
         s += " - " + reasonCell(a.reason);
       }
@@ -204,18 +280,18 @@ function listedSuites(contexts: readonly ListedContext[]): string {
     }
     if (t.unsupported !== null) {
       rows.push(
-        `| ${cell(c.id)} | - | - | unsupported: ${reasonCell(t.unsupported.reason)} |`,
+        `| ${cell(c.id)} | - | - | unsupported: ${reasonCell(t.unsupported.reason)} | - | - |`,
       );
       continue;
     }
     for (const s of t.suites) {
       rows.push(
-        `| ${cell(c.id)} | ${cellCode(s.origin)} | ${cell(s.runner)} | ${cellCode(suiteCommand(s))} |`,
+        `| ${cell(c.id)} | ${cellCode(s.origin)} | ${cell(s.runner)} | ${cellCode(suiteArguments(s))} | ${s.command.length === 0 ? "-" : cellCode(s.command.join(" "))} | ${blockedCell(s.blocked)} |`,
       );
     }
     for (const l of t.left_out) {
       rows.push(
-        `| ${cell(c.id)} | - | - | left out: ${cellCode(l.step)} in ${cellCode(l.script)} (${leftOutNote(l.kind)}) |`,
+        `| ${cell(c.id)} | - | - | left out: ${cellCode(l.step)} in ${cellCode(l.script)} (${leftOutNote(l.kind)}) | - | - |`,
       );
     }
   }
@@ -224,8 +300,8 @@ function listedSuites(contexts: readonly ListedContext[]): string {
   }
   return (
     "\nTest suites:\n\n" +
-    "| Context | Suite | Runner | Arguments |\n" +
-    "|---|---|---|---|\n" +
+    "| Context | Suite | Runner | Arguments | Command the Run starts | Blocked |\n" +
+    "|---|---|---|---|---|---|\n" +
     rows.map((r) => r + "\n").join("")
   );
 }
@@ -272,9 +348,17 @@ function leftOutNote(kind: string): string {
   }
 }
 
-// suiteCommand is the environment variables and arguments of a suite as one
+// blockedCell says in a row of the Suites table why the Run ends the Suite
+// blocked, with the reason of the Run, or "-" when it does not.
+function blockedCell(b: ListedBlocked | null): string {
+  return b === null
+    ? "-"
+    : `blocked (${cellCode(b.reason_code)}): ${reasonCell(b.reason)}`;
+}
+
+// suiteArguments is the environment variables and arguments of a suite as one
 // line.
-function suiteCommand(s: ListedSuite): string {
+function suiteArguments(s: ListedSuite): string {
   const parts: string[] = [];
   const env = s.env ?? new Map<string, string>();
   for (const k of sortStrings([...env.keys()])) {

@@ -100,6 +100,11 @@ export function planNodeTestArgs(
   return p;
 }
 
+/** nodeTestCommand is the command of a `node --test` suite's container. */
+export function nodeTestCommand(plan: NodeTestPlan): string[] {
+  return ["node", ...plan.args];
+}
+
 /**
  * runNodeTest runs a package whose test script is `node … --test …`: the
  * project's own arguments, with our reporter in place of its reporters.
@@ -122,7 +127,7 @@ export async function runNodeTest(
   }
   const plan = planNodeTestArgs(tc.args, nodeTestReporterPath);
   const launched = await launchSuite(signal, input, res, {
-    cmd: ["node", ...plan.args],
+    cmd: nodeTestCommand(plan),
     native: nodeTestNativeBase(tc, plan),
     overrides: nodeTestOverrides(input, tc, plan),
     reporterPath: nodeTestReporterPath,

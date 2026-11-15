@@ -67,7 +67,7 @@ test(
     );
     assert.equal(s.fileCount, 1, "left-out files do not count");
     // Left-out files do not make the final re-hash differ.
-    assert.deepEqual(await s.compare(root, {}), []);
+    assert.deepEqual((await s.compare(root, {})).changed, []);
   },
 );
 
@@ -390,7 +390,7 @@ test(
     );
     assert.equal(s.hash, sha(entry).toString("hex"));
     assert.equal(s.fileCount, 1);
-    assert.deepEqual(await s.compare(root, {}), []);
+    assert.deepEqual((await s.compare(root, {})).changed, []);
   },
 );
 

@@ -331,11 +331,10 @@
     },
     "report_completeness": {
       "type": "object", "additionalProperties": false,
-      "required": ["all_findings_included", "truncated_evidence_items", "missing_artifacts", "redaction", "trusted_text_repaired"],
+      "required": ["all_findings_included", "truncated_evidence_items", "redaction", "trusted_text_repaired"],
       "properties": {
         "all_findings_included": { "type": "boolean" },
         "truncated_evidence_items": { "type": "integer", "minimum": 0 },
-        "missing_artifacts": { "$ref": "#/$defs/strings" },
         "redaction": {
           "type": "object", "additionalProperties": false,
           "required": ["applied", "count", "reason", "unread_values", "env_names_left_readable"],
@@ -816,7 +815,11 @@
             "properties": {
               "role": { "$ref": "#/$defs/location_role" },
               "path_base": { "const": "project_root" },
-              "path": { "type": "string", "x-untrusted": true },
+              "path": {
+                "type": "string", "x-untrusted": true,
+                "pattern": "^(?!/)(?![\\s\\S]*\\\\)(?!(?:[\\s\\S]*/)?\\.\\.(?:/|(?![\\s\\S])))[\\s\\S]",
+                "description": "A relative path inside the project with / separators: never empty, never absolute, no .. segment, no backslash."
+              },
               "start": { "$ref": "#/$defs/position" },
               "end": { "$ref": "#/$defs/position" },
               "file_sha256": {
@@ -849,7 +852,7 @@
             "properties": {
               "kind": { "$ref": "#/$defs/evidence_kind" },
               "text": { "type": "string", "maxLength": 4096, "x-untrusted": true },
-              "origin": { "type": "string" },
+              "origin": { "type": "string", "minLength": 1 },
               "trust": { "const": "untrusted_data" },
               "original_size": { "type": ["integer", "null"], "minimum": 0 },
               "artifact_id": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/artifact_id" }] }

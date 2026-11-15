@@ -32,7 +32,7 @@ const ruleGitlabCircularExtends = "gitlab-ci.circular-extends";
 const ruleGitlabUnknownReference = "gitlab-ci.unknown-reference";
 
 /** ringNamesShown is how many jobs of a ring a message names. */
-const ringNamesShown = 5;
+export const ringNamesShown = 5;
 
 const rejects = ", so GitLab rejects the pipeline.";
 const testDataNote =

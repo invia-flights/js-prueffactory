@@ -16,6 +16,7 @@ import {
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
+import { nodeUnsupported } from "./unsupported.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
@@ -25,6 +26,7 @@ import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import {
   metric,
   registryDataApplicability,
+  registryDataUnsupported,
   registryDataImages,
   registryDataPrerequisites,
   unknownList,
@@ -80,6 +82,8 @@ export const sbomGenerate: Check = {
     return registryDataApplicability(sbomGenerateID, c);
   },
 
+  unsupported: registryDataUnsupported,
+
   /** prerequisites asks for the install only when the package has no lockfile. */
   prerequisites(c) {
     return registryDataPrerequisites(c);
@@ -97,7 +101,7 @@ export const sbomGenerate: Check = {
     if (pkg === null) {
       throw new Error("sbom.generate needs a package Context");
     }
-    const u = pkg.nodeChoice.unsupported;
+    const u = nodeUnsupported(input.project, input.context);
     if (u !== null) {
       res.status = StatusUnsupported;
       res.reasonCode = u.code;

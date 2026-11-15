@@ -668,6 +668,13 @@ describe("report folders are judged as the Go command judged them", () => {
   }
 });
 
+// Spec 22 (finding M9) added -markdown-only: the recorded usage line names
+// only -json-only, so the test states the new line itself and keeps
+// comparing the rest of each entry as recorded.
+const goUsage = "usage: reportcheck [-json-only] <report-folder>\n";
+const usageNow =
+  "usage: reportcheck [-json-only | -markdown-only] <report-folder>\n";
+
 describe("command lines are handled as the Go command handled them", () => {
   for (const u of oracle.usage) {
     test(u.name, (t) => {
@@ -684,7 +691,7 @@ describe("command lines are handled as the Go command handled them", () => {
       assert.equal(r.exitCode, u.exitCode);
       assert.equal(
         r.stderr.replaceAll(cleanDir, "<golden clean>"),
-        u.stderr + gone,
+        u.stderr.replaceAll(goUsage, usageNow) + gone,
       );
       assert.equal(u.stdout, "");
     });

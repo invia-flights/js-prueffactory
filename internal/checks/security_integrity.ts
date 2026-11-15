@@ -24,6 +24,7 @@ import { shownIntegrity, shownURL, shownWord } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";
 import {
   lockfileApplicability,
+  lockfileUnsupported,
   loadPackageLockfile,
   lowerByteString,
   type PackageLockfile,
@@ -72,6 +73,8 @@ export const securityIntegrity: Check = {
   applicability(_p, c) {
     return lockfileApplicability(securityIntegrityID, c);
   },
+
+  unsupported: lockfileUnsupported,
 
   async run(signal, input) {
     const [lock, unsupported] = loadPackageLockfile(input);
