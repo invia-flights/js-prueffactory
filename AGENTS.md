@@ -47,7 +47,7 @@ pre-commit run --all-files                 # every hook on every file, as CI run
 
 ## Bumping a pinned tool
 
-Edit the tag or URL in `internal/toolset/`, run `node dev/toolsetupdate/main.ts` and review the diff, then run the tests that name the tool. One tool has more to do:
+Edit the tag or URL in `internal/toolset/`, run `node dev/toolsetupdate/main.ts -dry-run` to see the changes and the files it would write, then run it without `-dry-run` (it writes all of its files or none; a rename that fails halfway names the files already replaced) and review the diff, then run the tests that name the tool. One tool has more to do:
 
 - Redocly (`api.lint`): repeat the audit in `internal/checks/config/redocly.yaml` for every rule that the new version adds to its `spec` ruleset and for every OpenAPI version it newly supports. Read the specification text of each version the rule applies to. A rule stays `error` only next to a quoted sentence with MUST, MUST NOT, REQUIRED or SHALL that demands what the rule checks; every other rule is `warn` with a `no requirement:` comment. Set the rule in every version block (a version's setting wins over `rules:`), check by hand that each severity comes out as written, record the audit table in the ticket or pull request, then change the `audited-for-redocly` line: `internal/checks/redocly_config.test.ts` fails until it names the pinned version.
 
