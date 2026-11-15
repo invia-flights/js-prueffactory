@@ -94,7 +94,8 @@ export default defineConfig(
             "A spread argument overflows the stack for a long array: pass the array itself.",
         },
         {
-          selector: "MemberExpression[object.type='MetaProperty'][property.name='main']",
+          selector:
+            "MemberExpression[object.type='MetaProperty'][property.name='main']",
           message:
             "import.meta.main does not exist on Node 24.0 and 24.1, which engines accepts: a development command would silently do nothing. Use isEntryScript of dev/entry_script.ts.",
         },
