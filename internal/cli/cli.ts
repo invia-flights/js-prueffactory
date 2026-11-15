@@ -16,6 +16,7 @@ import {
   ErrInterruptedDuringRedaction,
   run as runEngine,
 } from "../engine/engine.ts";
+import { producer } from "../engine/assemble.ts";
 import { tempDir } from "../gocompat/filepath.ts";
 import { quote } from "../gocompat/fmt.ts";
 import { isDeadline, withTimeout } from "../gocompat/context.ts";
@@ -59,6 +60,8 @@ import {
 import { ReportFolderClaim } from "./reportfolder.ts";
 import { type DockerSetup, preflightDocker } from "./preflight.ts";
 import { runListChecks } from "./selection.ts";
+import { usageError } from "./usage.ts";
+import { versionLine } from "./version.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 const usage = `usage:
@@ -67,9 +70,12 @@ const usage = `usage:
                               [--only <checks>] [--exclude <checks>]
   js-prueffactory benchmark <path> [the same flags as test]
   js-prueffactory list-checks <path> [--format markdown|json] [--fast] [--only <checks>] [--exclude <checks>]
+  js-prueffactory version
   js-prueffactory help
 
 help, --help and -h print this text and exit with 0.
+version and --version print one line, the name, the version and the commit
+of the build (source for a build run from the sources), and exit with 0.
 
 Checks the JavaScript project in <path> without modifying it and writes
 report.json and report.md into a new report folder. The folder is printed as
@@ -156,6 +162,9 @@ async function dispatch(
     case "help":
       stdout.write(usage);
       return ExitOK;
+    case "version":
+    case "--version":
+      return runVersion(rest, stdout);
     case "test":
     case "benchmark":
       // benchmark runs exactly the Checks test runs, with the same flags and
@@ -169,6 +178,17 @@ async function dispatch(
       );
       return ExitInternalError;
   }
+}
+
+// runVersion prints the build line. It takes no argument and needs neither
+// Docker nor a project path.
+function runVersion(args: readonly string[], stdout: Writable): number {
+  const [extra] = args;
+  if (extra !== undefined) {
+    throw usageError(`version takes no argument, got ${quote(extra)}`);
+  }
+  stdout.write(versionLine(producer()));
+  return ExitOK;
 }
 
 // parseOrExit parses the arguments, or writes the usage text (for -h) and

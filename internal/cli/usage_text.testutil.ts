@@ -10,9 +10,12 @@ export const usageText = `usage:
                               [--only <checks>] [--exclude <checks>]
   js-prueffactory benchmark <path> [the same flags as test]
   js-prueffactory list-checks <path> [--format markdown|json] [--fast] [--only <checks>] [--exclude <checks>]
+  js-prueffactory version
   js-prueffactory help
 
 help, --help and -h print this text and exit with 0.
+version and --version print one line, the name, the version and the commit
+of the build (source for a build run from the sources), and exit with 0.
 
 Checks the JavaScript project in <path> without modifying it and writes
 report.json and report.md into a new report folder. The folder is printed as
