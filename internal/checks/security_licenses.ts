@@ -5,6 +5,7 @@ import { newMetric } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import {
   lockfileApplicability,
+  lockfileUnsupported,
   loadPackageLockfile,
 } from "./lockfile_support.ts";
 import {
@@ -35,6 +36,8 @@ export const securityLicenses: Check = {
   applicability(_p, c) {
     return lockfileApplicability(securityLicensesID, c);
   },
+
+  unsupported: lockfileUnsupported,
 
   async run(signal, input) {
     const [lock, unsupported] = loadPackageLockfile(input);

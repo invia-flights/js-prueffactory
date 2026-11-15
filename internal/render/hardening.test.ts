@@ -100,7 +100,18 @@ describe("hostile text becomes inert text", () => {
   for (const [name, text] of Object.entries(hostileTexts)) {
     test(name, () => {
       const s = hostileSet(text);
-      assert.deepEqual(validateRules(s), [], "fixture invalid");
+      // The renderer must stay safe for a document another producer wrote, so
+      // the path holds the text, backslash and all; the validator (spec 22,
+      // ticket 04) refuses a backslash in a location path, and only that
+      // problem is allowed here.
+      assert.deepEqual(
+        validateRules(s).filter(
+          (p) =>
+            !/^finding F-\d+ locations\[0\]\.path .* has a backslash$/.test(p),
+        ),
+        [],
+        "fixture invalid",
+      );
       const out = md(s);
       assert.ok(!out.includes("\r"), "report.md has a carriage return");
       assert.ok(!/[\ud800-\udfff]/u.test(out), "report.md has invalid UTF-8");

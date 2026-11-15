@@ -943,7 +943,6 @@ export interface Artifact {
 export interface ReportCompleteness {
   all_findings_included: boolean;
   truncated_evidence_items: number;
-  missing_artifacts: string[];
   redaction: Redaction;
   /**
    * trusted_text_repaired counts the trusted fields (title, message, reason,
@@ -1471,7 +1470,6 @@ export const RedactionShape = object<Redaction>([
 export const ReportCompletenessShape = object<ReportCompleteness>([
   ["all_findings_included", bool],
   ["truncated_evidence_items", number],
-  ["missing_artifacts", strings, "identifier"],
   ["redaction", RedactionShape],
   ["trusted_text_repaired", number],
 ]);

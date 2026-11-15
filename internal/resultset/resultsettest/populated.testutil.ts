@@ -289,7 +289,6 @@ export function populated(): Set {
     report_completeness: {
       all_findings_included: true,
       truncated_evidence_items: 0,
-      missing_artifacts: [],
       redaction: {
         applied: false,
         count: 0,

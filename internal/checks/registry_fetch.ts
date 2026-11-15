@@ -12,7 +12,8 @@
 // date of the fetch goes into the Report.
 import { readFileSync } from "node:fs";
 
-import type { Context } from "../discovery/discovery.ts";
+import type { Context, Project } from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
 import { deadline } from "../gocompat/context.ts";
 import * as gojson from "../gocompat/json.ts";
 import { join } from "../gocompat/path.ts";
@@ -47,11 +48,7 @@ import { redactedShorten } from "./cut_redacted.ts";
 import { cutList } from "./cut_text.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import {
-  npmEnv,
-  packageInstallID,
-  unsupportedInstallReason,
-} from "./package_install.ts";
+import { npmEnv, packageInstallID } from "./package_install.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import {
   type LockedVersion,
@@ -70,7 +67,8 @@ import {
   type UnknownCause,
   unknownCauses,
 } from "./registry_answers.ts";
-import { unsupportedLockfileReason } from "./lockfile_support.ts";
+import { lockedOrInstalledUnsupported } from "./lockfile_support.ts";
+import { nodeUnsupported } from "./unsupported.ts";
 import { dependencyLockfile } from "./security_dependencies.ts";
 import {
   type RawCall,
@@ -124,14 +122,19 @@ export function registryDataApplicability(
         " examines the registry data of a package's dependencies, and this is the project Context",
     ];
   }
-  const u = c.package.nodeChoice.unsupported;
-  if (u !== null) {
-    return [Applicable, "unsupported: " + u.reason];
-  }
-  if (c.package.npmLockfile === "") {
-    return [Applicable, unsupportedInstallReason(c)];
-  }
-  return [Applicable, unsupportedLockfileReason(c)];
+  return [Applicable, ""];
+}
+
+/**
+ * registryDataUnsupported is why the Checks that read registry data cannot
+ * examine a package: a Node version the tool does not run, a lockfile it
+ * cannot read, or without a lockfile an install it cannot do.
+ */
+export function registryDataUnsupported(
+  p: Project,
+  c: Context,
+): Unsupported | null {
+  return nodeUnsupported(p, c) ?? lockedOrInstalledUnsupported(p, c);
 }
 
 /**
@@ -410,7 +413,7 @@ async function fetchRegistryData(
   if (pkg === null) {
     throw new Error("the registry-data step needs a package Context");
   }
-  const u = pkg.nodeChoice.unsupported;
+  const u = nodeUnsupported(input.project, input.context);
   if (u !== null) {
     d.fail = {
       status: StatusUnsupported,

@@ -11,7 +11,13 @@ import type {
   Package,
   Project,
 } from "../discovery/discovery.ts";
-import { BuildOutput, classifierOf, TestData } from "../discovery/discovery.ts";
+import {
+  BuildOutput,
+  classifierOf,
+  type Context,
+  TestData,
+} from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
 import {
   ContainerInterrupted,
   type ContainerResult,
@@ -42,6 +48,7 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
+import { nodeUnsupported } from "./unsupported.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { redactedAroundColumn } from "./cut_redacted.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
@@ -61,6 +68,31 @@ const syntaxParseScript = readFileSync(
   new URL("js/syntax-parse.js", import.meta.url),
 );
 
+/**
+ * syntaxParseUnsupported is why the Check cannot parse a package: a Node
+ * version the tool does not run, or a build step the JavaScript needs before
+ * it can run (the source is not what runs). Both are known from Discovery.
+ */
+export function syntaxParseUnsupported(
+  p: Project,
+  c: Context,
+): Unsupported | null {
+  const u = nodeUnsupported(p, c);
+  if (u !== null) {
+    return u;
+  }
+  const reason = c.package?.buildStepReason ?? "";
+  if (reason !== "") {
+    return {
+      code: "build_step_required",
+      reason:
+        "the package needs a build step before its JavaScript can run: " +
+        reason,
+    };
+  }
+  return null;
+}
+
 export const syntaxParse: Check = {
   applicability(_p, c) {
     if (c.package === null) {
@@ -76,12 +108,10 @@ export const syntaxParse: Check = {
         "the package has no JavaScript files outside Build output",
       ];
     }
-    const u = c.package.nodeChoice.unsupported;
-    if (u !== null) {
-      return [Applicable, "unsupported: " + u.reason];
-    }
     return [Applicable, ""];
   },
+
+  unsupported: syntaxParseUnsupported,
 
   images(c) {
     if (c.package === null || c.node === null || c.package.buildStepReason) {
@@ -279,19 +309,11 @@ async function runSyntaxParse(
     limitations: skippedBuildOutput(pkg, input.project),
   };
 
-  const u = pkg.nodeChoice.unsupported;
+  const u = syntaxParseUnsupported(input.project, input.context);
   if (u !== null) {
     res.status = StatusUnsupported;
     res.reasonCode = u.code;
     res.reason = u.reason;
-    return res;
-  }
-  if (pkg.buildStepReason !== "") {
-    res.status = StatusUnsupported;
-    res.reasonCode = "build_step_required";
-    res.reason =
-      "the package needs a build step before its JavaScript can run: " +
-      pkg.buildStepReason;
     return res;
   }
 

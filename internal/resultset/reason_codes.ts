@@ -293,7 +293,7 @@ export const reasonCodeMeanings = {
   original_changed:
     "Paths of the Original changed while the Run was in progress; the Checks ran on the Snapshot.",
   original_not_verified:
-    "The Original could not be hashed again at the end of the Run, so the Report cannot say whether it changed.",
+    "A folder of the Original could not be read at the end of the Run, so the unchanged-check could not compare what is below it.",
   out_of_memory:
     "The test process ran out of memory, so the tests not yet run are reported as never run.",
   package_json_unreadable:

@@ -50,6 +50,7 @@ import { sharedSuite, testsCoverageID } from "./tests_coverage.ts";
 import {
   runSuite,
   testRunApplicability,
+  testsUnsupported,
   testsExisting,
   testsExistingID,
   unsupportedTests,
@@ -84,6 +85,8 @@ export const runtimeWarnings: Check = {
     }
     return testRunApplicability(c.package);
   },
+
+  unsupported: testsUnsupported,
 
   /** The Check needs what the test run needs. */
   prerequisites(c) {

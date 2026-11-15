@@ -9,6 +9,7 @@ import { type Check, register } from "./check.ts";
 import type { Input } from "./input.ts";
 import {
   lockfileApplicability,
+  lockfileUnsupported,
   loadPackageLockfile,
   lowerByteString,
   readNpmrc,
@@ -36,6 +37,8 @@ export const packageInstallScripts: Check = {
   applicability(_p, c) {
     return lockfileApplicability(packageInstallScriptsID, c);
   },
+
+  unsupported: lockfileUnsupported,
 
   async run(signal, input) {
     const [lock, unsupported] = loadPackageLockfile(input);

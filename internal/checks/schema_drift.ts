@@ -22,13 +22,13 @@ import {
   StatusUnsupported,
 } from "../resultset/types.ts";
 import { type Check, register } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { Turns } from "./turns.ts";
 import {
   nodeImages,
   packageInstallID,
-  unsupportedInstallReason,
   workMount,
   workPath,
 } from "./package_install.ts";
@@ -63,8 +63,10 @@ export const schemaDrift: Check = {
         "no_generator_script: the package has no generator script (see Generator scripts in the README)",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   /** prerequisites asks for the install: the generators run on its result. */
   prerequisites() {
@@ -231,7 +233,7 @@ async function runSchemaDrift(
   if (pkg === null) {
     throw new Error("schema.drift runs in a package Context");
   }
-  const u = pkg.installUnsupported;
+  const u = installUnsupported(input.project, input.context);
   if (u !== null) {
     return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
   }

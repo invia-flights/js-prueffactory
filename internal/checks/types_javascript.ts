@@ -1,4 +1,10 @@
-import type { Context, FileClass, Package } from "../discovery/discovery.ts";
+import type {
+  Context,
+  FileClass,
+  Package,
+  Project,
+} from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
 import { isTypeScript, Source } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
@@ -35,12 +41,7 @@ import { redactedTail } from "./cut_redacted.ts";
 import { eslintCandidate, packageRel } from "./eslint_run.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import {
-  packageInstallID,
-  unsupportedInstallReason,
-  workMount,
-  workPath,
-} from "./package_install.ts";
+import { packageInstallID, workMount, workPath } from "./package_install.ts";
 import { regularSize } from "./readcap.ts";
 import { rawJSON, repoFinding } from "./repo_findings.ts";
 import { unreadableResult, tooLargeResult } from "./tool_output.ts";
@@ -74,6 +75,8 @@ export const typesJavascript: Check = {
   applicability(_p, c) {
     return typesApplicability(c);
   },
+
+  unsupported: typesCheckUnsupported,
 
   /**
    * Prerequisites is the install, except for a package that is unsupported
@@ -120,9 +123,9 @@ export function typesCandidate(rel: string): boolean {
 
 /**
  * typesApplicability explains why the Check cannot or need not run in a
- * Context. A Context that has JavaScript and can be checked gives Applicable
- * and no reason; unsupported packages are Applicable with an "unsupported"
- * reason, as for the other Checks that need the install.
+ * Context. A Context that has JavaScript gives Applicable and no reason; a
+ * package that cannot be checked is Applicable too, and typesCheckUnsupported
+ * gives its status, as for the other Checks that need the install.
  */
 export function typesApplicability(c: Context): [Applicability, string] {
   if (c.package === null) {
@@ -130,14 +133,6 @@ export function typesApplicability(c: Context): [Applicability, string] {
       NotApplicable,
       "types.javascript examines packages, and this is the project Context",
     ];
-  }
-  const install = unsupportedInstallReason(c);
-  if (install !== "") {
-    return [Applicable, install];
-  }
-  const [, reason] = typesUnsupported(c.package);
-  if (reason !== "") {
-    return [Applicable, "unsupported: " + reason];
   }
   for (const f of c.package.files) {
     if (f.class === Source && typesCandidate(f.packageRel)) {
@@ -148,6 +143,31 @@ export function typesApplicability(c: Context): [Applicability, string] {
     NotApplicable,
     "the package's Source code has no .js, .cjs, .mjs, .ts, .tsx, .mts or .cts files",
   ];
+}
+
+/**
+ * typesUnsupportedIn is why the Checks that give the package's files to
+ * TypeScript cannot examine it: the package cannot be installed, or it needs
+ * a build step and has TypeScript files in its Source code.
+ */
+export function typesUnsupportedIn(c: Context): Unsupported | null {
+  if (c.package === null) {
+    return null;
+  }
+  const u = c.package.installUnsupported;
+  if (u !== null) {
+    return u;
+  }
+  const [code, reason] = typesUnsupported(c.package);
+  return code === "" ? null : { code, reason };
+}
+
+/** typesCheckUnsupported is typesUnsupportedIn as the Checks' unsupported method. */
+export function typesCheckUnsupported(
+  _p: Project,
+  c: Context,
+): Unsupported | null {
+  return typesUnsupportedIn(c);
 }
 
 /**
@@ -230,7 +250,7 @@ export const typesResolutionCodes = new Set([
 /** typesRunnable says whether the Check starts a container in the Context. */
 export function typesRunnable(c: Context): boolean {
   const [app, reason] = typesApplicability(c);
-  return app === Applicable && reason === "";
+  return app === Applicable && reason === "" && typesUnsupportedIn(c) === null;
 }
 
 /**
@@ -597,13 +617,9 @@ async function runTypesJavascript(
   input: Input,
 ): Promise<Result> {
   const pkg = input.pkg();
-  const u = pkg.installUnsupported;
+  const u = typesUnsupportedIn(input.context);
   if (u !== null) {
     return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
-  }
-  const [code, reason] = typesUnsupported(pkg);
-  if (reason !== "") {
-    return { status: StatusUnsupported, reasonCode: code, reason };
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(input, "TypeScript");

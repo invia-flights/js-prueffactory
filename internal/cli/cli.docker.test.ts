@@ -225,11 +225,11 @@ test("--format writes only what was asked", async (t) => {
   // Go: TestFormatSelectionWritesOnlyWhatWasAsked. The artifacts folder holds
   // files the Report links to, such as the rule list of lint.correctness, in
   // every format.
-  const wants: [string, string[]][] = [
-    ["json", ["artifacts", "report.json", "report.schema.json"]],
-    ["markdown", ["artifacts", "report.md"]],
+  const wants: [string, string[], string][] = [
+    ["json", ["artifacts", "report.json", "report.schema.json"], "-json-only"],
+    ["markdown", ["artifacts", "report.md"], "-markdown-only"],
   ];
-  for (const [format, want] of wants) {
+  for (const [format, want, mode] of wants) {
     const original = copyProject(t, "clean-mocha");
     const out = join(tempDir(t), "out");
 
@@ -245,6 +245,18 @@ test("--format writes only what was asked", async (t) => {
     assert.equal(r.code, 0, `${format}: ${r.stderr}`);
     assert.equal(r.stdout.trim(), out, format);
     assert.deepEqual(readdirSync(out).sort(compareBytes), want, format);
+    // Spec 22 (finding M9): every --format choice has a mode of reportcheck,
+    // and the sizes and hashes of the real artifacts are compared.
+    const checked = spawnSync(
+      process.execPath,
+      [
+        join(import.meta.dirname, "..", "..", "dev", "reportcheck", "main.ts"),
+        mode,
+        out,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(checked.status, 0, `${format}: ${checked.stderr}`);
   }
 });
 

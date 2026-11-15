@@ -34,6 +34,7 @@ import {
   artifactRules,
   consistency,
   evidenceRules,
+  findingRules,
   idFormats,
   testCaseRules,
 } from "./validate_rules.ts";
@@ -54,6 +55,7 @@ export function validate(s: Set): string[] {
   benchmark(v, s);
   idFormats(v, s);
   evidenceRules(v, s);
+  findingRules(v, s);
   artifactRules(v, s);
   testCaseRules(v, s);
   consistency(v, s);

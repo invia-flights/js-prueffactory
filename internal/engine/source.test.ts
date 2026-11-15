@@ -44,11 +44,53 @@ test("a final hash pass that fails gives original_not_verified, no changed paths
 test("a final hash pass that finds nothing says that the Original is unchanged and adds no Limitation", async (t) => {
   const lines = new Lines();
   const r = runState(t, { log: new Logger(lines) });
-  const snap = { compare: () => [] } as unknown as Snapshot;
+  const snap = {
+    compare: () => ({ changed: [], unreadable: [] }),
+  } as unknown as Snapshot;
 
   await verifyOriginal(r, snap, new AbortController().signal);
 
   assert.deepEqual(r.limitations, []);
   assert.equal(r.unverified, false);
   assert.match(lines.text, /the Original is unchanged\n/);
+});
+
+test("a folder the final pass could not read gives original_not_verified with its path, keeps the changed paths and does not say unchanged", async (t) => {
+  const lines = new Lines();
+  const r = runState(t, { log: new Logger(lines) });
+  const snap = {
+    compare: () => ({ changed: ["a.js"], unreadable: ["src/locked", "z"] }),
+  } as unknown as Snapshot;
+
+  await verifyOriginal(r, snap, new AbortController().signal);
+
+  assert.deepEqual(
+    r.limitations.map((l) => [l.reason_code, l.path]),
+    [
+      ["original_not_verified", "src/locked"],
+      ["original_changed", null],
+    ],
+  );
+  assert.match(
+    r.limitations[0]?.message ?? "",
+    /^2 folder\(s\) of the Original could not be read at the end of the Run/,
+  );
+  assert.equal(r.unverified, true);
+  assert.deepEqual(r.changed, ["a.js"]);
+  assert.doesNotMatch(lines.text, /the Original is unchanged/);
+});
+
+test("an unreadable project folder gives original_not_verified without a path", async (t) => {
+  const r = runState(t, { log: new Logger(new Lines()) });
+  const snap = {
+    compare: () => ({ changed: [], unreadable: ["."] }),
+  } as unknown as Snapshot;
+
+  await verifyOriginal(r, snap, new AbortController().signal);
+
+  assert.deepEqual(
+    r.limitations.map((l) => [l.reason_code, l.path]),
+    [["original_not_verified", null]],
+  );
+  assert.equal(r.unverified, true);
 });
