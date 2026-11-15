@@ -16,6 +16,7 @@
     "test:coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-lines=98 --test-coverage-branches=93 --test-coverage-functions=98 --test-coverage-exclude='**/*.test.ts' --test-coverage-exclude='**/*.testutil.ts' --test-coverage-exclude='**/testdata/**' --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info 'bin/**/!(*.docker|*.toolset).test.ts' 'cmd/**/!(*.docker|*.toolset).test.ts' 'dev/**/!(*.docker|*.toolset).test.ts' 'internal/**/!(*.docker|*.toolset).test.ts'",
     "test:docker": "s=0; node --test --test-timeout=3600000 'bin/**/!(*.serial).docker.test.ts' 'cmd/**/!(*.serial).docker.test.ts' 'dev/**/!(*.serial).docker.test.ts' 'internal/**/!(*.serial).docker.test.ts' || s=1; node --test --test-concurrency=1 --test-timeout=3600000 'internal/**/*.serial.docker.test.ts' || s=1; exit $s",
     "lint": "eslint --max-warnings=0 .",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc",
