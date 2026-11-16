@@ -16,13 +16,17 @@
 # On a push to main, and only there, the publish job runs last: it needs every
 # other job, so the prerelease main-latest gets the tarball of `pack` (the same
 # bytes, checked against SHA256SUMS) only for a commit that passed all of them.
-# This is the only workflow of the repository.
+# A pushed tag v<version> starts the same jobs, and then the release job in
+# place of publish: it needs every other job and creates the release of that
+# version with js-prueffactory-<version>.tgz and SHA256SUMS, once and never
+# replaced. This is the only workflow of the repository.
 name: ci
 
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions: {}
 
@@ -352,3 +356,52 @@ jobs:
       # uploads, moves the tag and edits the notes (see the script's header).
       - name: Publish
         run: dev/ci-publish.sh "$RUNNER_TEMP/package"
+
+  # Creates the release of a versioned build for a pushed tag v<version>, and
+  # only when every other job of this workflow passed. `needs` lists every job
+  # that runs for a tag (all but publish); dev/ci_release_job.test.ts fails when
+  # one is missing. dev/ci-release.sh checks before it creates anything: the tag
+  # is v plus the version in package.json (and the version has no -dev suffix),
+  # the commit is on main, the tarball is the one `pack` built from this commit
+  # with a clean tree, and no release of the tag exists. The release holds
+  # js-prueffactory-<version>.tgz and SHA256SUMS and is a prerelease while the
+  # Benchmark profile is uncalibrated. No step replaces or deletes an asset. The
+  # first release of a tag is created by this job and never changed.
+  release:
+    name: release (create a versioned build)
+    needs:
+      - pre-commit
+      - test
+      - toolset-test
+      - docker-test
+      - osv-scanner
+      - pack
+      - readiness
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write # check out the repository and create the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EXPECTED_COMMIT: ${{ github.sha }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download the tarball of the pack job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-tarball
+          path: ${{ runner.temp }}/package
+      # Refuses a tag that is not v plus the version, a commit that is not on
+      # main, a dirty or foreign tarball and an existing release; then creates
+      # the release (see the script's header).
+      - name: Release
+        run: dev/ci-release.sh "$RUNNER_TEMP/package"

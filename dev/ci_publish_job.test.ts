@@ -50,6 +50,9 @@ const jobs = object(workflow.jobs);
 const publish = object(jobs.publish);
 const steps = array(publish.steps).map(object);
 
+/** publishers are the two jobs that write to the repository; neither waits for the other. */
+const publishers = ["publish", "release"];
+
 function stepWith(needle: string): Record<string, Plain> {
   const found = steps.filter(
     (s) =>
@@ -64,22 +67,23 @@ function stepWith(needle: string): Record<string, Plain> {
 
 test("publish needs every other job of the workflow, so a job added later cannot be forgotten", () => {
   const others = Object.keys(jobs)
-    .filter((name) => name !== "publish")
+    .filter((name) => !publishers.includes(name))
     .sort();
   assert.ok(others.length >= 7, `the jobs are ${others.join(", ")}`);
   assert.deepEqual(
     [...array(publish.needs).map(str)].sort(),
     others,
-    "the jobs that publish needs and the other jobs of ci.yml are the same set",
+    "the jobs that publish needs and the other jobs of ci.yml (not release, which runs for a tag only) are the same set",
   );
 });
 
-test("publish is the only job that nothing waits for: no other job needs it", () => {
+test("publish and release are the jobs that nothing waits for: no job needs one of them", () => {
   for (const [name, job] of Object.entries(jobs)) {
-    if (name === "publish") continue;
     const needs = object(job).needs;
     const list = needs === undefined ? [] : [needs].flat().map(str);
-    assert.ok(!list.includes("publish"), `${name} needs publish`);
+    for (const last of publishers) {
+      assert.ok(!list.includes(last), `${name} needs ${last}`);
+    }
   }
 });
 
@@ -96,23 +100,27 @@ test("publish runs only for a push to main, and only when every job before it pa
   const on = object(workflow.on);
   assert.ok("pull_request" in on, "pull requests run the other jobs");
   assert.deepEqual(object(on.push).branches, ["main"]);
+  assert.doesNotMatch(condition, /tags/, "a tag never replaces main-latest");
 });
 
 test("every other job can read the repository and nothing else", () => {
   for (const [name, job] of Object.entries(jobs)) {
-    if (name === "publish") continue;
+    if (publishers.includes(name)) continue;
     const permissions = object(job).permissions;
     assert.deepEqual(permissions, { contents: "read" }, name);
   }
 });
 
-test("only the publish job can write, and the workflow grants nothing by default", () => {
+test("only the publish job and the release job can write, and the workflow grants nothing by default", () => {
   assert.deepEqual(workflow.permissions, {});
   assert.deepEqual(object(publish.permissions), { contents: "write" });
+  assert.deepEqual(object(object(jobs.release).permissions), {
+    contents: "write",
+  });
   assert.equal(
     text.split("contents: write").length - 1,
-    1,
-    "contents: write appears once in ci.yml",
+    2,
+    "contents: write appears twice in ci.yml: publish and release",
   );
 });
 
