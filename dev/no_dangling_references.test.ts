@@ -30,6 +30,7 @@ const skippedFolders = new Set([
   "node_modules",
   "coverage",
   "toolset-install",
+  ".claude", // agent worktrees: other branches' checkouts, git-excluded
 ]);
 
 /** mentions returns the 1-based numbers of the lines of text that name the missing file. */
