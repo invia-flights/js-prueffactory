@@ -21,6 +21,7 @@ import {
 import { isAbs, join } from "../gocompat/path.ts";
 import { shownPath } from "../checks/shown_text.ts";
 import { checkValid } from "../gocompat/unmarshal.ts";
+import { withoutBOM } from "../gocompat/utf8.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** manifestUnreadableCode is the code of the Limitation and of the reason. */
@@ -93,10 +94,7 @@ export function readManifest(root: string, folder: string): ManifestRead {
       error: refusalError(root, rel, read),
     };
   }
-  let data: Uint8Array = read.data;
-  if (data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf) {
-    data = data.subarray(3);
-  }
+  const data = withoutBOM(read.data);
   return isJSONObject(data)
     ? { kind: "ok", data }
     : { kind: "unreadable", cause: "not_json", data };

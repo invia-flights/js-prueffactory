@@ -16,7 +16,8 @@
 // they read JSON (internal/checks/js).
 import { readFailure } from "../gocompat/os.ts";
 import type * as yaml from "../yamlv3/yaml.ts";
-import { jsonKind, withoutBOM } from "./json_kind.ts";
+import { withoutBOM } from "../gocompat/utf8.ts";
+import { jsonKind } from "./json_kind.ts";
 import {
   errNotRegular,
   errTooLarge,

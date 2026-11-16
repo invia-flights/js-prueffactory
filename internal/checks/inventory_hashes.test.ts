@@ -108,6 +108,26 @@ test("a signal that has ended stops the step", async (t) => {
   await assert.rejects(inventoryFileHashes(ended, discover(dir), dir));
 });
 
+test("the step gives the event loop a turn, so a signal that ends in the middle of it stops it", async (t) => {
+  const files: Record<string, string> = { "package.json": "{}" };
+  for (let i = 0; i < 12; i++) {
+    files[`test/a${String(i)}.test.js`] = "// test\n";
+  }
+  const dir = writeTree(t, files);
+  const project = discover(dir);
+  // Every look at the clock finds 60 ms more gone than the turn of the pace
+  // (50 ms), so the loop gives a turn at each file: a step that never does
+  // would finish before the callback below runs.
+  let now = 0;
+  t.mock.method(performance, "now", () => (now += 60));
+  const ending = new AbortController();
+  setImmediate(() => {
+    ending.abort();
+  });
+
+  await assert.rejects(inventoryFileHashes(ending.signal, project, dir));
+});
+
 test("a project without such files has no hashes and no Limitation", async (t) => {
   const dir = writeTree(t, { "README.md": "text\n" });
   const got = await inventoryFileHashes(signal(), discover(dir), dir);

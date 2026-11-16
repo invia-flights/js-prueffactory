@@ -14,3 +14,12 @@ export function isJavaScript(rel: string): boolean {
   }
   return false;
 }
+
+/**
+ * isJavaScriptOrJsx is isJavaScript and also the .jsx files, which
+ * dependency-cruiser reads (modules.cycles). The Checks that read files with
+ * ESLint or `node --check` use isJavaScript.
+ */
+export function isJavaScriptOrJsx(rel: string): boolean {
+  return isJavaScript(rel) || ext(rel) === ".jsx";
+}

@@ -19,7 +19,7 @@ import {
   unmarshal,
 } from "../gocompat/unmarshal.ts";
 import { parseText } from "../gocompat/neturl.ts";
-import { trimSpaceBytes } from "../gocompat/utf8.ts";
+import { trimSpaceBytes, withoutBOM } from "../gocompat/utf8.ts";
 import {
   type DependencyEntry,
   dependencyEntries,
@@ -630,10 +630,7 @@ export function scannableLockfile(
   raw: Uint8Array,
   leave: ReadonlySet<string> = new Set(),
 ): [Uint8Array, string[]] {
-  const body =
-    raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf
-      ? raw.subarray(3)
-      : raw;
+  const body = withoutBOM(raw);
   let top: Map<string, Uint8Array | null> | null;
   try {
     top = unmarshal(body, rawMapSchema("map[string]jsontext.Value")) as Map<

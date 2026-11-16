@@ -45,6 +45,7 @@ import {
   partialForCapped,
 } from "./cut_findings.ts";
 import { fileListHelper } from "./file_list_tool.ts";
+import { isJavaScriptOrJsx } from "./javascript_files.ts";
 import {
   failedToRun,
   helperFailed,
@@ -148,18 +149,6 @@ function cyclesImages(c: Context): string[] {
   return [defaultNodeImageRef()];
 }
 
-/** isJavaScript says whether a file name has a JavaScript extension. */
-function isJavaScript(rel: string): boolean {
-  switch (ext(rel)) {
-    case ".js":
-    case ".cjs":
-    case ".mjs":
-    case ".jsx":
-      return true;
-  }
-  return false;
-}
-
 /**
  * isTypeScript says whether a file name has a TypeScript extension:
  * dependency-cruiser reads these files with the TypeScript of the toolset.
@@ -181,7 +170,9 @@ function cruiseClass(fileClass: FileClass, rel: string): boolean {
     return false;
   }
   // JavaScript test code is not production code (see cruiseTargets).
-  return isTypeScript(rel) || (fileClass !== TestCode && isJavaScript(rel));
+  return (
+    isTypeScript(rel) || (fileClass !== TestCode && isJavaScriptOrJsx(rel))
+  );
 }
 
 /**

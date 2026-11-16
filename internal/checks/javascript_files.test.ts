@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isJavaScript } from "./javascript_files.ts";
+import { isJavaScript, isJavaScriptOrJsx } from "./javascript_files.ts";
 
 const cases: [path: string, want: boolean][] = [
   ["index.js", true],
@@ -30,5 +30,25 @@ const cases: [path: string, want: boolean][] = [
 for (const [path, want] of cases) {
   test(`isJavaScript(${JSON.stringify(path)}) is ${String(want)}`, () => {
     assert.equal(isJavaScript(path), want);
+  });
+}
+
+// modules.cycles also reads .jsx (dependency-cruiser parses it); the others do not.
+const orJsxCases: [path: string, want: boolean][] = [
+  ["index.js", true],
+  ["lib/esm.mjs", true],
+  ["src/server.cjs", true],
+  ["component.jsx", true],
+  ["src/deep/component.jsx", true],
+  ["index.ts", false],
+  ["component.tsx", false],
+  ["UPPER.JSX", false],
+  ["index.json", false],
+  ["", false],
+];
+
+for (const [path, want] of orJsxCases) {
+  test(`isJavaScriptOrJsx(${JSON.stringify(path)}) is ${String(want)}`, () => {
+    assert.equal(isJavaScriptOrJsx(path), want);
   });
 }

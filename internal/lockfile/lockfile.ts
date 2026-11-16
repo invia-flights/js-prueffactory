@@ -6,7 +6,12 @@
 // package.install-scripts and security.dependencies) build on the same
 // parsed Lock.
 import * as json from "../gocompat/unmarshal.ts";
-import { goString, text, trimSpaceBytes } from "../gocompat/utf8.ts";
+import {
+  goString,
+  text,
+  trimSpaceBytes,
+  withoutBOM,
+} from "../gocompat/utf8.ts";
 
 // SyntaxError says that a document is not what it should be: not valid JSON,
 // or valid JSON of the wrong shape. line and column are 1-based and zero
@@ -165,7 +170,7 @@ export function unsupportedLockfileVersion(
   data: Uint8Array,
 ): UnsupportedVersionError | null {
   try {
-    const head = decode(trimBOM(data), headSchema) as {
+    const head = decode(withoutBOM(data), headSchema) as {
       lockfileVersion: bigint | null;
     };
     const version = head.lockfileVersion;
@@ -181,7 +186,7 @@ export function unsupportedLockfileVersion(
 // document and an UnsupportedVersionError for any version other than 2 or 3.
 export function parseLock(data: Uint8Array): Lock {
   parseCount.lockfiles++;
-  data = trimBOM(data);
+  data = withoutBOM(data);
   const head = decode(data, headSchema) as { lockfileVersion: bigint | null };
   const version = head.lockfileVersion;
   if (version === null) {
@@ -223,12 +228,6 @@ function toEntry(raw: Record<string, unknown>): Entry {
 // mapOf turns a decoded Go map (nil when absent) into a Map.
 export function mapOf(v: unknown): ReadonlyMap<string, string> {
   return (v as Map<string, string> | null) ?? new Map<string, string>();
-}
-
-export function trimBOM(data: Uint8Array): Uint8Array {
-  return data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf
-    ? data.subarray(3)
-    : data;
 }
 
 // decode unmarshals a JSON object and turns every failure into a

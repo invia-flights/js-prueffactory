@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { jsonKind, withoutBOM } from "./json_kind.ts";
+import { withoutBOM } from "../gocompat/utf8.ts";
+import { jsonKind } from "./json_kind.ts";
 
 const mark = [0xef, 0xbb, 0xbf];
 

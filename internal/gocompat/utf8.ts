@@ -121,6 +121,21 @@ function leadInfo(c0: number): [size: number, lo: number, hi: number] {
   return [1, 0, 0];
 }
 
+/**
+ * withoutBOM returns the bytes after a UTF-8 byte order mark, or data itself
+ * (the same array) when it begins with none. Every reader of a JSON or YAML
+ * file of the project starts here; only the helpers that run in containers
+ * (internal/checks/js) cannot import it and remove the mark themselves.
+ */
+export function withoutBOM(data: Uint8Array): Uint8Array {
+  return data.length >= 3 &&
+    data[0] === 0xef &&
+    data[1] === 0xbb &&
+    data[2] === 0xbf
+    ? data.subarray(3)
+    : data;
+}
+
 // A leading U+FEFF is a character here, not a byte order mark to drop.
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 

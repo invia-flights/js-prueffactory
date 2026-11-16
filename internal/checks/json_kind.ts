@@ -14,28 +14,16 @@
 // The target index, the parse of artifacts.structured, the targets of api.lint
 // and schema.compile and the comparison of schema.drift all read these
 // answers (structured_file.ts, structured_parse.ts, schema_drift_results.ts).
-// The helpers that run in containers (internal/checks/js) cannot import this
-// module and remove the mark themselves.
+// The helpers that run in containers (internal/checks/js) cannot import
+// withoutBOM (gocompat/utf8.ts) and remove the mark themselves.
 import { stripJSONC } from "../discovery/jsonc.ts";
 import { checkValid, type SyntaxError } from "../gocompat/unmarshal.ts";
+import { withoutBOM } from "../gocompat/utf8.ts";
 import {
   hasTopLevelCompilerOptions,
   type JSONAllows,
   jsonFileEntryOf,
 } from "./json_comments.ts";
-
-/**
- * withoutBOM returns the bytes after a UTF-8 byte order mark, or data itself
- * when it begins with none. Every reader of a JSON or YAML file starts here.
- */
-export function withoutBOM(data: Uint8Array): Uint8Array {
-  return data.length >= 3 &&
-    data[0] === 0xef &&
-    data[1] === 0xbb &&
-    data[2] === 0xbf
-    ? data.subarray(3)
-    : data;
-}
 
 /** JSONKindName says whether a text is strict JSON, JSON once its comments are removed, or neither. */
 type JSONKindName = "json" | "jsonc" | "none";
