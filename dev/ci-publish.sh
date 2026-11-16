@@ -85,8 +85,10 @@ sums="$folder/SHA256SUMS"
 [ -f "$sums" ] || fail "$sums is missing"
 # The checksum file lists the tarball and nothing else, so that a check of
 # another file cannot pass for a check of the tarball.
-[ "$(wc -l <"$sums" | tr -d ' ')" = 1 ] && grep -Eq "^[0-9a-f]{64}  $TARBALL_NAME\$" "$sums" ||
+sum_lines="$(wc -l <"$sums" | tr -d ' ')"
+if [ "$sum_lines" != 1 ] || ! grep -Eq "^[0-9a-f]{64}  $TARBALL_NAME\$" "$sums"; then
 	fail "$sums must hold exactly one line: the checksum of $TARBALL_NAME"
+fi
 if command -v sha256sum >/dev/null 2>&1; then
 	(cd "$folder" && sha256sum --check SHA256SUMS) || fail "$TARBALL_NAME does not match SHA256SUMS"
 else
