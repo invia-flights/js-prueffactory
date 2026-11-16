@@ -62,7 +62,7 @@ CI covers these platforms on every pull request and every push to `main` ([`ci.y
 
 ## Installation
 
-Every push to `main` whose tests pass replaces the package tarball in the prerelease [`main-latest`](https://github.com/invia-flights/js-prueffactory/releases/tag/main-latest). The URL stays the same:
+Every push to `main` whose commit passed every job of the `ci` workflow (the hooks, the fast tests on every platform, the toolset tests, the Docker tests on amd64 and arm64, the vulnerability scan, the `pack` job and the `readiness` job) replaces the package tarball in the prerelease [`main-latest`](https://github.com/invia-flights/js-prueffactory/releases/tag/main-latest). The last job of that workflow, `publish`, does it: it takes the tarball that the `pack` job built, checks it against `SHA256SUMS`, and uploads those bytes before it moves the tag, so a failed upload leaves the release as it was. A pull request publishes nothing, and neither does a run whose commit is no longer the head of `main`. The URL stays the same:
 
 ```sh
 npm install --global https://github.com/invia-flights/js-prueffactory/releases/download/main-latest/js-prueffactory.tgz
@@ -1058,8 +1058,7 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
 
 ```
 .github/workflows/
-  ci.yml            pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests, an osv-scanner scan of package-lock.json and the pack job (packs the tarball, installs it globally, runs the installed program, keeps the tarball and SHA256SUMS as an artifact) for every PR and push to main
-  main-build.yml    tests main, packs the tarball, replaces the main-latest prerelease
+  ci.yml            the one workflow: pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests, an osv-scanner scan of package-lock.json, the pack job (packs the tarball, installs it globally, runs the installed program, keeps the tarball and SHA256SUMS as an artifact) and the readiness job for every PR and push to main; on a push to main the publish job runs last, needs every other job and replaces the main-latest prerelease
 .pre-commit-config.yaml   the hooks that ci.yml runs too
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings
 package.json, package-lock.json   the tool's own dependencies, exactly pinned, and the scripts
@@ -1100,6 +1099,7 @@ internal/
 dev/
   ci-readiness.sh   installs the packed tarball next to a docker:dind service and checks a Run
   ci-installed-check.sh   what the pack job of ci.yml runs against the installed tarball: version, help, list-checks
+  ci-publish.sh     what the publish job of ci.yml runs: checks the tarball of the pack job and replaces the main-latest release (DRY_RUN=1 prints the writing calls instead of making them)
   pack/             builds js-prueffactory.tgz, stamped with the commit
   reportcheck/      validates a report folder against schema and rules
   toolsettest/      npm run test:toolset: installs the toolset's lockfile into toolset-install/ (git ignores it) and runs the *.toolset.test.ts files
