@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
+import { dependencyEntries } from "../lockfile/classify.ts";
 import { trimBOM } from "../lockfile/lockfile.ts";
 import { type Metric, StatusCompleted } from "../resultset/types.ts";
 import { newMetric } from "../resultset/zero.ts";
@@ -49,10 +50,9 @@ export const packageInstallScripts: Check = {
     turns.stop();
     const policy = declaresAllowScripts(input, lock.dir);
     const scripts: Metric[] = [];
-    for (const key of lock.keys()) {
+    for (const { key, entry: e } of dependencyEntries(lock.lock)) {
       await turns.next();
-      const e = lock.packages.get(key);
-      if (e === undefined || !e.hasInstallScript || e.link) {
+      if (!e.hasInstallScript) {
         continue;
       }
       scripts.push(

@@ -1,5 +1,7 @@
 import { base } from "../gocompat/path.ts";
+import { nodeOptionTakesValue } from "./node_options.ts";
 import { cut } from "./nodetestargs.ts";
+import { skipNPMOptions } from "./npm_run.ts";
 import type { LeftOutStep } from "./testchain.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
@@ -245,64 +247,6 @@ export function launchedProgram(
   return j < words.length ? j : null;
 }
 
-// workspaceOptions select another package than the one the script is in.
-const workspaceOptions = new Set([
-  "-w",
-  "--workspace",
-  "-ws",
-  "--workspaces",
-  "--include-workspace-root",
-  "--iwr",
-  "--prefix",
-  "-C",
-]);
-
-// valueOptions are npm options that take their value as the next word when
-// it is not joined with `=`.
-const valueOptions = new Set([
-  "--loglevel",
-  "--registry",
-  "--cache",
-  "--userconfig",
-  "--logs-dir",
-]);
-
-// skipNPMOptions skips the options of npm from words[start] on (a lone `--`
-// is no option). It returns the index of the first word after them, or, at
-// the first workspace option, that option as workspace.
-export function skipNPMOptions(
-  words: readonly string[],
-  start: number,
-): { next: number; workspace: string } {
-  let i = start;
-  while (
-    i < words.length &&
-    (words[i] ?? "").startsWith("-") &&
-    words[i] !== "--"
-  ) {
-    const w = words[i] ?? "";
-    const [opt, , joined] = cut(w, "=");
-    i++;
-    if (workspaceOptions.has(opt)) return { next: i, workspace: w };
-    if (valueOptions.has(opt) && !joined && i < words.length) i++;
-  }
-  return { next: i, workspace: "" };
-}
-
-// nodeOptionsWithValue are node options that take their value as the next
-// word, so that the word is not read as the start of the program.
-const nodeOptionsWithValue = new Set([
-  "-r",
-  "--require",
-  "--import",
-  "--loader",
-  "--experimental-loader",
-  "-C",
-  "--conditions",
-  "--input-type",
-  "--env-file",
-]);
-
 // isNodeTest says whether the words after `node` run Node's test runner:
 // `--test` stands before the first word that is not an option. After a word
 // that is not an option, `--test` is an argument of that program.
@@ -311,7 +255,7 @@ export function isNodeTest(rest: readonly string[]): boolean {
     const w = rest[i] ?? "";
     if (w === "--test" || w.startsWith("--test=")) return true;
     if (!w.startsWith("-")) return false;
-    if (nodeOptionsWithValue.has(w)) i++;
+    if (nodeOptionTakesValue(w)) i++;
   }
   return false;
 }
