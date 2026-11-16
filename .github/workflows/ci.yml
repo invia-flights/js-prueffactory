@@ -99,7 +99,15 @@ jobs:
           cat "$RUNNER_TEMP/reportcheck.err"
           test "$code" -eq 1
           grep -q '^reportcheck: ' "$RUNNER_TEMP/reportcheck.err"
-          node dev/toolsetupdate/main.ts -dry-run
+          # A folder that does not exist is a usage error of the command: exit
+          # code 2 and a "toolsetupdate:" line prove that it started, without
+          # the registry lookups of a real update (a registry hiccup would
+          # otherwise block publish through needs).
+          code=0
+          node dev/toolsetupdate/main.ts -dir "$RUNNER_TEMP/no-toolset" 2> "$RUNNER_TEMP/toolsetupdate.err" || code=$?
+          cat "$RUNNER_TEMP/toolsetupdate.err"
+          test "$code" -eq 2
+          grep -q '^toolsetupdate: ' "$RUNNER_TEMP/toolsetupdate.err"
           node dev/pack/main.ts -o "$PACK_OUTPUT"
           test -s "$PACK_OUTPUT"
       # Node 24 on Linux measures coverage and fails below the thresholds in

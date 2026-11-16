@@ -102,11 +102,20 @@ test("the three development commands run once each, on the oldest Node only", ()
   const script = str(step.run);
   for (const command of [
     "dev/reportcheck/main.ts",
-    "dev/toolsetupdate/main.ts -dry-run",
+    "dev/toolsetupdate/main.ts",
     "dev/pack/main.ts",
   ]) {
     assert.equal(script.split(command).length - 1, 1, command);
   }
+  // The step must not need the network: a registry hiccup would block publish.
+  assert.doesNotMatch(script, /toolsetupdate\/main\.ts +-dry-run/);
+  assert.match(
+    script,
+    /toolsetupdate\/main\.ts -dir "\$RUNNER_TEMP\/no-toolset"/,
+    "the guard is proved with a folder that does not exist",
+  );
+  assert.match(script, /test "\$code" -eq 2/);
+  assert.match(script, /grep -q '\^toolsetupdate: '/);
 });
 
 test("no job but the fast tests uses a macOS runner", () => {
