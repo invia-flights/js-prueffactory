@@ -14,10 +14,10 @@ import {
   LabelPIDNamespace,
   LabelPIDStart,
   LabelRunID,
-  rfc3339,
 } from "../docker/driver.ts";
 import { ownProcessStart, processNamespace } from "../docker/procid.ts";
 import type { StandInDocker } from "../testkit/docker.testutil.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 /** hour is an hour in milliseconds. */
 export const hour = 3_600_000;
@@ -76,9 +76,9 @@ export function plantLock(
     [LabelRunID]: h.runID,
     [LabelHost]: h.host,
     [LabelPID]: String(h.pid),
-    [LabelDeadline]: rfc3339(h.deadline),
+    [LabelDeadline]: formatRFC3339(h.deadline),
     [LabelLock]: lock,
-    [LabelLockTaken]: rfc3339(h.taken),
+    [LabelLockTaken]: formatRFC3339(h.taken),
   };
   if (h.start !== undefined) {
     labels[LabelPIDStart] = h.start;

@@ -63,7 +63,7 @@ import {
 export type { Schema, Value } from "./decode.ts";
 export { AnyMap, GoUint64, goSyntax, sprint } from "./decode.ts";
 export * from "./node.ts";
-export { GoTime, formatRFC3339Nano } from "./gotime.ts";
+export { GoTime } from "./gotime.ts";
 
 function bytesText(b: readonly number[] | null): string {
   return b === null ? "" : goString(Uint8Array.from(b));

@@ -1,5 +1,5 @@
 import type { Context } from "../discovery/discovery.ts";
-import { formatRFC3339 } from "../gocompat/json.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 import { join } from "../gocompat/path.ts";
 import { compareBytes, sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";

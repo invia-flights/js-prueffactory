@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { rfc3339 } from "../docker/driver.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 import type { Limits } from "../limits/limits.ts";
 import {
   type Scenario,
@@ -250,7 +250,7 @@ test("a lock whose holder is alive is waited for until the step limit, and the C
   assert.ok(reason.includes(lock), reason);
   assert.ok(reason.includes(hostname()), reason);
   assert.ok(reason.includes(holder.runID), reason);
-  assert.ok(reason.includes(rfc3339(holder.taken)), reason);
+  assert.ok(reason.includes(formatRFC3339(holder.taken)), reason);
   // It waited and tried again, and never took the lock.
   assert.ok(
     lockCreates(docker, lock).length >= 3,
@@ -319,7 +319,7 @@ test("the holder of a lock is shown without control characters and in a bounded 
   // eslint-disable-next-line no-control-regex -- the point of the test
   assert.doesNotMatch(reason, /[\u0000-\u001f\u007f]/);
   assert.ok(reason.length < 400, `${String(reason.length)} characters`);
-  assert.ok(reason.includes(rfc3339(holder.taken)), reason);
+  assert.ok(reason.includes(formatRFC3339(holder.taken)), reason);
 });
 
 test("a lock step that fails for another reason is reported with its own cause and never as busy", async (t) => {

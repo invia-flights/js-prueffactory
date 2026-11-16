@@ -20,7 +20,6 @@ import {
   LabelPIDNamespace,
   LabelPIDStart,
   LabelRunID,
-  rfc3339,
 } from "../docker/driver.ts";
 import { ownProcessStart, processNamespace } from "../docker/procid.ts";
 import { standInDocker } from "../testkit/docker.testutil.ts";
@@ -31,6 +30,7 @@ import {
   volumeName,
 } from "./toolvolume.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 interface OracleCase {
   name: string;
@@ -313,9 +313,9 @@ test("the cleanup at start leaves the volume of a version whose lock another Run
     [LabelRunID]: "20250101T000000Z-holder",
     [LabelHost]: hostname(),
     [LabelPID]: String(process.pid),
-    [LabelDeadline]: rfc3339(new Date(Date.now() + 3_600_000)),
+    [LabelDeadline]: formatRFC3339(new Date(Date.now() + 3_600_000)),
     [LabelLock]: lockName("v-busy"),
-    [LabelLockTaken]: rfc3339(new Date()),
+    [LabelLockTaken]: formatRFC3339(new Date()),
   };
   const start = ownProcessStart();
   if (start !== undefined) {

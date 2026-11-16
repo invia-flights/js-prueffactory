@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
-import { rfc3339 } from "../docker/driver.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 import type { Limits } from "../limits/limits.ts";
 import {
   type Scenario,
@@ -90,7 +90,7 @@ const caches: readonly Cache[] = [
           match: { name: "advisorydb-probe" },
           exit: 1,
           filledOnly: true,
-          stdout: rfc3339(new Date()) + "\n",
+          stdout: formatRFC3339(new Date()) + "\n",
         },
         { match: { name: "advisorydb-download" }, gate },
         { match: { name: "advisorydb-swap" }, fills: true },
@@ -272,7 +272,7 @@ describe("locks of the cache volumes", { concurrency: 4 }, () => {
       assert.ok(reason.includes(cache.lock), reason);
       assert.ok(reason.includes(hostname()), reason);
       assert.ok(reason.includes(holder.runID), reason);
-      assert.ok(reason.includes(rfc3339(holder.taken)), reason);
+      assert.ok(reason.includes(formatRFC3339(holder.taken)), reason);
       assert.ok(lockCreates(docker, cache.lock).length >= 3);
       assert.equal(
         released(docker, cache.lock),

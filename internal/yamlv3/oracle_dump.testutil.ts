@@ -3,11 +3,10 @@
 // say how Go renders it), so that a result of the port compares with a
 // recorded answer of Go.
 import { formatFloatV } from "../gocompat/fmt.ts";
-import { compareBytes } from "../gocompat/strings.ts";
+import { compareBytes, trimRight, zeroPad } from "../gocompat/strings.ts";
 import {
   AnyMap,
   Decoder,
-  formatRFC3339Nano,
   GoTime,
   GoUint64,
   type Node,
@@ -19,6 +18,20 @@ import {
 export interface Result {
   error?: string;
   value?: unknown;
+}
+
+// formatRFC3339Nano is Go's Format(time.RFC3339Nano) of a decoded timestamp:
+// the nanoseconds without trailing zeros, and Z or a numeric zone with a colon.
+function formatRFC3339Nano(t: GoTime): string {
+  let zone = "Z";
+  if (t.offset !== null) {
+    const minutes = Math.floor(Math.abs(t.offset) / 60);
+    const sign = t.offset < 0 ? "-" : "+";
+    zone = `${sign}${zeroPad(Math.floor(minutes / 60), 2)}:${zeroPad(minutes % 60, 2)}`;
+  }
+  const fraction =
+    t.nanosecond === 0 ? "" : "." + trimRight(zeroPad(t.nanosecond, 9), "0");
+  return `${t.date()}T${t.clock()}${fraction}${zone}`;
 }
 
 function floatText(x: number): string {

@@ -2,13 +2,13 @@
 // goes through escape.ts.
 
 import { formatFloatFixed } from "../gocompat/fmt.ts";
-import { formatRFC3339 } from "../gocompat/json.ts";
 import { round } from "../gocompat/math.ts";
 import { base } from "../gocompat/path.ts";
 import { formatFloatF } from "../gocompat/strconv.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
 import {
   durationString,
+  formatRFC3339,
   millisecond,
   second,
   wrapInt64,
