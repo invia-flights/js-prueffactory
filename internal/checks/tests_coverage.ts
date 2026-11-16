@@ -842,7 +842,7 @@ function reportFailureReason(
   res.artifacts = [...(res.artifacts ?? []), ...artifacts];
   res.reason =
     `${res.reason ?? ""}. ${what}` +
-    (end === "" ? "." : `; the end of its output: ${end}`) +
+    (end === "" ? "." : `; the end of its output: ${end}.`) +
     ` The raw stdout and stderr are in ${artifacts.map((a) => quote(a.path)).join(" and ")}.`;
 }
 
