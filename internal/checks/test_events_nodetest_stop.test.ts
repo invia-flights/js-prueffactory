@@ -1,4 +1,4 @@
-// Helper seam (spec 17, ticket 05; finding T2): a node:test file that keeps a
+// Helper seam (spec 17; finding T2): a node:test file that keeps a
 // server open holds `node --test` for ever, because the runner waits for the
 // file's process, and the reporter's end never came. The reporter now ends the
 // run itself when every test it knows has finished and no event came for the

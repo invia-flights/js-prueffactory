@@ -1,4 +1,4 @@
-// File names that a tool does not read literally (spec 19, ticket 22,
+// File names that a tool does not read literally (spec 19,
 // finding P17). The file that a developer committed is the file a Check
 // examines, whatever its name. Two tools read some names as something else:
 //

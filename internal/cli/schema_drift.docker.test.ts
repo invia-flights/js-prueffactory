@@ -135,7 +135,7 @@ test("the schema drift part counts the drifted files and a failing generator mak
   assertNothingLeft(withLegacy);
 });
 
-// Spec 19, ticket 21 (P11). Not run where there is no Docker daemon.
+// Spec 19 (P11). Not run where there is no Docker daemon.
 test("a generator that does not end is stopped at the shortened generator limit and named, and the next generator is compared", async (t) => {
   const original = copyProject(t, "generator-does-not-end");
   const before = treeFingerprint(original);

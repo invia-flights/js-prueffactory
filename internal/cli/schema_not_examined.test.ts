@@ -1,6 +1,6 @@
 // Seam A with the stand-in docker: a file that looks like a JSON Schema and is
 // not compiled is named in the Limitation `schema_files_not_examined` with the
-// cause, so that an unexamined schema is never silent (spec 19, ticket 19,
+// cause, so that an unexamined schema is never silent (spec 19,
 // P16). What the helper does with `$ref` is proven in
 // internal/checks/schema_references.toolset.test.ts.
 import assert from "node:assert/strict";

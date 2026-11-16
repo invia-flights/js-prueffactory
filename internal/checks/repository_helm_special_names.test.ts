@@ -1,8 +1,8 @@
 // repository.helm and a chart folder or a values file with a comma or a
-// double quote in its name (spec 19, ticket 22, finding P17), without Docker.
+// double quote in its name (spec 19, finding P17), without Docker.
 // Helm reads the value of `-f` as one CSV list, so `-f charts/web,api/values-
-// prod.yaml` opens `charts/web` (seen with the pinned 3.22.1, see the
-// ticket). The chart folder as an argument, `helm lint` and the default
+// prod.yaml` opens `charts/web` (seen with the pinned 3.22.1). The chart
+// folder as an argument, `helm lint` and the default
 // values are read literally. The Check writes the path of a values file as
 // one CSV field, and the Finding still names the file that was committed.
 import assert from "node:assert/strict";

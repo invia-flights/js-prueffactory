@@ -11,8 +11,8 @@ import { assertValuesInNoReportFile } from "../testkit/report_files.testutil.ts"
 
 // package.manifest and security.secrets end to end (Go:
 // package_manifest_docker_test.go, secrets_docker_test.go). The Go tests run
-// the default Selection, which needs Checks of later tickets (syntax.parse
-// quotes the secrets there); these select what the TypeScript build runs.
+// the default Selection, which needs more Checks (syntax.parse quotes the
+// secrets there); these select what the TypeScript build runs.
 
 // The values below are invented and open nothing. They are the ones in the
 // fake-secret testdata project.

@@ -19,7 +19,7 @@ import {
 } from "./standin_run.testutil.ts";
 import { full, type Full, limitationOf } from "./suites.testutil.ts";
 
-// Seam A with the stand-in docker (spec 17, ticket 07; findings T5, T13): a
+// Seam A with the stand-in docker (spec 17; findings T5, T13): a
 // Repeat run counts only when its events ended and the agreement rule calls
 // it completed. Any other Repeat run is left out of every comparison, and the
 // Check says so with the reason code repeat_run_incomplete. The Mocha project
@@ -276,9 +276,9 @@ describe("Repeat runs that are left out", { concurrency: 4 }, () => {
     assert.equal(limitationOf(s, "test_results_incomplete"), undefined);
   });
 
-  // The command of a run: no run has a c8 wrapper (ticket 09), so every Repeat
-  // run has the runner's own command, as the first run has it, and none of them
-  // writes into the volume of the raw coverage; every run has the Node switch.
+  // The command of a run: no run has a c8 wrapper, so every Repeat run has the
+  // runner's own command, as the first run has it, and none of them writes into
+  // the volume of the raw coverage; every run has the Node switch.
 
   function suiteCreates(r: StandInRun): Map<string, string> {
     const out = new Map<string, string>();

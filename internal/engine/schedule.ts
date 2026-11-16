@@ -496,8 +496,8 @@ export async function execute(
     e.reason === null &&
     e.reason_code !== null
   ) {
-    // The Check's own words are optional, the Report's reason is not (spec 22,
-    // ticket 03): a code without a sentence gets the sentence of the list.
+    // The Check's own words are optional, the Report's reason is not (spec 22):
+    // a code without a sentence gets the sentence of the list.
     e.reason = reasonCodeMeanings[e.reason_code];
   }
   e.started_at = started;

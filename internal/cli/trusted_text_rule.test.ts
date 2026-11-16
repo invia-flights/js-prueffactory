@@ -1,5 +1,5 @@
 // The test kit fails a test whose Report counts a repaired trusted field
-// (spec 21, ticket 15): a Check that writes raw project text into a title,
+// (spec 21): a Check that writes raw project text into a title,
 // message, reason or Limitation message fails its own tests, and the message
 // of the failure names the Check and the field. A test that needs a repair on
 // purpose opts out by name, and this file lists every opt-out of the tests.

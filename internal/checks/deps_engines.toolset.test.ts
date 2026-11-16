@@ -1,5 +1,5 @@
 // deps.engines against the pinned eslint-plugin-n, on the host without Docker
-// (spec 19, ticket 16; finding Q12). Needs `npm run test:toolset`.
+// (spec 19; finding Q12). Needs `npm run test:toolset`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

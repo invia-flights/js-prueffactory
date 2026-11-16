@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker: what the unchanged-check of the Original
-// covers (spec 22, ticket 10, finding E9). "Unchanged" is more than content:
+// covers (spec 22, finding E9). "Unchanged" is more than content:
 // the type and all permission bits of every path the Snapshot reads count, and
 // so do folders and special files. node_modules/, .git at any depth and the
 // report folder are not compared. A folder the tool cannot read at the end of

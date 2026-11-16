@@ -5,7 +5,7 @@
 // Coverage of the package. The raw coverage is there however a suite's run
 // ended. c8 is not around a suite's runner: after its child ends, c8 merges
 // and converts all raw coverage whatever reporter it has, and that time would
-// count against the project's process (spec 17, ticket 09; finding T12). Node
+// count against the project's process (spec 17; finding T12). Node
 // writes the raw coverage itself, when NODE_V8_COVERAGE names a directory.
 import {
   folderNames,

@@ -1,5 +1,5 @@
 // security.dependencies on a lockfile of many entries that each have an
-// advisory (spec "Survive hostile input", ticket 12): interpreting the report
+// advisory (spec "Survive hostile input"): interpreting the report
 // and locating the Findings take a time that is linear in the advisories, and
 // an interrupt or the end of the Budget stops the Check while it works. The
 // bounds are generous multiples of what a quiet machine needs and far below
@@ -61,7 +61,7 @@ test("8,000 advisories are interpreted in a time that is linear in them", () => 
     [got[0]?.package, got[0]?.scope, got[0]?.fixed, got[0]?.lockKey],
     ["p0", "prod", "1.0.1", "node_modules/p0"],
   );
-  // 20 s when each advisory looks through the lockfile; the ticket asks for
+  // 20 s when each advisory looks through the lockfile; the requirement is
   // two seconds on a quiet machine.
   assert.ok(took < 10_000, `took ${String(Math.round(took))} ms`);
 });

@@ -3,7 +3,7 @@
 // 2.0.0, 2.1.2 and 2.6.4); no test covers Biome 1.x, whose report may differ.
 // A project that uses Biome 1.x gets `unsupported` with the reason code
 // biome_version_unsupported, so that an untested reader never produces
-// Findings (spec 22, ticket 19, finding L14).
+// Findings (spec 22, finding L14).
 import type { Package } from "../discovery/discovery.ts";
 import { load } from "../lockfile/load.ts";
 import type { Lock } from "../lockfile/lockfile.ts";

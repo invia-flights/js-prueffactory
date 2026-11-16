@@ -1,10 +1,9 @@
-// Seam A with a Docker daemon, on the project hostile-names (spec 21, ticket
-// 15): the Checks that need their tools (ShellCheck, hadolint, actionlint,
-// zizmor, gitleaks and the helpers that read the project) keep the rules of
-// hostile_names.test.ts. The marker sentence is in no title, message, reason
-// or Limitation message, each is one line, and no trusted field needed the
-// repair of the engine. The marker is in the Report only where project text
-// belongs.
+// Seam A with a Docker daemon, on the project hostile-names (spec 21): the
+// Checks that need their tools (ShellCheck, hadolint, actionlint, zizmor,
+// gitleaks and the helpers that read the project) keep the rules of
+// hostile_names.test.ts. The marker sentence is in no title, message, reason or
+// Limitation message, each is one line, and no trusted field needed the repair
+// of the engine. The marker is in the Report only where project text belongs.
 //
 // The project is not installed (its lockfile is made up), so the Checks that
 // need the dependencies are left out.

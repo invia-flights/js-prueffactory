@@ -1,4 +1,4 @@
-// The one reader of a package.json (spec 19, G6; spec 25, ticket 02).
+// The one reader of a package.json (spec 19, G6; spec 25).
 //
 // Discovery (the test script, the Node version, the install, the build-step
 // detection) and every Check that looks into a manifest read it through

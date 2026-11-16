@@ -1,5 +1,5 @@
 // A `node --test` run with the tool's reporter that a test watches while it
-// goes on (spec 17, ticket 05). The run starts in a process group of its own,
+// goes on (spec 17). The run starts in a process group of its own,
 // so that a test file that keeps a server open is stopped with everything it
 // started when the test ends, as the host stops the container.
 import assert from "node:assert/strict";

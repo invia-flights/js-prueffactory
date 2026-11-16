@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec checks-find-what-they-say, ticket 15,
+// Seam A with the stand-in docker (spec checks-find-what-they-say,
 // finding Q6): what quality.clones and modules.cycles make of what their helpers
 // print. The stand-in answers the helper container with the document the helper
 // writes for the made-up scan; the helper itself is tested next to it

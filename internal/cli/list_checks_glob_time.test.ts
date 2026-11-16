@@ -9,7 +9,7 @@ import { call } from "./cli.testutil.ts";
 import { projectWith } from "./listchecks.testutil.ts";
 import { noDocker } from "../testkit/no_docker.testutil.ts";
 
-// Generous against the 2 s of the ticket: the machine runs other tests at the
+// Generous against the 2 s that are required: the machine runs other tests at the
 // same time, and a backtracking matcher needs far longer than this.
 const limitMs = 6_000;
 

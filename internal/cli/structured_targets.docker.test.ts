@@ -1,11 +1,11 @@
 // Which JSON and YAML files api.lint and schema.compile examine, end to end
-// with a real Docker daemon (spec 19, ticket 17, findings P14 and P9). The
+// with a real Docker daemon (spec 19, findings P14 and P9). The
 // project `structured-file-targets` holds a config file with a map at
 // `swagger`, a plain OpenAPI description and a plain schema; the files with a
 // byte order mark are written into the test's own copy.
 //
 // The two suspected consequences were run by hand against Redocly CLI 2.70.0
-// at the start of the ticket: it reads a description that begins with a byte
+// when this test was written: it reads a description that begins with a byte
 // order mark, in YAML and in JSON, without a word, so no `redocly-parse-error`
 // warning applies; and for the config file it prints "Something went wrong
 // ... Unsupported OpenAPI version: [object Object]" and no report, which the

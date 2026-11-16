@@ -8,7 +8,7 @@ import type { Scenario } from "../testkit/docker.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker of the test kit (spec 23, ticket 13; T14,
+// Seam A with the stand-in docker of the test kit (spec 23; T14,
 // D14): how a Run starts the compose Services of a Suite and what the Report
 // says when one does not come up. node-test-service has no dependencies, so
 // the default scenario is a clean Run, and its one Suite needs an empty Valkey
@@ -479,7 +479,7 @@ test("a Service container that the daemon cannot create ends its Suite as an inf
 // What the Report says about the Service itself when it could not come up is
 // wrong in both cases: the Services entry says "no test suite ran in this Run,
 // so the Service was not needed", next to a Suite that ended because of the
-// Service. No spec owns this yet (a finding of ticket 13); the test states
+// Service. No spec owns this yet; the test states
 // what the entry should say, and is a todo until a spec fixes it.
 for (const [name, scenario, why] of [
   ["cannot be pulled", imageMissing, /manifest unknown/],
@@ -488,7 +488,7 @@ for (const [name, scenario, why] of [
   test(
     `the Services entry of a Service whose image ${name} says that it could not come up`,
     {
-      todo: "no spec yet (ticket 13 finding): the entry says the Service was not needed",
+      todo: "no spec yet: the entry says the Service was not needed",
     },
     async (t) => {
       const r = await run(t, scenario);

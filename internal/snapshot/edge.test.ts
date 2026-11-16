@@ -328,7 +328,7 @@ test("the symlinks test project keeps its inside links and leaves the outside li
   assert.equal(s.fileCount, 5);
 });
 
-// Spec 25, ticket 19 (finding E15): each reason a link is left out has its own
+// Spec 25 (finding E15): each reason a link is left out has its own
 // code, so a user who reads `symlink_outside_root` finds a link that leaves.
 test("the symlink-limits test project gives a link that leaves, a link loop and an unreadable link their own codes", async (t) => {
   const root = new URL(

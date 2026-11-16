@@ -1,5 +1,5 @@
 // The limit of a step that is needed most after the Check was stopped, such as
-// the reading of a Suite's events (spec 17, ticket 08, finding T13). The step
+// the reading of a Suite's events (spec 17, finding T13). The step
 // must not wait for the Check's own signal, which has ended by then, but it
 // must not outlast the reserve for the Report either: after an interrupt the
 // user waits for the end of the Run, and after the end of the Budget the CI

@@ -1,4 +1,4 @@
-// artifacts.structured on YAML files that are templates (spec 19, ticket 27,
+// artifacts.structured on YAML files that are templates (spec 19,
 // finding P16). A Jinja or Ansible template in a .yaml file is not a broken
 // config file: a file that fails to parse at a template marker is the warning
 // `templated-yaml` without a Gate, and the Limitation `templated_files_not_examined`

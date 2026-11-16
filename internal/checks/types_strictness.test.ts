@@ -318,7 +318,7 @@ test("the strict gap is counted before the cut and the cut is reported", (t) => 
     ),
     JSON.stringify(res.limitations),
   );
-  // Spec 25, ticket 08 (finding Q14): every Check that cuts its Findings is
+  // Spec 25 (finding Q14): every Check that cuts its Findings is
   // partial with findings_cut, this one too. Its type coverage and the metric
   // are complete, and stay in the Result.
   assert.equal(res.status, StatusPartial);

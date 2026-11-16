@@ -46,7 +46,7 @@ test("a package that may need a Service that is not started has no pass rate and
   assert.equal(exitCode(s), ExitIncomplete);
 });
 
-// Spec honest-test-results, ticket 16 (finding T6): a marked Suite in which
+// Spec honest-test-results (finding T6): a marked Suite in which
 // no test and no hook failed is completed. Its Limitation stays in the
 // Report, and the Pass rate is measured and counts like any other.
 test("a green marked Suite is completed: it has a Pass rate and a score, and its Limitation stays", () => {

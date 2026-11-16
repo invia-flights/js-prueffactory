@@ -1,4 +1,4 @@
-// Marker manifests and File classes below packages (spec 19, ticket 02,
+// Marker manifests and File classes below packages (spec 19,
 // finding G13). The Go build made a package of every package.json; the two
 // entries of go-oracle.json that held a package.json with no name, no
 // scripts and no dependencies ("workspaces and managers" and "build steps")
@@ -253,7 +253,7 @@ test("a package.json in a build folder directly in a package's folder or in Test
   );
 });
 
-// The folder rules the File classes had before this ticket, for the test
+// The folder rules the File classes had before the marker rule, for the test
 // projects: their only Build output folders sit directly in a package's
 // folder, and none has a folder whose name differs from a class folder in case
 // only, so every File class stays what it was.

@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 17, ticket 05; finding T2): a node:test
+// Seam A with the stand-in docker (spec 17; finding T2): a node:test
 // file keeps a server open, the reporter ends the run itself after the last
 // test and prints the end marker, and the host stops the container after the
 // grace period. The Suite is completed with its results, and runtime.warnings

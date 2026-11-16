@@ -120,7 +120,7 @@ export interface SchemaTarget {
  * paths of the files that nest deeper than the depth guard allows, which are
  * not examined, and the paths of the files over the read cap, which are not
  * read, and the files that look like schemas and are no targets, each with
- * its cause (spec 19, ticket 19). Files that are not regular or do not parse
+ * its cause (spec 19). Files that are not regular or do not parse
  * are not targets: the other Checks report them. The answers come from the
  * target index.
  */

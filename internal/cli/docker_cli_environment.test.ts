@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker (spec 22, ticket 15; D10): a remote daemon
+// Seam A with the stand-in docker (spec 22; D10): a remote daemon
 // behind SSH or a proxy needs the SSH agent socket and the proxy variables in
 // the environment of the docker CLI. No container gets them: a container runs
 // project code, and the proxy values can hold credentials.

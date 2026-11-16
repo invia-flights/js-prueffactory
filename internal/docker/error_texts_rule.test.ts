@@ -1,4 +1,4 @@
-// Spec 25, ticket 18 (finding D15): an error text of the Docker wrapper says
+// Spec 25 (finding D15): an error text of the Docker wrapper says
 // what failed in words, never with the name of a docker command or a flag.
 // This test reads the sources of the wrapper and fails for a text of an Error
 // (`new Error(...)`, `new CliFailed(...)`, a subclass's `super(...)`) that holds `docker pull`,

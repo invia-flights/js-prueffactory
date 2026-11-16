@@ -1,4 +1,4 @@
-// repository.helm and the charts that cannot stand alone (spec 19, ticket 25,
+// repository.helm and the charts that cannot stand alone (spec 19,
 // finding P13), without Docker: a library chart is linted and not rendered, a
 // chart in another chart's `charts` folder is neither linted nor rendered
 // (its parent renders it), a schema of the values is no values file, and a

@@ -89,7 +89,7 @@ test("mismatches come in a stable order", () => {
   );
 });
 
-test("a specifier that names a place is compared as text and a difference is only a change (spec 18, ticket 02)", () => {
+test("a specifier that names a place is compared as text and a difference is only a change (spec 18)", () => {
   const l = lock(
     '{"lockfileVersion": 3, "packages": {"": {"dependencies": {"g": "github:o/g#aaa", "h": "github:o/h#bbb"}}, "node_modules/g": {"version": "1.0.0"}, "node_modules/h": {"version": "1.0.0"}}}',
   );

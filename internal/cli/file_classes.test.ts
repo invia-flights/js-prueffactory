@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker: the File classes in the Inventory of the
-// Report follow the role of a folder (spec 19, ticket 02, finding G13). Every
+// Report follow the role of a folder (spec 19, finding G13). Every
 // file has its own number of lines, so the lines of a class in
 // `inventory.size` say which files the class holds.
 import assert from "node:assert/strict";

@@ -1,5 +1,5 @@
 // What repository.kubernetes leaves out because it cannot stand alone (spec
-// 19, ticket 25, finding P13): the patches and components that a
+// 19, finding P13): the patches and components that a
 // `kustomization` file names, the kustomization files themselves, and a
 // chart's own support files. A complete manifest beside them is still a
 // target. Fast tests without Docker.

@@ -9,7 +9,7 @@ import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 import type { Full } from "./suites.testutil.ts";
 import { noDocker } from "../testkit/no_docker.testutil.ts";
 
-// Seam A with the stand-in docker (spec 21, ticket 24; finding D9): a NUL byte
+// Seam A with the stand-in docker (spec 21; finding D9): a NUL byte
 // in a compose `environment` value cannot be handed to a container. It used to
 // fail every Suite with Services, and the error text held the value. Now
 // Discovery rejects the one Service, which is not started, and the others

@@ -1,5 +1,5 @@
 // Seam A test of a Mocha test that belongs to no test file, with a real
-// Docker daemon and the public npm registry (spec 16, ticket 12; M4). A root
+// Docker daemon and the public npm registry (spec 16; M4). A root
 // hook of the project adds a test to the root suite while the Suite runs; its
 // event has an empty file name. The fast counterpart is
 // test_without_file.test.ts.

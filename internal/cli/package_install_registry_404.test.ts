@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker: a 404 of a registry for a package of the
-// project (spec gates-only-for-real-defects, X3, ticket 14). A registry answers
+// project (spec gates-only-for-real-defects, X3). A registry answers
 // 404, not 401, for a private package when the request carries no credentials,
 // so the install is `blocked` when the package is scoped or when the registry
 // is not the public one. An unscoped package of the public registry, and

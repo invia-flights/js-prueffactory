@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 19, ticket 16; finding Q12):
+// Seam A with the stand-in docker (spec 19; finding Q12):
 // deps.engines judges against the lowest Node version that `engines.node`
 // allows, and says in a Limitation when the pinned eslint-plugin-n knows
 // fewer Node features than the Node version of the package has. What the

@@ -1,9 +1,9 @@
 // Seam A with the stand-in docker: a secret at the edge of a cut is gone from
-// the reason of a failing tool (spec 21, ticket 08; findings S5 and E3). The
+// the reason of a failing tool (spec 21; findings S5 and E3). The
 // project's .env names a value, and the stand-in prints that value across the
 // point where a Check keeps the end of the tool's stderr. Whatever the Check
 // keeps of the text, no half of the value is in any file of the report folder.
-// Ticket 07 moved the Suite, install and runtime Checks; these are the lint,
+// The Suite, install and runtime Checks are in another file; these are the lint,
 // type, repository, API, security, quality and SBOM Checks. quality.unused
 // keeps the first line of Knip's stderr, not its end: unused_knip_config.test.ts.
 import assert from "node:assert/strict";

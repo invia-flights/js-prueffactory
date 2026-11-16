@@ -3,7 +3,7 @@
 // synchronous form (finish) runs it to its end at once, as Discovery always
 // did. The interruptible form (finishAsync) gives the event loop a turn now
 // and then and stops when the Run's signal has ended, so that an interrupt
-// gets through while Discovery works (spec 15, ticket 09).
+// gets through while Discovery works (spec 15).
 import { Turns } from "../checks/turns.ts";
 
 /** Steps is work that yields between its items and returns T at its end. */

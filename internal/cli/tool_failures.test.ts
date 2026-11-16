@@ -13,7 +13,7 @@ import { standInRun } from "./standin_run.testutil.ts";
 // Seam A with the stand-in docker: a tool that ends a Check only in part, and
 // the helpers that cannot start or are cancelled. The tests pin what `main`
 // does; the Limitation of a failed second Knip run holds the end of Knip's
-// output (spec 25, ticket 17).
+// output (spec 25).
 // The out-of-memory cases are in tool_failures_oom.test.ts and those of
 // lint.typed in tool_failures_lint_typed.test.ts.
 
@@ -74,7 +74,7 @@ test("a second Knip run that fails keeps the result of the first run and adds th
   assert.equal(limits.length, 1, JSON.stringify(s.limitations));
   assert.equal(limits[0]?.check_id, "quality.unused");
   assert.match(limits[0].message, /second run/);
-  // Spec 25, ticket 17: the end of what Knip printed says why it failed.
+  // Spec 25: the end of what Knip printed says why it failed.
   assert.match(
     limits[0].message,
     /The end of its output: knip: stand-in second run failed\. /,

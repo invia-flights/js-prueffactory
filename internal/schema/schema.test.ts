@@ -235,8 +235,8 @@ describe("in_documentation is a required boolean of every Finding", () => {
   });
 });
 
-// Spec 20, ticket 04: advisory_severity and dependency_scope are closed fields
-// of the Finding. Only a Finding of security.dependencies has words in them.
+// Spec 20: advisory_severity and dependency_scope are closed fields of the
+// Finding. Only a Finding of security.dependencies has words in them.
 describe("advisory_severity and dependency_scope of a Finding", () => {
   const problemsOf = (change: (f: Record<string, unknown>) => void): string[] => {
     const doc = JSON.parse(reportBytes(populated()).toString("utf8")) as {

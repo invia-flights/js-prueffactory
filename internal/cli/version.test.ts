@@ -1,7 +1,7 @@
-// Seam A without Docker: `version` and `--version` (spec 24 ticket 01, finding
-// C13). The line is name, version and commit separated by single spaces; run
-// from the sources it has `source` in place of the commit, and the build of a
-// tree packed with --allow-dirty ends it with `dirty` (ticket 02).
+// Seam A without Docker: `version` and `--version` (spec 24, finding C13). The
+// line is name, version and commit separated by single spaces; run from the
+// sources it has `source` in place of the commit, and the build of a tree
+// packed with --allow-dirty ends it with `dirty`.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

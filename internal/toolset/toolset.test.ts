@@ -40,7 +40,7 @@ const kinds: Record<string, RegExp> = {
   ),
   // the checksum of the lockfile of the npm tools
   lockfile: new RegExp(`^${sha256}$`),
-  // the checksum of the install recipe (spec 25, ticket 18)
+  // the checksum of the install recipe (spec 25)
   recipe: new RegExp(`^${sha256}$`),
   limits: /^\d+(\.\d+)? cpus, \d+ MB$/,
 };

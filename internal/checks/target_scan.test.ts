@@ -1,4 +1,4 @@
-// The scan before the Checks are asked (spec 15, ticket 09): the target index
+// The scan before the Checks are asked (spec 15): the target index
 // holds the answers the synchronous applicability functions look up.
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";

@@ -263,7 +263,7 @@ describe("the combined ESLint run's helper input", () => {
         eslintHelperDocument(eslintHelperInput(input, groups, ToolBin)),
       );
 
-      // Spec 17, ticket 12 (finding T13): the tests.smells group has the
+      // Spec 17 (finding T13): the tests.smells group has the
       // helper's own plugin and its rule for a focused node:test test. The test
       // states these two fields of the group itself and compares the rest of
       // the recorded input, down to the order of the keys.
@@ -367,7 +367,7 @@ test("the typed lint config, rule list and command are Go's", (t) => {
       withCurrentHelper(want.module as string),
     );
     assert.equal(typedLintRulesHash(), want.hash);
-    // Spec 15, ticket 16 (Q8): the file names are no arguments, they are a file
+    // Spec 15 (Q8): the file names are no arguments, they are a file
     // of the container. Go's recorded command line, with one argument per
     // file, is not compared; the rest of the entry is.
     assert.deepEqual(typedLintCommand(), [
@@ -400,7 +400,7 @@ test("Biome's byte offsets give Go's lines and columns", () => {
 });
 
 // Answers that Go recorded and that the trustworthy-gates spec changed on
-// purpose (ticket 06): output that is not the documented report of a linter is
+// purpose: output that is not the documented report of a linter is
 // a tool problem and never a Finding about the project, and Biome's report is
 // read in the shape of every 2.x version. The recorded files are not edited;
 // these cases assert the new answer instead.
@@ -553,15 +553,14 @@ test("the exact Node version given to the plugin is Go's", (t) => {
   });
 });
 
-// ESLint's command line, as Go recorded it in every lint case that runs
-// ESLint, and as the tool runs it since spec 18 (finding L2): ESLint writes its
-// JSON result to a file in the tool's own folder, so a line the project's
-// configuration prints to stdout cannot hide the result; and since ticket 08
-// (findings L4 and L5) the run passes --no-error-on-unmatched-pattern, so that
-// a pattern without a file is not an exit code 2. This is the one field that
-// changed in the cases of the oracle (the cases whose stderr has no ESLint
-// banner changed their answer too: see noBannerSinceGo). The oracle file is
-// not edited.
+// ESLint's command line, as Go recorded it in every lint case that runs ESLint,
+// and as the tool runs it since spec 18 (finding L2): ESLint writes its JSON
+// result to a file in the tool's own folder, so a line the project's
+// configuration prints to stdout cannot hide the result; and since (findings L4
+// and L5) the run passes --no-error-on-unmatched-pattern, so that a pattern
+// without a file is not an exit code 2. This is the one field that changed in
+// the cases of the oracle (the cases whose stderr has no ESLint banner changed
+// their answer too: see noBannerSinceGo). The oracle file is not edited.
 //
 // The command appears in three places of an answer: the commands the container
 // step was asked to run, the command of the execution and the lint record
@@ -722,12 +721,12 @@ describe("lint.existing runs the project's linters as Go does", () => {
   });
 });
 
-// Spec 22 (ticket 19, finding L14) changed on purpose what Go recorded for two
-// cases that answer every version query with 1.0.0: Biome 1.x is unsupported,
-// because no test covers the reader of its JSON report. The entries "one of
-// two fails" and "both fail" are dropped from the oracle, and these tests state
-// the new answer: Biome never runs, so the answer of ESLint, which ran out of
-// memory in both, is the whole answer.
+// Spec 22 (finding L14) changed on purpose what Go recorded for two cases that
+// answer every version query with 1.0.0: Biome 1.x is unsupported, because no
+// test covers the reader of its JSON report. The entries "one of two fails" and
+// "both fail" are dropped from the oracle, and these tests state the new
+// answer: Biome never runs, so the answer of ESLint, which ran out of memory in
+// both, is the whole answer.
 describe("lint.existing with Biome 1.x, which is unsupported (spec 22, L14)", () => {
   for (const [name, biomeAnswer] of [
     ["one of two fails", { exit: 1, stdout: '{"diagnostics":[]}' }],

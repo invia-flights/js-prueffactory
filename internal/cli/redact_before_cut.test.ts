@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker: a secret at the edge of a cut is gone
-// (spec 21, ticket 07; findings S5 and E3). The project's .env names a value,
+// (spec 21; findings S5 and E3). The project's .env names a value,
 // and the stand-in prints that value across the point where a Check cuts the
 // text of a tool. Whatever the Check keeps of the text, no half of the value
 // is in any file of the report folder.

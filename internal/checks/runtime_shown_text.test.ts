@@ -1,4 +1,4 @@
-// Project text in the trusted fields of the Checks of ticket 15 of the port
+// Project text in the trusted fields of the runtime Checks
 // (conventions: "project-controlled text in trusted Report fields"). Go wrote
 // these names raw; real names read the same, so the Report is the same for
 // every ordinary project.

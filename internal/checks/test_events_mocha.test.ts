@@ -1,4 +1,4 @@
-// Helper seam for Mocha (spec 23, ticket 05; R5, T14): the reporter
+// Helper seam for Mocha (spec 23; R5, T14): the reporter
 // js/mocha-reporter.js runs in the real Mocha, the development dependency of
 // the repository, on a small project that the test writes, and the real
 // reader (parseTestEvents) reads the event file it wrote. The tests of the

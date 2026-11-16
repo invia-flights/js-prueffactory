@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker: a test title and an error message from the
-// project cannot pose as the tool's words (spec 21, ticket 13; finding T11).
+// project cannot pose as the tool's words (spec 21; finding T11).
 // The Suite's event file holds a failing test whose title has line breaks and
 // a sentence that imitates a heading, and an error message of 120 KB. The
 // title of the Finding quotes the title on one line and caps it, the message

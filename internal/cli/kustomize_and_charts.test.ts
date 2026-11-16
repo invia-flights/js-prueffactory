@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker, on the test project `kustomize-and-charts`
-// (spec 19, ticket 25, finding P13): repository.kubernetes and
+// (spec 19, finding P13): repository.kubernetes and
 // repository.helm leave out what cannot stand alone and say so. The calls
 // that the Run made show which files and charts the tools saw; the real tools
 // answer in kustomize_and_charts.docker.test.ts.

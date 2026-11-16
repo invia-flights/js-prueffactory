@@ -308,7 +308,7 @@ function withoutFingerprint(json: string): string {
   const section = JSON.parse(json) as Record<string, unknown>;
   assert.ok("fingerprint" in section, "the section has no fingerprint");
   delete section.fingerprint;
-  // profile_constants is newer than the recording (spec 20, ticket 09): the
+  // profile_constants is newer than the recording (spec 20): the
   // Go section has none, and the test states it below.
   delete section.profile_constants;
   return JSON.stringify(section);

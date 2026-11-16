@@ -13,7 +13,7 @@ import {
 } from "../resultset/types.ts";
 import { FileName, validate } from "./schema.ts";
 
-// Spec 22, ticket 01 (finding M11): File class, Service status, Evidence kind
+// Spec 22 (finding M11): File class, Service status, Evidence kind
 // and location role are closed vocabularies of report.json. A consumer writes
 // a complete switch over each, so the schema lists exactly the values the code
 // assigns, and every list the code has is the one the schema has.

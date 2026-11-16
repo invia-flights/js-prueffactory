@@ -1,8 +1,8 @@
-// Seam A test with a real Docker daemon and the public npm registry (spec 17,
-// ticket 02; T1): the project's hooks replace the write functions of the file
-// system for the length of each test, as mock-fs does, and one test fails while
-// the mock is active. The reporter's write of that failure is refused, and the
-// event must still reach the Report.
+// Seam A test with a real Docker daemon and the public npm registry (spec 17;
+// T1): the project's hooks replace the write functions of the file system for
+// the length of each test, as mock-fs does, and one test fails while the mock
+// is active. The reporter's write of that failure is refused, and the event
+// must still reach the Report.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

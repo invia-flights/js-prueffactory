@@ -89,14 +89,14 @@ test("OpenAPI targets need a top-level openapi or swagger key", (t) => {
     "remote.json":
       '{"openapi":"3.0.0","paths":{"/a":{"$ref":"http://example.com/a.json"}}}',
     // A carriage return ends a line in YAML, and the key is read from the
-    // parsed map (spec 19, ticket 17), not from a pattern. The \s of the $ref
+    // parsed map (spec 19), not from a pattern. The \s of the $ref
     // pattern has no \v and no NEL, as Go's.
     "cr.yaml": "x: 1\ropenapi: 3.0.0\n",
     "vt.yaml":
       "openapi: 3.0.0\npaths:\n  $ref:\v'https://example.com/a.yaml'\n",
     "nel.yaml":
       "openapi: 3.0.0\npaths:\n  $ref:\u0085'https://example.com/a.yaml'\n",
-    // Spec 19, ticket 17: the key must hold a version.
+    // Spec 19: the key must hold a version.
     "version-missing.yaml": "openapi: 3\n",
     "config.yaml": "swagger:\n  enabled: true\n",
   });

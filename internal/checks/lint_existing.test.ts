@@ -1,5 +1,4 @@
-// lint.existing's Applicability. The linters themselves run in Docker
-// (ticket 21 of the port).
+// lint.existing's Applicability. The linters themselves run in Docker.
 import assert from "node:assert/strict";
 import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

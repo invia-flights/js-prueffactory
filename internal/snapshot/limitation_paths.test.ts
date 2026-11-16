@@ -1,4 +1,4 @@
-// What a file name can do in a Limitation of the Snapshot (spec 21, ticket 11,
+// What a file name can do in a Limitation of the Snapshot (spec 21,
 // finding E5). A Limitation's message is trusted text, so the name of a link,
 // of a file or of a folder may stand in it only when it is harmless. The real
 // path stays in the Limitation's path field.

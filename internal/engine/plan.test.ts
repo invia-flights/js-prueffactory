@@ -168,7 +168,7 @@ test("the secret scan is planned as a prerequisite of redaction when it is not s
 
 // Prerequisites and ordering with Checks made for the test (Go: the
 // mechanics behind prerequisites_test.go, flaky_test.go and
-// unhandled_rejections_test.go; the real Checks' links are their tickets').
+// unhandled_rejections_test.go; the real Checks' links are tested with the Checks).
 
 test("needs and follows make a deselected Check a prerequisite, orderedAfter does not", () => {
   const install = planned({

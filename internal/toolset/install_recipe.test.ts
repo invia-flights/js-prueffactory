@@ -1,4 +1,4 @@
-// Spec 25, ticket 18 (finding D15): the toolset version covers the install
+// Spec 25 (finding D15): the toolset version covers the install
 // recipe. A toolset volume is named after the version and reused by every Run
 // that finds it complete, so a change to how the tools are installed (the
 // `npm ci` line, the Helm download, the files and the environment of the

@@ -440,9 +440,9 @@ function build(t: TestContext, spec: SpecEntry[]): string {
   return root;
 }
 
-// Spec 22 (ticket 11, finding E11) changed what the Go build recorded for the
-// project "exclusions, links and modes": a nested .git folder is left out now,
-// so that entry of go-oracle.json is dropped and this test states the result.
+// Spec 22 (finding E11) changed what the Go build recorded for the project
+// "exclusions, links and modes": a nested .git folder is left out now, so that
+// entry of go-oracle.json is dropped and this test states the result.
 test("a project with links, modes and a nested .git keeps the same files as without the .git", async (t) => {
   const spec: SpecEntry[] = [
     { path: "README.md", content: "readme" },

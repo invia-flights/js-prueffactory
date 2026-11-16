@@ -2,7 +2,7 @@
 // package.json through one function, so the test script, the Node version and
 // the install agree, and a manifest that cannot be read is named in a
 // Limitation with its cause, never taken for "no test script"
-// (spec 19, ticket 01, finding G6).
+// (spec 19, finding G6).
 import assert from "node:assert/strict";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

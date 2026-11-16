@@ -1,4 +1,4 @@
-// The start command parser (spec checks-find-what-they-say, ticket 12,
+// The start command parser (spec checks-find-what-they-say,
 // finding Q7), seen through what modules.cycles takes from it: the production
 // entry points and the start commands that did not resolve.
 import assert from "node:assert/strict";

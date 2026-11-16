@@ -1,7 +1,7 @@
 // Seam A without Docker: list-checks names, for every compose service the Run
 // does not start, the packages that use its name as a host, with the file and
 // line of the evidence, so a user sees before a Run whether their Suites will
-// be marked (spec honest-test-results, ticket 15, findings T6 and G2). A value
+// be marked (spec honest-test-results, findings T6 and G2). A value
 // that only equals a service name is no evidence.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";

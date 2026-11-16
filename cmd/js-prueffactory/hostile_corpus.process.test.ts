@@ -1,10 +1,10 @@
-// The hostile corpus (spec 15, ticket 23): every input of the audit that once
+// The hostile corpus (spec 15): every input of the audit that once
 // crashed or stalled the tool, at full size, generated into a temporary
 // project at test time so the repository holds no junk files. Each case runs
 // `list-checks` through the real program, `bin/js-prueffactory.js` as a child
 // process, with a heap limit of 512 MB and a time limit of 20 seconds, and
-// asserts exit code 0 and the row, Limitation or service that the case's
-// ticket defines. The inputs whose damage comes after Discovery, a file nested
+// asserts exit code 0 and the row, Limitation or service that the case
+// states. The inputs whose damage comes after Discovery, a file nested
 // too deep for the Checks that walk it, a folder name too long for the run ID
 // and the env files and the .npmrc that redaction reads, also go through a Run
 // against the stand-in docker. A new reader of project files that recurses on depth the
@@ -34,7 +34,7 @@ import {
   nestedDefaults,
 } from "../../internal/testkit/nesting.testutil.ts";
 
-// The limits of the ticket. The time limit is generous against the second or
+// The limits of every case. The time limit is generous against the second or
 // so that a case takes: a reader that stalls takes minutes or never ends.
 const heapMb = 512;
 const timeLimitMs = 20_000;
@@ -897,7 +897,7 @@ const noCruiseFindings: readonly ContainerAnswer[] = [
 
 /**
  * startCommandCase is a Run of modules.cycles on a package whose start
- * command is hostile (Q7, ticket 12 of spec checks-find-what-they-say): the
+ * command is hostile (Q7, spec checks-find-what-they-say): the
  * parser ends, the Check completes, and the Limitation names the command that
  * did not resolve.
  */

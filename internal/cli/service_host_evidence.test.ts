@@ -1,11 +1,11 @@
 // Seam A with the stand-in docker: a Suite is marked as one that may need a
 // compose Service the Run did not start only when there is evidence that the
-// project uses the Service's name as a host (spec honest-test-results, ticket
-// 15, findings T6 and G2). A value that only equals the name under another
-// variable, and a folder with that name in a stack trace, are none. The
-// project is clean-mocha with one failing test and a compose file of the
-// test's own: `db` is a Service the Run starts, the other service is one the
-// Run does not start (it has a build section).
+// project uses the Service's name as a host (spec honest-test-results, findings
+// T6 and G2). A value that only equals the name under another variable, and a
+// folder with that name in a stack trace, are none. The project is clean-mocha
+// with one failing test and a compose file of the test's own: `db` is a Service
+// the Run starts, the other service is one the Run does not start (it has a
+// build section).
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

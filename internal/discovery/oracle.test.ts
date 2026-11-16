@@ -185,7 +185,7 @@ interface WithTests {
 
 // The Go build read a package.json with a byte order mark as no manifest, so
 // the package "packages/n" of the project below had no test script. Spec 19
-// (G6, ticket 01) changes this on purpose: one reader removes the byte order
+// (G6) changes this on purpose: one reader removes the byte order
 // mark, as npm does, so the package has its Mocha Suite. The test states
 // that answer itself, here and in cli/list_checks_manifest.test.ts, and
 // keeps comparing every other field of the project with the recorded answer.
@@ -207,7 +207,7 @@ function withoutBOMManifestAnswer(project: unknown, read: boolean): unknown {
 }
 
 // The Go build quoted the whole test script in the reason of a refused step.
-// Spec 22 (finding G8, ticket 18) changes this on purpose: the reason quotes
+// Spec 22 (finding G8) changes this on purpose: the reason quotes
 // the refused step alone. The test states that answer itself, here and in
 // cli/list_checks_suites.test.ts, and keeps comparing every other field of the
 // project with the recorded answer.

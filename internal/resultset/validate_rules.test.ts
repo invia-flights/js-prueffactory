@@ -146,7 +146,7 @@ const mutations: Record<string, (s: Set) => void> = {
   "run completed although a selected Check did not complete": (s) => {
     at(s.checks, 0).status = StatusBudgetExhausted;
     // The Go build never read the reason; the engine always writes one (spec
-    // 22, ticket 03), so the mutation carries what reasonFor writes.
+    // 22), so the mutation carries what reasonFor writes.
     at(s.checks, 0).reason_code = "budget_exhausted";
     at(s.checks, 0).reason = "the Budget ran out";
     at(s.checks, 0).outcome = OutcomeUnknown;
@@ -264,10 +264,10 @@ test("deselected by --fast although the Run was not fast", () => {
   ]);
 });
 
-// Spec 22, ticket 03 (finding M5): an execution that is not selected has no
+// Spec 22 (finding M5): an execution that is not selected has no
 // Finding and no Gate, and the Selection says the same as `selected`. The Go
 // build's oracle entry for this mutation ("unselected execution with
-// Findings") was dropped, because its answer lacks the rules of this ticket;
+// Findings") was dropped, because its answer lacks the rules of spec 22;
 // the messages are stated here.
 test("an execution that is not selected but lists Findings", () => {
   const s = fullSet();
@@ -286,7 +286,7 @@ test("an execution that is not selected but lists Findings", () => {
   ]);
 });
 
-// Spec 22, ticket 04 (finding M5): the Go build's oracle entry for this
+// Spec 22 (finding M5): the Go build's oracle entry for this
 // mutation was dropped, because the Finding of another Check now also sorts
 // before the Finding that precedes it. The messages are stated here.
 test("finding of a different Check than its execution", () => {

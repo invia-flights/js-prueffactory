@@ -1,4 +1,4 @@
-// The one function that cuts a list of Findings (spec 25, ticket 08, finding
+// The one function that cuts a list of Findings (spec 25, finding
 // Q14): the cap, the Limitation `findings_cut` with the number kept and the
 // number left out, and the status of the Check.
 import assert from "node:assert/strict";

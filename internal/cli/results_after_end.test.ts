@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker: what the Run still does with a Suite after
-// an interrupt or the end of the Budget (spec 17, ticket 08, finding T13). It
+// an interrupt or the end of the Budget (spec 17, finding T13). It
 // reads the events the reporter wrote within a short limit, it does not start
 // the coverage report, and the Report holds the test results that were read.
 import assert from "node:assert/strict";

@@ -1,6 +1,6 @@
-// Event files for the Seam A tests of the test event stream (spec 15, ticket
-// 18): what the reporter of a runner writes into its volume, built in memory
-// and handed to the stand-in docker as the file `docker cp` copies out.
+// Event files for the Seam A tests of the test event stream (spec 15): what the
+// reporter of a runner writes into its volume, built in memory and handed to
+// the stand-in docker as the file `docker cp` copies out.
 import type { Scenario } from "../testkit/docker.testutil.ts";
 
 /** The test file the events name, as the reporter writes it. */

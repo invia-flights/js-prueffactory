@@ -1,5 +1,5 @@
 // Seam A tests of the agreement rule of tests.existing with a real Docker
-// daemon (spec 17, ticket 01; findings T1 and T9). The fast tests of the rule
+// daemon (spec 17; findings T1 and T9). The fast tests of the rule
 // are in tests_existing_agreement.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";

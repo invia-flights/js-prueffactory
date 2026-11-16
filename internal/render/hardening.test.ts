@@ -165,7 +165,7 @@ describe("hostile text becomes inert text", () => {
   }
 });
 
-// Spec "secrets-and-containment", ticket 16 (stories 43 to 45): what a reader
+// Spec "secrets-and-containment" (stories 43 to 45): what a reader
 // sees in report.md is what is there.
 describe("format characters, bare URLs and quoted lines", () => {
   test("format characters are dropped from every text", () => {

@@ -183,7 +183,7 @@ test("helm lint output becomes Findings; errors are not Gates", (t) => {
   }
   assert.match(errors[0]?.evidence[0]?.text ?? "", /second line/);
   assert.equal(errors[0]?.evidence[0]?.trust, TrustUntrusted);
-  // The message is one line (spec 21, ticket 15); the continuation line is in
+  // The message is one line (spec 21); the continuation line is in
   // the Evidence as Helm printed it.
   assert.equal(
     errors[0].message,

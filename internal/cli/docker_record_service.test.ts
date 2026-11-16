@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker (spec 25, ticket 09, finding D15): the names
+// Seam A with the stand-in docker (spec 25, finding D15): the names
 // of containers, volumes and networks, the limits and the environment flags
 // that a Run with a Service hands to `docker`. The expected text was recorded
 // before the driver and the Service code shared their functions for names,

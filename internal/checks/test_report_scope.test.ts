@@ -1,6 +1,6 @@
 // Seam B for the scope of the re-run command of a test Finding (spec 17,
-// ticket 11, finding T8): the event lines go in, the command of each Finding
-// and what it runs come out, and a failing subtest is the only Gate.
+// finding T8): the event lines go in, the command of each Finding and what it
+// runs come out, and a failing subtest is the only Gate.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

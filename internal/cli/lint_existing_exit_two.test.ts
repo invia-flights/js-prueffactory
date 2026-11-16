@@ -1,5 +1,5 @@
 // Seam A without a Docker daemon: what lint.existing makes of ESLint's exit
-// code 2 (spec 18, findings L4 and L5, ticket 08). ESLint ends with 2 for four
+// code 2 (spec 18, findings L4 and L5). ESLint ends with 2 for four
 // different causes, and only a configuration it cannot load is a defect of the
 // project: the Gate eslint-failed, whose message shows ESLint's error line. No
 // file to lint is a completed Check with a Limitation, a rule that crashed is

@@ -1,5 +1,5 @@
 // Seam A without a Docker daemon: lint.existing and ESLint's legacy mode, and
-// a leftover legacy config (spec 18, finding L3; ticket 09). The stand-in
+// a leftover legacy config (spec 18, finding L3). The stand-in
 // docker answers the containers with what the real ESLint printed: the texts
 // in internal/checks/testdata/eslint were recorded from ESLint 9.39.5 and
 // 10.13.0.

@@ -1,6 +1,6 @@
 // Seam A without Docker: which files api.lint and schema.compile examine, and
 // that they agree with artifacts.structured about what a JSON or YAML file is
-// (spec 19, ticket 17; findings P14 and P9). Every test is a project of a few
+// (spec 19; findings P14 and P9). Every test is a project of a few
 // files and `list-checks --format json`.
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";

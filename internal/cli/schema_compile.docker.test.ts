@@ -73,7 +73,7 @@ test("schemas resolve relative references, remote ones are not fetched and Test 
     // Test data is only ever a note.
     "test/fixtures/bad.schema.json":
       '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"nonsense"}',
-    // A reference to a sibling file that has no $schema (spec 19, ticket 19):
+    // A reference to a sibling file that has no $schema (spec 19):
     // the file is loaded as a schema of the referring file's draft.
     "schemas/ship.schema.json":
       '{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"to":{"$ref":"address-part.json"}}}',

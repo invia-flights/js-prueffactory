@@ -1,4 +1,4 @@
-// quality.suppressions reads comments, not lines (spec 19, ticket 29, finding
+// quality.suppressions reads comments, not lines (spec 19, finding
 // L9): in a JavaScript or TypeScript file a directive counts only inside a
 // comment, a block comment may span lines, and string, template and regular
 // expression literals hold no directive. Every test runs the native Check on a

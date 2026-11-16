@@ -1,11 +1,10 @@
-// A suite whose tests need a compose Service the Run did not start is
-// marked, not blamed on the project (Go: service_not_started_test.go): its
-// failures are not Gates, they carry a note, the Gaps say why, and the Pass
-// rate is not measured (tests.existing is partial). A marked suite in which
-// no test and no hook failed is completed instead (spec honest-test-results,
-// ticket 16). A suite is marked by a
-// static reference in env files or Test code, or by a failing test whose
-// Evidence shows a lookup or connection error for the Service's name. The
+// A suite whose tests need a compose Service the Run did not start is marked,
+// not blamed on the project (Go: service_not_started_test.go): its failures are
+// not Gates, they carry a note, the Gaps say why, and the Pass rate is not
+// measured (tests.existing is partial). A marked suite in which no test and no
+// hook failed is completed instead (spec honest-test-results). A suite is
+// marked by a static reference in env files or Test code, or by a failing test
+// whose Evidence shows a lookup or connection error for the Service's name. The
 // Findings of the Checks that read a marked suite's runs (tests.flaky,
 // runtime.unhandled-rejections, runtime.warnings) carry the note too.
 import assert from "node:assert/strict";
@@ -172,7 +171,7 @@ test("a failure in a suite that refers to a Service that is not started is no Ga
   }
 });
 
-// Spec honest-test-results, ticket 16 (finding T6): a mark excuses failures,
+// Spec honest-test-results (finding T6): a mark excuses failures,
 // and with no failure there is nothing to excuse. The suite stays completed,
 // has its Pass rate, and the Limitation says that nothing failed.
 test("a suite that refers to a Service that is not started and in which all tests pass is completed, and its Limitation says that nothing failed", async (t) => {

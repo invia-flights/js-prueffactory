@@ -1,9 +1,9 @@
-// X3, the failed script of a dependency (spec gates-only-for-real-defects,
-// ticket 13): the folder npm names in its closing block says whose script it
-// is, and for a dependency's the lines the script printed in the block say why
-// it failed. The Seam A tests with recorded outputs of npm are in
-// internal/cli/package_install_dependency_scripts.test.ts; these ones state
-// the edge cases on small texts.
+// X3, the failed script of a dependency (spec gates-only-for-real-defects): the
+// folder npm names in its closing block says whose script it is, and for a
+// dependency's the lines the script printed in the block say why it failed. The
+// Seam A tests with recorded outputs of npm are in
+// internal/cli/package_install_dependency_scripts.test.ts; these ones state the
+// edge cases on small texts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

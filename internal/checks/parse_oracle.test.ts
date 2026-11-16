@@ -7,10 +7,10 @@
 // without one has no location. yaml_first_line.test.ts states their new
 // answers. The %YAML 1.3 entry went with them for the same line.
 //
-// Spec 19 (ticket 21, finding P15) dropped the drift entry crlf.txt: the Go
-// build diffed the raw bytes, so every line of a CRLF file carried its
-// carriage return; the Check now compares text with CRLF and LF alike and
-// diffs the lines without them. schema_drift.test.ts states the answer.
+// Spec 19 (finding P15) dropped the drift entry crlf.txt: the Go build diffed
+// the raw bytes, so every line of a CRLF file carried its carriage return; the
+// Check now compares text with CRLF and LF alike and diffs the lines without
+// them. schema_drift.test.ts states the answer.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -205,10 +205,10 @@ test("Redocly output becomes the Go build's Findings and errors", (t) => {
       continue;
     }
     assert.equal(c.error, "", what);
-    // A location that names no source file gets no line since spec 19
-    // (ticket 18, story 35): the line and column of such a problem are not
-    // compared with the recorded ones; redoclyFindings states them in
-    // repo_findings.test.ts. The problems are in the order of the Findings.
+    // A location that names no source file gets no line since spec 19 (story
+    // 35): the line and column of such a problem are not compared with the
+    // recorded ones; redoclyFindings states them in repo_findings.test.ts. The
+    // problems are in the order of the Findings.
     const problems =
       found.length === 0
         ? []

@@ -1,5 +1,5 @@
 // The files that a `kustomization` file names as patches or components
-// (spec 19, ticket 25, finding P13). A patch is a partial resource: a
+// (spec 19, finding P13). A patch is a partial resource: a
 // Deployment with a `replicas` and nothing else has a top-level apiVersion and
 // kind and fails kubeconform's schema, although Kustomize merges it into a
 // complete one. repository.kubernetes leaves these files out and names them
@@ -58,7 +58,7 @@ export interface KustomizeFiles {
 // names a folder in `components`, and a folder is no file of the project, so
 // such an entry names nothing; the kustomization file inside that folder is
 // read in its own right and names its patches. An entry that is a file of the
-// project is left out, as the spec says (spec 19, ticket 25).
+// project is left out, as the spec says (spec 19).
 const listKeys: ReadonlySet<string> = new Set([
   "patches",
   "patchesStrategicMerge",

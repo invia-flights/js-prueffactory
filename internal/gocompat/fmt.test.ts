@@ -26,7 +26,7 @@ describe("%q", () => {
     });
   }
 
-  // From the Docker driver's former helper (ticket 11): texts its messages quote.
+  // From the Docker driver's former helper: texts its messages quote.
   test("paths, arguments and astral characters", () => {
     assert.equal(quote("/Users/me/project"), '"/Users/me/project"');
     assert.equal(quote("A=B --privileged"), '"A=B --privileged"');

@@ -1,8 +1,8 @@
 // The events of a real `node --test` run, as js/node-test-reporter.js writes
-// them, for a Seam A test whose stand-in docker plays the container (spec 17,
-// ticket 11). The project's test files run on the Node that runs the test, in
-// a folder of their own, and the folder's name is replaced by the container's
-// /work, where a Run sees the Working copy.
+// them, for a Seam A test whose stand-in docker plays the container (spec 17).
+// The project's test files run on the Node that runs the test, in a folder of
+// their own, and the folder's name is replaced by the container's /work, where
+// a Run sees the Working copy.
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

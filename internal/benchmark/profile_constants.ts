@@ -19,11 +19,10 @@ import {
 } from "../resultset/types.ts";
 
 /**
- * ProfileID is the Benchmark profile of milestone 2. Its v0 parts and
- * constants are those of milestone 1; the new parts are added by the Check
- * tickets. The ID moved from v1 to v2 with the Gate rules of execution-v2
- * (the Gates of a Run are part of the profile) and the stricter reading of
- * what api.lint calls an error, so that scores of both are never compared.
+ * ProfileID is the ID of the current Benchmark profile. It moved from v1 to v2
+ * with the Gate rules of execution-v2 (the Gates of a Run are part of the
+ * profile) and the stricter reading of what api.lint calls an error, so that
+ * scores of both are never compared.
  */
 export const ProfileID = "benchmark-v2-uncalibrated";
 

@@ -1,5 +1,5 @@
 // What lint.existing makes of the output of Biome 2.x (spec "Trustworthy
-// gates", ticket 06). The recorded files in testdata/biome/ are what Biome
+// gates"). The recorded files in testdata/biome/ are what Biome
 // 2.1.2 and 2.6.4 printed for the same sources (project-biome-current): the
 // JSON reporter of 2.1 writes a location whose path is an object and a byte
 // span, the one of 2.4 and later a plain path and start and end positions.

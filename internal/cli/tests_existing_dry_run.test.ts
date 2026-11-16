@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 17, ticket 03; T7): a project that
+// Seam A with the stand-in docker (spec 17; T7): a project that
 // sets Mocha's dry-run, which reports every test as passed without running it,
 // has its tests run for real. The test container's command has no --dry-run
 // and has --no-dry-run, and the Report lists the change as the Limitation

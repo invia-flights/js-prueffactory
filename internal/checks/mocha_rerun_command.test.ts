@@ -1,4 +1,4 @@
-// Helper seam for the re-run command of a Mocha test (spec 17, ticket 10;
+// Helper seam for the re-run command of a Mocha test (spec 17;
 // finding T8, the Mocha part): the reporter and the command that the tool
 // builds for a failing test run in the real Mocha, the development dependency
 // of the repository, on a small project that the test writes. The command is

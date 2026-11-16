@@ -1,8 +1,8 @@
-// Seam A with the stand-in docker: the proxy variables that the docker CLI
-// gets can carry credentials (`http://user:password@host`), and the CLI echoes
-// them in an error message. The Run registers each value, and the userinfo of
-// a URL value, with its Redactor before the first Check, so that the Report
-// shows neither (spec 22, review of ticket 21; secrets-and-containment).
+// Seam A with the stand-in docker: the proxy variables that the docker CLI gets
+// can carry credentials (`http://user:password@host`), and the CLI echoes them
+// in an error message. The Run registers each value, and the userinfo of a URL
+// value, with its Redactor before the first Check, so that the Report shows
+// neither (spec 22; secrets-and-containment).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

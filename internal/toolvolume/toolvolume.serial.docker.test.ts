@@ -115,7 +115,7 @@ function volumeExists(name: string): boolean {
 }
 
 test("two Runs that prepare at the same time on one daemon install the tools once, and both finish", async (t) => {
-  // Spec 16, ticket 17 (D5): the lock is a container of the daemon, so two
+  // Spec 16 (D5): the lock is a container of the daemon, so two
   // Runs with different cache folders exclude each other. The Preparation
   // step of each Run is the call under test, with a fresh toolset version.
   await ready;

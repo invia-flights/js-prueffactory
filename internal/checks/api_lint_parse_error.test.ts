@@ -1,9 +1,9 @@
-// api.lint with a file Redocly cannot read (spec "Trustworthy gates", ticket
-// 09). When Redocly prints its documented "Failed to parse API description"
-// message for a file that the native parser of artifacts.structured accepts,
-// the two readers disagree, and that is a warning about the file, not a tool
-// problem. Redocly runs as a stood-in container that answers with the text
-// the pinned Redocly 2.70.0 printed in Docker.
+// api.lint with a file Redocly cannot read (spec "Trustworthy gates"). When
+// Redocly prints its documented "Failed to parse API description" message for a
+// file that the native parser of artifacts.structured accepts, the two readers
+// disagree, and that is a warning about the file, not a tool problem. Redocly
+// runs as a stood-in container that answers with the text the pinned Redocly
+// 2.70.0 printed in Docker.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 

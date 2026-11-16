@@ -111,12 +111,11 @@ test("a range with an x, a hyphen and an alternative that the locked version sat
   assert.equal(got.manifestGate, false, "package.manifest");
 });
 
-// Ticket 02 of spec 18 (specifiers the tool cannot judge). NOT YET RUN: the
-// session that wrote these tests had no Docker daemon. Whoever runs them first
-// records below, next to each test, what `npm ci` did. Where npm refuses a
-// lockfile that package.manifest lets pass with the warning
-// lockfile-specifier-changed, the ticket keeps the warning: the tool cannot
-// prove the refusal.
+// Spec 18 (specifiers the tool cannot judge). NOT YET RUN: the session that
+// wrote these tests had no Docker daemon. Whoever runs them first records
+// below, next to each test, what `npm ci` did. Where npm refuses a lockfile
+// that package.manifest lets pass with the warning lockfile-specifier-changed,
+// the warning stays: the tool cannot prove the refusal.
 
 test("an alias whose target is another package than the locked one: both refuse", async (t) => {
   // npm ci: not recorded yet. The lockfile installs is-number 6.0.0 at

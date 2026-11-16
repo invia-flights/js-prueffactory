@@ -326,7 +326,7 @@ test("an unknown npm failure and a registry error give reasons of fixed words an
   }
 });
 
-// Spec 25, ticket 17 (finding X16): npm's "path /work" line only repeats the
+// Spec 25 (finding X16): npm's "path /work" line only repeats the
 // folder the install ran in. It is in the Evidence and the npm log, not in the
 // words of a reason or of the Gate's message, and npm's error code stays named.
 test("an install that fails with npm's path line names npm's error code and not the working folder", async (t) => {

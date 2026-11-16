@@ -1,14 +1,13 @@
-// The lockfile Checks on lockfiles as npm writes them (spec 23, X15; ticket
-// 18). The three testdata projects have a package-lock.json that npm 11.17.0
-// wrote with `npm install --package-lock-only --ignore-scripts` (the notes of
-// each project's package.json say what was done before and after), and
-// `npm ci` accepts each project. The Checks here are native: they read the
-// project folder as the Snapshot and start no container.
+// The lockfile Checks on lockfiles as npm writes them (spec 23, X15). The three
+// testdata projects have a package-lock.json that npm 11.17.0 wrote with `npm
+// install --package-lock-only --ignore-scripts` (the notes of each project's
+// package.json say what was done before and after), and `npm ci` accepts each
+// project. The Checks here are native: they read the project folder as the
+// Snapshot and start no container.
 //
 // A result that the audit lists as a bug is a todo test that states the
-// answer the README promises, and names the ticket that fixes it. X1
-// (gates-only-for-real-defects 01) and X2 (checks-find-what-they-say 06) are
-// fixed.
+// answer the README promises. X1 (gates-only-for-real-defects 01) and X2
+// (checks-find-what-they-say 06) are fixed.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

@@ -1,4 +1,4 @@
-// Helper seam for long test text (spec 15, ticket 19; finding T4): a test
+// Helper seam for long test text (spec 15; finding T4): a test
 // title of 9 MiB made one event line longer than the reader accepts, and every
 // event after it was lost. Both reporters, js/node-test-reporter.js under
 // plain Node and js/mocha-reporter.js in the real Mocha, cut a title and an

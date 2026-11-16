@@ -1,5 +1,5 @@
 // Seam A without Docker: a Check that throws while the tool decides whether it
-// applies costs only that Check (spec 15, ticket 01). The Check is replaced
+// applies costs only that Check (spec 15). The Check is replaced
 // for the length of each test with one whose applicability function throws.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

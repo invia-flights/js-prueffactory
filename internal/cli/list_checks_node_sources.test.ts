@@ -1,4 +1,4 @@
-// Seam A without Docker (spec 19, ticket 05, finding G10): which file decides
+// Seam A without Docker (spec 19, finding G10): which file decides
 // the Node version of a package, and what the tool understands in it. The
 // order of the sources is the README's: the Dockerfile of the package's
 // folder, `.nvmrc`, `.node-version`, `engines.node`, the default.

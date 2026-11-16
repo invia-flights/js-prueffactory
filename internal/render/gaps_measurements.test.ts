@@ -171,9 +171,9 @@ test("a half-way value rounds away from zero and a percentage ties to even", () 
   assert.ok(got.includes("Scope completeness: 1 of 8 (12%)"));
 });
 
-// Spec 21, ticket 11: the path field of a Snapshot Limitation holds the real
-// name of the file, which may hold line breaks. report.md shows it in a code
-// span on the line of the Limitation, as it shows every other path.
+// Spec 21: the path field of a Snapshot Limitation holds the real name of the
+// file, which may hold line breaks. report.md shows it in a code span on the
+// line of the Limitation, as it shows every other path.
 test("the Gaps show the path of a Limitation with line breaks in its name on one line, in a code span", () => {
   const s = handMade();
   s.limitations.push({

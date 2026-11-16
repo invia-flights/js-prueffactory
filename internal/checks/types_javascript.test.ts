@@ -411,10 +411,10 @@ test("every diagnostic in Source code becomes a warning with its TS code", (t) =
   );
 });
 
-// Spec 21, ticket 15: the message of a Finding is one line of text, whatever
-// the tool printed. The Go build kept the line breaks of a diagnostic and the
-// characters of the Unicode white space in it, so the recorded cases
-// "diagnostics in source" and "html and unicode in messages" are dropped from
+// Spec 21: the message of a Finding is one line of text, whatever the tool
+// printed. The Go build kept the line breaks of a diagnostic and the characters
+// of the Unicode white space in it, so the recorded cases "diagnostics in
+// source" and "html and unicode in messages" are dropped from
 // types-quality-oracle.json and their results are stated here.
 test("a diagnostic with a continuation line is one line in the message of its Finding, and the tool's own text is the Evidence", (t) => {
   const input = typesInput(t, {
@@ -827,8 +827,8 @@ test("without dropped JSON errors the metric is zero and there is no list", (t) 
 });
 
 // Which lines of tsc's output are diagnostics (spec checks-find-what-they-say,
-// ticket 15, finding Q9): the position and code form decides, wherever the
-// path starts; every other line continues the message before it.
+// finding Q9): the position and code form decides, wherever the path starts;
+// every other line continues the message before it.
 for (const [what, text, want] of [
   [
     "a path that starts with a space",

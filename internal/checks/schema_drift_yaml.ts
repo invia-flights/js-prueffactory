@@ -1,6 +1,6 @@
 // The values of a YAML file as JSON text, so that schema.drift compares a
 // committed and a generated YAML file as parsed values, with the one
-// comparison it already has for JSON (spec 19, ticket 21, finding P15).
+// comparison it already has for JSON (spec 19, finding P15).
 // Key order, quoting style, comments, flow or block style and the way an
 // alias or an anchor is written are not part of a value; a changed value, a
 // changed type (the number 1 and the text "1"), a changed order of a list

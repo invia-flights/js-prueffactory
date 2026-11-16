@@ -66,8 +66,9 @@ type Meta = readonly [string, string, Scope, boolean, string];
 // skippedByFast holds the slow Checks that --fast leaves out.
 const skippedByFast = new Set(["tests.mutation", "api.fuzz", "api.dast"]);
 
-// The 29 milestone-1 Checks first, in the order milestone 1 shipped them,
-// followed by the Checks of later milestones.
+// The order of the rows is the Catalog order that list-checks and the Report
+// show: the first 29 rows are the Checks that came first, in the order they
+// came; the rows after them were added later.
 const table = [
   ["package.manifest", "package.json and lockfile are readable and consistent; package manager detected", PerPackage, true, AreaValidity],
   ["artifacts.structured", "Every JSON and YAML file parses", PerProject, true, AreaValidity],
@@ -99,9 +100,11 @@ const table = [
   ["api.lint", "OpenAPI files are structurally valid", PerProject, false, AreaValidity],
   ["schema.compile", "JSON Schema files compile, including draft-04", PerProject, false, AreaValidity],
 
-  // Planned for milestone 2 or later. They are listed by list-checks and are
-  // never part of a Selection while planned. The IDs are provisional until
-  // each is specified.
+  // Later rows. Most of them are implemented now; list-checks shows each row's
+  // status. A row that still has no implementation (tests.mutation,
+  // security.containers, app.lifecycle, api.fuzz, api.dast) is "planned": it is
+  // listed, and never part of a Selection. The IDs of those five are
+  // provisional until each is specified.
   ["tests.mutation", "Mutation testing", PerPackage, false, AreaNone],
   ["tests.flaky", "Repeated runs to detect flaky tests", PerPackage, false, AreaTests],
   ["runtime.unhandled-rejections", "A separate run with --unhandled-rejections=strict", PerPackage, false, AreaCodeCorrectness],

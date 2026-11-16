@@ -1,4 +1,4 @@
-// The one function that says what kind of JSON a file is (spec 25, ticket 03,
+// The one function that says what kind of JSON a file is (spec 25,
 // finding P14): is it JSON, may it hold comments, does it start with a byte
 // order mark. The cases are those of the four readers it replaced:
 // artifacts.structured (what the file's name allows), the targets of api.lint

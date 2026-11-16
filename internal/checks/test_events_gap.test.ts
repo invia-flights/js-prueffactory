@@ -1,4 +1,4 @@
-// What a gap in the event file does to the results (spec 15, ticket 18; T4):
+// What a gap in the event file does to the results (spec 15; T4):
 // a Limitation with the numbers, and no never_run result for a test whose
 // result may be in the part that was not read.
 import assert from "node:assert/strict";

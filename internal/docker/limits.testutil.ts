@@ -1,4 +1,4 @@
-// The swap limit and the log options of a create call (spec 21, ticket 23,
+// The swap limit and the log options of a create call (spec 21,
 // finding D12) are new next to the `--cpus` and `--memory` flags that the
 // recorded answers of the Go build hold. A test that compares a create call
 // with such an answer states the new flags itself and compares the rest.

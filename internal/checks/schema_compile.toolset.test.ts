@@ -70,7 +70,7 @@ test("the helper answers for a valid schema, a schema that does not compile and 
   );
 });
 
-// Spec 19, ticket 17 (P14): a schema file that starts with a byte order mark
+// Spec 19 (P14): a schema file that starts with a byte order mark
 // is a target and compiles; the helper also reads its own input when that
 // begins with a mark.
 test("a schema file with a byte order mark compiles, and the helper reads an input that begins with a mark", (t) => {

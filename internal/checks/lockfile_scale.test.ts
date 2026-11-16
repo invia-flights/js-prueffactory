@@ -1,5 +1,5 @@
 // The lockfile Checks on lockfiles of many entries (spec "Survive hostile
-// input", ticket 12): a lockfile of 16,000 entries that each get a warning
+// input"): a lockfile of 16,000 entries that each get a warning
 // must not hold security.integrity for minutes, and an interrupt or the end of
 // the Budget must stop each of the Checks. The bounds are generous multiples
 // of what the Checks take on a quiet machine, and far below what a Check that

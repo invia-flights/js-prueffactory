@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker, on the test project `templated-yaml` (spec
-// 19, ticket 27, finding P16): artifacts.structured is native, so the Run
+// 19, finding P16): artifacts.structured is native, so the Run
 // starts no tool container. A YAML file that fails at a template marker is a
 // warning without a Gate, a real syntax error stays a Gate, and only the
 // templates folder of a chart that repository.helm examines is skipped. The

@@ -10,7 +10,7 @@ import { globMatch } from "./glob.ts";
 // replaced answered (globMatch of the test file patterns in
 // discovery/testfiles.ts and matchSegments of the `workspaces` patterns in
 // lockfile/workspaces.ts), recorded from them on the same table of patterns
-// and paths just before they were deleted (spec 15, ticket 07). Each entry
+// and paths just before they were deleted (spec 15). Each entry
 // lists the indexes of the paths that the pattern matched. The file stays as
 // recorded.
 interface Recorded {

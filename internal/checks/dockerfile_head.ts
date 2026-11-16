@@ -1,4 +1,4 @@
-// The first instruction of a Dockerfile candidate (spec 19, ticket 23). A file
+// The first instruction of a Dockerfile candidate (spec 19). A file
 // with a Dockerfile name is a target of repository.dockerfile only when its
 // first instruction, after comments, parser directives and ARG lines, is
 // FROM: that is what Docker itself requires, and it keeps a template or a

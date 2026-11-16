@@ -1,7 +1,7 @@
 // modules.cycles on TypeScript files and on the dev-dependency rule: js/depcruise.js
 // executed on the host with the toolset's dependency-cruiser and TypeScript
 // at the pinned versions and the Check's own rule file (config/depcruise.json),
-// no Docker (spec checks-find-what-they-say, ticket 11, findings Q5 and Q3).
+// no Docker (spec checks-find-what-they-say, findings Q5 and Q3).
 // The answer goes through the reader the Run uses and the Check's
 // interpretation. Needs `npm run test:toolset`.
 import assert from "node:assert/strict";

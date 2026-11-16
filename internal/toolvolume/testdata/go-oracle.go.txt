@@ -1,6 +1,6 @@
 package toolvolume
 
-// Generator of testdata/go-oracle.json (TypeScript port, ticket 13). The Go
+// Generator of testdata/go-oracle.json (TypeScript port). The Go
 // code is frozen, so this file is kept as text: copy it to
 // internal/toolvolume/zz_oracle_test.go, run
 //

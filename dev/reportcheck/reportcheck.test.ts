@@ -59,7 +59,7 @@ test("a written Report is accepted", (t) => {
   assert.deepEqual(check(writeReport(t)), []);
 });
 
-// Spec 24, ticket 02 (schema 0.13.0): producer.vcs_dirty is a boolean.
+// Spec 24 (schema 0.13.0): producer.vcs_dirty is a boolean.
 describe("producer.vcs_dirty", () => {
   test("a Report of a dirty build is accepted", (t) => {
     const dir = writeReport(t);
@@ -663,7 +663,7 @@ const addedByTheFolderChecks: Record<string, string[]> = {
   ],
   // The populated Report lists an artifact whose file the oracle never held.
   // Its execution of tests.existing is selected, and the recorded Selection
-  // names only syntax.parse: a state spec 22, ticket 03 forbids.
+  // names only syntax.parse: a state spec 22 forbids.
   "populated contexts.limits.cpus = 1.0": populatedAdded,
   "populated summary.scope_completeness.ratio = 1.0": populatedAdded,
   "populated summary.standard_completeness.ratio = 1.0": populatedAdded,

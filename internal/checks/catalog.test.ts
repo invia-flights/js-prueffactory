@@ -12,7 +12,7 @@ import {
   PerPackage,
 } from "./catalog.ts";
 
-// The order in which milestone 1 shipped its 29 Checks.
+// The first 29 rows of the Catalog, in Catalog order.
 const milestone1 = [
   "package.manifest", "artifacts.structured", "syntax.parse", "security.secrets",
   "security.dependencies", "package.install", "tests.existing", "lint.existing",

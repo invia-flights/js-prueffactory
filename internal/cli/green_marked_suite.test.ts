@@ -1,6 +1,6 @@
 // Seam A with the stand-in docker: a Suite that carries a Service mark and in
 // which no test and no hook failed is `completed`, and a Suite with a failure
-// stays `partial` (spec honest-test-results, ticket 16, finding T6). The mark
+// stays `partial` (spec honest-test-results, finding T6). The mark
 // exists to excuse failures that the Run caused; with no failure there is
 // nothing to excuse, so the Pass rate is a real measurement. The Limitation
 // stays and says that nothing failed.

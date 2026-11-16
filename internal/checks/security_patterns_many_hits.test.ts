@@ -186,7 +186,7 @@ test("30,000 hits in one 269 KB file are read within 512 MB of heap in a few sec
   assert.equal(got.cut, n - 2000);
   assert.equal(got.firstLine, 1);
   assert.equal(got.lastLine, 2000);
-  // About a second is measured; the limit is the five seconds of the ticket.
+  // About a second is measured; the limit is five seconds.
   assert.ok(got.ms < 5000, `${String(got.ms)} ms`);
 });
 

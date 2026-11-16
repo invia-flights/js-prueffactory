@@ -1,6 +1,6 @@
 // The real program as a child process, for the ends of `list-checks` that no
 // in-process call of cli.main can show: a reader that closes the pipe
-// (`list-checks <path> | head -1`) and Ctrl-C (spec 16, ticket 02). The
+// (`list-checks <path> | head -1`) and Ctrl-C (spec 16). The
 // listing of the folder of test projects is a few hundred kilobytes, far more
 // than a pipe holds, so the reader is gone while the program still writes.
 import assert from "node:assert/strict";

@@ -16,7 +16,7 @@ import {
 } from "./types.ts";
 import type { Validator } from "./validate.ts";
 
-// Spec 22, ticket 03 (finding M5): the rules about the executions of a Report
+// Spec 22 (finding M5): the rules about the executions of a Report
 // that a bug in a Check or in the engine could break and no other rule
 // notices. The schema states the ones JSON Schema can (report.schema.json,
 // `$defs.execution`).

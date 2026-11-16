@@ -1,4 +1,4 @@
-// The one function that says what kind of JSON a file is (spec 25, ticket 03,
+// The one function that says what kind of JSON a file is (spec 25,
 // finding P14). Four readers used to decide it alone and disagreed about a
 // byte order mark and about comments. jsonKind answers three questions for a
 // path and its bytes:

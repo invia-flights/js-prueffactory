@@ -14,7 +14,7 @@ import {
   wholeRun,
 } from "./event_file.testutil.ts";
 
-// Seam A with the stand-in docker (spec 15, ticket 18; T4): how tests.existing
+// Seam A with the stand-in docker (spec 15; T4): how tests.existing
 // reads the event file of a Suite. node-test has no dependencies, so the
 // default scenario runs its Suite in a container that exits with 0, and the
 // event file is what the stand-in copies out of the events volume.

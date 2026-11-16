@@ -5,7 +5,7 @@ import { writeFiles } from "../testkit/fs.testutil.ts";
 import { tempDir } from "./cli.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker (spec 15, ticket 16; Q8, L16): no Check puts
+// Seam A with the stand-in docker (spec 15; Q8, L16): no Check puts
 // one argument per project file on a command line. modules.cycles,
 // types.strictness and lint.typed hand their file lists to the container as a
 // file, so the `docker create` line of every Check of a Run has the same

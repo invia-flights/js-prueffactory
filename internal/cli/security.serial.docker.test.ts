@@ -5,7 +5,7 @@
 // so only the first Run of the day downloads it; the tests only read it. The
 // Go tests run the default Selection; these select what the TypeScript build
 // runs (quality.suppressions, syntax.parse and the Benchmark's other parts
-// belong to later tickets of the port).
+// need Checks that these tests do not select).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -278,9 +278,9 @@ test("packages from other sources are counted as not covered and never break the
 
 test("local file: dependencies are left out of the scan and the comparison with the scanner's packages", async (t) => {
   // Spec 19, finding X2. Not run in the session that wrote it (no Docker):
-  // the ticket's first step, one Run on this project, is still open, and
-  // this test is that Run. It must end completed whatever osv-scanner does
-  // with the folder entry of a local package.
+  // the first Run on this project has not happened, and this test is that
+  // Run. It must end completed whatever osv-scanner does with the folder
+  // entry of a local package.
   const original = copyProject(t, "local-file-dependency");
   const r = await realRun(t, [
     "test",

@@ -681,7 +681,7 @@ test("the command log of a repeat run of a package with several suites names the
   );
 });
 
-// Spec 25, ticket 17 (finding T16): the Finding says why a test never ran by
+// Spec 25 (finding T16): the Finding says why a test never ran by
 // what the events show.
 
 test("a test that never ran through a failed hook is named as such, with the hook", async (t) => {

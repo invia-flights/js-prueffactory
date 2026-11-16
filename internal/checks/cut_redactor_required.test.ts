@@ -1,4 +1,4 @@
-// A new Check cannot cut text without the Run's Redactor (spec 21, ticket 08):
+// A new Check cannot cut text without the Run's Redactor (spec 21):
 // the helpers that shorten text of a tool or of the project live in
 // cut_redacted.ts and take the Redactor. This test reads the sources of the
 // Checks and the engine and fails for an exported function that shortens text

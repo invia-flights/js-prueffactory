@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 25, ticket 17, finding T16): the c8
+// Seam A with the stand-in docker (spec 25, finding T16): the c8
 // report step of tests.coverage fails, and the Report says why. The reason
 // keeps the exit code of c8 and the end of its output, as one redacted line,
 // and the raw output is kept as artifacts of the Check.

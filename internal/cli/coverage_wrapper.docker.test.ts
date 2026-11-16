@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { assertNothingLeft, copyProject, realRun } from "./realrun.testutil.ts";
 import { findingsOf, full, oneExecution } from "./suites.testutil.ts";
 
-// Seam A tests with a real Docker daemon (spec 17, ticket 09; finding T12):
+// Seam A tests with a real Docker daemon (spec 17; finding T12):
 // the process of a Suite does no work for coverage after the runner ends, so
 // `process-did-not-exit` is never caused by the tool, however much raw
 // coverage the Suite wrote. The fast tests of the command are in
@@ -22,7 +22,7 @@ const warnings = "runtime.warnings";
 // package, so the percentages are those of src/index.js alone. (c8 converts
 // the raw coverage of files below the package only, so this checks that large
 // raw data does not slow the process's end; the measurement of c8's own work
-// after the runner is in the ticket's comment.)
+// after the runner is not measured here.)
 const largeCoverageTest = `"use strict";
 const fs = require("node:fs");
 const os = require("node:os");

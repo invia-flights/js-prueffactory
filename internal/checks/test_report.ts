@@ -336,7 +336,7 @@ export function explainNeverRun(
 
 /**
  * neverRanWords says in words why a test has no result, for a message of a
- * Finding, by what the events show (spec 25, ticket 17, finding T16): a
+ * Finding, by what the events show (spec 25, finding T16): a
  * failed hook is named, and any other test that was listed and has no result
  * is said to have been listed and not run. `during` is put after the verb,
  * for a message that names the run ("with --flag").

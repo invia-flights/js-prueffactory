@@ -1,5 +1,5 @@
 // The scan of the project's files for targets, before the Checks are asked
-// whether they apply (spec 15, ticket 09). The applicability functions are
+// whether they apply (spec 15). The applicability functions are
 // synchronous, and a project of many files makes them work for seconds without
 // a turn of the event loop: an interrupt would wait for them. The scan asks the
 // target index the questions they will ask, file by file, so that the index

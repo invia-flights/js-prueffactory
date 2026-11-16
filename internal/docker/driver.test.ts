@@ -171,9 +171,9 @@ test("a failing call says in words what it did, with the exit code and the last 
 });
 
 // The arguments of a docker call can hold a secret: the value of an --env, the
-// name of an image. An error of the call says in words what it did (spec 25,
-// ticket 18) and names the exit code and never repeats the arguments (spec 21,
-// ticket 24; finding D9).
+// name of an image. An error of the call says in words what it did (spec 25)
+// and names the exit code and never repeats the arguments (spec 21; finding
+// D9).
 test("the error of a failed docker call holds the action in words and the exit code and none of the arguments", async (t) => {
   const secret = "sk_prod_driver_a41c7e90";
   const { d } = standInDriver(t, {

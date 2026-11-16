@@ -1,4 +1,4 @@
-// Seam A without Docker (spec 22, ticket 18; finding G8): the reason of a test
+// Seam A without Docker (spec 22; finding G8): the reason of a test
 // script that the tool refuses names the refused step and not the whole
 // script, it survives a backtick, a pipe and a line break in both formats of
 // list-checks, a script of 10,000 characters gives a reason of bounded length

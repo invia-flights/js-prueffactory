@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 25, ticket 08, finding Q14): every Check
+// Seam A with the stand-in docker (spec 25, finding Q14): every Check
 // that finds more Findings than the Report keeps cuts them the same way. It
 // keeps 2,000, ends `partial` with the reason code `findings_cut`, names the
 // number it kept and the number it left out in the Limitation `findings_cut`,

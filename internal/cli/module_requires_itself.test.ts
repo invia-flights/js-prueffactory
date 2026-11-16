@@ -1,8 +1,8 @@
-// Seam A with the stand-in docker (spec gates-only-for-real-defects, ticket
-// 15, finding Q2): a module that requires itself is one `circular-import`
-// Finding, and it does not end modules.cycles. The Go build threw for a cycle
-// of one member: the Check ended tool_error with internal_error, every other
-// Finding of the package was lost and the Run exited 2.
+// Seam A with the stand-in docker (spec gates-only-for-real-defects, finding
+// Q2): a module that requires itself is one `circular-import` Finding, and it
+// does not end modules.cycles. The Go build threw for a cycle of one member:
+// the Check ended tool_error with internal_error, every other Finding of the
+// package was lost and the Run exited 2.
 //
 // The stand-in answers the cruise container with what the pinned
 // dependency-cruiser printed through js/depcruise.js on the test project

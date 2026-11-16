@@ -1,8 +1,8 @@
 // Seam A with a real Docker daemon: syntax.parse on the file kinds a project
-// has (spec 23, L15; ticket 18). The project syntax-file-kinds holds a syntax
-// error in a .mjs file, in a .cjs file, in a file with a shebang line and in a
-// .js file of a sub-package with "type": "module", each next to a valid file.
-// The same Findings come from the helper run under the host's Node in
+// has (spec 23, L15). The project syntax-file-kinds holds a syntax error in a
+// .mjs file, in a .cjs file, in a file with a shebang line and in a .js file of
+// a sub-package with "type": "module", each next to a valid file. The same
+// Findings come from the helper run under the host's Node in
 // internal/checks/syntax_parse_helper.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";

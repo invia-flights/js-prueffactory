@@ -1,6 +1,6 @@
 // A tool whose output cannot be read is a tool problem (spec "Trustworthy
-// gates", ticket 05): the adapters of ticket 04 covered the description,
-// pipeline and deployment Checks; this file feeds unreadable output (a changed
+// gates"): the adapters of the description, pipeline and deployment Checks are
+// covered elsewhere; this file feeds unreadable output (a changed
 // JSON shape, truncated output, plain text) to the adapters of the other
 // Checks. Each case ends tool_error (or partial when other calls could be
 // read) with the reason code tool_output_unreadable, makes no Finding, and

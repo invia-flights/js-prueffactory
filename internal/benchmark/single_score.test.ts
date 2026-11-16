@@ -159,7 +159,7 @@ describe("the single score and Code correctness", () => {
   });
 });
 
-// Spec 20, ticket 11 (finding M2): a Check that cut its Findings says so in a
+// Spec 20 (finding M2): a Check that cut its Findings says so in a
 // Limitation and in report_completeness; the Benchmark section is the same
 // as without the Limitation, because no part reads it.
 test("the Limitation findings_cut leaves the Benchmark section as it was", () => {

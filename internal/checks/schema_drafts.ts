@@ -35,7 +35,7 @@ export function draftOf(uri: string): string {
 
 /**
  * SchemaNotExamined is why a file that looks like a JSON Schema is not
- * compiled (spec 19, ticket 19): it is named like a schema and has no
+ * compiled (spec 19): it is named like a schema and has no
  * `$schema` (no_schema_keyword), its `$schema` names a draft of json-schema.org
  * that the helper does not compile, such as draft-03 or the alias
  * `http://json-schema.org/schema#` (draft_not_supported), or it is over

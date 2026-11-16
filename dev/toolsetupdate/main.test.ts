@@ -175,7 +175,7 @@ export const schemas = [{ raw: "${plain}", sha256: "${oldSum}" }];
 
 // The Go oracle ran the Go command with recorded registry answers; the
 // TypeScript command must say and exit the same, for the flags. (The two
-// entries for a mistyped folder are dropped: spec 24, ticket 03, finding D8.)
+// entries for a mistyped folder are dropped: spec 24, finding D8.)
 describe("the command answers what the Go command answered", () => {
   for (const c of oracle.runs) {
     test(c.name, async (t) => {
@@ -192,7 +192,7 @@ describe("the command answers what the Go command answered", () => {
   }
 });
 
-// Spec 24, ticket 03, finding D8: the command writes all of its files or none.
+// Spec 24, finding D8: the command writes all of its files or none.
 describe("a failing write leaves the table as it was", () => {
   // Three table files that all change under allNew.
   function threeFiles(t: TestContext): string {
@@ -282,7 +282,7 @@ describe("a failing write leaves the table as it was", () => {
   });
 });
 
-// Spec 24, ticket 03, finding D8: the Go build said "the table is up to date"
+// Spec 24, finding D8: the Go build said "the table is up to date"
 // with exit code 0 for a folder that does not exist or holds no table. The
 // two entries of go-oracle.json that recorded that answer are dropped.
 describe("a folder without a toolset is an error with exit code 2", () => {

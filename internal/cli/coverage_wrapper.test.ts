@@ -7,7 +7,7 @@ import type { ContainerAnswer } from "../testkit/docker.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker (spec 17, ticket 09; finding T12): the
+// Seam A with the stand-in docker (spec 17; finding T12): the
 // process of a Suite does no work for coverage after the runner ends. c8
 // merges and converts all raw coverage after its child ends, whatever
 // reporter it has, and the host's waiting time after the end marker counts
@@ -96,7 +96,7 @@ describe("coverage without a wrapper", { concurrency: 4 }, () => {
     },
   );
 
-  // Follow-up of ticket 04: a Suite whose container the Check's time limit
+  // A Suite whose container the Check's time limit
   // stopped has no container result, and its process did not end by itself, so
   // Node wrote no coverage. The report over the empty volume would list every
   // file with 0 hits.

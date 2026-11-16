@@ -20,7 +20,7 @@
 // in `unparsed`: what it imports may be missing from the graph.
 //
 // The names in `files` come from the project. dependency-cruiser reads its
-// arguments as globs, and the Go side only passes names that are not globs. The
+// arguments as globs, and the Check only passes names that are not globs. The
 // `./` prefix and `--` keep a name such as "-x.js" from ever reading as an
 // option. The names do not travel on a command line, whose length the system
 // limits: they are a file in a folder of ours, and file-list-tool.js (in the
@@ -37,8 +37,8 @@ const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "depcruise-"));
 const outFile = path.join(work, "report.json");
 
-// The start of an unreadable report that goes to the Go side, which redacts it
-// and keeps less.
+// The start of an unreadable report goes to the Check outside the container,
+// which redacts it and keeps less.
 const maxRawReport = 4 * 1024 * 1024;
 
 // Unresolved imports are reported once per specifier, and at most this many.
@@ -155,7 +155,7 @@ const edges = {};
 for (const m of report.modules || []) {
   for (const d of m.dependencies || []) {
     // An import of one of the package's own files, a lazy require inside a
-    // function included: the Go side follows these from the entry points.
+    // function included: the Check follows these from the entry points.
     if (
       !d.couldNotResolve &&
       (d.dependencyTypes || []).includes("local") &&

@@ -1,20 +1,18 @@
 // The Go build wrote the report schema 0.4.0, in which a Finding has no
-// in_documentation, advisory_severity and dependency_scope (spec 20, ticket
-// 04), the Docker facts of the Run have no parallel_checks
-// (spec 16, ticket 20), report_completeness has no trusted_text_repaired
-// (spec 21, ticket 10) and its redaction has neither unread_values (spec 21,
-// ticket 03) nor env_names_left_readable (spec 21, ticket 05), and the native
-// command of a test has no native_command_scope (spec 17, ticket 11): the Go
-// build ran one test with it, the summary has no planned_catalog_entries
-// (spec 20, ticket 12), and report_completeness still has missing_artifacts,
-// which no producer ever filled (spec 22, ticket 04, finding M3), and the
-// producer has no vcs_dirty (spec 24, ticket 02, schema 0.13.0). Its recorded
-// answers (oracle files that may not be
-// edited) hold Reports of that shape. The oracle tests read them through
-// these helpers, so that everything else a recording says is still compared
-// as recorded: the Go Report is upgraded to the current schema before this
-// build reads it, or this build's Report is written back as Go wrote it
-// before it is compared.
+// in_documentation, advisory_severity and dependency_scope (spec 20), the
+// Docker facts of the Run have no parallel_checks (spec 16),
+// report_completeness has no trusted_text_repaired (spec 21) and its redaction
+// has neither unread_values (spec 21) nor env_names_left_readable (spec 21),
+// and the native command of a test has no native_command_scope (spec 17): the
+// Go build ran one test with it, the summary has no planned_catalog_entries
+// (spec 20), and report_completeness still has missing_artifacts, which no
+// producer ever filled (spec 22, finding M3), and the producer has no vcs_dirty
+// (spec 24, schema 0.13.0). Its recorded answers (oracle files that may not be
+// edited) hold Reports of that shape. The oracle tests read them through these
+// helpers, so that everything else a recording says is still compared as
+// recorded: the Go Report is upgraded to the current schema before this build
+// reads it, or this build's Report is written back as Go wrote it before it is
+// compared.
 import assert from "node:assert/strict";
 
 import { array, marshal, type ObjectShape } from "../gocompat/json.ts";
@@ -50,8 +48,8 @@ export const GoFindingShape: ObjectShape = {
  * goHash is the file_sha256 of a location as the Go build wrote it. Go wrote
  * "" where the path is not a regular file of the Snapshot; this build writes
  * null (spec 15, finding M1) and never "". The oracle files record the Go
- * answer, so the comparison states the new value itself: a null is "" on the
- * Go side, and an empty string from this build is a failure.
+ * answer, so the comparison states the new value itself: a null is "" in the
+ * Go answer, and an empty string from this build is a failure.
  */
 export function goHash(hash: string | null): string {
   assert.notEqual(hash, "", "a location has an empty file_sha256");
@@ -160,7 +158,7 @@ export function upgradeGoDocument(doc: unknown): unknown {
   ) {
     (completeness as Record<string, unknown>).trusted_text_repaired ??= 0;
     // The Go build wrote a list nobody filled; the schema 0.12.0 has no such
-    // field (spec 22, ticket 04).
+    // field (spec 22).
     delete (completeness as Record<string, unknown>).missing_artifacts;
     const redaction = (completeness as Record<string, unknown>).redaction;
     if (
@@ -300,7 +298,7 @@ export function upgradeGoText(text: string): UpgradedText {
   // Every insert is a place in the Go text and the text that goes there.
   const inserts: { at: number; add: string; remove?: number }[] = [];
   // The list missing_artifacts, which no producer filled, is gone from
-  // report_completeness (schema 0.12.0, spec 22, ticket 04).
+  // report_completeness (schema 0.12.0, spec 22).
   for (const m of text.matchAll(/^ *"missing_artifacts": \[\],\n/gm)) {
     inserts.push({ at: m.index, add: "", remove: m[0].length });
   }
@@ -372,7 +370,7 @@ export function upgradeGoText(text: string): UpgradedText {
     });
   }
   // vcs_revision is the last field of the producer: vcs_dirty follows it,
-  // after a comma (schema 0.13.0, spec 24, ticket 02).
+  // after a comma (schema 0.13.0, spec 24).
   for (const m of text.matchAll(/^( *)"vcs_revision": (?:null|"[^"\n]*")$/gm)) {
     inserts.push({
       at: m.index + m[0].length,

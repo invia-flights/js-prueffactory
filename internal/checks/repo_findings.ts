@@ -91,8 +91,7 @@ export function repoFinding(
 ): Finding {
   // A tool's message echoes the project's words (a job name, an identifier, a
   // value), so title and message show it on one line, with the known secrets
-  // replaced and control characters dropped, cut to its cap (spec 21, ticket
-  // 15). The tool's text as it printed it is the Evidence.
+  // replaced and control characters dropped, cut to its cap (spec 21). The tool's text as it printed it is the Evidence.
   const said = redactedErrorText(
     input.redactor,
     p.message,

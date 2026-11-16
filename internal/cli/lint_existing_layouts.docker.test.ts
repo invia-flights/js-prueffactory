@@ -1,10 +1,10 @@
 // Seam A with a real Docker daemon and the public npm registry, for
-// lint.existing on the layouts that projects have (spec 23, L15; ticket 17):
-// both linters in one package, an ESLint configuration in the parent folder of
-// the package, and the `eslintConfig` field of package.json. The real linter
-// decides each result. The layouts where the tool's own mapping decides, a
-// linter that is not installed and an ESLint that fails, are tested without
-// Docker in lint_existing_layouts.test.ts.
+// lint.existing on the layouts that projects have (spec 23, L15): both linters
+// in one package, an ESLint configuration in the parent folder of the package,
+// and the `eslintConfig` field of package.json. The real linter decides each
+// result. The layouts where the tool's own mapping decides, a linter that is
+// not installed and an ESLint that fails, are tested without Docker in
+// lint_existing_layouts.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

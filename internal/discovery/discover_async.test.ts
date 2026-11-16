@@ -1,5 +1,5 @@
 // discoverAsync is discover that gives the event loop a turn and ends when the
-// Run's signal ends (spec 15, ticket 09). It must give the same Project. How
+// Run's signal ends (spec 15). It must give the same Project. How
 // fast it reacts to an interrupt is tested at Seam A, in
 // internal/cli/interruptible_discovery.test.ts.
 import assert from "node:assert/strict";

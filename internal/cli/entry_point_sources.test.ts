@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec checks-find-what-they-say, ticket 13,
+// Seam A with the stand-in docker (spec checks-find-what-they-say,
 // finding Q7): modules.cycles takes the production entry points also from the
 // `command` and `entrypoint` of a compose service that builds the package's
 // folder, from the lines of a `Procfile`, from the apps of a JSON or YAML pm2

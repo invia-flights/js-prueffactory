@@ -1,4 +1,4 @@
-// Every reader of a package.json sees the same file (spec 25, ticket 02,
+// Every reader of a package.json sees the same file (spec 25,
 // finding G6). One table of files, one row per file, and a probe for each
 // place that looks into a manifest: Discovery (the test script and the Node
 // version), the lockfile load, lint.existing, the module type ESLint is

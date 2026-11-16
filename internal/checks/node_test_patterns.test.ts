@@ -1,4 +1,4 @@
-// Helper seam of the re-run command of a node:test test (spec 17, ticket 11,
+// Helper seam of the re-run command of a node:test test (spec 17,
 // finding T8): which `--test-name-pattern` runs which tests, with the Node
 // that runs these tests (24 and 26 in CI). The Docker test of the same name
 // records it for the oldest Node major.

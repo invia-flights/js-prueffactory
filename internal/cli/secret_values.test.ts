@@ -1,4 +1,4 @@
-// Which values of a gitleaks match reach redaction (spec 21, ticket 03, findings
+// Which values of a gitleaks match reach redaction (spec 21, findings
 // X8 and X9): Seam A with the stand-in docker, which answers the secret scan
 // with a report the test prepared. Every secret here is made up.
 import assert from "node:assert/strict";

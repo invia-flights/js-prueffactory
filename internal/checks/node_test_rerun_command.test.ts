@@ -1,8 +1,8 @@
 // Helper seam of the re-run command of a failing node:test test (spec 17,
-// ticket 11, finding T8): the events of a real `node --test` run go through
-// the Report's builder of Findings, and the command it gives for the test is
-// run, on the Node that runs these tests. An exit code of 0 has to mean that
-// the test passes.
+// finding T8): the events of a real `node --test` run go through the Report's
+// builder of Findings, and the command it gives for the test is run, on the
+// Node that runs these tests. An exit code of 0 has to mean that the test
+// passes.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";

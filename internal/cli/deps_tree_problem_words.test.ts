@@ -1,5 +1,5 @@
 // deps.tree files a problem of the installed tree under npm's own word (spec
-// checks-find-what-they-say, ticket 09, finding X10): the text before the
+// checks-find-what-they-say, finding X10): the text before the
 // first colon of a problem line decides, never a package name. The two
 // documents of testdata/npm/11.17.0-ls-peer-* are answers of the real npm
 // 11.17.0 (`npm ls --all --json`) on a package that has a peer dependency

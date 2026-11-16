@@ -1,5 +1,5 @@
 // The cuts of project and tool text that redact first and cut second (spec
-// 21, ticket 07). A secret that a cut splits no longer matches the value the
+// 21). A secret that a cut splits no longer matches the value the
 // Redactor knows, so its readable half would stay in the Report. Every helper
 // here takes the Run's Redactor and removes the known values from the whole
 // text before it keeps a part of it. None can be called without one.
@@ -7,7 +7,7 @@
 // The cuts of raw text (the first n bytes, the last n bytes, "..." where a
 // text was cut) are private to this module: no Check and no part of the engine
 // can cut text of a tool or of the project without the Run's Redactor (spec
-// 21, ticket 08). cut_text.ts holds only the cut of a list of names.
+// 21). cut_text.ts holds only the cut of a list of names.
 import { cutUTF8, fields, trimSpace, utf8Length } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
 import type { Redactor } from "../redact/redact.ts";
@@ -206,7 +206,7 @@ function oneLineOfProjectText(redactor: Redactor, s: string): string {
  * text on one line, without control and format characters, at most n bytes of
  * its end with "..." where the start was cut. A tool's stderr echoes the
  * project's words and has line breaks, so a reason that quotes it holds this
- * and not the raw tail (spec 21, ticket 15).
+ * and not the raw tail (spec 21).
  */
 export function redactedOneLineTail(
   redactor: Redactor,

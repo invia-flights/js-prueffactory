@@ -1,5 +1,5 @@
 // Seam A without a Docker daemon: what lint.existing makes of a Biome that
-// crashed (spec 18, ticket 11, finding L5; stories 28, 45, 46). A diagnostic of
+// crashed (spec 18, finding L5; stories 28, 45, 46). A diagnostic of
 // Biome's internal error category says that the linter failed, not that the
 // project is wrong: it is no Finding and never a Gate. The Check ends partial
 // when Biome's other diagnostics were read and tool_error when nothing else

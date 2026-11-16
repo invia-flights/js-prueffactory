@@ -767,7 +767,7 @@ test("a test title in the message of a Finding is quoted and on one line", async
   assert.ok(!hasBreakOrEscape(f.title), f.title);
 });
 
-// Spec 25, ticket 17 (finding T16): the Finding says why a test never ran by
+// Spec 25 (finding T16): the Finding says why a test never ran by
 // what the events show.
 
 test("a test that never ran in the strict run names the failed hook in the message", async (t) => {

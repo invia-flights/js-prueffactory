@@ -1,7 +1,7 @@
 // Seam A without a Docker daemon: a package with Biome 1.x gets `unsupported`
 // with the reason code `biome_version_unsupported` before the Run (list-checks
 // reads the version from the lockfile) and in the Run, so that a reader that
-// no test covers never produces Findings for it (spec 22, ticket 19, L14).
+// no test covers never produces Findings for it (spec 22, L14).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

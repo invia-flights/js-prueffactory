@@ -3,7 +3,7 @@
 // A repeat run is a new container on the package's Context image with the
 // first run's runner, arguments, environment and overrides and our reporter,
 // and without the warning flags of runtime.warnings. Like the first run, it
-// has no c8 around the runner (ticket 09). When the first run is measured, it
+// has no c8 around the runner. When the first run is measured, it
 // has the same NODE_V8_COVERAGE switch, into a folder inside its container
 // (see addCoverage), and it mounts no coverage volume. A repeat run has its own network and fresh Services,
 // exactly like a first run, and it runs in the package's Working copy, one

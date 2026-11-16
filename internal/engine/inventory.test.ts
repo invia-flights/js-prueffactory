@@ -1,5 +1,5 @@
 // The Inventory step of a Run records the file hashes after the Checks and
-// before the Snapshot copy goes (spec 25, ticket 16). That no Selection takes
+// before the Snapshot copy goes (spec 25). That no Selection takes
 // the hashes out is shown by internal/cli/inventory_hashes.test.ts.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

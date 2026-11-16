@@ -61,7 +61,7 @@ const callActions = new Map([
 // a call names the action and the kind of resource, never the command, a flag
 // or an argument: an argument can hold a secret (the value of an --env, the
 // name of an image), and the daemon's own line follows the words and says why
-// (spec 25, ticket 18; spec 21, ticket 24).
+// (spec 25; spec 21).
 export function callWords(args: readonly string[]): string {
   const [first = "", second = ""] = args;
   const key =

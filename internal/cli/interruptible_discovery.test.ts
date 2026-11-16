@@ -1,5 +1,5 @@
 // Seam A: an interrupt during Discovery or during the target scan ends the tool
-// within a second (spec 15, ticket 09; findings G4 and P10). Discovery and the
+// within a second (spec 15; findings G4 and P10). Discovery and the
 // scan of the YAML and JSON files used to be synchronous, so Ctrl-C did nothing
 // until both were done.
 //
@@ -21,7 +21,7 @@ import {
 import { standInRun } from "./standin_run.testutil.ts";
 import { noDocker } from "../testkit/no_docker.testutil.ts";
 
-// The ticket asks for a second; the tests ask for half of it on trees small
+// The requirement is a second; the tests ask for half of it on trees small
 // enough to build in seconds. What is left to do after it is the
 // work of one file, a few milliseconds; the work that Discovery and the scan
 // did without a turn of the event loop took a second and more.
@@ -29,7 +29,7 @@ const stopWithinMs = 500;
 // The bound of the Run on 600 YAML files, which a busy machine stretches.
 const runStopWithinMs = 3000;
 // The longest time the event loop may be kept from turning while Discovery
-// works: the ticket asks for 250 ms, and the machine of a test run is busy.
+// works: the requirement is 250 ms, and the machine of a test run is busy.
 const turnWithinMs = 500;
 const testTimeout = 300_000;
 

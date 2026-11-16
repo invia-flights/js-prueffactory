@@ -1,4 +1,4 @@
-// Spec 25, ticket 18 (findings D15 and E15): the Snapshot copy of the project,
+// Spec 25 (findings D15 and E15): the Snapshot copy of the project,
 // its .env included, is on the host until the Run's cleanup removes it. When
 // the removal fails, stderr names the folder that was left, once; the exit
 // code and the Report are those of a Run that cleaned up.

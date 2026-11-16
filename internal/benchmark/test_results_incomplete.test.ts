@@ -6,7 +6,7 @@ import { scoredProject } from "../resultset/resultsettest/scored.testutil.ts";
 import { PartUnknown, StatusPartial } from "../resultset/types.ts";
 import { part, score, wantNull } from "./benchmark.testutil.ts";
 
-// Seam B (spec 17, ticket 01): a Suite whose process failed while the events
+// Seam B (spec 17): a Suite whose process failed while the events
 // hold no failure is `partial` with test_results_incomplete. The Benchmark
 // has no Pass rate for it, and the Gate that comes with it maps the Run to
 // the exit code 1.

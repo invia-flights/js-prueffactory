@@ -1,10 +1,10 @@
 // Seam A without a Docker daemon: artifacts.structured and repository.gitlab-ci
 // on the testdata projects broken-structured-files, ci-files and
-// repository-files (spec 23, P18; ticket 18). Both Checks are native: they
-// read the Snapshot on the host and start no container, so the stand-in
-// docker answers only the Run around them. These tests moved here from the
-// Docker tests (structured.docker.test.ts, gitlab_ci.docker.test.ts), which
-// keep one case per Check.
+// repository-files (spec 23, P18). Both Checks are native: they read the
+// Snapshot on the host and start no container, so the stand-in docker answers
+// only the Run around them. These tests moved here from the Docker tests
+// (structured.docker.test.ts, gitlab_ci.docker.test.ts), which keep one case
+// per Check.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -223,7 +223,7 @@ test("without an unresolved include a needs typo is an error without a Gate", as
   assert.deepEqual(limitationsOf(s, gitlabCI), []);
 });
 
-// Spec 19, ticket 26 (finding P16): the three rules of references that GitLab
+// Spec 19 (finding P16): the three rules of references that GitLab
 // rejects, on ci-files. The remote include of the project is not resolved, so a
 // !reference to a job the Check did not read gives no Finding until the
 // include is gone.

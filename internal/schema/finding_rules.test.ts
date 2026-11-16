@@ -6,7 +6,7 @@ import { populated } from "../resultset/resultsettest/populated.testutil.ts";
 import { ReportShape } from "../resultset/types.ts";
 import { validate } from "./schema.ts";
 
-// Spec 22, ticket 04 (finding M5): what the schema says about the paths and
+// Spec 22 (finding M5): what the schema says about the paths and
 // Evidence of a Finding, and that missing_artifacts is gone. The validator
 // states the same rules (internal/resultset/validate_findings_rules.test.ts).
 
