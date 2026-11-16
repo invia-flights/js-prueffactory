@@ -40,12 +40,9 @@ import {
   yamlAsJSON,
   type YAMLCut,
 } from "./schema_drift_yaml.ts";
+import { jsonKind } from "./json_kind.ts";
 import type { Turns } from "./turns.ts";
-import {
-  readStructuredBytes,
-  strictJSON,
-  structuredText,
-} from "./structured_file.ts";
+import { readStructuredBytes, structuredText } from "./structured_file.ts";
 import { structuredKindOf } from "./structured_parse.ts";
 import {
   type ReasonCode,
@@ -461,11 +458,11 @@ async function parseValue(
     if (got === undefined || "cut" in got) {
       return got;
     }
-    return parseJSONValue(got.json);
+    return parseJSONValue(rel, got.json);
   }
   // Only a file that is named like JSON is compared as values; JSON text
   // under another name is text.
-  return kind === "json" ? parseJSONValue(data) : undefined;
+  return kind === "json" ? parseJSONValue(rel, data) : undefined;
 }
 
 /**
@@ -498,13 +495,17 @@ type JSONValue =
  * value. It returns undefined for anything else. The parse uses its own
  * stack, so deep nesting cannot overflow the call stack.
  */
-function parseJSONValue(data: Uint8Array): { value: JSONValue } | undefined {
-  // The one reader of structured files decides what is JSON (structured_file.ts).
-  const body = strictJSON(data);
-  if (body === undefined) {
+function parseJSONValue(
+  rel: string,
+  data: Uint8Array,
+): { value: JSONValue } | undefined {
+  // The one function that says what is JSON decides (json_kind.ts): only
+  // strict JSON is compared as values, comments make it text.
+  const kind = jsonKind(rel, data);
+  if (kind.kind !== "json") {
     return undefined;
   }
-  data = body;
+  data = kind.body;
   // data is one valid JSON value: what follows only needs to find its parts.
   type Frame =
     | { kind: "array"; items: JSONValue[] }

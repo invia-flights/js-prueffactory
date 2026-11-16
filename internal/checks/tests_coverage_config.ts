@@ -8,18 +8,16 @@
 // count against the project's process (spec 17, ticket 09; finding T12). Node
 // writes the raw coverage itself, when NODE_V8_COVERAGE names a directory.
 import {
-  BuildOutput,
   folderNames,
   type Package,
   type Project,
-  TestCode,
-  TestData,
 } from "../discovery/discovery.ts";
 import { array, bool, marshal, object, string } from "../gocompat/json.ts";
 import { clean } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { ToolBin } from "../toolvolume/toolvolume.ts";
-import { workPath } from "./package_install.ts";
+import { workPath } from "./install_support.ts";
+import { examinesFileClass, skippedFileClasses } from "./file_class_table.ts";
 
 export const c8ConfigPath = "/jspf/c8.json";
 export const c8Bin = ToolBin + "/c8/bin/c8.js";
@@ -89,14 +87,11 @@ function c8Config(proj: Project, pkg: Package): Buffer {
     }
   };
   for (const f of pkg.files) {
-    switch (f.class) {
-      case TestCode:
-      case TestData:
-      case BuildOutput:
-        add(globLiteral(f.packageRel));
+    if (!examinesFileClass("tests.coverage", f.class)) {
+      add(globLiteral(f.packageRel));
     }
   }
-  for (const cls of [TestCode, TestData, BuildOutput]) {
+  for (const cls of skippedFileClasses["tests.coverage"]) {
     for (const name of folderNames(cls)) {
       add("**/" + name + "/**");
     }

@@ -11,7 +11,7 @@ import { lockedBiomeUnsupported } from "./biome_version.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { lintExistingID } from "./lint_existing_parse.ts";
 import { runLintExisting } from "./lint_existing_run.ts";
-import { nodeImages, packageInstallID } from "./package_install.ts";
+import { nodeImages, packageInstallID } from "./install_support.ts";
 import { regularSize } from "./readcap.ts";
 
 export { lintExistingID };

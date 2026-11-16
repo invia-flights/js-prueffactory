@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 
 import type { FileClass, Project } from "../discovery/discovery.ts";
-import { BuildOutput, TestData } from "../discovery/discovery.ts";
+import { TestData } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { ext } from "../gocompat/path.ts";
@@ -48,6 +48,7 @@ import { inNodeModules } from "./repo_targets.ts";
 import { draftOf, type SchemaNotExamined } from "./schema_drafts.ts";
 import { schemaReferences, type ReferenceSet } from "./schema_references.ts";
 import { shownPath, shownURL, shownWord } from "./shown_text.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 import { targetIndex } from "./target_index.ts";
 import {
   requireShape,
@@ -144,7 +145,7 @@ export function schemaTargets(
     const e = ext(f.path);
     if (
       (e !== ".json" && e !== ".yaml" && e !== ".yml") ||
-      f.class === BuildOutput ||
+      !examinesFileClass("schema.compile", f.class) ||
       inNodeModules(f.path)
     ) {
       continue;

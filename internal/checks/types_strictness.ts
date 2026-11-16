@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 
 import type { ContainerResult, File } from "../docker/driver.ts";
-import { TestCode } from "../discovery/discovery.ts";
 import { clean, join } from "../gocompat/path.ts";
 import { toLower } from "../gocompat/strings.ts";
 import {
@@ -26,7 +25,7 @@ import { redactedTail } from "./cut_redacted.ts";
 import { fileListFiles } from "./file_list_tool.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { workMount, workPath } from "./package_install.ts";
+import { workMount, workPath } from "./install_support.ts";
 import { repoFinding } from "./repo_findings.ts";
 import {
   parseTSC,
@@ -148,7 +147,7 @@ register(typesStrictnessID, typesStrictness);
  * for Source code.
  */
 export function typesTestTargets(input: Input): string[] {
-  return targetsOfClass(input, TestCode);
+  return targetsOfClass(input, typesStrictnessID, "test_code");
 }
 
 /** TypeCoverage is what type-coverage prints with --json-output. */

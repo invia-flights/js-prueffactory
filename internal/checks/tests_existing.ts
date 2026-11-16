@@ -45,7 +45,7 @@ import {
 } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { packageInstallID, workMount, workPath } from "./package_install.ts";
+import { packageInstallID, workMount, workPath } from "./install_support.ts";
 import { afterEndLimit } from "./read_after_end.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { invalidServices, unresolvedServices } from "./services.ts";

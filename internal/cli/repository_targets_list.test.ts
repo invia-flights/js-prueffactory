@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 
 import type { CheckId } from "../checks/catalog.ts";
-import { examinesBuildOutput } from "../checks/file_class_table.ts";
+import { examinesFileClass } from "../checks/file_class_table.ts";
 import {
   applicabilityAt,
   listChecksJSON,
@@ -229,7 +229,7 @@ describe("Build output", () => {
       if (
         c.status === "implemented" &&
         project?.applicability === "applicable" &&
-        !examinesBuildOutput[c.id as CheckId]
+        !examinesFileClass(c.id as CheckId, "build_output")
       ) {
         applying.push(c.id);
       }

@@ -19,7 +19,7 @@ import { imageRef } from "../toolset/toolset.ts";
 import { Implemented, lookup, PerPackage } from "./catalog.ts";
 import { impl, writeTree } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
-import { producedLockfileKey } from "./package_install.ts";
+import { producedLockfileKey } from "./install_support.ts";
 import { Shared } from "./shared.ts";
 import {
   dependencyFinding,

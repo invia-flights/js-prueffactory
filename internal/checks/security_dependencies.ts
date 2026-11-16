@@ -60,7 +60,7 @@ import {
   lockedOrInstalledUnsupported,
 } from "./lockfile_support.ts";
 import { scopeRegistries } from "./public_registry.ts";
-import { packageInstallID, producedLockfileKey } from "./package_install.ts";
+import { packageInstallID, producedLockfileKey } from "./install_support.ts";
 import {
   type Advisory,
   firstID,

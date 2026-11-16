@@ -103,9 +103,11 @@ function foreignReads(rel: string, text: string): string[] {
 test("no module reads a package.json without readManifest", () => {
   const found: string[] = [];
   let seen = 0;
-  for (const folder of readdirSync(join(repository, "internal"))) {
-    if (folder === "toolset") continue;
-    const dir = join(repository, "internal", folder);
+  for (const entry of readdirSync(join(repository, "internal"), {
+    withFileTypes: true,
+  })) {
+    if (!entry.isDirectory() || entry.name === "toolset") continue;
+    const dir = join(repository, "internal", entry.name);
     if (!readdirSync(dir, { withFileTypes: true }).length) continue;
     for (const file of sources(dir)) {
       seen++;

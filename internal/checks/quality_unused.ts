@@ -5,12 +5,6 @@
 // files, exports and dependencies are notes, because dynamic loading and a
 // public API can use code that Knip cannot see. It never fires a Gate.
 import type { Context, FileClass } from "../discovery/discovery.ts";
-import {
-  BuildOutput,
-  Source,
-  TestCode,
-  TestData,
-} from "../discovery/discovery.ts";
 import type { ContainerResult, ContainerSpec, File } from "../docker/driver.ts";
 import { clean, ext, isAbs, join } from "../gocompat/path.ts";
 import { compareBytes, toLower } from "../gocompat/strings.ts";
@@ -43,7 +37,7 @@ import { cutList } from "./cut_text.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { shownIdentifier, shownPath, shownSpecifier } from "./shown_text.ts";
-import { packageInstallID, workMount, workPath } from "./package_install.ts";
+import { packageInstallID, workMount, workPath } from "./install_support.ts";
 import {
   knipErrorText,
   type KnipErrorText,
@@ -74,6 +68,7 @@ import {
   ruleUnusedDevDependency,
   ruleUnusedOptionalPeerDependency,
 } from "./names.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 
 export const unusedID = "quality.unused";
 
@@ -122,8 +117,7 @@ export function isScannableSource(rel: string): boolean {
 export function hasCodeToExamine(c: Context): boolean {
   return (c.package?.files ?? []).some(
     (f) =>
-      (f.class === Source || f.class === TestCode) &&
-      isScannableSource(f.packageRel),
+      examinesFileClass(unusedID, f.class) && isScannableSource(f.packageRel),
   );
 }
 
@@ -571,7 +565,7 @@ export function interpretKnip(
   let found: Finding[] = [];
   const add = (file: string, k: KnipKind, items: readonly KnipItem[]): void => {
     const cl = classOf.get(file);
-    if (cl === BuildOutput || cl === TestData) {
+    if (cl !== undefined && !examinesFileClass(unusedID, cl)) {
       return;
     }
     for (const it of items) {
