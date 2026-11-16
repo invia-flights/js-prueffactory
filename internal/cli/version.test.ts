@@ -9,9 +9,9 @@ import { describe, test } from "node:test";
 
 import { producer } from "../engine/assemble.ts";
 import { runMain } from "./cli.testutil.ts";
-import { noDockerEnv } from "./listchecks.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
 import { versionLine } from "./version.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const sha = "0123456789abcdef0123456789abcdef01234567";
@@ -20,7 +20,7 @@ describe("version and --version", () => {
   for (const args of [["version"], ["--version"]]) {
     test(`js-prueffactory ${args.join(" ")} prints one line and exits with 0, with no Docker`, async (t) => {
       // The environment has no docker on its PATH: a Docker call would fail.
-      const got = await runMain(args, { env: noDockerEnv(t) });
+      const got = await runMain(args, { env: noDocker(t) });
       assert.equal(got.exitCode, 0);
       assert.equal(got.stderr.toString(), "");
       const manifest = JSON.parse(

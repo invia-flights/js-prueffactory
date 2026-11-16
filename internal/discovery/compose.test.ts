@@ -6,7 +6,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
-import { project, tempDir, writeFiles } from "./discovery.testutil.ts";
+import { project, tempFolder, writeFiles } from "./discovery.testutil.ts";
 import { discover } from "./discovery.ts";
 import type { ComposeService, Project } from "./discovery.ts";
 
@@ -672,7 +672,7 @@ test("a compose file that cannot be read is noted without the path of the host",
     t.skip("a user that may read every file");
     return;
   }
-  const root = tempDir();
+  const root = tempFolder();
   writeFiles(root, { "compose.yml": "services:\n  a:\n    image: redis:7\n" });
   chmodSync(join(root, "compose.yml"), 0o000);
   const p = discover(root);

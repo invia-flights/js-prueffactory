@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { tempDir } from "./discovery.testutil.ts";
+import { tempFolder } from "./discovery.testutil.ts";
 import { goClass } from "./goclasses.testutil.ts";
 import {
   discover,
@@ -251,7 +251,7 @@ for (const c of oracle.projects) {
   test(`discovery agrees with Go: ${c.name}`, () => {
     let root: string;
     if (c.files) {
-      root = tempDir();
+      root = tempFolder();
       for (const [rel, content] of Object.entries(c.files)) {
         const p = path.join(root, rel);
         mkdirSync(path.dirname(p), { recursive: true });

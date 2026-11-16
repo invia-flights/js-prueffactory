@@ -5,9 +5,10 @@ import { test, type TestContext } from "node:test";
 
 import { check } from "../../dev/reportcheck/main.ts";
 import { main } from "./cli.ts";
-import { noDocker, tempDir } from "./cli.testutil.ts";
+import { tempDir } from "./cli.testutil.ts";
 import { copyProject, LineHook } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // Spec 20 (score-cannot-be-moved), findings M8 and C13: a Run that examined
 // nothing does not read like a pass. Seam A with the stand-in docker.

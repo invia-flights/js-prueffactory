@@ -10,9 +10,9 @@ import { call } from "./cli.testutil.ts";
 import {
   listChecksJSON,
   type ListJSON,
-  noDockerEnv,
   projectWith,
 } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const unreadable = "compose_file_unreadable";
 const notFollowed = "compose_keys_not_followed";
@@ -142,7 +142,7 @@ test("the keys are in the text of list-checks too", async (t) => {
       "services:\n  db:\n    image: postgres:16\n    profiles: [test]\n",
   });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.equal(r.code, 0, r.stderr);
   assert.ok(r.stdout.includes(notFollowed), r.stdout);

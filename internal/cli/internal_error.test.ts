@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { standInDocker } from "../testkit/docker.testutil.ts";
-import { call, noDocker, project, tempDir } from "./cli.testutil.ts";
+import { call, project, tempDir } from "./cli.testutil.ts";
 import { main } from "./cli.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInEnv } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // Seam A: what the front end prints for an error. A usage error is one line
 // under the tool's name. Every other error is an internal error: a block that

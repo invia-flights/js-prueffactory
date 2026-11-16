@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { tempDir, writeFiles } from "./discovery.testutil.ts";
+import { tempFolder, writeFiles } from "./discovery.testutil.ts";
 import { discover, discoverAsync } from "./discovery.ts";
 
 const projects = resolve(
@@ -32,7 +32,7 @@ test("discoverAsync gives the Project that discover gives, for every test projec
 });
 
 test("discoverAsync of a signal that has ended rejects with context canceled", async () => {
-  const root = tempDir();
+  const root = tempFolder();
   writeFiles(root, { "package.json": '{"name":"demo"}' });
   const ctl = new AbortController();
   ctl.abort();
@@ -47,7 +47,7 @@ test("discoverAsync fails for an unreadable folder with the text discover gives"
     t.skip("root reads every folder");
     return;
   }
-  const root = tempDir();
+  const root = tempFolder();
   mkdirSync(join(root, "locked"), { mode: 0o000 });
   try {
     await assert.rejects(discoverAsync(root, new AbortController().signal), {

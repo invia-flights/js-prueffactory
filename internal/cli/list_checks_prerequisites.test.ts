@@ -9,12 +9,12 @@ import { test } from "node:test";
 import { call } from "./cli.testutil.ts";
 import {
   listChecksJSON,
-  noDockerEnv,
   projectWith,
   testdataProject,
 } from "./listchecks.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const demo = {
   "package.json": '{"name":"demo"}\n',
@@ -44,7 +44,7 @@ test("list-checks --only quality.size names package.install in a line under the 
   const dir = testdataProject("clean-mocha");
 
   const r = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     dir,
     "--only",
@@ -73,7 +73,7 @@ test("list-checks without --only lists no prerequisite, because every Check is s
   const dir = projectWith(t, demo);
 
   const l = await listChecksJSON(t, dir, "--format", "json");
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.deepEqual(l.prerequisites, []);
   assert.ok(!r.stdout.includes("Prerequisites"), r.stdout);
@@ -91,7 +91,7 @@ test("a Selection whose Checks need no prerequisite prints no line and an empty 
     "json",
   );
   const r = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     dir,
     "--only",

@@ -1,8 +1,7 @@
-// Go: advisorydb_test.go, and the Go recording of EnsureAdvisoryDB with a
-// fake docker CLI (testdata/go-oracle-advisorydb.go.txt).
+// Go: advisorydb_test.go, and the Go recording of EnsureAdvisoryDB
+// (testdata/go-oracle-advisorydb.go.txt), replayed against the stand-in docker.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { Driver } from "../docker/driver.ts";
@@ -16,7 +15,10 @@ import {
   needsRefresh,
   parseDBDate,
 } from "./advisorydb.ts";
-import { tempDir } from "../testkit/fs.testutil.ts";
+import {
+  type ContainerAnswer,
+  standInDocker,
+} from "../testkit/docker.testutil.ts";
 
 interface OracleCase {
   name: string;
@@ -45,33 +47,36 @@ const oracle = JSON.parse(
 
 const never = new AbortController().signal;
 
-// The fake docker CLI of the Go recording, word for word.
-const oracleScript = `#!/bin/sh
-for a in "$@"; do printf '%s\\037' "$a"; done >> "$(dirname "$0")/calls"
-printf '\\036' >> "$(dirname "$0")/calls"
-case "$1 $2" in
-  "volume inspect") echo osv-db; exit 0 ;;
-esac
-case "$1" in
-  inspect)
-    case "$*" in
-      *advisorydb-probe*) if [ -z "$DATE" ]; then echo '{"ExitCode":1,"OOMKilled":false}'; exit 0; fi ;;
-      *advisorydb-clear*) if [ "$MODE" = clear ]; then echo '{"ExitCode":1,"OOMKilled":false}'; exit 0; fi ;;
-      *advisorydb-download*) if [ "$MODE" = download ]; then echo '{"ExitCode":2,"OOMKilled":false}'; exit 0; fi
-        if [ "$MODE" = vulns ]; then echo '{"ExitCode":1,"OOMKilled":false}'; exit 0; fi ;;
-      *advisorydb-swap*) if [ "$MODE" = swap ]; then echo '{"ExitCode":1,"OOMKilled":false}'; exit 0; fi ;;
-    esac
-    echo '{"ExitCode":0,"OOMKilled":false}' ;;
-  start)
-    case "$*" in
-      *advisorydb-probe*) printf '%s' "$DATE" ;;
-      *advisorydb-clear*) if [ "$MODE" = clear ]; then echo 'rm: cannot remove' >&2; fi ;;
-      *advisorydb-download*) if [ "$MODE" = download ]; then printf 'one\\ntwo\\nthree\\nfour: no route to host\\n' >&2; fi ;;
-      *advisorydb-swap*) if [ "$MODE" = swap ]; then echo 'mv: cannot stat' >&2; fi ;;
-    esac ;;
-esac
-exit 0
-`;
+// The Go recording ran ensureAdvisoryDB against a fake docker CLI whose
+// containers ended by the case's mode: the probe prints the date of the
+// database (or finds none), and one step of the refresh fails. The replay
+// states the same endings to the stand-in docker of the test kit.
+function containersOf(mode: string, date: string): ContainerAnswer[] {
+  const probe: ContainerAnswer =
+    date === ""
+      ? { match: { name: "advisorydb-probe" }, exit: 1 }
+      : { match: { name: "advisorydb-probe" }, exit: 0, stdout: date };
+  const failing: Record<string, ContainerAnswer> = {
+    clear: {
+      match: { name: "advisorydb-clear" },
+      exit: 1,
+      stderr: "rm: cannot remove\n",
+    },
+    download: {
+      match: { name: "advisorydb-download" },
+      exit: 2,
+      stderr: "one\ntwo\nthree\nfour: no route to host\n",
+    },
+    vulns: { match: { name: "advisorydb-download" }, exit: 1 },
+    swap: {
+      match: { name: "advisorydb-swap" },
+      exit: 1,
+      stderr: "mv: cannot stat\n",
+    },
+  };
+  const fails = failing[mode];
+  return fails === undefined ? [probe] : [fails, probe];
+}
 
 // The volume, the download date, the refresh flag and the warning appear in
 // the Report and in every later Run's decision. ensureAdvisoryDB calls the
@@ -80,13 +85,15 @@ exit 0
 // other's too.
 for (const want of oracle.cases) {
   test(`Go parity: ${want.name}`, async (t) => {
-    const dir = tempDir(t);
-    writeFileSync(join(dir, "docker"), oracleScript, { mode: 0o755 });
-    const d = new Driver(join(dir, "docker"), [
-      "PATH=/usr/bin:/bin",
-      "MODE=" + want.mode,
-      "DATE=" + want.date,
-    ]).withScope({ runID: "RUN", host: "h", pid: 1, deadline: new Date(0) });
+    const docker = standInDocker(t, {
+      containers: containersOf(want.mode, want.date),
+    });
+    const d = new Driver(docker.exe, undefined).withScope({
+      runID: "RUN",
+      host: "h",
+      pid: 1,
+      deadline: new Date(0),
+    });
     const logs: string[] = [];
     let error = "";
     let result = "";
@@ -96,11 +103,11 @@ for (const want of oracle.cases) {
         scanner: "osv@sha256:scanner",
         helper: "alpine@sha256:helper",
         now: () => new Date(want.now),
-        logf: (s) => logs.push(s.replaceAll(dir, "<cache>")),
+        logf: (s) => logs.push(s),
       });
       result = `${db.name} ${formatRFC3339(db.date, { fraction: true })} refreshed=${String(db.refreshed)} warning=${quote(db.warning)}`;
     } catch (err) {
-      error = (err as Error).message.replaceAll(dir, "<cache>");
+      error = (err as Error).message;
     }
     assert.equal(error, want.error);
     assert.equal(result, want.result);
@@ -117,15 +124,7 @@ for (const want of oracle.cases) {
     assert.deepEqual(logs.filter(waiting), [
       "waiting for the advisory database lock jspf-lock-advisorydb",
     ]);
-    let calls: string[][] = [];
-    try {
-      calls = readFileSync(join(dir, "calls"), "utf8")
-        .split("\x1e")
-        .filter((c) => c !== "")
-        .map((c) => c.split("\x1f").slice(0, -1));
-    } catch {
-      // no call at all
-    }
+    const calls = docker.calls();
     const lockCall = (c: string[]): boolean =>
       (c[0] === "create" && c[2] === advisoryLockName) ||
       (c[0] === "rm" && (c.at(-1) ?? "") === advisoryLockName);

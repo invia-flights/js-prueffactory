@@ -7,7 +7,8 @@ import { test, type TestContext } from "node:test";
 
 import { main } from "./cli.ts";
 import { project } from "./cli.testutil.ts";
-import { longListingProject, noDockerEnv } from "./listchecks.testutil.ts";
+import { longListingProject } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 type Answer = "ok" | "fail" | "hang";
 
@@ -61,7 +62,7 @@ function listChecks(
   stderr: Writable,
   signal: AbortSignal,
 ): Promise<number> {
-  const env = noDockerEnv(t);
+  const env = noDocker(t);
   return main(
     ["list-checks", dir],
     (name) => env[name] ?? "",

@@ -10,14 +10,12 @@ import { pathToFileURL } from "node:url";
 import { test, type TestContext } from "node:test";
 
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
-import {
-  longListingProject,
-  noDockerEnv,
-} from "../../internal/cli/listchecks.testutil.ts";
+import { longListingProject } from "../../internal/cli/listchecks.testutil.ts";
 import {
   startProgram,
   type Program,
 } from "../../internal/testkit/process.testutil.ts";
+import { noDocker } from "../../internal/testkit/no_docker.testutil.ts";
 
 // A program under load takes up to ten times as long as on an idle machine;
 // these bounds catch a program that waits for something, not a slow machine.
@@ -28,7 +26,7 @@ const projects = join(import.meta.dirname, "../../testdata/projects");
 function listChecks(t: TestContext, dir: string = projects): Program {
   return startProgram(t, {
     args: ["list-checks", dir],
-    env: noDockerEnv(t),
+    env: noDocker(t),
     timeoutMs: 240_000,
   });
 }
@@ -61,7 +59,7 @@ const throwingCheck = pathToFileURL(
 function warningProgram(t: TestContext, dir: string): Program {
   return startProgram(t, {
     args: ["list-checks", dir],
-    env: noDockerEnv(t),
+    env: noDocker(t),
     execArgv: ["--import", throwingCheck],
     timeoutMs: 240_000,
   });

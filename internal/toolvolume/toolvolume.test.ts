@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { type TestContext, test } from "node:test";
 
 import { Driver } from "../docker/driver.ts";
+import { appendAll } from "../gocompat/append.ts";
 import { withoutSwapAndLogLimits } from "../docker/limits.testutil.ts";
 import { limitsOf } from "../limits/limits.ts";
 import { Helm } from "../toolset/helm.ts";
@@ -22,14 +22,18 @@ import {
   LabelRunID,
 } from "../docker/driver.ts";
 import { ownProcessStart, processNamespace } from "../docker/procid.ts";
-import { standInDocker } from "../testkit/docker.testutil.ts";
+import {
+  type CallAnswer,
+  type ContainerAnswer,
+  standInDocker,
+  type StandInDocker,
+} from "../testkit/docker.testutil.ts";
 import {
   cleanOtherVersions,
   ensure,
   lockName,
   toolsetVolumeName,
 } from "./toolvolume.ts";
-import { tempDir } from "../testkit/fs.testutil.ts";
 import { formatRFC3339 } from "../gocompat/time.ts";
 
 interface OracleCase {
@@ -45,84 +49,118 @@ const oracle = JSON.parse(
 
 const never = new AbortController().signal;
 
-// The fake docker CLI of the Go recording (testdata/go-oracle.go.txt), word
-// for word: it records every call and answers just enough.
-const oracleScript = `#!/bin/sh
-for a in "$@"; do printf '%s\\037' "$a"; done >> "$(dirname "$0")/calls"
-printf '\\036' >> "$(dirname "$0")/calls"
-case "$1 $2" in
-  "volume inspect") case "$*" in *unlabelled*) echo "" ;; *) echo toolset ;; esac; exit 0 ;;
-  "volume ls") for v in $VOLUMES; do echo "$v"; done; exit 0 ;;
-  "volume rm") case "$3" in *busy*) echo 'Error response from daemon: remove x: volume is in use' >&2; exit 1 ;; esac; exit 0 ;;
-esac
-case "$1" in
-  inspect)
-    case "$*" in *toolset-probe*) if [ "$MODE" != reuse ]; then echo '{"ExitCode":1,"OOMKilled":false}'; exit 0; fi ;; esac
-    case "$*" in *toolset-install*) if [ "$MODE" = fail ]; then echo '{"ExitCode":1,"OOMKilled":false}'; exit 0; fi ;; esac
-    echo '{"ExitCode":0,"OOMKilled":false}' ;;
-  start) case "$*" in *toolset-install*) if [ "$MODE" = fail ]; then echo 'line one' >&2; echo 'line two' >&2; echo 'npm error code E401' >&2; echo 'npm error 401 Unauthorized' >&2; fi ;; esac ;;
-esac
-exit 0
-`;
+// The Go recording ran Ensure and CleanOtherVersions against a fake docker
+// CLI that recorded every call and answered just enough. The replay runs them
+// against the stand-in docker of the test kit with the same answers: a replay
+// states which toolset volumes exist and how the probe and the install
+// container end.
+interface Replay {
+  /** volumes are the toolset volumes of the daemon before the call. */
+  volumes: string[];
+  containers?: ContainerAnswer[];
+  calls?: CallAnswer[];
+}
+
+// The probe finds the volume filled only after an install filled it.
+const probeAfterInstall: ContainerAnswer = {
+  match: { name: "toolset-probe" },
+  filledOnly: true,
+  exit: 1,
+};
+// A volume that is in use cannot be removed, as Docker says it.
+const busyVolume: CallAnswer = {
+  match: "volume rm *busy*",
+  exit: 1,
+  stderr: "Error response from daemon: remove x: volume is in use\n",
+};
 
 interface Fake {
   d: Driver;
-  dir: string;
+  docker: StandInDocker;
   calls(): string[][];
 }
 
-function fake(t: TestContext, mode: string, volumes: string): Fake {
-  const dir = tempDir(t);
-  writeFileSync(join(dir, "docker"), oracleScript, { mode: 0o755 });
-  const d = new Driver(join(dir, "docker"), [
-    "PATH=/usr/bin:/bin",
-    "MODE=" + mode,
-    "VOLUMES=" + volumes,
-  ]).withScope({ runID: "RUN", host: "h", pid: 1, deadline: new Date(0) });
-  return {
-    d,
-    dir,
-    calls() {
-      let data: string;
-      try {
-        data = readFileSync(join(dir, "calls"), "utf8");
-      } catch {
-        return [];
-      }
-      return data
-        .split("\x1e")
-        .filter((c) => c !== "")
-        .map((c) => c.split("\x1f").slice(0, -1));
-    },
-  };
+const toolsetLabels = { "js-prueffactory.cache": "toolset" };
+
+function fake(t: TestContext, replay: Replay): Fake {
+  const docker = standInDocker(t, {
+    containers: replay.containers ?? [],
+    calls: replay.calls ?? [],
+  });
+  for (const v of replay.volumes) {
+    docker.plant("volume", v, toolsetLabels);
+  }
+  const d = new Driver(docker.exe, undefined).withScope({
+    runID: "RUN",
+    host: "h",
+    pid: 1,
+    deadline: new Date(0),
+  });
+  return { d, docker, calls: () => docker.calls() };
 }
 
-const others =
-  "jspf-toolset-VNOW jspf-toolset-vold jspf-toolset-vbusy someone-elses-volume";
+const others = [
+  "jspf-toolset-vold",
+  "jspf-toolset-vbusy",
+  "someone-elses-volume",
+];
 
 const replays: Record<
   string,
-  [
-    mode: string,
-    volumes: string,
-    f: (f: Fake, logf: (s: string) => void) => Promise<void>,
-  ]
+  [replay: Replay, f: (f: Fake, logf: (s: string) => void) => Promise<void>]
 > = {
-  "ensure installs": ["install", others, ensureCase("VNOW")],
-  "ensure reuses": ["reuse", others, ensureCase("VNOW")],
-  "ensure install fails": ["fail", "", ensureCase("VNOW")],
+  "ensure installs": [
+    {
+      volumes: others,
+      containers: [
+        probeAfterInstall,
+        { match: { name: "toolset-install" }, fills: true },
+      ],
+      calls: [busyVolume],
+    },
+    ensureCase("VNOW"),
+  ],
+  "ensure reuses": [
+    {
+      volumes: others,
+      containers: [{ match: { name: "toolset-probe" }, exit: 0 }],
+      calls: [busyVolume],
+    },
+    ensureCase("VNOW"),
+  ],
+  "ensure install fails": [
+    {
+      volumes: [],
+      containers: [
+        probeAfterInstall,
+        {
+          match: { name: "toolset-install" },
+          exit: 1,
+          stderr:
+            "line one\nline two\nnpm error code E401\nnpm error 401 Unauthorized\n",
+        },
+      ],
+    },
+    ensureCase("VNOW"),
+  ],
   "ensure gives up on a volume that never gets its labels": [
-    "reuse",
-    "",
+    {
+      volumes: [],
+      // A daemon that reports no label for the volume it just created.
+      calls: [{ match: "volume inspect *unlabelled*", stdout: "\n" }],
+    },
     ensureCase("unlabelled"),
   ],
   "clean other versions": [
-    "reuse",
-    others,
+    {
+      volumes: [...others, "jspf-toolset-VNOW"],
+      calls: [busyVolume],
+    },
     async (f, logf) => {
       await cleanOtherVersions(never, {
         docker: f.d,
         version: "VNOW",
+        image: "node@sha256:img",
         logf,
       });
     },
@@ -143,6 +181,30 @@ function ensureCase(
   };
 }
 
+// The removals of other versions follow the listing of `volume ls`. The
+// recorded fake listed its volumes in the order of its VOLUMES variable and
+// the stand-in lists them by name, so a run of `volume rm` calls is compared
+// in the order of the names; every other call is compared in its place.
+function sortedRemovals(calls: string[][]): string[][] {
+  const out: string[][] = [];
+  let run: string[][] = [];
+  const flush = (): void => {
+    run.sort((a, b) => (a[2] ?? "").localeCompare(b[2] ?? ""));
+    appendAll(out, run);
+    run = [];
+  };
+  for (const c of calls) {
+    if (c[0] === "volume" && c[1] === "rm") {
+      run.push(c);
+    } else {
+      flush();
+      out.push(c);
+    }
+  }
+  flush();
+  return out;
+}
+
 // Ensure and CleanOtherVersions call the docker CLI with the Go build's
 // arguments in the Go build's order, and log and fail with its words, so a
 // Run of either build fills, finds, holds and removes the same volumes.
@@ -150,17 +212,17 @@ for (const want of oracle.cases) {
   test(`Go parity: ${want.name}`, async (t) => {
     const replay = replays[want.name];
     assert.ok(replay, `no replay for ${want.name}`);
-    const [mode, volumes, run] = replay;
-    const f = fake(t, mode, volumes);
+    const [scenario, run] = replay;
+    const f = fake(t, scenario);
     const logs: string[] = [];
     const logf = (s: string): void => {
-      logs.push(s.replaceAll(f.dir, "<cache>"));
+      logs.push(s);
     };
     let error = "";
     try {
       await run(f, logf);
     } catch (err) {
-      error = (err as Error).message.replaceAll(f.dir, "<cache>");
+      error = (err as Error).message;
     }
     assert.equal(error, want.error);
     // The lock is a container of the daemon now (spec 16, ticket 17; finding
@@ -189,8 +251,10 @@ for (const want of oracle.cases) {
       (c[0] === "rm" && (c.at(-1) ?? "").startsWith("jspf-lock-toolset-"));
     const calls = f.calls();
     assert.deepEqual(
-      calls.filter((c) => !lockCall(c)).map(withoutSwapAndLogLimits),
-      want.calls ?? [],
+      sortedRemovals(calls.filter((c) => !lockCall(c))).map(
+        withoutSwapAndLogLimits,
+      ),
+      sortedRemovals(want.calls ?? []),
     );
     // Every lock that was taken was given up again, whatever the install did.
     const taken = calls.filter((c) => c[0] === "create" && lockCall(c));
@@ -234,64 +298,44 @@ test("Go parity: the toolset volume is named for the toolset version, as the Go 
   );
 });
 
-// fakeDocker answers `volume ls` with the given toolset volumes and records
-// every `volume rm` in the returned log. `volume rm` of a name that contains
-// "busy" fails the way Docker fails for a volume a container uses.
-function fakeDocker(
-  t: TestContext,
-  ...volumes: string[]
-): { d: Driver; removals: () => string[] } {
-  const dir = tempDir(t);
-  const log = join(dir, "calls");
-  writeFileSync(
-    join(dir, "docker"),
-    `#!/bin/sh
-case "$1 $2" in
-  "volume ls") printf '%s\\n' ${volumes.map((v) => `'${v}'`).join(" ")} ;;
-  "volume rm") echo "$*" >> ${log}
-    case "$3" in *busy*) echo 'Error response from daemon: remove x: volume is in use' >&2; exit 1 ;; esac ;;
-esac
-`,
-    { mode: 0o755 },
-  );
-  const d = new Driver(join(dir, "docker"), undefined).withScope({
+// Spec: the Run removes the toolset volumes of other toolset versions at its
+// start, not only when a Check that uses the toolset is about to run.
+test("other toolset versions are removed at start but never the current one", async (t) => {
+  const docker = standInDocker(t, { calls: [busyVolume] });
+  const d = new Driver(docker.exe, undefined).withScope({
     runID: "r",
     host: "h",
     pid: 1,
     deadline: new Date(Date.now() + 3_600_000),
   });
-  return {
-    d,
-    removals() {
-      try {
-        return readFileSync(log, "utf8").trim().split("\n");
-      } catch {
-        return [];
-      }
-    },
-  };
-}
-
-// Spec: the Run removes the toolset volumes of other toolset versions at its
-// start, not only when a Check that uses the toolset is about to run.
-test("other toolset versions are removed at start but never the current one", async (t) => {
-  const { d, removals } = fakeDocker(
-    t,
-    toolsetVolumeName("v-now"),
-    toolsetVolumeName("v-old"),
-    toolsetVolumeName("v-busy"),
-    "someone-elses-volume",
-  );
+  for (const v of ["v-now", "v-old", "v-busy"]) {
+    docker.plant("volume", toolsetVolumeName(v), toolsetLabels);
+  }
+  // Another tool's volume with the toolset label is no toolset volume.
+  docker.plant("volume", "someone-elses-volume", toolsetLabels);
 
   await cleanOtherVersions(never, {
     docker: d,
     version: "v-now",
+    image: "node@sha256:img",
   });
 
-  const got = removals().join("\n");
+  const got = docker
+    .lines()
+    .filter((l) => l.startsWith("volume rm "))
+    .join("\n");
   assert.ok(got.includes("volume rm " + toolsetVolumeName("v-old")), got);
   assert.ok(!got.includes(toolsetVolumeName("v-now")), got);
   assert.ok(!got.includes("someone-elses-volume"), got);
+  // The volume that is in use stays, as the old one goes.
+  assert.deepEqual(
+    docker.left().volumes.sort(),
+    [
+      "someone-elses-volume",
+      toolsetVolumeName("v-busy"),
+      toolsetVolumeName("v-now"),
+    ].sort(),
+  );
 });
 
 // Another Run may be filling the volume of another version right now, under

@@ -12,10 +12,10 @@ import { call } from "./cli.testutil.ts";
 import {
   applicabilityAt,
   listChecksJSON,
-  noDockerEnv,
   projectWith,
   type ListJSON,
 } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 /** listed runs list-checks on a package with the given scripts. */
 async function listed(
@@ -169,7 +169,7 @@ describe("list-checks shows the generator scripts of each package", () => {
   });
 
   test("in the text form", async (t) => {
-    const r = await call(noDockerEnv(t), "list-checks", projectWith(t, files));
+    const r = await call(noDocker(t), "list-checks", projectWith(t, files));
     assert.equal(r.code, 0, r.stderr);
     const at = r.stdout.indexOf("Generator scripts (schema.drift runs these):");
     assert.ok(at >= 0, r.stdout);
@@ -190,7 +190,7 @@ describe("list-checks shows the generator scripts of each package", () => {
 
   test("a project without any shows no section", async (t) => {
     const r = await call(
-      noDockerEnv(t),
+      noDocker(t),
       "list-checks",
       projectWith(t, { "package.json": '{"name":"demo"}' }),
     );
@@ -244,7 +244,7 @@ describe("hostile manifests", () => {
     });
     mkdirSync(join(dir, "tools"), { recursive: true });
     writeFileSync(join(dir, "tools", "g.js"), "");
-    const r = await call(noDockerEnv(t), "list-checks", dir);
+    const r = await call(noDocker(t), "list-checks", dir);
     assert.equal(r.code, 0, r.stderr);
     assert.ok(!r.stdout.includes("evil.example"), r.stdout);
   });

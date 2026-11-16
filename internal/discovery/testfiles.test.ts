@@ -3,7 +3,12 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { fileOf, project, tempDir, writeFiles } from "./discovery.testutil.ts";
+import {
+  fileOf,
+  project,
+  tempFolder,
+  writeFiles,
+} from "./discovery.testutil.ts";
 import {
   discover,
   Documentation,
@@ -208,7 +213,7 @@ test("the mocha key of package.json names the test files like a Mocha config fil
 // project, refuses one that leaves it and a file over 16 MiB.
 test("a Mocha config linked out of the project or over 16 MiB names no files, one linked inside is read", () => {
   const config = "spec:\n  - 'lib/**/*.js'\n";
-  const outside = tempDir();
+  const outside = tempFolder();
   writeFileSync(join(outside, "mocharc.yml"), config);
   const cases: [string, (root: string) => void, FileClass][] = [
     [
@@ -246,7 +251,7 @@ test("a Mocha config linked out of the project or over 16 MiB names no files, on
     ],
   ];
   for (const [name, setup, want] of cases) {
-    const root = tempDir();
+    const root = tempFolder();
     writeFiles(root, {
       "package.json": '{"scripts":{"test":"mocha"}}',
       "lib/a.js": "",
@@ -264,7 +269,7 @@ test("a .mocharc.yml with 100,000 keys is read in well under a second, and its s
   for (let i = 0; i < 100_000; i++) {
     config += `k${String(i)}: v${String(i % 10)}\n`;
   }
-  const root = tempDir();
+  const root = tempFolder();
   writeFiles(root, {
     "package.json": "{}",
     ".mocharc.yml": config,

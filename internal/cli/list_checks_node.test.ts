@@ -4,12 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  projectWith,
-  rowOf,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith, rowOf } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 test("list-checks shows the Node version, its source, the variant and the other declared versions", async (t) => {
   const dir = projectWith(t, {
@@ -44,7 +40,7 @@ test("list-checks shows the Node version, its source, the variant and the other 
   // An empty list, not null.
   assert.deepEqual(lib.node.not_checked_versions, []);
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   for (const want of ["Node", "22 alpine", "dockerfile", "24 (.nvmrc)"]) {
     assert.ok(r.stdout.includes(want), `markdown misses ${want}`);
   }
@@ -73,6 +69,6 @@ test("list-checks shows an unsupported Node version and what it blocks", async (
     assert.equal(a[0]?.status, "unsupported", id);
     assert.ok(a[0].reason.includes("Node 18"), id);
   }
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   assert.ok(r.stdout.includes("unsupported") && r.stdout.includes("Node 18"));
 });

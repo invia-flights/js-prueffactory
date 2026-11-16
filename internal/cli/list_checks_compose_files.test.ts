@@ -11,9 +11,9 @@ import { call } from "./cli.testutil.ts";
 import {
   listChecksJSON,
   type ListJSON,
-  noDockerEnv,
   projectWith,
 } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const composeFilesNotUsed = "compose_files_not_used";
 
@@ -58,7 +58,7 @@ test("the stale file is named in the text of list-checks too", async (t) => {
     "docker-compose.yml": "services:\n  db:\n    image: postgres:13\n",
   });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.equal(r.code, 0, r.stderr);
   const row = r.stdout.split("\n").find((x) => x.startsWith("| `db` |")) ?? "";
@@ -127,7 +127,7 @@ test("composer.yaml and compose-notes.yml are no compose files: no Service, no p
   });
 
   const l = await listChecksJSON(t, dir, "--format", "json");
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.deepEqual(
     l.services.map((s) => s.name),

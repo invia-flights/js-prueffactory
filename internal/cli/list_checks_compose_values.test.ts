@@ -5,12 +5,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  projectWith,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith } from "./listchecks.testutil.ts";
 import { nestedDefaults } from "../testkit/nesting.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const nestedBrackets = "[".repeat(4000) + "]".repeat(4000);
 
@@ -39,7 +36,7 @@ test("list-checks exits 0 for an environment value nested 4,000 levels", async (
 `,
   });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+  const r = await call(noDocker(t), "list-checks", dir, "--format", "json");
 
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stderr, "");
@@ -56,7 +53,7 @@ test("list-checks exits 0 for a map key nested 4,000 levels", async (t) => {
 `,
   });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+  const r = await call(noDocker(t), "list-checks", dir, "--format", "json");
 
   assert.equal(r.code, 0, r.stderr);
 });

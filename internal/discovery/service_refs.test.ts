@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { project, tempDir, writeFiles } from "./discovery.testutil.ts";
+import { project, tempFolder, writeFiles } from "./discovery.testutil.ts";
 import { discover, type Project, type ServiceRef } from "./discovery.ts";
 
 const composeWithMinio = `services:
@@ -167,7 +167,7 @@ test("name:<port> under any variable is a reference, a port that is no number is
 // export X="app" in sub/config/dev.env); the tool does not, so the oracle
 // entry is gone and the answer is stated here (spec 17, G2).
 test("references of the project the Go oracle recorded: only host evidence counts", () => {
-  const root = tempDir();
+  const root = tempFolder();
   writeFiles(root, {
     "package.json": "{}",
     "docker-compose.yml":

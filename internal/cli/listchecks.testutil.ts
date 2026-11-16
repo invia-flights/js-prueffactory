@@ -8,26 +8,14 @@ import { catalog, type Entry, Planned } from "../checks/catalog.ts";
 import type {
   ListedApplicability,
   ListedCheck,
-  ListedSuite,
   ListedTests,
   Listing,
 } from "../checks/listing.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 import { call, tempDir, useCatalogFor } from "./cli.testutil.ts";
 
 /** ListJSON is the parsed output of `list-checks --format json`. */
 export type ListJSON = Listing;
-
-/**
- * noDockerEnv is an environment in which a Docker lookup would fail, so a
- * command that succeeds in it never contacted Docker.
- */
-export function noDockerEnv(t: TestContext): Record<string, string> {
-  return {
-    PATH: tempDir(t),
-    TMPDIR: tempDir(t),
-    XDG_STATE_HOME: join(tempDir(t), "state"),
-  };
-}
 
 /**
  * plannedCheck is a Check ID that is planned for as long as the test runs,
@@ -63,7 +51,7 @@ export async function listChecksJSON(
   t: TestContext,
   ...args: string[]
 ): Promise<ListJSON> {
-  const r = await call(noDockerEnv(t), "list-checks", ...args);
+  const r = await call(noDocker(t), "list-checks", ...args);
   assert.equal(r.code, 0, `exit ${String(r.code)}, stderr ${r.stderr}`);
   return JSON.parse(r.stdout) as ListJSON;
 }
@@ -141,8 +129,8 @@ export async function testsOf(
  * list-checks holds an object where the type says Map, and `null` for a Suite
  * without variables.
  */
-export function envOf(s: ListedSuite): Record<string, string> {
-  return (s.env as unknown as Record<string, string> | null) ?? {};
+export function envOf(s: { env: unknown }): Record<string, string> {
+  return (s.env as Record<string, string> | null) ?? {};
 }
 
 /** testdataProject is the absolute path of a project under testdata/projects. */

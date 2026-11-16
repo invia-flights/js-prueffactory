@@ -6,11 +6,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  projectWith,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const db = "  db:\n    image: postgres:17-alpine\n";
 
@@ -81,7 +78,7 @@ test("the Markdown table does not call the nodemon app service an Init service",
     "docker-compose.yml": composeOf({ command: "nodemon src/server.js" }),
   });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.equal(r.code, 0, r.stderr);
   const row = r.stdout.split("\n").find((l) => l.startsWith("| `app` |")) ?? "";
@@ -401,7 +398,7 @@ test("the Markdown table of an Init service says its evidence in fixed words", a
     "docker-compose.yml": composeOf({ command: "npm run migrate" }),
   });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.equal(r.code, 0, r.stderr);
   const row = r.stdout.split("\n").find((l) => l.startsWith("| `app` |")) ?? "";
@@ -423,7 +420,7 @@ test("a service with a readable command and no evidence is no Init service and t
   assert.equal(app.class, "no_evidence");
   assert.equal(app.init_service, null);
   assert.deepEqual(app.evidence, []);
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   const row = r.stdout.split("\n").find((l) => l.startsWith("| `app` |")) ?? "";
   assert.ok(row.includes("Not an Init service"), row);
   assert.ok(
@@ -491,7 +488,7 @@ test("a command with unusual characters is shown as code in the table", async (t
     "docker-compose.yml": composeOf({ command: "npm run a|b" }),
   });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.equal(r.code, 0, r.stderr);
   const row = r.stdout.split("\n").find((l) => l.startsWith("| `app` |")) ?? "";
@@ -550,7 +547,7 @@ ${db}  server:
 `,
   });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.equal(r.code, 0, r.stderr);
   const row = (name: string): string =>

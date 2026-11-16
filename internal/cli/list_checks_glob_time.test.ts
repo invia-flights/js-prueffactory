@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
 import { call } from "./cli.testutil.ts";
-import { noDockerEnv, projectWith } from "./listchecks.testutil.ts";
+import { projectWith } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // Generous against the 2 s of the ticket: the machine runs other tests at the
 // same time, and a backtracking matcher needs far longer than this.
@@ -36,7 +37,7 @@ async function timedListChecks(
 ): Promise<{ ms: number; code: number | null; stderr: string }> {
   const dir = projectWith(t, files);
   const start = performance.now();
-  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+  const r = await call(noDocker(t), "list-checks", dir, "--format", "json");
   return { ms: performance.now() - start, code: r.code, stderr: r.stderr };
 }
 

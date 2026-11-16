@@ -7,10 +7,10 @@ import { test } from "node:test";
 import { call } from "./cli.testutil.ts";
 import {
   listChecksJSON,
-  noDockerEnv,
   projectWith,
   testdataProject,
 } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 test("list-checks lists the Init service of init-service as not started, with the Service it prepares", async (t) => {
   const l = await listChecksJSON(
@@ -44,7 +44,7 @@ test("list-checks lists the Init service of init-service as not started, with th
 
 test("list-checks lists the Init service in the Markdown table too", async (t) => {
   const r = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     testdataProject("init-service"),
   );
@@ -93,7 +93,7 @@ test("list-checks without compose files has no table of compose services", async
   const dir = projectWith(t, { "package.json": "{}" });
 
   const l = await listChecksJSON(t, dir, "--format", "json");
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.deepEqual(l.services, []);
   assert.ok(!r.stdout.includes("Compose services:"));

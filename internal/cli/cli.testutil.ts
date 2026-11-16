@@ -88,15 +88,6 @@ export function project(t: TestContext): string {
   return dir;
 }
 
-// noDocker is a fake environment with a writable state folder and no `docker`
-// on the PATH, plus the extra variables.
-export function noDocker(
-  t: TestContext,
-  extra: Record<string, string> = {},
-): Record<string, string> {
-  return { PATH: tempDir(t), XDG_STATE_HOME: tempDir(t), ...extra };
-}
-
 // useCatalogFor makes the command line resolve Selections against entries
 // until the test ends (Go's cli.UseCatalog).
 export function useCatalogFor(t: TestContext, entries: Entry[]): void {

@@ -7,13 +7,10 @@ import { test, type TestContext } from "node:test";
 
 import type { Scenario } from "../testkit/docker.testutil.ts";
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  testdataProject,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, testdataProject } from "./listchecks.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const installedMocha = {
   match: { cmd: "cat /work/node_modules/mocha/package.json" },
@@ -98,7 +95,7 @@ test("list-checks shows the Mocha command of a Suite, and the Run's container ge
 
 test("the Markdown table shows the command of a Suite as a code span", async (t) => {
   const r = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     testdataProject("clean-mocha"),
   );

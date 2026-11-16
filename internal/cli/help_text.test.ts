@@ -5,12 +5,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { call, project, runMain } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  testdataProject,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, testdataProject } from "./listchecks.testutil.ts";
 import { usageText } from "./usage_text.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 describe("help, --help and -h", () => {
   for (const args of [["help"], ["--help"], ["-h"], ["help", "test"]]) {
@@ -89,7 +86,7 @@ describe("a missing or unknown command prints the text on stderr", () => {
 describe("list-checks takes one format", () => {
   test("a list is refused with a message that names both values", async (t) => {
     const r = await call(
-      noDockerEnv(t),
+      noDocker(t),
       "list-checks",
       project(t),
       "--format",

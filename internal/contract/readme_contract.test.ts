@@ -28,7 +28,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { call, project, runMain } from "../cli/cli.testutil.ts";
-import { noDockerEnv } from "../cli/listchecks.testutil.ts";
 import {
   checkRow,
   comparisons,
@@ -43,6 +42,7 @@ import {
   tablesOf,
   tableUnder,
 } from "./readme_tables.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const readme = readmeText();
 const help = (await runMain(["help"])).stdout.toString();
@@ -56,7 +56,7 @@ describe("the README agrees with the code", () => {
 
   test("the Gate column and the can_fire_gates that list-checks shows", async (t) => {
     const r = await call(
-      noDockerEnv(t),
+      noDocker(t),
       "list-checks",
       project(t),
       "--format",

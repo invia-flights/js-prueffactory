@@ -14,14 +14,10 @@ import {
 } from "../checks/applicability_throw.testutil.ts";
 import type { Context } from "../discovery/discovery.ts";
 import { call } from "./cli.testutil.ts";
-import {
-  type ListJSON,
-  noDockerEnv,
-  projectWith,
-  rowOf,
-} from "./listchecks.testutil.ts";
+import { type ListJSON, projectWith, rowOf } from "./listchecks.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const failing = "package.manifest";
 const fixed = "the Check failed while the tool decided whether it applies";
@@ -41,7 +37,7 @@ async function listing(
   stderr: string;
   code: number;
 }> {
-  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+  const r = await call(noDocker(t), "list-checks", dir, "--format", "json");
   return {
     list: JSON.parse(r.stdout) as ListJSON,
     stdout: r.stdout,
@@ -127,7 +123,7 @@ describe("list-checks when a Check throws while the tool decides whether it appl
     const dir = projectWith(t, twoPackages);
     throwingApplicability(t, failing, ordinaryError);
 
-    const r = await call(noDockerEnv(t), "list-checks", dir);
+    const r = await call(noDocker(t), "list-checks", dir);
 
     assert.equal(r.code, 0, r.stderr);
     const row = r.stdout
@@ -142,7 +138,7 @@ describe("list-checks when a Check throws while the tool decides whether it appl
     throwingApplicability(t, failing, ordinaryError);
 
     const r = await call(
-      noDockerEnv(t),
+      noDocker(t),
       "list-checks",
       dir,
       "--only",
