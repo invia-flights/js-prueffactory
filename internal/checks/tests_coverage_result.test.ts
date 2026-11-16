@@ -22,6 +22,7 @@ import {
 } from "./tests_coverage.testutil.ts";
 import {
   type CoverageRun,
+  type ReportFailure,
   coverageResult,
   suiteNote,
 } from "./tests_coverage.ts";
@@ -114,6 +115,93 @@ test("coverage that c8 did not write after a finished run is a tool error with n
   assert.equal(got.status, StatusToolError);
   assert.equal(got.reasonCode, "no_coverage_output");
   allNullWithReason(got.metrics, "no coverage report");
+});
+
+test("a c8 report that failed says how: its exit code, its time limit or why it could not run, with the end of its output on one line", (t) => {
+  const out = (s: string) => Buffer.from(s);
+  const failures: [string, ReportFailure, RegExp[]][] = [
+    [
+      "exit code and the end of stderr",
+      {
+        exitCode: 2,
+        timedOut: false,
+        stdout: out("ignored while stderr has text"),
+        stderr: out("c8: first\nc8: bad config\n"),
+        error: "",
+      },
+      [/exited with code 2/, /c8: first c8: bad config/],
+    ],
+    [
+      "exit code with only stdout",
+      {
+        exitCode: 1,
+        timedOut: false,
+        stdout: out("only stdout\n"),
+        stderr: out(""),
+        error: "",
+      },
+      [/exited with code 1/, /only stdout/],
+    ],
+    [
+      "time limit with what was printed until then",
+      {
+        exitCode: null,
+        timedOut: true,
+        stdout: out(""),
+        stderr: out("reading 3 of 900 files"),
+        error: "",
+      },
+      [/time limit of 5 minutes/, /reading 3 of 900 files/],
+    ],
+    [
+      "a container that could not be run",
+      {
+        exitCode: null,
+        timedOut: false,
+        stdout: out(""),
+        stderr: out(""),
+        error: "docker start: no such image",
+      },
+      [/could not be run: docker start: no such image/],
+    ],
+  ];
+  for (const [name, reportFailure, patterns] of failures) {
+    const got = coverageResult(coverageInput(t), {
+      status: StatusCompleted,
+      coverage: run({ reportFailure }),
+    });
+
+    assert.equal(got.status, StatusToolError, name);
+    assert.equal(got.reasonCode, "no_coverage_output", name);
+    for (const p of patterns) {
+      assert.match(got.reason ?? "", p, name);
+    }
+    assert.ok(!(got.reason ?? "").includes("\n"), name);
+    assert.equal(got.artifacts?.length, 2, `${name}: stdout and stderr kept`);
+    allNullWithReason(got.metrics, "no coverage report");
+  }
+});
+
+test("a c8 report that printed a known secret keeps it out of the reason", (t) => {
+  const input = coverageInput(t);
+  const secret = "sk_prod_report_secret_0123456789";
+  input.redactor.add(secret);
+
+  const got = coverageResult(input, {
+    status: StatusCompleted,
+    coverage: run({
+      reportFailure: {
+        exitCode: 1,
+        timedOut: false,
+        stdout: Buffer.from(""),
+        stderr: Buffer.from(`token ${secret} was rejected`),
+        error: "",
+      },
+    }),
+  });
+
+  assert.ok(!(got.reason ?? "").includes(secret), got.reason ?? "");
+  assert.match(got.reason ?? "", /was rejected/);
 });
 
 test("coverage output that cannot be read is a tool error with null metrics", (t) => {
