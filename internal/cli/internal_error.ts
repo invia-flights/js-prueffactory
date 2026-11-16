@@ -16,7 +16,7 @@ import { UsageError } from "./usage.ts";
  * internalErrorText is the block of stderr for an internal error: it starts
  * with "internal error:" and shows the stack when the error has one.
  */
-export function internalErrorText(err: unknown): string {
+function internalErrorText(err: unknown): string {
   if (err instanceof Error) {
     const stack = err.stack ?? "";
     const shown = stack.includes(err.message)

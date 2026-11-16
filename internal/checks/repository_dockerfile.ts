@@ -34,14 +34,14 @@ import {
 import { ToolOutputs } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export const dockerfileID = "repository.dockerfile";
+const dockerfileID = "repository.dockerfile";
 
 // hadolintConfig is the pinned rule configuration, the file Go embeds.
 const hadolintConfig = readFileSync(
   new URL("./config/hadolint.yaml", import.meta.url),
 );
 
-export const dockerfileCheck: Check = {
+const dockerfileCheck: Check = {
   applicability(p, c) {
     if (c.package !== null) {
       return [

@@ -50,7 +50,7 @@ export type SchemaNotExamined =
   | "too_many_references";
 
 /** schemaFileName says whether a path is named like a schema: `*.schema.json`, `*.schema.yaml` or `*.schema.yml`. */
-export function schemaFileName(rel: string): boolean {
+function schemaFileName(rel: string): boolean {
   const name = rel.slice(rel.lastIndexOf("/") + 1);
   return (
     name.endsWith(".schema.json") ||
@@ -65,7 +65,7 @@ export function schemaFileName(rel: string): boolean {
  * schemastore URL in a tsconfig, say) names the schema of a document, not a
  * draft.
  */
-export function namesJSONSchemaDraft(uri: string): boolean {
+function namesJSONSchemaDraft(uri: string): boolean {
   const u = trimSpace(uri);
   return (
     u.startsWith("http://json-schema.org/") ||

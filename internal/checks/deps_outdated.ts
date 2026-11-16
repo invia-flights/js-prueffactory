@@ -41,7 +41,7 @@ import {
 } from "./registry_fetch.ts";
 import { compareVersions, splitVersion } from "../lockfile/package_versions.ts";
 
-export const depsOutdatedID = "deps.outdated";
+const depsOutdatedID = "deps.outdated";
 
 /**
  * depsOutdated compares every direct dependency of a package, at its locked
@@ -57,7 +57,7 @@ export const depsOutdatedID = "deps.outdated";
  * registry gave no usable data for is counted in the metric
  * registry_unknown and never read as current.
  */
-export const depsOutdated: Check = {
+const depsOutdated: Check = {
   applicability(_p, c) {
     return registryDataApplicability(depsOutdatedID, c);
   },
@@ -235,7 +235,7 @@ export function outdatedRows(
  * of the two: the major versions between them, or when the majors are equal
  * the minor versions, or when those are equal the patch versions.
  */
-export function versionsBehind(
+function versionsBehind(
   locked: string,
   latest: string,
 ): [number, number, number] {
@@ -253,10 +253,7 @@ export function versionsBehind(
  * rounded to three decimals and never negative. It is undefined when either
  * time is missing or no time.
  */
-export function libyearsBetween(
-  locked: string,
-  latest: string,
-): number | undefined {
+function libyearsBetween(locked: string, latest: string): number | undefined {
   const from = parseRFC3339Nano(locked);
   const to = parseRFC3339Nano(latest);
   if (from === undefined || to === undefined) {
@@ -317,7 +314,7 @@ export function outdatedUnknownNames(
  * .npmrc have their own group; every other reason, and an invalid entry of
  * the lockfile, is "no_answer".
  */
-export function outdatedUnknownByCause(
+function outdatedUnknownByCause(
   rows: readonly OutdatedRow[],
   rejectedDirect: readonly string[],
 ): Map<UnknownCause, string[]> {

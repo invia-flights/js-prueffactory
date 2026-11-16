@@ -97,7 +97,7 @@ export function testFileUnknownLimitation(
 }
 
 /** newPackageTests is a zero count row of the Context. */
-export function newPackageTests(contextID: string): PackageTests {
+function newPackageTests(contextID: string): PackageTests {
   return {
     context_id: contextID,
     found: 0,
@@ -632,7 +632,7 @@ const safeProgramName = /^[A-Za-z0-9._+/@-]{1,64}$/;
  * the Context recorded, so the note says which Node version and variant it
  * was.
  */
-export function missingProgramNote(input: Input, message: string): string {
+function missingProgramNote(input: Input, message: string): string {
   const m = spawnENOENT.exec(message);
   if (m === null) {
     return "";

@@ -96,7 +96,7 @@ const ruleTestInSomeRuns = "test-in-some-runs";
  * maxRunNotes caps the notes for tests that only some runs found. A project
  * that generates its tests at load time can have thousands.
  */
-export const maxRunNotes = 50;
+const maxRunNotes = 50;
 
 /**
  * testsFlaky runs every suite of a package two more times after the shared
@@ -454,7 +454,7 @@ export function repeatProblem(
 // --- comparing the runs of one suite ---
 
 /** compare finds the Flaky tests and the tests that only some runs found. */
-export function compare(
+function compare(
   s: SuiteRuns,
   qualify: boolean,
 ): [flaky: Finding[], notes: Finding[]] {

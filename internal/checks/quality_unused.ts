@@ -75,7 +75,7 @@ import {
 } from "./names.ts";
 import { examinesFileClass } from "./file_class_table.ts";
 
-export const unusedID = "quality.unused";
+const unusedID = "quality.unused";
 
 /**
  * isScannableSource says whether a file is JavaScript or TypeScript that the
@@ -89,7 +89,7 @@ export function isScannableSource(rel: string): boolean {
  * hasCodeToExamine says whether a package has Source code or Test code that
  * the graph tools read.
  */
-export function hasCodeToExamine(c: Context): boolean {
+function hasCodeToExamine(c: Context): boolean {
   return (c.package?.files ?? []).some(
     (f) =>
       examinesFileClass(unusedID, f.class) && isScannableSource(f.packageRel),
@@ -100,7 +100,7 @@ export function hasCodeToExamine(c: Context): boolean {
  * toolImages is the images answer of the Checks that run a toolset tool on
  * the installed dependencies: none for a package that cannot be installed.
  */
-export function toolImages(c: Context): string[] {
+function toolImages(c: Context): string[] {
   if (c.package?.installUnsupported !== null || !hasCodeToExamine(c)) {
     return [];
   }

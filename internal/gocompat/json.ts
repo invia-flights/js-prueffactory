@@ -11,7 +11,7 @@ import { compareBytes } from "./strings.ts";
 import { formatRFC3339 } from "./time.ts";
 
 /** RedactTag is the `redact` struct tag of a report field (see redaction). */
-export type RedactTag = "vocabulary" | "identifier";
+type RedactTag = "vocabulary" | "identifier";
 
 export interface ScalarShape {
   readonly kind: "string" | "number" | "bool" | "time";
@@ -67,7 +67,7 @@ export function map(of: Shape): MapShape {
   return { kind: "map", of };
 }
 
-export interface FieldOptions<T> {
+interface FieldOptions<T> {
   readonly redact?: RedactTag;
   readonly omit?: (owner: T) => boolean;
 }

@@ -153,7 +153,7 @@ const composeFile = /^(docker-compose|compose)[^/]*\.ya?ml$/;
 
 // isComposeFile says whether a project root file name starts like a compose
 // file, for the redaction of secrets only.
-export function isComposeFile(name: string): boolean {
+function isComposeFile(name: string): boolean {
   return composeFile.test(name);
 }
 

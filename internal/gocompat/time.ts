@@ -6,8 +6,8 @@ import { trimRight, zeroPad } from "./strings.ts";
 /** A Go time.Duration: nanoseconds, always within the int64 range. */
 export type Duration = bigint;
 
-export const nanosecond: Duration = 1n;
-export const microsecond: Duration = 1000n * nanosecond;
+const nanosecond: Duration = 1n;
+const microsecond: Duration = 1000n * nanosecond;
 export const millisecond: Duration = 1000n * microsecond;
 export const second: Duration = 1000n * millisecond;
 export const minute: Duration = 60n * second;

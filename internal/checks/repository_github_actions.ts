@@ -49,10 +49,8 @@ import {
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export { githubActionsID };
-
 /** workflowsFolder is where GitHub reads workflows: the files directly in it. */
-export const workflowsFolder = ".github/workflows";
+const workflowsFolder = ".github/workflows";
 
 export const githubActionsCheck: Check = {
   applicability(p, c) {

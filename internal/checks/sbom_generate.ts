@@ -38,7 +38,7 @@ import {
   tooLargeResult,
 } from "./tool_output.ts";
 
-export const sbomGenerateID = "sbom.generate";
+const sbomGenerateID = "sbom.generate";
 
 /** sbomMediaType is the media type of a CycloneDX document in JSON. */
 const sbomMediaType = "application/vnd.cyclonedx+json";
@@ -67,7 +67,7 @@ const sbomArgs = ["sbom", "--sbom-format", "cyclonedx", "--package-lock-only"];
  * the SBOM components without a download location or hash, and are listed
  * as a Limitation.
  */
-export const sbomGenerate: Check = {
+const sbomGenerate: Check = {
   applicability(_p, c) {
     if (c.package === null) {
       return [

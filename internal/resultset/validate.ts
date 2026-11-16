@@ -91,11 +91,11 @@ export class Validator {
 }
 
 // Go's %+v of the summary structs.
-export function severityCountsText(c: SeverityCounts): string {
+function severityCountsText(c: SeverityCounts): string {
   return `{Error:${String(c.error)} Warning:${String(c.warning)} Note:${String(c.note)}}`;
 }
 
-export function testCountsText(c: TestCounts): string {
+function testCountsText(c: TestCounts): string {
   return (
     `{Passed:${String(c.passed)} Failed:${String(c.failed)} Skipped:${String(c.skipped)} ` +
     `Todo:${String(c.todo)} NeverRun:${String(c.never_run)}}`

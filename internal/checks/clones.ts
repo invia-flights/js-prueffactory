@@ -52,7 +52,7 @@ import { metricDuplicationPercentPrefix } from "./names.ts";
 import { examinesFileClass } from "./file_class_table.ts";
 import { defaultNodeImageRef } from "../toolset/node.ts";
 
-export const clonesID = "quality.clones";
+const clonesID = "quality.clones";
 
 const clonesScript = readFileSync(new URL("js/clones.js", import.meta.url));
 
@@ -109,14 +109,14 @@ export function cloneTargets(p: Project): [source: string[], test: string[]] {
 }
 
 /** ClonePlace is one side of a clone. */
-export interface ClonePlace {
+interface ClonePlace {
   path: string;
   start: number;
   end: number;
 }
 
 /** CloneBlock is one clone: two places with the same tokens. */
-export interface CloneBlock {
+interface CloneBlock {
   first: ClonePlace;
   second: ClonePlace;
   lines: number;
@@ -125,7 +125,7 @@ export interface CloneBlock {
 }
 
 /** CloneGroup is the helper's result for one scan: Source code or Test code. */
-export interface CloneGroup {
+interface CloneGroup {
   name: string;
   files: number;
   percentage: number;

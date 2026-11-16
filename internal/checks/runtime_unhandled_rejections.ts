@@ -77,7 +77,7 @@ import { appendAll } from "../gocompat/append.ts";
 export const runtimeUnhandledRejectionsID = "runtime.unhandled-rejections";
 
 /** strictRejectionsFlag is what the strict run adds to NODE_OPTIONS. */
-export const strictRejectionsFlag = "--unhandled-rejections=strict";
+const strictRejectionsFlag = "--unhandled-rejections=strict";
 
 // The rules of the Findings of runtime.unhandled-rejections. The Benchmark
 // counts both.
@@ -105,7 +105,7 @@ const ruleUnhandledRejectionCrash = "unhandled-rejection-crash";
  * uncaught exception outside any test, is one Finding for the suite, and the
  * tests it kept from running are not reported on their own.
  */
-export const runtimeUnhandledRejections: Check = {
+const runtimeUnhandledRejections: Check = {
   applicability(_p, c) {
     if (c.package === null) {
       return [
@@ -293,7 +293,7 @@ register(runtimeUnhandledRejectionsID, runtimeUnhandledRejections);
  * the first run is 1, and tests.flaky makes the next flakyRepeats when it is
  * selected.
  */
-export function strictRunNumber(input: Input): number {
+function strictRunNumber(input: Input): number {
   if (input.selection === null || selected(input.selection, testsFlakyID)) {
     return 2 + flakyRepeats;
   }
@@ -306,7 +306,7 @@ export function strictRunNumber(input: Input): number {
  * them. crashed says that the strict run's process stopped, which makes its
  * never-run tests part of the crash Finding.
  */
-export function rejectionFindings(
+function rejectionFindings(
   s: SuiteRuns,
   crashed: boolean,
   explained: FlakyTests,
@@ -425,13 +425,13 @@ function rejectionFinding(
  * mochaOutsideSuite is the title Mocha gives the failure of an uncaught
  * error that no test or hook was running for.
  */
-export const mochaOutsideSuite = "Uncaught error outside test suite";
+const mochaOutsideSuite = "Uncaught error outside test suite";
 
 /**
  * StrictCrash is an uncaught exception outside any test that cut the strict
  * run short.
  */
-export interface StrictCrash {
+interface StrictCrash {
   /** err is the error the runner recorded for it, null when it recorded none. */
   err: TestErr | null;
   /** text is what the process or the test file's process printed. */
@@ -452,7 +452,7 @@ export interface StrictCrash {
  * process that stopped before the run ended. It returns null when the strict
  * run went through, or ended for another reason such as its time limit.
  */
-export function findStrictCrash(
+function findStrictCrash(
   first: SuiteEvents,
   ev: SuiteEvents | null,
   res: Result,
@@ -506,11 +506,7 @@ function suiteStderr(res: Result): string {
  * crashFinding is the one Finding of a strict run that an uncaught exception
  * outside any test ended early.
  */
-export function crashFinding(
-  s: SuiteRuns,
-  c: StrictCrash,
-  qualify: boolean,
-): Finding {
+function crashFinding(s: SuiteRuns, c: StrictCrash, qualify: boolean): Finding {
   const input = s.input;
   const rule = ruleUnhandledRejectionCrash;
   let stack = "";

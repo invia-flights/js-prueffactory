@@ -13,7 +13,7 @@ import { runnable } from "./plan.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 /** needsToolset says whether any execution that will run mounts the toolset volume. */
-export function needsToolset(r: RunState): boolean {
+function needsToolset(r: RunState): boolean {
   return r.planned.some(
     (p) => runnable(p) && p.check.usesToolset?.(p.context) === true,
   );

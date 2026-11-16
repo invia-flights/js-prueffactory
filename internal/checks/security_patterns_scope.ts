@@ -41,7 +41,7 @@ const patternsTemplateExtensions = new Set([
  * any other kind, and every dot file, stays out, which keeps the project's
  * own scanner config out as well.
  */
-export function patternsCandidate(rel: string): boolean {
+function patternsCandidate(rel: string): boolean {
   if (base(rel).startsWith(".")) {
     return false;
   }

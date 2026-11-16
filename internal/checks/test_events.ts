@@ -33,7 +33,7 @@ export interface TestErr {
 }
 
 /** newTestErr is an empty error (Go's &testErr{}). */
-export function newTestErr(): TestErr {
+function newTestErr(): TestErr {
   return { name: "", message: "", stack: "", expected: null, actual: null };
 }
 
@@ -420,7 +420,7 @@ function durationMS(f: number): number {
 }
 
 /** maxEventFile is the most of an event file the tool reads. */
-export const maxEventFile = 256 << 20;
+const maxEventFile = 256 << 20;
 
 /** maxEventLine is the longest line of an event file the tool reads. */
 export const maxEventLine = 1 << 20;

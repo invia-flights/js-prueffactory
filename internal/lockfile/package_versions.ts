@@ -20,7 +20,7 @@ export function packageName(key: string, e: Entry): string {
  * entryName is the package name of a lockfile entry path such as
  * node_modules/a/node_modules/@s/b.
  */
-export function entryName(key: string): string {
+function entryName(key: string): string {
   const i = key.lastIndexOf("node_modules/");
   if (i < 0) {
     return key;

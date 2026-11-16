@@ -600,7 +600,7 @@ const scriptInputShape = gojson.object([
  * registryDeadline is how long the script may run: what is left of the
  * Check's time, less a margin, and never more than the step's limit.
  */
-export function registryDeadline(signal: AbortSignal): Duration {
+function registryDeadline(signal: AbortSignal): Duration {
   let limit = registryStepTimeout - registryDeadlineMargin;
   const at = deadline(signal);
   if (at !== undefined) {
@@ -640,7 +640,7 @@ function toValidUTF8(data: Uint8Array): string {
  * looks for the project's registry settings when it installs in the
  * package's folder. A missing or unreadable file is no settings.
  */
-export function projectNPMRC(input: Input): string {
+function projectNPMRC(input: Input): string {
   try {
     return toValidUTF8(
       readCapped(

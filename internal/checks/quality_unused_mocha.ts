@@ -43,7 +43,7 @@ const commandSeparators = /&&|\|\||[;|()`\n]/;
  * off the words, not interpreted: the result is a guess at what a script
  * runs, good enough to find the binary a command starts with.
  */
-export function commandWords(line: string): string[][] {
+function commandWords(line: string): string[][] {
   const out: string[][] = [];
   for (const segment of line.split(commandSeparators)) {
     const words = fields(segment).map(trimQuotes);
@@ -59,7 +59,7 @@ export function commandWords(line: string): string[][] {
  * the package folder. It says undefined for an absolute path and for one that
  * leaves the package.
  */
-export function cleanPackagePath(p: string): string | undefined {
+function cleanPackagePath(p: string): string | undefined {
   if (p === "" || p.startsWith("/")) {
     return undefined;
   }
@@ -159,7 +159,7 @@ export function resolveFromPackage(
  * MochaFacts is what the package says about the files Mocha loads and the
  * dependencies it uses.
  */
-export interface MochaFacts {
+interface MochaFacts {
   /** configs are the package-relative paths of the Mocha config files. */
   configs: Set<string>;
   /** exists says whether a package-relative file exists. */
@@ -233,7 +233,7 @@ const localRequire =
   /(?:(?:require\(|import\()[\t\n\f\r ]*|\b(?:from|import)[\t\n\f\r ]+)['"](\.{1,2}\/[^'"\n]*|\.{1,2})['"]/g;
 
 /** newMochaFacts reads what the package says about Mocha from the Snapshot. */
-export function newMochaFacts(input: Input): MochaFacts {
+function newMochaFacts(input: Input): MochaFacts {
   const pkg = input.pkg();
   const have = new Set<string>();
   const names: string[] = [];

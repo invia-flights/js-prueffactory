@@ -16,10 +16,10 @@ import type { Limits } from "../limits/limits.ts";
 import { usageError } from "./usage.ts";
 
 // Budget sources as the Report records them.
-export const budgetDefault = "default";
-export const budgetFastDefault = "fast_default";
-export const budgetFlag = "flag";
-export const budgetCIJobTimeout = "ci_job_timeout";
+const budgetDefault = "default";
+const budgetFastDefault = "fast_default";
+const budgetFlag = "flag";
+const budgetCIJobTimeout = "ci_job_timeout";
 
 export const defaultBudget: Duration = 2n * hour;
 /** fastBudget is the default Budget of a --fast Run. */

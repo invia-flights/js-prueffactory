@@ -246,13 +246,13 @@ export interface ListedContext {
 }
 
 /** ListedFileClass is the number of files of one File class. */
-export interface ListedFileClass {
+interface ListedFileClass {
   class: FileClass;
   files: number;
 }
 
 /** ListedServiceRef is a Service that a package's env files or Test code name. */
-export interface ListedServiceRef {
+interface ListedServiceRef {
   service: string;
   /** file is the project path of the first file that names it. */
   file: string;
@@ -264,7 +264,7 @@ export interface ListedServiceRef {
  * ListedGeneratorScript is a generator script as list-checks shows it. Every
  * text comes from the project, so it is shown only when it looks harmless.
  */
-export interface ListedGeneratorScript {
+interface ListedGeneratorScript {
   /** name is the script's name, or a placeholder. */
   name: string;
   /** file is the file the script runs, relative to the package. */
@@ -276,7 +276,7 @@ export interface ListedGeneratorScript {
 }
 
 /** ListedLimitation is a gap of Discovery with its reason code and text. */
-export interface ListedLimitation {
+interface ListedLimitation {
   reason_code: string;
   message: string;
 }
@@ -328,13 +328,13 @@ export interface ListedBlocked {
 }
 
 /** ListedUnsupported is the reason a package's tests are refused. */
-export interface ListedUnsupported {
+interface ListedUnsupported {
   code: string;
   reason: string;
 }
 
 /** ListedLeftOut is a step of the test script that is not run. */
-export interface ListedLeftOut {
+interface ListedLeftOut {
   step: string;
   script: string;
   /** kind is "lint", "type-check" or "format-check". */
@@ -342,7 +342,7 @@ export interface ListedLeftOut {
 }
 
 /** ListedNode is the Node runtime of a package Context. */
-export interface ListedNode {
+interface ListedNode {
   version: string;
   source: string;
   variant: string;
@@ -371,7 +371,7 @@ export interface ListedCheck {
 }
 
 /** ListedApplicability is the Applicability of a Check in one Context. */
-export interface ListedApplicability {
+interface ListedApplicability {
   context_id: string;
   kind: string;
   path: string;
@@ -395,7 +395,7 @@ export interface ListedApplicability {
 }
 
 /** ListedToolError is the applicability of a Check that failed while the tool decided whether it applies. */
-export const ListedToolError = "tool_error";
+const ListedToolError = "tool_error";
 
 const strings = array(string);
 

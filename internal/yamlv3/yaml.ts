@@ -61,7 +61,7 @@ import {
 } from "./yamlh.ts";
 
 export type { Schema, Value } from "./decode.ts";
-export { AnyMap, GoUint64, goSyntax, sprint } from "./decode.ts";
+export { AnyMap, GoUint64, sprint } from "./decode.ts";
 export * from "./node.ts";
 export { GoTime } from "./gotime.ts";
 

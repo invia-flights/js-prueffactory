@@ -56,7 +56,7 @@ export function testLogName(input: Input): string {
  * fileNameSlug turns a suite name such as test:unit into something safe in
  * a file name: lower case letters, digits, dots and dashes.
  */
-export function fileNameSlug(s: string): string {
+function fileNameSlug(s: string): string {
   let b = "";
   for (const ch of toLower(s)) {
     b += /^[a-z0-9.]$/.test(ch) ? ch : "-";
@@ -161,7 +161,7 @@ const aborted = (signal: AbortSignal): boolean => signal.aborted;
  * where a Finding's fingerprint also depends on the suite, because the same
  * test can fail in two of them.
  */
-export function nameSuite(input: Input, res: Result, qualify: boolean): void {
+function nameSuite(input: Input, res: Result, qualify: boolean): void {
   const name = input.suite()?.origin ?? "";
   for (const f of res.findings ?? []) {
     f.suite = name;
@@ -208,7 +208,7 @@ const leftOutReasons = {
  * read: a chain runs every step, and its lint, type check and format check
  * steps are not run.
  */
-export function setupLimitations(input: Input): Limitation[] {
+function setupLimitations(input: Input): Limitation[] {
   const pkg = input.context.package;
   const manifest = input.manifestPath();
   const out: Limitation[] = [];
@@ -252,10 +252,7 @@ export function perSuite(r: Result): Result[] {
  * are listed once per package, with the suites they apply to. names holds
  * the suites' names in the order of parts.
  */
-export function mergeSuiteResults(
-  parts: Result[],
-  names: readonly string[],
-): Result {
+function mergeSuiteResults(parts: Result[], names: readonly string[]): Result {
   const first = parts[0];
   const out: Result = {
     status: StatusCompleted,
@@ -411,10 +408,7 @@ function sameLimitation(a: Limitation, b: Limitation): boolean {
  * it: a Service the suites share is listed once, and a suite that did not
  * get it started decides its status.
  */
-export function mergeServices(
-  have: Service[],
-  more: readonly Service[],
-): Service[] {
+function mergeServices(have: Service[], more: readonly Service[]): Service[] {
   for (const s of more) {
     const h = have.find((x) => x.compose_service === s.compose_service);
     if (h === undefined) {

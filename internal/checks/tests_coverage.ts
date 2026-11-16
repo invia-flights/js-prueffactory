@@ -205,7 +205,7 @@ export interface ReportFailure {
 }
 
 /** CutFile is a file of c8 that was read beyond the limit: its name and the part kept. */
-export class CutFile {
+class CutFile {
   readonly file: string;
   readonly start: Uint8Array;
   constructor(file: string, start: Uint8Array) {
@@ -457,7 +457,7 @@ async function createCoverageVolume(
  * after a time limit of the suites as well. It ends with the Run and with the
  * Budget, though, and is not started after either (see sharedCoverage).
  */
-export const coverageReportTimeout = 5n * minute;
+const coverageReportTimeout = 5n * minute;
 
 /**
  * buildCoverageReport runs `c8 report` over the raw coverage in the Input's

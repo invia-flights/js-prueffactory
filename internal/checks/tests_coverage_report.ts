@@ -382,7 +382,7 @@ function coverageFilesDocument(
  * project root. A path outside the package folder is not made up: it keeps
  * its own.
  */
-export function coverageProjectPath(
+function coverageProjectPath(
   file: string,
   workDir: string,
   pkgPath: string,

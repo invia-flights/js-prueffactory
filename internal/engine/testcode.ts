@@ -58,7 +58,7 @@ export function markFileClasses(
 }
 
 /** primaryPath returns the path of the Finding's primary location, or null. */
-export function primaryPath(f: Finding): string | null {
+function primaryPath(f: Finding): string | null {
   for (const l of f.locations) {
     if (l.role === "primary" && l.path !== "") {
       return l.path;

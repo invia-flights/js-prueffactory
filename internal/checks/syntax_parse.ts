@@ -62,7 +62,7 @@ import {
   tooLargeResult,
 } from "./tool_output.ts";
 
-export const syntaxParseID = "syntax.parse";
+const syntaxParseID = "syntax.parse";
 
 const syntaxParseScript = readFileSync(
   new URL("js/syntax-parse.js", import.meta.url),
@@ -73,10 +73,7 @@ const syntaxParseScript = readFileSync(
  * version the tool does not run, or a build step the JavaScript needs before
  * it can run (the source is not what runs). Both are known from Discovery.
  */
-export function syntaxParseUnsupported(
-  p: Project,
-  c: Context,
-): Unsupported | null {
+function syntaxParseUnsupported(p: Project, c: Context): Unsupported | null {
   const u = nodeUnsupported(p, c);
   if (u !== null) {
     return u;
@@ -93,7 +90,7 @@ export function syntaxParseUnsupported(
   return null;
 }
 
-export const syntaxParse: Check = {
+const syntaxParse: Check = {
   applicability(_p, c) {
     if (c.package === null) {
       return [
@@ -130,7 +127,7 @@ register(syntaxParseID, syntaxParse);
  * parseTargets returns the package's JavaScript files that are checked, and
  * the Build output files that are skipped.
  */
-export function parseTargets(pkg: Package): [checked: File[], skipped: File[]] {
+function parseTargets(pkg: Package): [checked: File[], skipped: File[]] {
   const checked: File[] = [];
   const skipped: File[] = [];
   for (const f of pkg.files) {

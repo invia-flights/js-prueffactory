@@ -17,7 +17,7 @@ const fileListToolScript = readFileSync(
 );
 
 /** fileListToolPath is where the helper is in the container. */
-export const fileListToolPath = "/jspf/file-list-tool.js";
+const fileListToolPath = "/jspf/file-list-tool.js";
 
 /** fileListHelper is the helper as a file of a container. */
 export const fileListHelper: File = {

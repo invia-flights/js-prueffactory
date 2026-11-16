@@ -36,17 +36,17 @@ import {
 } from "./lockfile_support.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export const securityIntegrityID = "security.integrity";
+const securityIntegrityID = "security.integrity";
 
 // Rule IDs of security.integrity.
-export const ruleIntegrityMissing = "integrity-missing";
-export const ruleIntegrityWeak = "integrity-weak";
-export const ruleResolvedNotHTTPS = "resolved-not-https";
-export const ruleResolvedUnknownHo = "resolved-unexpected-host";
-export const ruleDependencyGit = "dependency-git";
-export const ruleDependencyFile = "dependency-file";
-export const ruleDependencyHTTP = "dependency-http";
-export const ruleDependencyURL = "dependency-url";
+const ruleIntegrityMissing = "integrity-missing";
+const ruleIntegrityWeak = "integrity-weak";
+const ruleResolvedNotHTTPS = "resolved-not-https";
+const ruleResolvedUnknownHo = "resolved-unexpected-host";
+const ruleDependencyGit = "dependency-git";
+const ruleDependencyFile = "dependency-file";
+const ruleDependencyHTTP = "dependency-http";
+const ruleDependencyURL = "dependency-url";
 
 /**
  * isTrusted says whether a host needs no explanation: the public npm registry
@@ -72,7 +72,7 @@ function isTrusted(trusted: ReadonlySet<string>, host: string): boolean {
  * One rule ID per kind of problem, all warnings. An entry can have several
  * problems, for example a weak hash and a foreign host.
  */
-export const securityIntegrity: Check = {
+const securityIntegrity: Check = {
   applicability(_p, c) {
     return lockfileApplicability(securityIntegrityID, c);
   },
@@ -128,7 +128,7 @@ const resolvedURL = 4; // a tarball from any other URL
  * still means a registry, with an unexpected host, and everything else is a
  * dependency on a URL.
  */
-export function classifyResolved(
+function classifyResolved(
   resolved: string,
   trusted: ReadonlySet<string>,
 ): [number, GoURL | null] {
@@ -406,7 +406,7 @@ function trimSpaceText(s: string): string {
  * its opaque part is the path, shown unless it looks like it has
  * credentials.
  */
-export function displayURL(u: GoURL): string {
+function displayURL(u: GoURL): string {
   const shown = rebuiltURL(u);
   // The placeholder for an opaque URL is ours; any other text must look like
   // an address (Go writes it raw).
@@ -447,7 +447,7 @@ function isGitCommit(s: string): boolean {
  * Subresource Integrity values may list several hashes; npm uses the
  * strongest one.
  */
-export function hasSHA512(integrity: string): boolean {
+function hasSHA512(integrity: string): boolean {
   return fields(integrity).some((h) => toLower(h).startsWith("sha512-"));
 }
 
@@ -459,10 +459,7 @@ export function hasSHA512(integrity: string): boolean {
  * package and, for a nested package, the one in the project root. Hosts are
  * byte strings, lower-cased.
  */
-export function trustedRegistryHosts(
-  input: Input,
-  pkgDir: string,
-): Set<string> {
+function trustedRegistryHosts(input: Input, pkgDir: string): Set<string> {
   const hosts = new Set<string>();
   for (const { key: k, value: v } of readNpmrc(input, pkgDir)) {
     if (k.startsWith("//")) {

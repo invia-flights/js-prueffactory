@@ -55,11 +55,6 @@ import { appendAll } from "../gocompat/append.ts";
 export {
   type ParseError,
   parseStructured,
-  ruleInvalidJSON,
-  ruleInvalidYAML,
-  ruleJSONWithComments,
-  ruleTemplatedYAML,
-  type StructuredKind,
   structuredKindOf,
   yamlParseError,
 } from "./structured_parse.ts";
@@ -68,12 +63,12 @@ export const structuredID = "artifacts.structured";
 const reasonHelmTemplate = "helm_templates_skipped";
 
 /** reasonTemplatedFiles is the Limitation code for the YAML files that are templates. */
-export const reasonTemplatedFiles = "templated_files_not_examined";
+const reasonTemplatedFiles = "templated_files_not_examined";
 
 /** maxNamedTemplates is how many templated files the Limitation names. */
 const maxNamedTemplates = 20;
 
-export const artifactsStructured: Check = {
+const artifactsStructured: Check = {
   applicability(p, c) {
     if (c.package !== null) {
       return [

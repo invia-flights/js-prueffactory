@@ -54,7 +54,7 @@ import { appendAll } from "../gocompat/append.ts";
  * container with the settings that a limit of the Run gives them (the
  * waiting time reporterQuietMs). The reporters read it once, when they load.
  */
-export const reporterSettingsPath = "/jspf/reporter-settings.json";
+const reporterSettingsPath = "/jspf/reporter-settings.json";
 
 /** reporterSettings is the text of the settings file for the Run's limits. */
 function reporterSettings(input: Input): Buffer {
@@ -225,7 +225,7 @@ export async function launchSuite(
  * only when a process ends by itself. An exit code above 128 after the end
  * event can be Mocha's own: it exits with the number of failed tests.
  */
-export function endedFromOutside(c: ContainerResult, ev: SuiteEvents): boolean {
+function endedFromOutside(c: ContainerResult, ev: SuiteEvents): boolean {
   return stoppedByTheTool(c) || (c.exitCode > 128 && !ev.ended);
 }
 

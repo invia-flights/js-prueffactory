@@ -35,7 +35,7 @@ export const Planned: Status = "planned";
 
 // Benchmark areas a Check feeds.
 export const AreaTests = "tests";
-export const AreaValidity = "validity";
+const AreaValidity = "validity";
 export const AreaSecurity = "security";
 export const AreaCodeCorrectness = "code_correctness";
 export const AreaSideIndicator = "side_indicator";

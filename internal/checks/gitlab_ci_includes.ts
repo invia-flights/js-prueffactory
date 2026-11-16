@@ -28,7 +28,7 @@ import { appendAll } from "../gocompat/append.ts";
 const ruleGitlabIncludeMissing = "gitlab-ci.include-missing";
 export const reasonIncludeNotResolved = "include_not_resolved";
 // The Limitation of a file with documents the Check does not read.
-export const reasonDocumentsIgnored = "gitlab_ci_documents_ignored";
+const reasonDocumentsIgnored = "gitlab_ci_documents_ignored";
 // maxCIFiles is GitLab's limit of includes in one pipeline, so a glob
 // cannot make the Check read without bound.
 const maxCIFiles = 150;

@@ -81,7 +81,7 @@ function allDigits(rs: readonly string[]): boolean {
  * running text. An underscore between two letters or digits cannot start
  * emphasis, so it stays readable.
  */
-export function mdEscape(s: string): string {
+function mdEscape(s: string): string {
   const rs = Array.from(s);
   let out = "";
   rs.forEach((r, i) => {
@@ -130,7 +130,7 @@ export function cell(s: string): string {
 }
 
 /** lineMark starts every line of quoted text inside a code fence. */
-export const lineMark = "| ";
+const lineMark = "| ";
 
 /**
  * fence puts project or tool text into a code fence that is longer than the

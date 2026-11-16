@@ -59,14 +59,14 @@ import { ruleHelmTemplate } from "./names.ts";
 import { csvField } from "./plain_names.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export const helmID = "repository.helm";
+const helmID = "repository.helm";
 
 const reasonDependenciesNotVendored = "chart_dependencies_not_vendored";
 
 /** reasonValuesFilesNotRendered is the Limitation code for values files no render used. */
-export const reasonValuesFilesNotRendered = "helm_values_files_not_rendered";
+const reasonValuesFilesNotRendered = "helm_values_files_not_rendered";
 
-export const helmCheck: Check = {
+const helmCheck: Check = {
   applicability(p, c) {
     if (c.package !== null) {
       return [

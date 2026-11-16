@@ -12,10 +12,10 @@ import type { Full } from "./suites.testutil.ts";
 // The value is invented. The prefix is the one this repository uses for fake
 // keys, and the rest is put together so that no scanner reads it as a key.
 export const secret = "sk_prod_" + "Zq8vK3mXw9TnB2pL7dRf";
-export const envLine = `\nAPI_TOKEN=${secret}\n`;
+const envLine = `\nAPI_TOKEN=${secret}\n`;
 
 // filler is n characters of plain words that end in a full stop.
-export function filler(n: number): string {
+function filler(n: number): string {
   return n <= 0 ? "" : "ab ".repeat(Math.ceil(n / 3)).slice(0, n - 1) + ".";
 }
 

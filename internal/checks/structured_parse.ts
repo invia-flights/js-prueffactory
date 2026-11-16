@@ -266,7 +266,7 @@ function withoutExtras(data: Uint8Array, allows: JSONAllows): Uint8Array {
  * offset. Each byte of invalid UTF-8 counts as one character, as in Go's
  * utf8.RuneCount.
  */
-export function lineAndColumn(
+function lineAndColumn(
   data: Uint8Array,
   offset: number,
 ): [line: number, column: number] {

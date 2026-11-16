@@ -110,7 +110,7 @@ export function collectNpmrcSecrets(r: RunState): void {
 }
 
 /** npmrcNotFullyReadLimitation tells the reader how many .npmrc files the tool read only in part, or null when it read all. */
-export function npmrcNotFullyReadLimitation(count: number): Limitation | null {
+function npmrcNotFullyReadLimitation(count: number): Limitation | null {
   if (count === 0) {
     return null;
   }
@@ -172,7 +172,7 @@ export async function collectEnvFileSecrets(
 }
 
 /** envFilesNotReadLimitation tells the reader how many env files the tool did not read, or null when it read all. */
-export function envFilesNotReadLimitation(count: number): Limitation | null {
+function envFilesNotReadLimitation(count: number): Limitation | null {
   if (count === 0) {
     return null;
   }
@@ -289,7 +289,7 @@ export function envRuleLimitation(
  * (under MinLength bytes) and so stay readable, with the count per source and
  * never a value. It returns null when there were none.
  */
-export function shortSecretsLimitation(
+function shortSecretsLimitation(
   sources: readonly { source: string; count: number }[],
 ): Limitation | null {
   const total = sources.reduce((n, s) => n + s.count, 0);

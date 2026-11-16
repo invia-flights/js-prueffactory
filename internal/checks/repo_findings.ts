@@ -396,7 +396,7 @@ const redoclyPosition = /\(([0-9]+):([0-9]+)\)[.:]?$/;
  * redoclyParseFailure finds Redocly's "Failed to parse API description"
  * message in what it printed, on either stream. Any other text is not it.
  */
-export function redoclyParseFailure(
+function redoclyParseFailure(
   redactor: Redactor,
   ...outputs: Uint8Array[]
 ): RedoclyParseFailure | null {

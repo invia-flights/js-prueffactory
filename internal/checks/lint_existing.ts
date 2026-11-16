@@ -14,8 +14,6 @@ import { runLintExisting } from "./lint_existing_run.ts";
 import { nodeImages, packageInstallID } from "./install_support.ts";
 import { regularSize } from "./readcap.ts";
 
-export { lintExistingID };
-
 // lintExisting runs the project's own linter, ESLint or Biome, at the version
 // the lockfile locked, from the package's node_modules in the Working copy,
 // with the project's own configuration and check-only. A project with both
@@ -112,7 +110,7 @@ export function runsESLint(l: Linters): boolean {
 }
 
 /** flatConfigNames are the files ESLint reads as its flat configuration. */
-export const flatConfigNames = [
+const flatConfigNames = [
   "eslint.config.js",
   "eslint.config.mjs",
   "eslint.config.cjs",
@@ -168,7 +166,7 @@ class Folders {
  * the package folder, then in each ancestor folder up to the project root.
  * Only regular files count.
  */
-export function hasFlatESLintConfig(
+function hasFlatESLintConfig(
   root: string,
   pkg: Package,
   folders = new Folders(root),
@@ -192,7 +190,7 @@ export function hasFlatESLintConfig(
  * in the order ESLint prefers them. A name that only starts with `.eslintrc`
  * is no configuration.
  */
-export const legacyConfigNames = [
+const legacyConfigNames = [
   ".eslintrc.js",
   ".eslintrc.cjs",
   ".eslintrc.yaml",

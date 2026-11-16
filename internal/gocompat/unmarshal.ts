@@ -57,7 +57,7 @@ export function unmarshalText(err: unknown, root: string): string {
   return errorMessage(err);
 }
 
-export interface Field {
+interface Field {
   // The json name from the struct tag.
   readonly name: string;
   readonly schema: Schema;

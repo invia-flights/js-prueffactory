@@ -41,7 +41,7 @@ import {
 } from "./tool_output.ts";
 import { Turns } from "./turns.ts";
 
-export const secretsID = "security.secrets";
+const secretsID = "security.secrets";
 
 /** SecretsCheckID is the ID of the Check whose scan redaction depends on. */
 export const SecretsCheckID = secretsID;
@@ -81,7 +81,7 @@ const gitleaksArgs = [
 
 const gitleaksLeaksFound = 2;
 
-export const securitySecrets: Check = {
+const securitySecrets: Check = {
   applicability(_p, c) {
     if (c.package !== null) {
       return [

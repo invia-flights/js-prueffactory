@@ -47,7 +47,7 @@ export interface ApplicabilityFailure {
  * ReasonApplicabilityFailed is the fixed reason of a Check that failed while
  * the tool decides whether it applies. The class name of the error follows.
  */
-export const ReasonApplicabilityFailed =
+const ReasonApplicabilityFailed =
   "the Check failed while the tool decided whether it applies";
 
 /** applicabilityFailedReason is the reason text for a failure: fixed words and the class name. */

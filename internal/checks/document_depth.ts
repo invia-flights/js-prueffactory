@@ -19,7 +19,7 @@ import { shownPath } from "./shown_text.ts";
 export const maxDocumentDepth = 1000;
 
 /** reasonDocumentTooDeep is the Limitation code for files left out because of maxDocumentDepth. */
-export const reasonDocumentTooDeep = "document_too_deep";
+const reasonDocumentTooDeep = "document_too_deep";
 
 /**
  * jsonTooDeep says whether a JSON text nests deeper than limit levels. It

@@ -16,7 +16,7 @@ export interface BiomeUnsupported {
 }
 
 /** biomeModule is the package of Biome in a lockfile and in node_modules. */
-export const biomeModule = "@biomejs/biome";
+const biomeModule = "@biomejs/biome";
 
 /** firstSupportedBiomeMajor is the oldest major version of Biome that the reader covers. */
 const firstSupportedBiomeMajor = 2;

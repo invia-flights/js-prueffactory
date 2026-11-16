@@ -54,10 +54,10 @@ done
 if [ "$answered" -eq 1 ]; then echo DNS_ANSWERED; else echo DNS_FAILED; fi`;
 
 /** IsolationCause is a way in which the internal network let traffic out. */
-export type IsolationCause = "tcp" | "dns";
+type IsolationCause = "tcp" | "dns";
 
 /** IsolationReading is what the probe container on the internal network showed. */
-export interface IsolationReading {
+interface IsolationReading {
   readonly status: string;
   /** causes are the ways out the probe found; not empty only for "not_isolated". */
   readonly causes: readonly IsolationCause[];
@@ -94,7 +94,7 @@ function one<A extends string, B extends string>(
  * cannot read as one clear answer is "not_probed". Whether "confirmed" holds
  * also depends on the control, see probeIsolation.
  */
-export function readIsolationProbe(
+function readIsolationProbe(
   c: Pick<ContainerResult, "exitCode" | "stdout">,
 ): IsolationReading {
   if (c.exitCode !== 0) {
@@ -123,7 +123,7 @@ export function readIsolationProbe(
  * readIsolationControl turns what the control container on the default bridge
  * printed into whether it connected, or null when it gave no clear answer.
  */
-export function readIsolationControl(
+function readIsolationControl(
   c: Pick<ContainerResult, "exitCode" | "stdout">,
 ): "connected" | "blocked" | null {
   if (c.exitCode !== 0) {

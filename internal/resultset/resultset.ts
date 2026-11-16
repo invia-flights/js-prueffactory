@@ -5,17 +5,4 @@
 
 export * from "./types.ts";
 export * from "./zero.ts";
-export {
-  combineExitCodes,
-  ExitGate,
-  ExitIncomplete,
-  ExitInternalError,
-  ExitInterrupted,
-  ExitOK,
-  exitCode,
-} from "./exitcode.ts";
-export { deriveOutcome, finalize } from "./finalize.ts";
-export { fingerprintWithSuite, newFingerprint } from "./fingerprint.ts";
-export { normalize } from "./normalize.ts";
-export { longestBacktickRun, quote, withoutControls } from "./quote.ts";
-export { validate } from "./validate.ts";
+export { finalize } from "./finalize.ts";

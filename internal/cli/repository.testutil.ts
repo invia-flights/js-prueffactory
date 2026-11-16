@@ -81,20 +81,6 @@ export function findingsOf(s: FullReport, check: string): ReportFinding[] {
   return s.findings.filter((f) => f.check_id === check);
 }
 
-/** gatesByPath are the Gate Findings of a Check by the path of their primary location. */
-export function gatesByPath(
-  s: FullReport,
-  check: string,
-): Map<string, ReportFinding> {
-  const out = new Map<string, ReportFinding>();
-  for (const f of findingsOf(s, check)) {
-    if (f.gate) {
-      out.set(f.locations[0]?.path ?? "", f);
-    }
-  }
-  return out;
-}
-
 /**
  * errorsByPath are the error Findings of a Check by the path of their primary
  * location, whether they are Gates or not. The Checks of the repository files

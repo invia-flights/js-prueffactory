@@ -68,7 +68,7 @@ export function hasTestFileProbe(c: Context): boolean {
 }
 
 /** TestFilesProbe is what the probe of one package found, for the Checks that wait for it. */
-export interface TestFilesProbe {
+interface TestFilesProbe {
   files: TestFile[];
 }
 

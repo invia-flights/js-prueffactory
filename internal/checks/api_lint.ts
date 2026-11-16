@@ -67,7 +67,7 @@ import { targetIndex } from "./target_index.ts";
 import { ToolOutputs } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export const apiLintID = "api.lint";
+const apiLintID = "api.lint";
 const reasonNotParseable = "file_not_parseable";
 const reasonFragment = "openapi_fragment";
 
@@ -81,7 +81,7 @@ const redoclyConfig = readFileSync(
   new URL("config/redocly.yaml", import.meta.url),
 );
 
-export const apiLint: Check = {
+const apiLint: Check = {
   applicability(p, c) {
     if (c.package !== null) {
       return [

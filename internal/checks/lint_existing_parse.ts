@@ -472,7 +472,7 @@ function sourceFiles(input: Input): (path: string) => boolean {
 }
 
 /** biomeLevel maps Biome's severities onto the levels repoFinding knows. */
-export function biomeLevel(severity: string): string {
+function biomeLevel(severity: string): string {
   switch (severity) {
     case "fatal":
     case "error":

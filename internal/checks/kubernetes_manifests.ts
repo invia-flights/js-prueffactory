@@ -16,8 +16,6 @@ import {
 } from "./repository_helm.ts";
 import { targetIndex } from "./target_index.ts";
 
-export { hasKubernetesDocument } from "./kubernetes_documents.ts";
-
 /**
  * kubernetesManifests returns the project-relative paths of the plain
  * manifests in path order, and the YAML files it did not read because of

@@ -34,7 +34,7 @@ import {
 } from "./types.ts";
 
 /** ZeroTime is Go's zero time.Time, 0001-01-01T00:00:00Z. */
-export const ZeroTime = "0001-01-01T00:00:00Z";
+const ZeroTime = "0001-01-01T00:00:00Z";
 
 function zeroValue(shape: Shape): unknown {
   switch (shape.kind) {

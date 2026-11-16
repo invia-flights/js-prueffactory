@@ -73,7 +73,7 @@ function isTheScan(p: Planned): boolean {
  * What became of the scan does not matter: a scan that failed or ran into its
  * time limit ends too, and the Report says that redaction is incomplete.
  */
-export function linkTheScanFirst(jobs: Job[]): void {
+function linkTheScanFirst(jobs: Job[]): void {
   const scans = jobs.flatMap((j, i) => (isTheScan(j.p) ? [i] : []));
   if (scans.length === 0) {
     return;
@@ -86,7 +86,7 @@ export function linkTheScanFirst(jobs: Job[]): void {
 }
 
 /** usesDocker says whether an execution starts a container and so needs the Preparation phase. */
-export function usesDocker(p: Planned): boolean {
+function usesDocker(p: Planned): boolean {
   return (p.check.images?.(p.context) ?? []).length > 0;
 }
 
@@ -380,10 +380,7 @@ export function orderJobs(jobs: Job[]): void {
 }
 
 /** reasonFor gives the reason code and text of a status that ended an execution. */
-export function reasonFor(
-  status: ExecStatus,
-  limit: Duration,
-): [ReasonCode, string] {
+function reasonFor(status: ExecStatus, limit: Duration): [ReasonCode, string] {
   switch (status) {
     case StatusCancelled:
       return ["cancelled", "the Run was cancelled"];
@@ -401,11 +398,7 @@ export function reasonFor(
  * notStarted reports an execution the Budget or a cancellation kept from
  * starting. It is never reported as passed.
  */
-export function notStarted(
-  r: RunState,
-  signal: AbortSignal,
-  p: Planned,
-): ExecResult {
+function notStarted(r: RunState, signal: AbortSignal, p: Planned): ExecResult {
   let status: ExecStatus = StatusBudgetExhausted;
   let reason = "the Budget ran out before this Check started";
   if (signal.aborted) {
@@ -588,7 +581,7 @@ export async function execute(
  * the artifacts got. A key that names no artifact of the Check is dropped,
  * because a link to nothing would make the Report invalid.
  */
-export function linkEvidence(
+function linkEvidence(
   evidence: Evidence[],
   ids: ReadonlyMap<string, string>,
 ): Evidence[] {

@@ -207,7 +207,7 @@ function exitedEarly(res: Result): boolean {
  * never ran, and not one the run had no time for: the run counts (see
  * leftOutCause) and its events can be read in full.
  */
-export function ranToTheEnd(
+function ranToTheEnd(
   res: Result,
   ev: SuiteEvents,
   end: RepeatEnd = RepeatDone,

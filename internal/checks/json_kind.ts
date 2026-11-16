@@ -38,7 +38,7 @@ export function withoutBOM(data: Uint8Array): Uint8Array {
 }
 
 /** JSONKindName says whether a text is strict JSON, JSON once its comments are removed, or neither. */
-export type JSONKindName = "json" | "jsonc" | "none";
+type JSONKindName = "json" | "jsonc" | "none";
 
 /** JSONKind is what jsonKind says about one file. */
 export interface JSONKind {

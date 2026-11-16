@@ -26,7 +26,7 @@ import { countCommentSuppressions } from "./quality_suppressions_scan.ts";
 import { Turns } from "./turns.ts";
 import { examinesFileClass } from "./file_class_table.ts";
 
-export const qualitySuppressionsID = "quality.suppressions";
+const qualitySuppressionsID = "quality.suppressions";
 
 // qualitySuppressions counts comment Suppressions in Source code and Test code
 // by kind and File class. It is native: it reads the host-side Snapshot copy
@@ -142,7 +142,7 @@ function isScript(rel: string): boolean {
  * file counts, for each kind, the larger of the scanner's count and the line
  * match's count.
  */
-export async function countFileSuppressions(
+async function countFileSuppressions(
   rel: string,
   data: Uint8Array,
   turns: Turns,

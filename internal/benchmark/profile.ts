@@ -54,7 +54,6 @@ import {
   manifestScores,
   partScoreRule,
   ProfileID,
-  requiredAreas,
   scopeWeights,
   severityWeights,
   unknownScopeCountsAs,
@@ -65,23 +64,13 @@ import {
 // import too; the names a caller needs are re-exported here.
 export {
   areaCode,
-  areaLabels,
   areaOrder,
   areaSecurity,
   areaTests,
   areaValidity,
-  areaWeights,
-  dampingRule,
-  manifestScores,
-  partScoreRule,
   ProfileID,
-  requiredAreas,
-  scopeWeights,
   scoreMax,
   scoreMin,
-  severityWeights,
-  unknownScopeCountsAs,
-  unknownSeverityCountsAs,
 } from "./profile_constants.ts";
 
 /**
@@ -109,7 +98,7 @@ export interface Profile {
 export const benchmarkV2Profile: Profile = {
   id: ProfileID,
   weights: areaWeights,
-  required: requiredAreas,
+  required: areaOrder,
   labels: areaLabels,
 };
 

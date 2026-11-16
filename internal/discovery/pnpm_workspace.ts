@@ -10,7 +10,7 @@ export const maxWorkspaceFileBytes = 1 << 20;
 
 // workspaceFileName is the file whose `packages` list names the members of a
 // pnpm workspace.
-export const workspaceFileName = "pnpm-workspace.yaml";
+const workspaceFileName = "pnpm-workspace.yaml";
 
 // tooLargeWorkspaceFile is the Limitation of a package that a
 // pnpm-workspace.yaml in an enclosing folder may name, but that is over the

@@ -5,11 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
 
 import { catalog, type Entry, Planned } from "../checks/catalog.ts";
-import type {
-  ListedCheck,
-  ListedTests,
-  Listing,
-} from "../checks/listing.ts";
+import type { ListedCheck, ListedTests, Listing } from "../checks/listing.ts";
 import { noDocker } from "../testkit/no_docker.testutil.ts";
 import { call, tempDir, useCatalogFor } from "./cli.testutil.ts";
 

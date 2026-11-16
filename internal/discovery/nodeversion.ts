@@ -591,7 +591,7 @@ function tagMajor(
 
 // logicalLines joins backslash continuations and drops comments and blank
 // lines, as a Dockerfile reads its instructions.
-export function logicalLines(s: string): string[] {
+function logicalLines(s: string): string[] {
   return numberedLogicalLines(s).map((l) => l.text);
 }
 

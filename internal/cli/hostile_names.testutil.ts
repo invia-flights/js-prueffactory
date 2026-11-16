@@ -98,7 +98,7 @@ export function assertMarkerInNoTrustedField(raw: Raw, stderr: string): void {
  * placesOf lists where in the Report a string holds the marker: the key path
  * with every array index written as [].
  */
-export function placesOf(report: unknown): Map<string, number> {
+function placesOf(report: unknown): Map<string, number> {
   const seen = new Map<string, number>();
   const walk = (v: unknown, path: string): void => {
     if (typeof v === "string") {

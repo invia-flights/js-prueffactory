@@ -28,21 +28,8 @@ import { MinLength } from "./envvalues.ts";
 import { explain } from "./explain.ts";
 import { Matcher, type NoteStretch } from "./matcher.ts";
 
-export {
-  EnvRule,
-  type Env,
-  type EnvSelection,
-  looksLikeSecret,
-  MinLength,
-  selectEnv,
-} from "./envvalues.ts";
-export {
-  MaxNpmrcBytes,
-  type NpmrcValue,
-  npmrcValues,
-  snapshotNpmrcFiles,
-  snapshotNpmrcValues,
-} from "./npmrc.ts";
+export { EnvRule, looksLikeSecret, MinLength, selectEnv } from "./envvalues.ts";
+export { MaxNpmrcBytes, npmrcValues, snapshotNpmrcFiles } from "./npmrc.ts";
 
 const strictUTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -92,7 +79,7 @@ function jsonSpelling(b: Uint8Array): string {
 export const Placeholder = "[REDACTED]";
 
 /** UnnamedSource names the source of a value that was registered without one. */
-export const UnnamedSource = "an unnamed source";
+const UnnamedSource = "an unnamed source";
 
 /**
  * IdentifierTag is the redact tag that marks a field of the result set as an
@@ -141,7 +128,7 @@ const maxShortSources = 100;
 /** maxShortValuesPerSource bounds the distinct short values kept per source; further ones count once each. */
 const maxShortValuesPerSource = 10_000;
 /** OtherShortSources is the source that the short values beyond maxShortSources count under. */
-export const OtherShortSources = "other sources";
+const OtherShortSources = "other sources";
 
 /** maxSourcesPerValue bounds the names kept for one value. */
 const maxSourcesPerValue = 3;

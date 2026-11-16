@@ -9,7 +9,7 @@ import {
 } from "../testkit/docker.testutil.ts";
 import { Driver, type Scope } from "./driver.ts";
 
-export const testScope: Scope = {
+const testScope: Scope = {
   runID: "20261025T101500Z-x-aaaa",
   host: "h",
   pid: 1,

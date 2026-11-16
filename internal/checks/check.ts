@@ -27,7 +27,7 @@ import { type CheckId, lookup } from "./catalog.ts";
 import type { Input, Result } from "./input.ts";
 import { registry } from "./registry.ts";
 
-export type { Input, Result } from "./input.ts";
+export type { Result } from "./input.ts";
 
 /** Check is the implementation of one Catalog entry. */
 export interface Check {

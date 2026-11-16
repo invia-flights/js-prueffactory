@@ -15,7 +15,7 @@ import {
 } from "./tool_output.ts";
 
 /** ESLintJSONMessage is one message of one file, as ESLint prints it. */
-export interface ESLintJSONMessage {
+interface ESLintJSONMessage {
   /** ruleId is null for a message of the configuration or a parse error. */
   ruleId: string | null;
   /** severity is 1 for a warning and 2 for an error; 0 when the output has none. */

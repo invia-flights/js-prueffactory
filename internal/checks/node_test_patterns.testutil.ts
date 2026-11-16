@@ -57,12 +57,6 @@ export const probeFiles = {
   "a.test.js": fixture(""),
 };
 
-/** failingProbeFiles is the same project, with one failing subtest. */
-export const failingProbeFiles = {
-  "package.json": `{ "name": "probe", "private": true }\n`,
-  "a.test.js": fixture(`throw new Error("sub test is broken");`),
-};
-
 /**
  * ranOf lists the tests whose body printed "RAN name", in the order of the
  * output (the TAP reporter puts "# " in front of such a line).
@@ -79,7 +73,7 @@ export function ranOf(stdout: string): string[] {
 }
 
 /** Probe is what one `node --test` run with a name pattern did. */
-export interface Probe {
+interface Probe {
   /** status is the exit code of node. */
   status: number | null;
   /** ran are the tests whose body ran, in the order they ran. */
@@ -100,7 +94,7 @@ export function probeFolder(
  * probePattern runs `node --test` with one name pattern, or with none (null),
  * on a.test.js of the folder.
  */
-export function probePattern(
+function probePattern(
   runNode: RunNode,
   dir: string,
   pattern: string | null,
@@ -118,7 +112,7 @@ export function probePattern(
  * subtests are the subtests of the probe with the tests around them, the
  * outermost first: what the body of a test has to run for the subtest to run.
  */
-export const subtests: Readonly<Record<string, readonly string[]>> = {
+const subtests: Readonly<Record<string, readonly string[]>> = {
   "sub test": ["top level"],
   deep: ["top level", "nested"],
 };
@@ -128,7 +122,7 @@ export const subtests: Readonly<Record<string, readonly string[]>> = {
  * subtest's name, its name with the names around it, anchored or not, and
  * patterns that also match the test around it.
  */
-export function subtestPatterns(name: string): string[] {
+function subtestPatterns(name: string): string[] {
   const around = subtests[name] ?? [];
   const full = [...around, name].join(" ");
   return [
@@ -145,7 +139,7 @@ export function subtestPatterns(name: string): string[] {
  * runsOnly says whether a run ran the subtest and nothing but it and the
  * bodies of the tests around it.
  */
-export function runsOnly(p: Probe, name: string): boolean {
+function runsOnly(p: Probe, name: string): boolean {
   const around = subtests[name] ?? [];
   return (
     p.ran.includes(name) &&

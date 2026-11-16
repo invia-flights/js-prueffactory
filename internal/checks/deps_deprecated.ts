@@ -31,7 +31,7 @@ import {
   registryDataPrerequisites,
 } from "./registry_fetch.ts";
 
-export const depsDeprecatedID = "deps.deprecated";
+const depsDeprecatedID = "deps.deprecated";
 
 /**
  * depsDeprecated reports every locked package version, direct or
@@ -44,7 +44,7 @@ export const depsDeprecatedID = "deps.deprecated";
  * counts never move the score. Packages the registry did not answer for are
  * counted in the metric registry_unknown and never read as not deprecated.
  */
-export const depsDeprecated: Check = {
+const depsDeprecated: Check = {
   applicability(_p, c) {
     return registryDataApplicability(depsDeprecatedID, c);
   },
@@ -90,7 +90,7 @@ register(depsDeprecatedID, depsDeprecated);
  * deprecatedVersions returns the locked versions whose registry entry has a
  * non-empty deprecation text, with the text.
  */
-export function deprecatedVersions(
+function deprecatedVersions(
   versions: readonly LockedVersion[],
   answers: RegistryAnswers,
 ): [LockedVersion[], string[]] {

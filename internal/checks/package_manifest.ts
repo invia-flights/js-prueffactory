@@ -61,7 +61,7 @@ import {
   shownVersion,
 } from "./shown_text.ts";
 
-export const packageManifestID = "package.manifest";
+const packageManifestID = "package.manifest";
 
 // Rule IDs of package.manifest.
 const ruleManifestInvalid = "manifest-invalid";

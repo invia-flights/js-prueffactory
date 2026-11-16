@@ -51,7 +51,7 @@ import { appendAll } from "../gocompat/append.ts";
 
 export const composeID = "repository.compose";
 
-export const composeCheck: Check = {
+const composeCheck: Check = {
   applicability(p, c) {
     if (c.package !== null) {
       return [

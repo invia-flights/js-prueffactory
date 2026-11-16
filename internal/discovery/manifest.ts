@@ -24,7 +24,7 @@ import { checkValid } from "../gocompat/unmarshal.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** manifestUnreadableCode is the code of the Limitation and of the reason. */
-export const manifestUnreadableCode = "package_json_unreadable";
+const manifestUnreadableCode = "package_json_unreadable";
 
 /**
  * ManifestCause says why a package.json cannot be read: it is no strict JSON

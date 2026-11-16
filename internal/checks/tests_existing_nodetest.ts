@@ -26,7 +26,7 @@ import { appendAll } from "../gocompat/append.ts";
  * nodeTestReporterScript is js/node-test-reporter.js, as it is in the
  * repository.
  */
-export const nodeTestReporterScript = readFileSync(
+const nodeTestReporterScript = readFileSync(
   new URL("js/node-test-reporter.js", import.meta.url),
 );
 
@@ -204,7 +204,7 @@ function nodeTestOverrides(
  * be complete: tests that node leaves out before our reporter sees them, and
  * the tests of files that did not load.
  */
-export function nodeTestCountLimitations(
+function nodeTestCountLimitations(
   input: Input,
   tc: Suite,
   ev: SuiteEvents,

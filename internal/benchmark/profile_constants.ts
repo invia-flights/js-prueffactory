@@ -61,12 +61,6 @@ export const areaWeights: Readonly<Record<string, number>> = {
   [areaCode]: 15,
 };
 
-/**
- * requiredAreas are the core areas: every one of them that exists must be
- * fully measured for a single score.
- */
-export const requiredAreas: readonly string[] = areaOrder;
-
 /** scoreMin and scoreMax are the ends of the scale of a part, an area and the score. */
 export const scoreMin = 0;
 export const scoreMax = 100;

@@ -27,8 +27,8 @@ import { type Planned, runnable } from "./plan.ts";
 // from one the Run caused. A Run-caused failure keeps the prerequisite's own
 // code when it has a specific one, such as missing_registry_credentials.
 export const reasonPrerequisiteFailedProject = "prerequisite_failed_project";
-export const reasonPrerequisiteFailedRun = "prerequisite_failed_run";
-export const reasonPrerequisiteNotRun = "prerequisite_not_run";
+const reasonPrerequisiteFailedRun = "prerequisite_failed_run";
+const reasonPrerequisiteNotRun = "prerequisite_not_run";
 
 /**
  * resolvePrerequisites links every execution to the executions it needs and
@@ -121,7 +121,7 @@ function probedContexts(all: Planned[], p: Planned): Context[] {
   return out;
 }
 
-export function findPlanned(
+function findPlanned(
   all: readonly Planned[],
   checkID: string,
   c: Context,

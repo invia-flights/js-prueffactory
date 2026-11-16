@@ -312,7 +312,7 @@ export interface RawFile {
  * call is the call's own name; each artifact is `<call>.<name>` below the
  * Check's folder, cut to maxRawOutputBytes by finalize like the streams.
  */
-export function rawFileArtifacts(
+function rawFileArtifacts(
   checkID: string,
   contextID: string,
   call: string,

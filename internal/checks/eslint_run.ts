@@ -128,7 +128,7 @@ export interface ESLintFile {
 }
 
 /** ESLintRuleSpec is one explicit rule of a group. */
-export interface ESLintRuleSpec {
+interface ESLintRuleSpec {
   name: string;
   /** options is null for a rule without options (Go's nil slice). */
   options: unknown[] | null;
@@ -265,7 +265,7 @@ export function eslintTargets(input: Input): ESLintFile[] {
  * PackageFolders) is another, so `src/esm/package.json` with
  * `{"type": "module"}` makes the files below it ES modules.
  */
-export class ModuleTypes {
+class ModuleTypes {
   private readonly packageType: "module" | "commonjs";
   // markers holds the module type of the folder of every marker manifest.
   private readonly markers = new Map<string, "module" | "commonjs">();

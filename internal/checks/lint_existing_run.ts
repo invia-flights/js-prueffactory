@@ -89,8 +89,8 @@ interface LintTool {
  * project's configuration prints on stdout cannot mix with the result, and
  * the project's code has no path to it through the Working copy.
  */
-export const lintOutMount = "/jspf-lint";
-export const eslintResultFile = lintOutMount + "/eslint.json";
+const lintOutMount = "/jspf-lint";
+const eslintResultFile = lintOutMount + "/eslint.json";
 
 const eslintTool: LintTool = {
   name: "eslint",
@@ -134,7 +134,7 @@ const versionQuery = (t: LintTool): string[] => [
  * whether they are the start of a longer file that was cut at the limit of
  * what a container's output may hold.
  */
-export interface ResultFile {
+interface ResultFile {
   readonly bytes: Buffer;
   readonly cut: boolean;
 }
@@ -510,7 +510,7 @@ export async function runLintExisting(
  * joinCommands gives the commands of several linters as one argument array,
  * separated by "&&".
  */
-export function joinCommands(commands: string[][]): string[] {
+function joinCommands(commands: string[][]): string[] {
   const out: string[] = [];
   commands.forEach((c, i) => {
     if (i > 0) {

@@ -258,7 +258,7 @@ export function splitShell(text: string): ShellText {
 }
 
 /** withoutEnvAssignments drops the `NAME=value` words that come in front of a command. */
-export function withoutEnvAssignments(words: readonly string[]): string[] {
+function withoutEnvAssignments(words: readonly string[]): string[] {
   let i = 0;
   while (i < words.length && envAssignment.test(words[i] ?? "")) {
     i++;

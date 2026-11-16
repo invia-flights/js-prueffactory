@@ -25,7 +25,7 @@ const projects = join(import.meta.dirname, "..", "..", "testdata", "projects");
  * host. Docker Desktop resolves host.docker.internal; on Linux the host's
  * own address is used.
  */
-export function registryHost(t: TestContext): string {
+function registryHost(t: TestContext): string {
   if (process.platform !== "linux") {
     return "host.docker.internal";
   }

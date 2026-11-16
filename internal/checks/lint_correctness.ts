@@ -25,7 +25,7 @@ export const lintCorrectnessID = "lint.correctness";
  * lintCorrectnessExcluded are the core rules of type problem that the Check
  * leaves out, with the reason for each. The list is recorded in the Report.
  */
-export const lintCorrectnessExcluded = [
+const lintCorrectnessExcluded = [
   // Awaiting in a loop is often the intended, sequential order.
   "no-await-in-loop",
   // Hoisted function declarations used before their definition are normal
@@ -40,7 +40,7 @@ export const lintCorrectnessExcluded = [
  * names alone. The options are part of the generated config description and
  * so of the Benchmark fingerprint.
  */
-export const lintCorrectnessOptions = new Map<string, unknown[]>([
+const lintCorrectnessOptions = new Map<string, unknown[]>([
   [
     "no-unused-vars",
     [

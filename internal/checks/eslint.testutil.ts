@@ -71,7 +71,7 @@ export function measure(
 }
 
 /** output is the helper's output with the fields a test names. */
-export function output(o: Partial<ESLintOutput>): ESLintOutput {
+function output(o: Partial<ESLintOutput>): ESLintOutput {
   return {
     version: "",
     exit_code: 0,

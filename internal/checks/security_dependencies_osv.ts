@@ -4,7 +4,6 @@
 // GHSA and its CVE); the code here merges groups that still share an ID or
 // alias, so one package version with one vulnerability gives exactly one
 // advisory.
-import { quote } from "../gocompat/fmt.ts";
 import { marshal, string as stringShape } from "../gocompat/json.ts";
 import { parseFloat } from "../gocompat/strconv.ts";
 import {
@@ -567,21 +566,13 @@ export function scopeIndex(lock: Lock): ScopeIndex {
 }
 
 /**
- * scopeOf says whether a package version is a production or a development
- * dependency, from the dev flag of its lockfile entries. One entry that is
- * not development-only makes the version a production dependency. It also
- * returns the key of the entry that decided, so a Finding can point at it.
+ * scopeIn says whether a package version is a production or a development
+ * dependency, from the dev flag of its entries in the index of the lockfile.
+ * One entry that is not development-only makes the version a production
+ * dependency. It also returns the key of the entry that decided, so a Finding
+ * can point at it.
  */
-export function scopeOf(
-  lock: Lock,
-  name: string,
-  version: string,
-): [scope: string, key: string] {
-  return scopeIn(scopeIndex(lock), name, version);
-}
-
-/** scopeIn is scopeOf over the index of the lockfile. */
-export function scopeIn(
+function scopeIn(
   index: ScopeIndex,
   name: string,
   version: string,
@@ -739,7 +730,7 @@ function rawObject(m: ReadonlyMap<string, Uint8Array | null>): Uint8Array {
  * greater-than and ampersand in strings written as the escapes u003c, u003e
  * and u0026, and the line and paragraph separators as u2028 and u2029.
  */
-export function compactJSON(v: Uint8Array): Buffer {
+function compactJSON(v: Uint8Array): Buffer {
   const out: number[] = [];
   const push = (s: string): void => {
     for (const c of s) out.push(c.charCodeAt(0));
@@ -904,9 +895,4 @@ export function notCoveringLimitation(
     path: lockfilePath,
     message: `${String(keys.length)} ${noun} of the lockfile come from ${sortStrings([...hosts]).join(", ")}, which the advisory data does not cover, so a scan that finds nothing says nothing about them.`,
   });
-}
-
-/** advisoryString shows the advisory for debugging and test failures (Go: advisory.String). */
-export function advisoryString(a: Advisory): string {
-  return `${a.package}@${a.version} [${a.ids.join(" ")}] ${a.severity} ${a.scope} fixed=${quote(a.fixed)}`;
 }

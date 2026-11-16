@@ -277,7 +277,7 @@ function sortMetrics(s: Set): void {
  * observations_only for a completed one with Findings but no Gate. Metrics
  * play no role.
  */
-export function deriveOutcome(
+function deriveOutcome(
   status: ExecStatus,
   gates: number,
   hasFindings: boolean,

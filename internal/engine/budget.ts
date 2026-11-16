@@ -11,28 +11,8 @@ import {
 } from "../resultset/types.ts";
 import { ContainerMemoryMB } from "../toolset/toolset.ts";
 
-// The time limits of one Check execution. Each is bounded by what is left of
-// the Budget. The values are in internal/limits/limits.ts, which is also the
-// table a test can shorten.
-export const installTimeout: Duration = ms(defaultLimits.installMs);
-export const checkTimeout: Duration = ms(defaultLimits.checkMs);
-/**
- * repeatRunsTimeout is the limit of a Check that runs suites several times,
- * such as tests.flaky. Each of its runs has suiteRunLimit, which the Check
- * applies itself; the execution as a whole has only the Budget.
- */
-export const repeatRunsTimeout: Duration = ms(defaultLimits.repeatRunsMs);
-/**
- * registryTimeout is the limit of the registry-data step, which the first of
- * deps.deprecated and deps.outdated of a package runs for both.
- */
-export const registryTimeout: Duration = ms(defaultLimits.registryMs);
-
-/** reserve is the end of the Budget kept for writing the Report. */
-export const reserve: Duration = ms(defaultLimits.reserveMs);
-
 /** maxParallel is the most Check executions that run at once. */
-export const maxParallel = 4;
+const maxParallel = 4;
 
 /** containerMemoryBytes is the memory one project or tool container may use. */
 export const containerMemoryBytes = ContainerMemoryMB * 1024 * 1024;

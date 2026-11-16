@@ -322,7 +322,7 @@ const scriptsSchema: Schema = {
 };
 
 /** manifestScripts returns the scripts of a package.json that are strings. */
-export function manifestScripts(manifest: Uint8Array): Map<string, string> {
+function manifestScripts(manifest: Uint8Array): Map<string, string> {
   const scripts = new Map<string, string>();
   let m: { scripts: Map<string, Uint8Array | null> | null };
   try {
@@ -343,10 +343,7 @@ export function manifestScripts(manifest: Uint8Array): Map<string, string> {
  * packageContaining returns the package whose folder most closely contains a
  * project-relative file, or the root package when none does.
  */
-export function packageContaining(
-  file: string,
-  packages: readonly Package[],
-): string {
+function packageContaining(file: string, packages: readonly Package[]): string {
   let best = ".";
   for (const p of packages) {
     if (
@@ -484,7 +481,7 @@ const developmentTokens = new Set(["dev", "local", "test", "ci"]);
  * has a word that says it is for development, a local run, tests or CI, such
  * as `Dockerfile.dev`, `test.Dockerfile` or `values-local.yaml`.
  */
-export function namedForDevelopment(name: string): boolean {
+function namedForDevelopment(name: string): boolean {
   return toLower(name)
     .split(/[.\-_]/)
     .some((w) => w !== "" && developmentTokens.has(w));
@@ -680,10 +677,7 @@ function plainCommand(n: yaml.Node): string[] | null {
  * which Docker runs as `sh -c`. A shell-form ENTRYPOINT makes Docker ignore
  * the CMD, so the CMD then counts for nothing.
  */
-export function dockerfileCommands(
-  by: string,
-  data: Uint8Array,
-): DeploymentCommand[] {
+function dockerfileCommands(by: string, data: Uint8Array): DeploymentCommand[] {
   let workDir = "";
   let cmd: Instruction | null = null;
   let entrypoint: Instruction | null = null;

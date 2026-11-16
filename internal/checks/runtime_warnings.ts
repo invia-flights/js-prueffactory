@@ -229,7 +229,7 @@ register(runtimeWarningsID, runtimeWarnings);
  * the test command. They only make Node say more: where a warning came from
  * and which deprecations are coming.
  */
-export const warningFlags =
+const warningFlags =
   "--trace-warnings --trace-deprecation --pending-deprecation";
 
 /** SuiteRun is what a test run left for the Checks that read the same run. */
@@ -371,7 +371,7 @@ export function addWarningsEnv(
  * suiteRunOf records what the container left behind. c is null when the
  * container did not return a result, for example after a timeout.
  */
-export function suiteRunOf(
+function suiteRunOf(
   input: Input,
   ev: SuiteEvents,
   c: ContainerResult | null,
@@ -405,7 +405,7 @@ export function nodeOptionsLimitation(
 /**
  * warningLimitations lists where the Check's view of the run is incomplete.
  */
-export function warningLimitations(
+function warningLimitations(
   input: Input,
   suite: SuiteRun,
   cut: number,
@@ -455,7 +455,7 @@ export function warningLimitations(
  * suppressedWarnings names what in the project's test command silences
  * Node's warnings, or returns "".
  */
-export function suppressedWarnings(input: Input): string {
+function suppressedWarnings(input: Input): string {
   const tc = input.suite();
   if (tc === null) {
     return "";
@@ -624,7 +624,7 @@ export function topFrameFile(stack: readonly string[]): string {
 }
 
 /** dependencyOf names the package a path inside node_modules belongs to, or "". */
-export function dependencyOf(file: string): string {
+function dependencyOf(file: string): string {
   const marker = "/node_modules/";
   const i = ("/" + file).lastIndexOf(marker);
   if (i < 0) {

@@ -48,7 +48,7 @@ import { appendAll } from "../gocompat/append.ts";
 /** File names in the report folder. */
 export const JSONFile = "report.json";
 export const MarkdownFile = "report.md";
-export const InvalidFile = "report.invalid.json";
+const InvalidFile = "report.invalid.json";
 
 /** Formats says which reports to write. */
 export interface Formats {

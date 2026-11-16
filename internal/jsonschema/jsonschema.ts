@@ -35,7 +35,7 @@ export interface ValidationError {
 }
 
 /** ErrorKind is the kind of an error: its keyword path and its text. */
-export interface ErrorKind {
+interface ErrorKind {
   /** name is the Go kind type: "Type", "AnyOf", "OneOf", "Group", ... */
   readonly name: string;
   readonly keywordPath: readonly string[];

@@ -137,7 +137,7 @@ export interface ESLintOutput {
 }
 
 /** NodeCoverage is the newest Node version that eslint-plugin-n knows, as "major.minor.patch", or "" when its data names none. */
-export interface NodeCoverage {
+interface NodeCoverage {
   builtins: string;
   syntax: string;
 }
@@ -372,7 +372,7 @@ export function eslintImages(c: Context): string[] {
  * that cannot be read: the fixed summary and the raw output. Each Check that
  * reads the run keeps the raw output as artifacts of its own execution.
  */
-export interface ESLintUnreadable {
+interface ESLintUnreadable {
   summary: string;
   raw: RawCall;
 }

@@ -18,7 +18,7 @@ import {
 // CodeTestScriptMissing is the reason code of a package whose tests are run
 // by Mocha or `node --test` in a script other than `test`. The tool runs the
 // `test` script only.
-export const CodeTestScriptMissing: ReasonCode = "test_script_missing";
+const CodeTestScriptMissing: ReasonCode = "test_script_missing";
 
 // FoundRunner is a test runner that a package uses in a place the tool does
 // not read as its test command: where it was found, and whether this release

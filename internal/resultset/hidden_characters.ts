@@ -16,7 +16,7 @@
 export const hiddenCharacter = /[^\P{Cc}\t\n\r]|[\p{Cf}\u{2028}\u{2029}]/u;
 
 /** hiddenCharacters finds every hiddenCharacter of a text. */
-export const hiddenCharacters = /[^\P{Cc}\t\n\r]|[\p{Cf}\u{2028}\u{2029}]/gu;
+const hiddenCharacters = /[^\P{Cc}\t\n\r]|[\p{Cf}\u{2028}\u{2029}]/gu;
 
 /** withoutHiddenCharacters is the text without its hidden characters. */
 export function withoutHiddenCharacters(s: string): string {
