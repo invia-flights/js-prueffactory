@@ -19,7 +19,7 @@ import {
   StatusUnsupported,
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
-import { eslintMaxFindings } from "./lint_correctness.ts";
+import { eslintMaxFindings } from "./eslint_hits.ts";
 import { shorten, tail } from "./cut_text.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
@@ -32,7 +32,7 @@ import {
   projectESLintFindings,
 } from "./lint_existing_parse.ts";
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
-import { workMount, workPath } from "./package_install.ts";
+import { workMount, workPath } from "./install_support.ts";
 import { cutTitle } from "./repo_findings.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";

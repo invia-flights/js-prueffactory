@@ -50,7 +50,7 @@ import {
   npmEnv,
   packageInstallID,
   unsupportedInstallReason,
-} from "./package_install.ts";
+} from "./install_support.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import {
   type LockedVersion,

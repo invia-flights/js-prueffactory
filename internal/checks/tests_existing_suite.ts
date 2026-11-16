@@ -14,7 +14,8 @@ import {
 import { ContainerMemoryMB } from "../toolset/toolset.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
+import { commandLogArtifact } from "./package_install.ts";
+import { workMount, workPath } from "./install_support.ts";
 import { addWarningsEnv, recordSuiteRun } from "./runtime_warnings.ts";
 import { startServices } from "./services.ts";
 import { parseTestEvents, type SuiteEvents } from "./test_events.ts";

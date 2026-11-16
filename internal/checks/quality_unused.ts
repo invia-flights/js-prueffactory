@@ -49,7 +49,7 @@ import {
   unsupportedInstallReason,
   workMount,
   workPath,
-} from "./package_install.ts";
+} from "./install_support.ts";
 import {
   hasOwnKnipConfig,
   knipSecondRunConfig,

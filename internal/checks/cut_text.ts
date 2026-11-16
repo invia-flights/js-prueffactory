@@ -49,3 +49,8 @@ export function cutList(list: readonly string[], n: number): string[] {
   }
   return [...list.slice(0, n), `and ${String(list.length - n)} more`];
 }
+
+/** plural is "s" for any count but one. */
+export function plural(n: number): string {
+  return n === 1 ? "" : "s";
+}

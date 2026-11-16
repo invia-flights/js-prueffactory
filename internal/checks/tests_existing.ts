@@ -40,7 +40,7 @@ import { type Check, register } from "./check.ts";
 import { tail } from "./cut_text.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { packageInstallID, workMount, workPath } from "./package_install.ts";
+import { packageInstallID, workMount, workPath } from "./install_support.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import { unresolvedServices } from "./services.ts";
 import { eventLimitations } from "./test_visibility.ts";

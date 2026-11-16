@@ -16,7 +16,7 @@ import { array, bool, marshal, object, string } from "../gocompat/json.ts";
 import { clean } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import { ToolBin } from "../toolvolume/toolvolume.ts";
-import { workPath } from "./package_install.ts";
+import { workPath } from "./install_support.ts";
 
 export const c8ConfigPath = "/jspf/c8.json";
 export const c8Bin = ToolBin + "/c8/bin/c8.js";

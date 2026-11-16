@@ -21,7 +21,7 @@ import { newFinding } from "../resultset/zero.ts";
 import { tail } from "./cut_text.ts";
 import { decodeESLintJSON } from "./eslint_json.ts";
 import { type Input, untrusted } from "./input.ts";
-import { workPath } from "./package_install.ts";
+import { workPath } from "./install_support.ts";
 import { cutTitle, repoFinding } from "./repo_findings.ts";
 import { UnreadableOutput } from "./tool_output.ts";
 

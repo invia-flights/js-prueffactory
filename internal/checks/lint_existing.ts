@@ -12,7 +12,7 @@ import {
   nodeImages,
   packageInstallID,
   unsupportedInstallReason,
-} from "./package_install.ts";
+} from "./install_support.ts";
 import { lstatRegular, readUpTo } from "./readcap.ts";
 
 export { lintExistingID };

@@ -25,7 +25,7 @@ import {
 import "./all.ts";
 import { Implemented, lookup, PerPackage } from "./catalog.ts";
 import { impl, packageContext, tree, writeTree } from "./checks.testutil.ts";
-import { eslintMaxFindings } from "./lint_correctness.ts";
+import { eslintMaxFindings } from "./eslint_hits.ts";
 import { Input } from "./input.ts";
 import {
   biomeFindings,

@@ -53,7 +53,7 @@ import { npmTool } from "../toolset/npmtools.ts";
 import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
 import { TestCode } from "../discovery/discovery.ts";
 import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
+import { cutList, plural, tail } from "./cut_text.ts";
 import {
   eslintMaxFileBytes,
   packageFolder,
@@ -62,8 +62,8 @@ import {
 import { decodeESLintJSON } from "./eslint_json.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { eslintMaxFindings, plural } from "./lint_correctness.ts";
-import { workMount, workPath } from "./package_install.ts";
+import { eslintMaxFindings } from "./eslint_hits.ts";
+import { workMount, workPath } from "./install_support.ts";
 import { lstatRegular } from "./readcap.ts";
 import { cutTitle, repoFinding } from "./repo_findings.ts";
 import { shownPath } from "./shown_text.ts";

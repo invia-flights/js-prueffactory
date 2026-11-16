@@ -23,7 +23,7 @@ import { type Check, register } from "./check.ts";
 import { cutList, tail } from "./cut_text.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { workMount, workPath } from "./package_install.ts";
+import { workMount, workPath } from "./install_support.ts";
 import { repoFinding } from "./repo_findings.ts";
 import {
   parseTSC,

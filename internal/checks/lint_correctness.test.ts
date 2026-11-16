@@ -21,10 +21,8 @@ import {
   run,
   eslintProblems,
 } from "./eslint.testutil.ts";
-import {
-  eslintMaxFindings,
-  interpretLintCorrectness,
-} from "./lint_correctness.ts";
+import { eslintMaxFindings } from "./eslint_hits.ts";
+import { interpretLintCorrectness } from "./lint_correctness.ts";
 import { Input } from "./input.ts";
 
 function problemRun() {

@@ -42,7 +42,7 @@ import {
 import { newMetric, zero } from "../resultset/zero.ts";
 import { contextErrorIn } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { packageInstallID, workMount, workPath } from "./package_install.ts";
+import { packageInstallID, workMount, workPath } from "./install_support.ts";
 import type { Shared } from "./shared.ts";
 import { shownPath } from "./shown_text.ts";
 import type { SuiteEvents } from "./test_events.ts";

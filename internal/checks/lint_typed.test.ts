@@ -40,7 +40,7 @@ import {
   typedLintRulesHash,
   typedLintTsconfig,
 } from "./lint_typed.ts";
-import { eslintMaxFindings } from "./lint_correctness.ts";
+import { eslintMaxFindings } from "./eslint_hits.ts";
 import { parseTSC, typesMaxFindings } from "./types_javascript.ts";
 
 test("lint.typed is implemented per package as a code correctness check without Gates", () => {

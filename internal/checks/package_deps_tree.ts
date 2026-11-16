@@ -27,7 +27,7 @@ import {
   unsupportedInstallReason,
   workMount,
   workPath,
-} from "./package_install.ts";
+} from "./install_support.ts";
 import { shownProblem } from "./shown_text.ts";
 import { UnreadableOutput, unreadableResult } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";

@@ -29,7 +29,7 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { unsupportedInstallReason } from "./package_install.ts";
+import { unsupportedInstallReason } from "./install_support.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import { shownLockKey } from "./shown_text.ts";
 

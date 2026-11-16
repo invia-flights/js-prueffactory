@@ -42,7 +42,7 @@ import {
   unsupportedInstallReason,
   workMount,
   workPath,
-} from "./package_install.ts";
+} from "./install_support.ts";
 import { lstatRegular } from "./readcap.ts";
 import { rawJSON, repoFinding } from "./repo_findings.ts";
 import { unreadableResult } from "./tool_output.ts";

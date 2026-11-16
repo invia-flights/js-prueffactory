@@ -15,7 +15,7 @@ import {
 } from "./eslint_exec.ts";
 import { eslintTestApplicability } from "./eslint_run.ts";
 import type { Input, Result } from "./input.ts";
-import { eslintHitsResult } from "./lint_correctness.ts";
+import { eslintHitsResult } from "./eslint_hits.ts";
 import { hasTestFileProbe } from "./test_files_probe.ts";
 
 export const testsSmellsID = "tests.smells";

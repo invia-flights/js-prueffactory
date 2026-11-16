@@ -49,7 +49,7 @@ import {
   packageInstallID,
   producedLockfileKey,
   unsupportedInstallReason,
-} from "./package_install.ts";
+} from "./install_support.ts";
 import {
   type Advisory,
   firstID,

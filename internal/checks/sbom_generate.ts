@@ -19,7 +19,7 @@ import { tail } from "./cut_text.ts";
 import { packageFolder } from "./eslint_run.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Result } from "./input.ts";
-import { npmEnv } from "./package_install.ts";
+import { npmEnv } from "./install_support.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import {
   metric,
