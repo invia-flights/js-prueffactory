@@ -118,8 +118,8 @@ test("list-checks shows the lockfile Checks of a package with a lockfile over 16
 
   for (const id of unsupportedChecks) {
     const [a, reason] = applicabilityAt(l, id, "package");
-    assert.equal(a, "applicable", id);
-    assert.equal(reason, "unsupported: the lockfile is larger than 16 MiB", id);
+    assert.equal(a, "unsupported", id);
+    assert.equal(reason, "the lockfile is larger than 16 MiB", id);
   }
   const [a, reason] = applicabilityAt(l, "package.install", "package");
   assert.equal(a, "applicable");
@@ -140,8 +140,8 @@ test("a package.json over 16 MiB makes its package unsupported and no reader loa
   const l = await listChecksJSON(t, dir, "--format", "json");
 
   const [a, reason] = applicabilityAt(l, "package.install", "package");
-  assert.equal(a, "applicable");
-  assert.equal(reason, "unsupported: package.json is larger than 16 MiB");
+  assert.equal(a, "unsupported");
+  assert.equal(reason, "package.json is larger than 16 MiB");
   assert.ok(
     reads.largestRead() < cap,
     `a reader loaded ${String(reads.largestRead())} bytes of package.json`,

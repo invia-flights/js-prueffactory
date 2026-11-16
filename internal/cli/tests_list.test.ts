@@ -5,12 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 
-import {
-  listChecksJSON,
-  projectWith,
-  rowOf,
-  shownReason,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith, rowOf } from "./listchecks.testutil.ts";
 
 const lock = '{"lockfileVersion":3,"packages":{}}';
 
@@ -23,7 +18,7 @@ async function only(
   const a = rowOf(l, id).applicability;
   assert.equal(a.length, 1);
   const first = a[0];
-  return [first?.applicability ?? "", first ? shownReason(first) : ""];
+  return [first?.applicability ?? "", first?.reason ?? ""];
 }
 
 test("tests.existing is implemented and can fire Gates", async (t) => {
@@ -136,8 +131,7 @@ describe("list-checks names why the tests cannot be run", () => {
   for (const [name, files, wants] of cases) {
     test(name, async (t) => {
       const [got, reason] = await only(t, "tests.existing", files);
-      assert.equal(got, "applicable");
-      assert.ok(reason.startsWith("unsupported: "), reason);
+      assert.equal(got, "unsupported");
       for (const w of wants) {
         assert.ok(reason.includes(w), `${reason} lacks ${w}`);
       }
@@ -202,11 +196,8 @@ test("tests.coverage is unsupported where the runner is and not_applicable witho
     "package.json": '{"scripts":{"test":"jest --ci"}}',
     "package-lock.json": lock,
   });
-  assert.equal(got, "applicable");
-  assert.ok(
-    reason.startsWith("unsupported: ") && reason.includes("Jest"),
-    reason,
-  );
+  assert.equal(got, "unsupported");
+  assert.ok(reason.includes("Jest"), reason);
   [got, reason] = await only(t, "tests.coverage", {
     "package.json": '{"name":"demo","scripts":{"start":"node ."}}',
   });

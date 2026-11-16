@@ -10,6 +10,7 @@ import type {
   ListedSuite,
   Listing,
 } from "../checks/listing.ts";
+import { Implemented } from "../checks/catalog.ts";
 import { ListingShape } from "../checks/listing.ts";
 import type { InitEvidence } from "../discovery/init_services.ts";
 import {
@@ -56,6 +57,7 @@ export function listChecksMarkdown(l: Listing): Uint8Array {
     b += `| ${cellCode(c.id)} | ${cell(c.family)} | ${cell(c.status)} | ${yesNo(c.can_fire_gates)} | ${cell(c.benchmark_area)} | ${yesNo(c.skipped_by_fast)} | ${yesNo(c.selected)} | ${applicabilityCell(c)} |\n`;
   }
   b += listedPrerequisites(l.prerequisites);
+  b += listedSummary(l.checks);
   b += listedContexts(l.contexts);
   b += listedLimitations(l.contexts);
   b += listedFileClasses(l.contexts);
@@ -65,6 +67,28 @@ export function listChecksMarkdown(l: Listing): Uint8Array {
   b += listedComposeProblems(l.compose_problems);
   b += listedServices(l.services);
   return Buffer.from(b, "utf8");
+}
+
+// listedSummary is the line under the table (and under the prerequisites) that counts the Checks and the
+// states of the implemented ones, per Context. An unsupported Check is counted
+// on its own, not as an applicable one.
+function listedSummary(checks: readonly ListedCheck[]): string {
+  const counts = new Map<string, number>();
+  let implemented = 0;
+  for (const c of checks) {
+    if (c.status === Implemented) {
+      implemented++;
+    }
+    for (const a of c.applicability) {
+      counts.set(a.applicability, (counts.get(a.applicability) ?? 0) + 1);
+    }
+  }
+  const n = (state: string): string => String(counts.get(state) ?? 0);
+  return (
+    `\nSummary: ${String(checks.length)} Checks, ${String(implemented)} implemented. ` +
+    `Per Context: ${n("applicable")} applicable, ${n("not_applicable")} not applicable, ` +
+    `${n("unsupported")} unsupported, ${n("unknown")} unknown, ${n("tool_error")} tool error.\n`
+  );
 }
 
 // listedPrerequisites is the line under the table that names the Checks the
@@ -216,7 +240,7 @@ function listedContexts(contexts: readonly ListedContext[]): string {
         notChecked = cell(c.node.not_checked_versions.join("; "));
       }
     } else if (c.node_unsupported !== "") {
-      node = "unsupported: " + reasonCell(c.node_unsupported);
+      node = "unsupported - " + reasonCell(c.node_unsupported);
     }
     b += `| ${cell(c.id)} | ${cellCode(c.path)} | ${node} | ${source} | ${notChecked} |\n`;
   }
@@ -257,9 +281,7 @@ function applicabilityCell(c: ListedCheck): string {
     .map((a) => {
       const where =
         a.kind === "package" ? "package " + cellCode(a.path) : "project";
-      // A status that Discovery decides is what the Run will report.
-      const state = a.status === "" ? a.applicability : a.status;
-      let s = `${where} (${cell(a.context_id)}): ${cell(state)}`;
+      let s = `${where} (${cell(a.context_id)}): ${cell(a.applicability)}`;
       if (a.reason !== "") {
         s += " - " + reasonCell(a.reason);
       }
@@ -280,7 +302,7 @@ function listedSuites(contexts: readonly ListedContext[]): string {
     }
     if (t.unsupported !== null) {
       rows.push(
-        `| ${cell(c.id)} | - | - | unsupported: ${reasonCell(t.unsupported.reason)} | - | - |`,
+        `| ${cell(c.id)} | - | - | unsupported - ${reasonCell(t.unsupported.reason)} | - | - |`,
       );
       continue;
     }

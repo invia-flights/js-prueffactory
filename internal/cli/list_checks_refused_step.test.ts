@@ -37,7 +37,7 @@ async function jsonReason(t: TestContext, dir: string): Promise<string> {
 async function markdownRows(t: TestContext, dir: string): Promise<string[]> {
   const r = await call(noDockerEnv(t), "list-checks", dir);
   assert.equal(r.code, 0, r.stderr);
-  return r.stdout.split("\n").filter((l) => l.includes("unsupported: "));
+  return r.stdout.split("\n").filter((l) => l.includes("unsupported - "));
 }
 
 const cases: {
@@ -92,7 +92,7 @@ for (const c of cases) {
     for (const row of rows) {
       assert.ok(
         row.includes(
-          `unsupported: ${c.markdown} and is not run through a shell; js-prueffactory runs only \`mocha …\` and \`node … --test …\``,
+          `unsupported - ${c.markdown} and is not run through a shell; js-prueffactory runs only \`mocha …\` and \`node … --test …\``,
         ),
         row,
       );

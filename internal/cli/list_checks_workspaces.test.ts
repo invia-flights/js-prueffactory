@@ -33,14 +33,24 @@ function memberFiles(
 const globs = (...patterns: string[]): string =>
   `packages:\n${patterns.map((p) => `  - "${p}"`).join("\n")}\n`;
 
-/** installReason is what package.install shows for the package at path. */
+/**
+ * installReason is the reason that package.install shows for the package at
+ * path, which it shows as unsupported.
+ */
 async function installReason(
   t: TestContext,
   files: Record<string, string>,
   path: string,
 ): Promise<string> {
   const l = await listChecksJSON(t, projectWith(t, files), "--format", "json");
-  return applicabilityAt(l, "package.install", "package", path)[1];
+  const [state, reason] = applicabilityAt(
+    l,
+    "package.install",
+    "package",
+    path,
+  );
+  assert.equal(state, "unsupported", reason);
+  return reason;
 }
 
 describe("a member of a pnpm workspace", () => {
@@ -106,7 +116,6 @@ describe("a member of a pnpm workspace", () => {
   for (const [name, files, path] of cases) {
     test(`${name} is unsupported and the reason names pnpm`, async (t) => {
       const reason = await installReason(t, files, path);
-      assert.match(reason, /^unsupported: /);
       assert.match(reason, /pnpm/);
       assert.doesNotMatch(reason, /\bnpm workspace/);
     });
@@ -123,7 +132,7 @@ describe("a member of a pnpm workspace", () => {
       },
       "packages/a",
     );
-    assert.match(reason, /^unsupported: .*pnpm/);
+    assert.match(reason, /pnpm/);
   });
 
   test("every Check that needs an install shows the reason of package.install", async (t) => {
@@ -143,7 +152,7 @@ describe("a member of a pnpm workspace", () => {
       "package",
       "packages/a",
     )[1];
-    assert.match(want, /^unsupported: .*pnpm/);
+    assert.match(want, /pnpm/);
     for (const id of [
       "security.dependencies",
       "tests.existing",
@@ -160,7 +169,7 @@ describe("a member of a pnpm workspace", () => {
       "sbom.generate",
     ]) {
       const [state, reason] = applicabilityAt(l, id, "package", "packages/a");
-      assert.equal(`${id}: ${state}: ${reason}`, `${id}: applicable: ${want}`);
+      assert.equal(`${id}: ${state}: ${reason}`, `${id}: unsupported: ${want}`);
     }
   });
 });
@@ -270,7 +279,7 @@ describe("a pnpm-workspace.yaml that names no packages", () => {
       },
       "packages/a",
     );
-    assert.match(reason, /^unsupported: .*pnpm/);
+    assert.match(reason, /pnpm/);
   });
 });
 
@@ -287,7 +296,7 @@ describe("a member of a Yarn workspace", () => {
     );
     assert.equal(
       reason,
-      "unsupported: the package is a member of the Yarn workspace of the project root, and js-prueffactory does not support Yarn workspaces",
+      "the package is a member of the Yarn workspace of the project root, and js-prueffactory does not support Yarn workspaces",
     );
   });
 
@@ -316,7 +325,7 @@ describe("a member of a Yarn workspace", () => {
     );
     assert.equal(
       reason,
-      "unsupported: the package is a member of the npm workspace of the project root, and js-prueffactory does not support npm workspaces",
+      "the package is a member of the npm workspace of the project root, and js-prueffactory does not support npm workspaces",
     );
   });
 

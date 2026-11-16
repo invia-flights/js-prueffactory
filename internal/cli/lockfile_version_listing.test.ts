@@ -61,8 +61,8 @@ test("list-checks shows the lockfile Checks of a package with a version 1 lockfi
     assert.equal(c?.status, "unsupported", `${id}: ${reasonOf(run, id)}`);
     assert.equal(c.reason_code, "lockfile_version_unsupported", id);
     const [applicability, reason] = applicabilityAt(l, id, "package");
-    assert.equal(applicability, "applicable", id);
-    assert.equal(reason, "unsupported: " + reasonOf(run, id), id);
+    assert.equal(applicability, "unsupported", id);
+    assert.equal(reason, reasonOf(run, id), id);
   }
   assert.equal(
     reasonOf(run, "security.integrity"),
