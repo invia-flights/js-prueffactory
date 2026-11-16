@@ -1,17 +1,24 @@
-// The one reader of a package's package.json for Discovery (spec 19, G6).
+// The one reader of a package.json (spec 19, G6; spec 25, ticket 02).
 //
-// The test script, the Node version, the install and the build-step
-// detection all read the manifest through readManifest, so they always see
-// the same file. It reads through the guarded project file reader (a link
-// that stays inside the project is followed, one that leaves it is refused),
-// removes a UTF-8 byte order mark, stops at 16 MiB and accepts strict JSON
-// only, as npm does: a comment, a trailing comma or a text that is no JSON
-// object is a manifest that cannot be read. A manifest that cannot be read
-// is named with one of four causes, and the package carries the Limitation
-// `package_json_unreadable` (see unreadableManifest).
-import { join } from "node:path";
-
-import { maxProjectFileBytes, readGuarded, relIn } from "../checks/readcap.ts";
+// Discovery (the test script, the Node version, the install, the build-step
+// detection) and every Check that looks into a manifest read it through
+// readManifest, so they always see the same file. It reads through the
+// guarded project file reader (a link that stays inside the project is
+// followed, one that leaves it is refused), removes a UTF-8 byte order mark,
+// stops at 16 MiB and accepts strict JSON only, as npm does: a comment, a
+// trailing comma or a text that is no JSON object is a manifest that cannot
+// be read. A manifest that cannot be read is named with one of four causes.
+// Discovery gives the package the Limitation `package_json_unreadable` (see
+// unreadableManifest); a Check maps the cause to its own Limitation or status.
+// A module that reads a file named package.json in any other way fails
+// manifest_reader_rule.test.ts.
+import {
+  maxProjectFileBytes,
+  readGuarded,
+  refusalError,
+  relIn,
+} from "../checks/readcap.ts";
+import { isAbs, join } from "../gocompat/path.ts";
 import { shownPath } from "../checks/shown_text.ts";
 import { checkValid } from "../gocompat/unmarshal.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
@@ -28,11 +35,26 @@ export const manifestUnreadableCode = "package_json_unreadable";
 export type ManifestCause =
   "not_json" | "too_large" | "link_outside_project" | "not_readable";
 
-/** ManifestRead is what readManifest found. */
+/**
+ * ManifestRead is what readManifest found. An unreadable manifest of a file
+ * cause carries the error that the capped reader (readCapped) throws for the
+ * same file: errTooLarge, errNotRegular or a path error with the system's
+ * words. An unreadable manifest that is no JSON carries its text, so that a
+ * parser can say where it breaks.
+ */
 export type ManifestRead =
   /** data is the manifest's JSON text, without a byte order mark. */
   | { readonly kind: "ok"; readonly data: Uint8Array }
-  | { readonly kind: "unreadable"; readonly cause: ManifestCause };
+  | {
+      readonly kind: "unreadable";
+      readonly cause: "not_json";
+      readonly data: Uint8Array;
+    }
+  | {
+      readonly kind: "unreadable";
+      readonly cause: Exclude<ManifestCause, "not_json">;
+      readonly error: Error;
+    };
 
 // causeWords are the fixed words of each cause in the Report.
 const causeWords: Record<ManifestCause, string> = {
@@ -46,24 +68,30 @@ const causeWords: Record<ManifestCause, string> = {
 };
 
 /**
- * readManifest reads the package.json in the folder dir (an absolute path
- * below root). It never throws.
+ * readManifest reads the package.json in a folder of the Snapshot at root:
+ * folder is relative to root ("." for the root itself) or an absolute path
+ * below it, as Discovery holds them. It never throws.
  */
-export function readManifest(root: string, dir: string): ManifestRead {
-  const read = readGuarded(root, relIn(root, join(dir, "package.json")), {
+export function readManifest(root: string, folder: string): ManifestRead {
+  const rel = join(
+    isAbs(folder) ? relIn(root, folder) : folder,
+    "package.json",
+  );
+  const read = readGuarded(root, rel, {
     limit: maxProjectFileBytes,
     over: "refuse",
   });
-  switch (read.kind) {
-    case "ok":
-      break;
-    case "outside":
-      return { kind: "unreadable", cause: "link_outside_project" };
-    case "too_large":
-      return { kind: "unreadable", cause: "too_large" };
-    case "not_regular":
-    case "failed":
-      return { kind: "unreadable", cause: "not_readable" };
+  if (read.kind !== "ok") {
+    return {
+      kind: "unreadable",
+      cause:
+        read.kind === "outside"
+          ? "link_outside_project"
+          : read.kind === "too_large"
+            ? "too_large"
+            : "not_readable",
+      error: refusalError(root, rel, read),
+    };
   }
   let data: Uint8Array = read.data;
   if (data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf) {
@@ -71,7 +99,7 @@ export function readManifest(root: string, dir: string): ManifestRead {
   }
   return isJSONObject(data)
     ? { kind: "ok", data }
-    : { kind: "unreadable", cause: "not_json" };
+    : { kind: "unreadable", cause: "not_json", data };
 }
 
 // isJSONObject says whether the bytes are one strict JSON object. checkValid

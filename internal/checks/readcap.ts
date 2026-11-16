@@ -201,28 +201,40 @@ function leadsNowhere(path: string, error: unknown): boolean {
   }
 }
 
-// throwRefused turns an outcome without content into the errors the callers
-// know: errNotRegular (also for a path that leaves the root), errTooLarge,
-// and Go's *PathError.
-function throwRefused(root: string, rel: string, out: ReadOutcome): never {
+/**
+ * refusalError turns an outcome without content into the error the callers
+ * know: errNotRegular (also for a path that leaves the root), errTooLarge, and
+ * Go's *PathError.
+ */
+export function refusalError(
+  root: string,
+  rel: string,
+  out: Exclude<ReadOutcome, { kind: "ok" }>,
+): Error {
   switch (out.kind) {
     case "outside":
     case "not_regular":
-      throw errNotRegular;
+      return errNotRegular;
     case "too_large":
-      throw errTooLarge;
+      return errTooLarge;
     case "failed":
       if (out.op === "realpath" && leadsNowhere(join(root, rel), out.error)) {
-        throw errNotRegular;
+        return errNotRegular;
       }
-      throw pathError(
+      return pathError(
         out.op === "realpath" ? "lstat" : out.op,
         join(root, rel),
         out.error,
       );
-    case "ok":
-      throw new Error("a read with content is no refusal");
   }
+}
+
+// throwRefused throws what refusalError says for an outcome without content.
+function throwRefused(root: string, rel: string, out: ReadOutcome): never {
+  if (out.kind === "ok") {
+    throw new Error("a read with content is no refusal");
+  }
+  throw refusalError(root, rel, out);
 }
 
 /**
