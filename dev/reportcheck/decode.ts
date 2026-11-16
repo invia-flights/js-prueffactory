@@ -9,6 +9,7 @@ import {
   type Schema,
   unmarshal,
   UnmarshalTypeError,
+  unmarshalText,
 } from "../../internal/gocompat/unmarshal.ts";
 import { ReportShape, type Set } from "../../internal/resultset/types.ts";
 
@@ -127,10 +128,7 @@ export function decodeSet(data: Uint8Array): Set {
     decoded = unmarshal(data, setSchema);
   } catch (err) {
     if (err instanceof UnmarshalTypeError && err.field !== "") {
-      throw new Error(
-        `json: cannot unmarshal ${err.value} into Go struct field Set.${err.field} of type ${err.type}`,
-        { cause: err },
-      );
+      throw new Error(unmarshalText(err, "Set"), { cause: err });
     }
     throw err;
   }

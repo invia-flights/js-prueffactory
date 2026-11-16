@@ -17,7 +17,7 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Input, untrusted } from "./input.ts";
 import { readProjectFile } from "./readcap.ts";
-import { unmarshalText } from "./security_dependencies_osv.ts";
+import { unmarshalText } from "../gocompat/unmarshal.ts";
 import { shape } from "./tool_output.ts";
 import {
   latin1,

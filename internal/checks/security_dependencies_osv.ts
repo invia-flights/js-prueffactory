@@ -16,7 +16,7 @@ import {
 import {
   GoSlice,
   type Schema,
-  UnmarshalTypeError,
+  unmarshalText,
   unmarshal,
 } from "../gocompat/unmarshal.ts";
 import { parseText } from "../gocompat/neturl.ts";
@@ -39,7 +39,6 @@ import {
   type ScopeRegistries,
 } from "./public_registry.ts";
 import { shownWord } from "./shown_text.ts";
-import { errorMessage } from "../gocompat/errors.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /** advisory is one vulnerability that affects one locked package version. */
@@ -305,20 +304,6 @@ function toPackage(raw: Raw): OsvPackage {
       };
     }),
   };
-}
-
-/**
- * unmarshalText is the text of Go's json.Unmarshal error for a document
- * decoded into a struct type named root: Go 1.27 names the struct field
- * path, without "Go struct field" when the path ends in an index.
- */
-export function unmarshalText(err: unknown, root: string): string {
-  if (err instanceof UnmarshalTypeError && err.field !== "") {
-    const last = err.field.slice(err.field.lastIndexOf(".") + 1);
-    const into = /^[0-9]+$/.test(last) ? "" : "Go struct field ";
-    return `json: cannot unmarshal ${err.value} into ${into}${root}.${err.field} of type ${err.type}`;
-  }
-  return errorMessage(err);
 }
 
 /** parseReport decodes the report; it throws Go's error text. */

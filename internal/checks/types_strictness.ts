@@ -7,7 +7,7 @@ import { toLower } from "../gocompat/strings.ts";
 import {
   type Schema,
   unmarshal,
-  UnmarshalTypeError,
+  unmarshalText,
 } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import {
@@ -180,15 +180,11 @@ export function parseTypeCoverage(out: Uint8Array): TypeCoverage {
   } catch (err) {
     // Go names the struct type, which is empty for this anonymous one, and
     // the field: "Go struct field .totalCount of type int".
-    const text =
-      err instanceof UnmarshalTypeError && err.field !== ""
-        ? `json: cannot unmarshal ${err.value} into Go struct field .${err.field} of type ${err.type}`
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    throw new Error("type-coverage did not print its JSON document: " + text, {
-      cause: err,
-    });
+    throw new Error(
+      "type-coverage did not print its JSON document: " +
+        unmarshalText(err, ""),
+      { cause: err },
+    );
   }
   const { correctCount: correct, totalCount: total } = doc;
   if (correct === null || total === null || correct < 0n || correct > total) {

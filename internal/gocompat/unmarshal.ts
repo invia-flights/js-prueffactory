@@ -7,6 +7,7 @@
 // Only the Go types the port decodes are modelled: string, bool, int and
 // int64, float64, time.Time, json.RawMessage, interface{}, pointers,
 // map[string]T, []T and structs with json names.
+import { errorMessage } from "./errors.ts";
 import { quoteBytes, quoteRune } from "./fmt.ts";
 import { isPrint, isSpace } from "./strings.ts";
 import { parseRFC3339 } from "./time.ts";
@@ -39,6 +40,21 @@ export class UnmarshalTypeError extends Error {
     this.offset = offset;
     this.field = field;
   }
+}
+
+/**
+ * unmarshalText is the text of Go's json.Unmarshal error for a document
+ * decoded into a struct type named root (empty for an anonymous one): Go 1.27
+ * names the struct field path, without "Go struct field" when the path ends
+ * in an index. Any other error gives its own message.
+ */
+export function unmarshalText(err: unknown, root: string): string {
+  if (err instanceof UnmarshalTypeError && err.field !== "") {
+    const last = err.field.slice(err.field.lastIndexOf(".") + 1);
+    const into = /^[0-9]+$/.test(last) ? "" : "Go struct field ";
+    return `json: cannot unmarshal ${err.value} into ${into}${root}.${err.field} of type ${err.type}`;
+  }
+  return errorMessage(err);
 }
 
 export interface Field {
