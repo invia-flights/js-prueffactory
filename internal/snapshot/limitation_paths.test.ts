@@ -43,12 +43,12 @@ test("a link that cannot be resolved shows the placeholder", async (t) => {
 
   assert.deepEqual(s.limitations, [
     {
-      code: "symlink_outside_root",
+      code: "symlink_loop",
       message: `symlink ${unusual} cannot be resolved: EvalSymlinks: too many links and was left out`,
       path: evil,
     },
     {
-      code: "symlink_outside_root",
+      code: "symlink_unreadable",
       message:
         "symlink plain-through cannot be resolved: not a directory and was left out",
       path: "plain-through",
@@ -89,7 +89,7 @@ test(
     );
     const into = s.limitations.find((l) => l.path === "into");
     assert.ok(into, "no Limitation for the link");
-    assert.equal(into.code, "symlink_outside_root");
+    assert.equal(into.code, "symlink_unreadable");
     assert.match(into.message, /^symlink into cannot be resolved: /);
     assert.ok(into.message.includes(unusual), into.message);
   },

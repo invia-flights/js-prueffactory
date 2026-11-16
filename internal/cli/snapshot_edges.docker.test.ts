@@ -187,6 +187,32 @@ test("symlinks inside are kept and outside links are left out as a Limitation", 
   assertNothingLeft(r);
 });
 
+// Spec 25, ticket 19 (finding E15). Not run on the machine that wrote it: no
+// Docker daemon was available.
+test("a link that leaves, a link loop and an unreadable link have their own codes", async (t) => {
+  const original = copyProject(t, "symlink-limits");
+  const before = treeFingerprint(original);
+
+  const r = await realRun(t, ["test", original, ...only]);
+
+  assert.equal(r.code, 0, r.stderr);
+  // package.json, src/index.js and the link inside.
+  assert.equal(r.report.source.file_count, 3);
+  assert.deepEqual(
+    r.report.limitations
+      .filter((l) => l.path !== null)
+      .map((l) => `${l.path ?? ""} ${l.reason_code}`)
+      .sort(),
+    [
+      "loop-link.md symlink_loop",
+      "outside-link.md symlink_outside_root",
+      "through-file-link.json symlink_unreadable",
+    ],
+  );
+  assert.equal(treeFingerprint(original), before, "the Original changed");
+  assertNothingLeft(r);
+});
+
 test("an explicit output folder inside the Original is excluded and does not count as a change", async (t) => {
   // Go: TestExplicitOutputFolderInsideTheOriginalIsExcludedAndDoesNotCountAsAChange
   const original = copyProject(t, "clean-mocha");
