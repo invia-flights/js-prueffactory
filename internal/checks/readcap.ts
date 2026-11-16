@@ -4,9 +4,12 @@
 // by a native Check, by the reader of compose includes and by the file hash
 // goes through readGuarded (internal/safefile does the work), and so does
 // every read of Discovery (compose, .env, Node version files, Service
-// references, configs) and of redaction (.npmrc and env files); a test
-// (guarded_reader_rule.test.ts) fails for a module that reads a project file
-// with Node's file functions. The reader takes the Snapshot root and a path relative to it, resolves the path
+// references, configs) and of redaction (.npmrc and env files). A test
+// (guarded_reader_rule.test.ts) fails for a module of the tool that reads a
+// file or checks a link with Node's file functions and is not on its
+// allowlist, so no module decides the link question for itself.
+//
+// The reader takes the Snapshot root and a path relative to it, resolves the path
 // (every link in it, not only the last element), refuses a result outside
 // the root, opens without following a link and without blocking, accepts a
 // regular file only and holds the caller's size cap. A link that stays inside
@@ -270,6 +273,25 @@ export function regularSize(root: string, rel: string): number | undefined {
   }
   closeSync(opened.fd);
   return opened.size;
+}
+
+/**
+ * plainFileSize returns the size of the regular file at rel under root when
+ * the path itself is not a link, or undefined for a link (to a file inside the
+ * root or outside it), a special file and a path that cannot be read. A
+ * Check that does not follow links at all asks this before it hands the path
+ * on; the one place that tells a link from a file is this module, so no Check
+ * looks at the path with lstat on its own.
+ */
+export function plainFileSize(root: string, rel: string): number | undefined {
+  try {
+    if (lstatSync(join(root, rel)).isSymbolicLink()) {
+      return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return regularSize(root, rel);
 }
 
 /**
