@@ -1,6 +1,7 @@
 // Seam A without Docker: `version` and `--version` (spec 24 ticket 01, finding
 // C13). The line is name, version and commit separated by single spaces; run
-// from the sources it has `source` in place of the commit.
+// from the sources it has `source` in place of the commit, and the build of a
+// tree packed with --allow-dirty ends it with `dirty` (ticket 02).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,6 +62,7 @@ describe("version and --version", () => {
         name: "js-prueffactory",
         version: "1.2.3",
         vcs_revision: sha,
+        vcs_dirty: false,
       }),
       `js-prueffactory 1.2.3 ${sha}\n`,
     );
@@ -69,8 +71,21 @@ describe("version and --version", () => {
         name: "js-prueffactory",
         version: "1.2.3",
         vcs_revision: null,
+        vcs_dirty: false,
       }),
       "js-prueffactory 1.2.3 source\n",
+    );
+  });
+
+  test("a dirty build ends its line with the word dirty", () => {
+    assert.equal(
+      versionLine({
+        name: "js-prueffactory",
+        version: "1.2.3",
+        vcs_revision: sha,
+        vcs_dirty: true,
+      }),
+      `js-prueffactory 1.2.3 ${sha} dirty\n`,
     );
   });
 
@@ -90,8 +105,11 @@ describe("version and --version", () => {
     ]);
     const report = JSON.parse(
       readFileSync(join(run.reportDir, "report.json"), "utf8"),
-    ) as { producer: { name: string; version: string } };
+    ) as { producer: { name: string; version: string; vcs_dirty: unknown } };
     assert.equal(report.producer.name, p.name);
     assert.equal(report.producer.version, p.version);
+    // Run from the sources: not a dirty build, and the line has three fields.
+    assert.equal(report.producer.vcs_dirty, false);
+    assert.equal(got.stdout.toString().trimEnd().split(" ").length, 3);
   });
 });

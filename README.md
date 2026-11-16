@@ -68,9 +68,9 @@ npm install --global https://github.com/invia-flights/js-prueffactory/releases/d
 js-prueffactory version
 ```
 
-`js-prueffactory version` (or `js-prueffactory --version`) checks the install: it prints one line and exits with 0, without Docker and without a project path. The line is the name, the version and the commit the tarball was packed from, separated by single spaces, for example `js-prueffactory 0.1.0-dev 0123456789abcdef0123456789abcdef01234567`. A build run from the sources without packing prints the word `source` in place of the commit. The line is stable, so a script or a coding agent can record it next to a Report: it splits at spaces, and the version and the commit are the ones that `producer.version` and `producer.vcs_revision` of `report.json` carry. An argument after `version` is a usage error (exit code 3).
+`js-prueffactory version` (or `js-prueffactory --version`) checks the install: it prints one line and exits with 0, without Docker and without a project path. The line is the name, the version and the commit the tarball was packed from, separated by single spaces, for example `js-prueffactory 0.1.0-dev 0123456789abcdef0123456789abcdef01234567`. A build run from the sources without packing prints the word `source` in place of the commit. A tarball packed from a tree with uncommitted changes (a test build, packed with `--allow-dirty`) ends the line with a fourth word, `dirty`, for example `js-prueffactory 0.1.0-dev 0123456789abcdef0123456789abcdef01234567 dirty`: its commit names a state of the code that did not write it. A clean build has three words. The line is stable, so a script or a coding agent can record it next to a Report: it splits at spaces, and the version and the commit are the ones that `producer.version` and `producer.vcs_revision` of `report.json` carry, and `dirty` is `producer.vcs_dirty`. An argument after `version` is a usage error (exit code 3).
 
-`SHA256SUMS` in the same release lists the checksum of `js-prueffactory.tgz`. Nothing is published to the npm registry. Because the download is always the newest `main`, two Reports can come from different builds. `producer.vcs_revision` in `report.json` names the commit the tarball was built from.
+`SHA256SUMS` in the same release lists the checksum of `js-prueffactory.tgz`. Nothing is published to the npm registry. Because the download is always the newest `main`, two Reports can come from different builds. `producer.vcs_revision` in `report.json` names the commit the tarball was built from, and `producer.vcs_dirty` is `true` when that tarball was packed from a tree with uncommitted changes, so the commit does not describe the code that wrote the Report. `report.md` then has a line `Tool build` with the version, the commit and the word `dirty` among the facts at the top; it has no such line for a clean build or for a run from the sources.
 
 ## Build from source
 
@@ -80,7 +80,7 @@ npm run pack:tarball                    # js-prueffactory.tgz, stamped with the 
 npm install --global ./js-prueffactory.tgz
 ```
 
-The packing step refuses to run outside a work tree with a commit, because a Report must name the commit it came from. During development, `node bin/js-prueffactory.js test <path>` runs the sources directly, and `node bin/js-prueffactory.js version` prints `source` as the commit. The commands for tests and linting are in [AGENTS.md](AGENTS.md).
+The packing step refuses to run outside a work tree with a commit, because a Report must name the commit it came from. It also refuses a work tree with uncommitted changes, because the commit would not describe what is packed. `npm run pack:tarball -- --allow-dirty` packs such a tree anyway for a test build and marks the tarball: the stamp holds a dirty flag, `js-prueffactory version` ends its line with `dirty`, and every Report of that build has `producer.vcs_dirty: true`. A tarball packed from a clean tree carries no mark, with or without the option. During development, `node bin/js-prueffactory.js test <path>` runs the sources directly, and `node bin/js-prueffactory.js version` prints `source` as the commit. The commands for tests and linting are in [AGENTS.md](AGENTS.md).
 
 ## Quick start
 
@@ -138,10 +138,10 @@ The examples use `testdata/projects/failing-test`, a made-up project with one pa
 | `test <path>` | Runs the selected Checks and writes the Report. | yes |
 | `benchmark <path>` | Same as `test`, plus a 0 to 100 score and a Verdict. Same exit codes. | yes |
 | `list-checks <path>` | Prints the Catalog and what applies to `<path>`. Writes no files. | no |
-| `version` | Prints one line, `js-prueffactory <version> <commit>`, and exits with 0. `--version` does the same. | no |
+| `version` | Prints one line, `js-prueffactory <version> <commit>` (with a fourth word, `dirty`, for a build packed from a tree with uncommitted changes), and exits with 0. `--version` does the same. | no |
 | `help` | Prints the usage text. | no |
 
-`version` and `--version` print the line described under "Installation": the name, the version and the commit, or `source` for a build run from the sources. They take no argument and no flag, and need neither Docker nor a project path.
+`version` and `--version` print the line described under "Installation": the name, the version and the commit, or `source` for a build run from the sources, and `dirty` after the commit for a test build packed with `--allow-dirty`. They take no argument and no flag, and need neither Docker nor a project path.
 
 | Flag | Commands | Default | Meaning |
 |---|---|---|---|
@@ -500,7 +500,7 @@ The marker file `.js-prueffactory-run` is ignored. The tool has one mode for eve
 
 | Field | Content |
 |---|---|
-| `format`, `schema_version`, `producer` | Format ID, schema version, tool version and `vcs_revision` |
+| `format`, `schema_version`, `producer` | Format ID, schema version, tool version, `vcs_revision` and `vcs_dirty` (a boolean: `true` for a build packed with `--allow-dirty` from a tree with uncommitted changes, `false` otherwise and for a run from the sources) |
 | `run` | Run ID, command, times, Budget, run status, exit code, host and Docker info (server and API version, CPUs, memory, number of Checks in parallel) |
 | `source` | Original path, Snapshot hash, git commit and dirty state, `original_unchanged` |
 | `profiles` | Catalog, Execution profile, Benchmark profile, toolset version |

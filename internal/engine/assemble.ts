@@ -49,14 +49,16 @@ let build: Producer | undefined;
 /**
  * producer names the build from the package's own package.json: its version,
  * and as vcs_revision the commit the packaging step stamped into it (Go read
- * it from the binary's build information). Sources run directly carry no
- * stamp, so vcs_revision is null there.
+ * it from the binary's build information), and as vcs_dirty whether the
+ * packaging step was told to pack a tree with uncommitted changes. Sources
+ * run directly carry no stamp, so vcs_revision is null and vcs_dirty false
+ * there.
  */
 export function producer(): Producer {
   if (build === undefined) {
     const manifest = JSON.parse(
       readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-    ) as { version?: unknown; vcsRevision?: unknown };
+    ) as { version?: unknown; vcsRevision?: unknown; vcsDirty?: unknown };
     build = {
       name: "js-prueffactory",
       version: String(manifest.version),
@@ -64,6 +66,7 @@ export function producer(): Producer {
         typeof manifest.vcsRevision === "string" && manifest.vcsRevision !== ""
           ? manifest.vcsRevision
           : null,
+      vcs_dirty: manifest.vcsDirty === true,
     };
   }
   return { ...build };

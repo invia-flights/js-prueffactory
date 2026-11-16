@@ -59,6 +59,10 @@ test("the installed tarball lists Checks and runs a Check from another folder", 
   const commit = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], {
     encoding: "utf8",
   }).trim();
+  const dirty =
+    execFileSync("git", ["-C", repoRoot, "status", "--porcelain"], {
+      encoding: "utf8",
+    }).trim() !== "";
 
   // The Docker CLI comes from its pinned image as a static binary.
   const name = `js-prueffactory-pack-test-${randomBytes(6).toString("hex")}`;
@@ -117,6 +121,9 @@ test("the installed tarball lists Checks and runs a Check from another folder", 
     name: "js-prueffactory",
     version: manifest.version,
     vcs_revision: commit,
+    // The tarball is packed with --allow-dirty from this work tree: it is
+    // marked exactly when the tree has changes (CI runs on a clean checkout).
+    vcs_dirty: dirty,
   });
   const e = report.checks.find((c) => c.check_id === "package.manifest");
   assert.equal(e?.status, "completed", output);
