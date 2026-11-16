@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import {
   BuildOutput,
   type FileClass,
@@ -7,12 +5,11 @@ import {
   TestCode,
   TestData,
 } from "../discovery/discovery.ts";
-import { base, ext as pathExt } from "../gocompat/path.ts";
-import { compareBytes, toLower } from "../gocompat/strings.ts";
+import { ext as pathExt } from "../gocompat/path.ts";
+import { toLower } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
 import {
   Applicable,
-  type FileHash,
   type Inventory,
   NotApplicable,
   StatusCompleted,
@@ -33,7 +30,6 @@ import {
 import { shownPath } from "./shown_text.ts";
 import { countCommentSuppressions } from "./quality_suppressions_scan.ts";
 import { Turns } from "./turns.ts";
-import { isKnipConfigName } from "./knip_config_names.ts";
 
 export const qualitySuppressionsID = "quality.suppressions";
 
@@ -43,10 +39,9 @@ export const qualitySuppressionsID = "quality.suppressions";
 // Test data may contain them on purpose and generated files are not the
 // project's own choice.
 //
-// The same pass records the SHA-256 of every Test code file and of every test,
-// lint, coverage and TypeScript config file, manifest and lockfile in the
-// Inventory. Suppressions set in config files are not counted, and the hashes
-// are what makes a change to them visible.
+// Suppressions set in config files are not counted. The Inventory's file
+// hashes, which the Run writes whatever the Selection holds
+// (inventory_hashes.ts), are what makes a change to them visible.
 export const qualitySuppressions: Check = {
   applicability(_p, c) {
     if (c.package !== null) {
@@ -198,62 +193,6 @@ export function countSuppressions(data: Uint8Array): Map<string, number> {
   return counts;
 }
 
-/**
- * configRole returns the Inventory role of a test, lint, coverage, Knip or
- * TypeScript config file, a manifest or a lockfile, or "" for any other file.
- */
-export function configRole(rel: string): string {
-  const name = base(rel);
-  switch (name) {
-    case "package.json":
-      return "manifest";
-    case "package-lock.json":
-    case "npm-shrinkwrap.json":
-    case "yarn.lock":
-    case "pnpm-lock.yaml":
-    case "bun.lock":
-    case "bun.lockb":
-      return "lockfile";
-    case ".eslintignore":
-    case "biome.json":
-    case "biome.jsonc":
-      return "lint_config";
-  }
-  // The config files of Knip: a config of `"ignore": ["**"]` empties
-  // quality.unused, so the hash makes an attempt that adds one visible.
-  if (isKnipConfigName(name)) {
-    return "knip_config";
-  }
-  const hasPrefix = (...prefixes: string[]): boolean =>
-    prefixes.some((p) => name.startsWith(p));
-  if (
-    hasPrefix(
-      ".mocharc",
-      "jest.config.",
-      "vitest.config.",
-      "vitest.workspace.",
-      "ava.config.",
-      "karma.conf.",
-      ".taprc",
-    )
-  ) {
-    return "test_config";
-  }
-  if (hasPrefix("eslint.config.", ".eslintrc")) {
-    return "lint_config";
-  }
-  if (hasPrefix(".c8rc", ".nycrc", "c8.config.", ".istanbul")) {
-    return "coverage_config";
-  }
-  if (
-    (name.startsWith("tsconfig") || name.startsWith("jsconfig")) &&
-    name.endsWith(".json")
-  ) {
-    return "typescript_config";
-  }
-  return "";
-}
-
 async function runSuppressions(
   signal: AbortSignal,
   input: Input,
@@ -272,7 +211,6 @@ async function runSuppressions(
   };
 
   const counts = new Map<string, number>();
-  const fileHashes: FileHash[] = [];
   let unreadable = 0;
   let firstErr = "";
   const tooLarge: string[] = [];
@@ -282,10 +220,6 @@ async function runSuppressions(
     await turns.next();
     if (f.class === TestData || f.class === BuildOutput) {
       continue;
-    }
-    let role = configRole(f.path);
-    if (role === "" && f.class === TestCode) {
-      role = "test_code";
     }
     let data: Uint8Array;
     try {
@@ -302,13 +236,6 @@ async function runSuppressions(
         firstErr = shownPath(f.path) + ": " + readFailure(err);
       }
       continue;
-    }
-    if (role !== "") {
-      fileHashes.push({
-        path: f.path,
-        role,
-        sha256: createHash("sha256").update(data).digest("hex"),
-      });
     }
     if (isBinary(data) || isProse(f.path)) {
       continue;
@@ -328,13 +255,12 @@ async function runSuppressions(
       }
     }
   }
-  fileHashes.sort((a, b) => compareBytes(a.path, b.path));
   const inv: Inventory = {
     tests: [],
     test_suites: [],
     test_files: [],
     suppressions,
-    file_hashes: fileHashes,
+    file_hashes: [],
     size: [],
     moved_test_files: [],
   };
@@ -347,7 +273,7 @@ async function runSuppressions(
   if (unreadable > 0) {
     res.status = StatusPartial;
     res.reasonCode = "check_could_not_run_on_some_files";
-    res.reason = `${String(unreadable)} file(s) could not be read and are not counted or hashed, for example ${firstErr}`;
+    res.reason = `${String(unreadable)} file(s) could not be read and are not counted, for example ${firstErr}`;
   }
   return res;
 }
