@@ -17,9 +17,10 @@ import {
   npmLockfileBytes,
   npmManifestBytes,
 } from "../../internal/toolset/npmtools.ts";
+import { isEntryScript } from "../entry_script.ts";
 import { ensureToolsetInstall, installFolder, npmCI } from "./install.ts";
 
-if (import.meta.main) {
+if (isEntryScript(import.meta.url, process.argv[1])) {
   const root = resolve(import.meta.dirname, "..", "..");
   const globs = process.argv.slice(2);
   if (globs.length === 0) {
