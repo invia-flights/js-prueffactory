@@ -19,6 +19,7 @@ import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { Source, TestCode } from "../discovery/discovery.ts";
 import { type Check, register } from "./check.ts";
+import { cutFindings } from "./cut_findings.ts";
 import { cutList } from "./cut_text.ts";
 import {
   type ESLintGroup,
@@ -107,13 +108,6 @@ registerESLintGroup({
 });
 
 /**
- * eslintMaxFindings caps the Findings one Check takes from the run, so that a
- * large generated codebase cannot turn the Report into noise. The cut is
- * reported.
- */
-export const eslintMaxFindings = 2000;
-
-/**
  * interpretLintCorrectness turns the combined run into Findings, the rule list
  * and the config hash.
  */
@@ -188,7 +182,7 @@ export function eslintHitsResult(
   const rules = run.output.groups.get(checkID) ?? [];
   const mine = new Set(rules);
 
-  let hits = [];
+  const hits = [];
   for (const file of run.output.results) {
     const project = join(pkg.path, file.path);
     for (const m of file.messages) {
@@ -223,25 +217,18 @@ export function eslintHitsResult(
   }
   // Results come in path order from the helper; the order inside a file is
   // ESLint's, which is by position.
-  let cut = 0;
-  if (hits.length > eslintMaxFindings) {
-    cut = hits.length - eslintMaxFindings;
-    hits = hits.slice(0, eslintMaxFindings);
-  }
-  res.findings = hits;
   // The helper drops messages beyond its own cap before this Check sees them.
-  cut += run.output.dropped_messages;
+  const cut = cutFindings(
+    hits,
+    { checkID, what: "hits of this Check's rules" },
+    run.output.dropped_messages,
+  );
+  res.findings = cut.kept;
 
   const limitations: Limitation[] = [];
   let left: string[] = [];
-  if (cut > 0) {
-    limitations.push(
-      newLimitation({
-        reason_code: "findings_cut",
-        check_id: checkID,
-        message: `The Report keeps the first ${String(eslintMaxFindings)} hits of this Check's rules; ${String(cut)} more were found and are left out.`,
-      }),
-    );
+  if (cut.limitation !== null) {
+    limitations.push(cut.limitation);
     left.push("hits");
   }
   left = eslintSharedLimitations(input, run, checkID, limitations, left);

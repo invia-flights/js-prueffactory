@@ -26,6 +26,7 @@ import {
   KindDefect,
   type Limitation,
   NotApplicable,
+  MaxTrustedTextBytes,
   SeverityWarning,
   StatusCompleted,
   StatusPartial,
@@ -36,6 +37,12 @@ import { ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { cutList } from "./cut_text.ts";
+import {
+  cutFindings,
+  cutLocations,
+  joinUpToSize,
+  partialForCapped,
+} from "./cut_findings.ts";
 import { fileListHelper } from "./file_list_tool.ts";
 import {
   failedToRun,
@@ -582,9 +589,6 @@ export async function cyclesEntryPoints(
   return entries;
 }
 
-/** cruiseMaxFindings caps the Findings of one execution. */
-export const cruiseMaxFindings = 2000;
-
 /**
  * interpretCycles turns the helper's output into Findings. held lists the
  * files that were not given to the cruiser. Like the files ESLint cannot
@@ -682,17 +686,18 @@ export function interpretCycles(
 
   res.status = StatusCompleted;
   const limitations: Limitation[] = [];
-  if (findings.length > cruiseMaxFindings) {
-    limitations.push(
-      limitation(
-        "findings_cut",
-        `The Report keeps the first ${String(cruiseMaxFindings)} Findings of dependency-cruiser; ${String(findings.length - cruiseMaxFindings)} more were found and are left out.`,
-      ),
+  const cut = cutFindings(findings, {
+    checkID: cyclesID,
+    what: "Findings of dependency-cruiser",
+    path: manifest,
+  });
+  findings = cut.kept;
+  if (cut.limitation !== null) {
+    limitations.push(cut.limitation);
+    partialForCapped(
+      res,
+      "dependency-cruiser found more than the Report keeps",
     );
-    findings = findings.slice(0, cruiseMaxFindings);
-    res.status = StatusPartial;
-    res.reasonCode = "findings_cut";
-    res.reason = "dependency-cruiser found more than the Report keeps";
   }
   if (out.unresolved.length > 0) {
     const specs = sortStrings(out.unresolved.map((u) => u.module));
@@ -735,7 +740,7 @@ export function interpretCycles(
     );
     // A file nobody read is not a measurement: the Check is partial, and the
     // Findings of the files that were read stay. A findings cut says so first.
-    if (res.status === StatusCompleted) {
+    if (cut.limitation === null) {
       res.status = StatusPartial;
       res.reasonCode = "files_not_parsed";
       res.reason = `${String(out.unparsed_total)} TypeScript file${out.unparsed_total === 1 ? "" : "s"} could not be parsed, so what ${out.unparsed_total === 1 ? "it holds was" : "they hold were"} not checked; see the Limitation files_not_parsed`;
@@ -876,10 +881,11 @@ function cycleFinding(
   shown = [...shown.slice(start), ...shown.slice(0, start)];
   shown.push(shown[0] ?? "");
 
-  const locations = [
+  const all = [
     input.location("primary", first, 0, 0),
     ...sorted.slice(1).map((p) => input.location("related", p, 0, 0)),
   ];
+  const { kept: locations, note } = cutLocations(all);
   const chain = shown.join(" -> ");
   return newFinding({
     check_id: cyclesID,
@@ -890,12 +896,36 @@ function cycleFinding(
     severity: SeverityWarning,
     confidence: ConfidenceConfirmed,
     title: "Modules import each other in a cycle",
-    message: "Circular import: " + shown.map(shownPath).join(" -> ") + ".",
+    message: ringMessage(shown.map(shownPath), note),
     locations,
     evidence: [untrusted("tool_output", chain, "dependency-cruiser")],
     reproduction: input.reproduction(cyclesID),
     limitations: [],
   });
+}
+
+/**
+ * ringMessage is the message of a cycle: the shown members in the order of the
+ * imports. A ring that does not fit in a trusted field is shown up to the last
+ * member that fits, and the message says that it was cut; note says how many
+ * locations the Finding left out.
+ */
+function ringMessage(shown: readonly string[], note: string): string {
+  const full = "Circular import: " + shown.join(" -> ") + ".";
+  const tail = note === "" ? "" : " " + note;
+  if (
+    Buffer.byteLength(full) + Buffer.byteLength(tail) <=
+    MaxTrustedTextBytes
+  ) {
+    return full + tail;
+  }
+  const cutNote = " ... (the chain is cut here)." + tail;
+  const prefix = "Circular import: ";
+  const room =
+    MaxTrustedTextBytes -
+    Buffer.byteLength(prefix) -
+    Buffer.byteLength(cutNote);
+  return prefix + joinUpToSize(shown, " -> ", room) + cutNote;
 }
 
 /**

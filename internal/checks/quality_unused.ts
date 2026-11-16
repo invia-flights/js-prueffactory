@@ -4,6 +4,7 @@
 // when there is one. Undeclared and unresolvable imports are warnings. Unused
 // files, exports and dependencies are notes, because dynamic loading and a
 // public API can use code that Knip cannot see. It never fires a Gate.
+import { codeExtensions } from "../discovery/classify.ts";
 import type { Context, FileClass } from "../discovery/discovery.ts";
 import {
   BuildOutput,
@@ -39,6 +40,7 @@ import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
+import { cutFindings, partialForCapped } from "./cut_findings.ts";
 import { cutList } from "./cut_text.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
@@ -78,12 +80,6 @@ import {
 export const unusedID = "quality.unused";
 
 /**
- * unusedMaxFindings caps the Findings of one execution, so that a project
- * that uses almost none of its exports cannot flood the Report.
- */
-export const unusedMaxFindings = 2000;
-
-/**
  * toolImage is the pinned Node image of the toolset's own tools that read the
  * installed dependencies. Knip and dependency-cruiser need a newer Node than
  * an old package may run on, and they only read the Working copy.
@@ -101,18 +97,7 @@ export function toolImage(): string {
  * graph tools read.
  */
 export function isScannableSource(rel: string): boolean {
-  switch (ext(rel)) {
-    case ".js":
-    case ".cjs":
-    case ".mjs":
-    case ".jsx":
-    case ".ts":
-    case ".mts":
-    case ".cts":
-    case ".tsx":
-      return true;
-  }
-  return false;
+  return codeExtensions.has(ext(rel));
 }
 
 /**
@@ -568,7 +553,7 @@ export function interpretKnip(
     classOf.set(f.packageRel, f.class);
   }
 
-  let found: Finding[] = [];
+  const found: Finding[] = [];
   const add = (file: string, k: KnipKind, items: readonly KnipItem[]): void => {
     const cl = classOf.get(file);
     if (cl === BuildOutput || cl === TestData) {
@@ -620,22 +605,16 @@ export function interpretKnip(
     }
     return compareBytes(x.fingerprint.value, y.fingerprint.value);
   });
-  if (found.length > unusedMaxFindings) {
-    limitations.push(
-      newLimitation({
-        reason_code: "findings_cut",
-        check_id: unusedID,
-        message: `The Report keeps the first ${String(unusedMaxFindings)} Findings of Knip; ${String(found.length - unusedMaxFindings)} more were found and are left out.`,
-      }),
-    );
-    found = found.slice(0, unusedMaxFindings);
-    res.status = StatusPartial;
-    res.reasonCode = "findings_cut";
-    res.reason = "Knip found more than the Report keeps";
-  } else {
-    res.status = StatusCompleted;
+  res.status = StatusCompleted;
+  const cut = cutFindings(found, {
+    checkID: unusedID,
+    what: "Findings of Knip",
+  });
+  if (cut.limitation !== null) {
+    limitations.push(cut.limitation);
+    partialForCapped(res, "Knip found more than the Report keeps");
   }
-  res.findings = found;
+  res.findings = cut.kept;
   if (limitations.length > 0) {
     res.limitations = limitations;
   }

@@ -25,7 +25,7 @@ import {
 import "./all.ts";
 import { Implemented, lookup, PerPackage } from "./catalog.ts";
 import { impl, packageContext, tree, writeTree } from "./checks.testutil.ts";
-import { eslintMaxFindings } from "./lint_correctness.ts";
+import { maxFindings } from "./cut_findings.ts";
 import { Input } from "./input.ts";
 import {
   biomeReport,
@@ -959,7 +959,7 @@ test("more findings than the cap keep every Gate and cut the warnings and say ho
     "eslint.config.js": "export default [];\n",
   });
   const messages: string[] = [];
-  for (let i = 0; i < eslintMaxFindings + 50; i++) {
+  for (let i = 0; i < maxFindings + 50; i++) {
     messages.push(
       '{"ruleId":"eqeqeq","severity":1,"message":"w","line":1,"column":1}',
     );
@@ -976,7 +976,7 @@ test("more findings than the cap keep every Gate and cut the warnings and say ho
 
   const res = await lint(input);
 
-  assert.equal(res.findings?.length, eslintMaxFindings);
+  assert.equal(res.findings?.length, maxFindings);
   assert.equal(
     res.findings.filter((f) => f.gate).length,
     1,
@@ -997,7 +997,7 @@ test("more errors than the cap outside Source code are kept before every warning
     "eslint.config.js": "export default [];\n",
   });
   const messages: string[] = [];
-  for (let i = 0; i < eslintMaxFindings + 50; i++) {
+  for (let i = 0; i < maxFindings + 50; i++) {
     messages.push(
       '{"ruleId":"eqeqeq","severity":1,"message":"w","line":1,"column":1}',
     );
@@ -1014,7 +1014,7 @@ test("more errors than the cap outside Source code are kept before every warning
 
   const res = await lint(input);
 
-  assert.equal(res.findings?.length, eslintMaxFindings);
+  assert.equal(res.findings?.length, maxFindings);
   const errors = res.findings.filter((f) => f.severity === SeverityError);
   assert.equal(errors.length, 1, "the error in Test code is kept");
   assert.equal(errors[0]?.gate, false);

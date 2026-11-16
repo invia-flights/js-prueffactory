@@ -21,10 +21,8 @@ import {
   run,
   eslintProblems,
 } from "./eslint.testutil.ts";
-import {
-  eslintMaxFindings,
-  interpretLintCorrectness,
-} from "./lint_correctness.ts";
+import { interpretLintCorrectness } from "./lint_correctness.ts";
+import { maxFindings } from "./cut_findings.ts";
 import { Input } from "./input.ts";
 
 function problemRun() {
@@ -272,7 +270,7 @@ test("too many hits are cut and the cut is reported", () => {
   const { proj, dir } = eslintProblems();
   const input = packageInput(proj, dir);
   const messages = [];
-  for (let i = 1; i <= eslintMaxFindings + 5; i++) {
+  for (let i = 1; i <= maxFindings + 5; i++) {
     messages.push({
       rule_id: "no-self-assign",
       message: `hit ${String(i)}`,
@@ -287,7 +285,7 @@ test("too many hits are cut and the cut is reported", () => {
 
   const res = interpretLintCorrectness(input, r);
 
-  assert.equal(res.findings?.length, eslintMaxFindings, "the cap");
+  assert.equal(res.findings?.length, maxFindings, "the cap");
   assert.equal(res.status, StatusPartial);
   assert.ok(
     res.limitations?.[0]?.message.includes("5 more"),

@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
+import { codeExtensions } from "../discovery/classify.ts";
 import type { Project } from "../discovery/discovery.ts";
 import { Source, TestCode } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
@@ -26,8 +27,7 @@ import {
   StatusPartial,
   StatusToolError,
 } from "../resultset/types.ts";
-import { findingsCut } from "../resultset/reason_codes.ts";
-import { newFinding, newLimitation, newMetric } from "../resultset/zero.ts";
+import { newFinding, newMetric } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
@@ -37,6 +37,7 @@ import {
   toolsetUnavailable,
 } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
+import { cutFindings, partialForCapped } from "./cut_findings.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
 import { toolImage } from "./quality_unused.ts";
 import { shownPath } from "./shown_text.ts";
@@ -83,18 +84,7 @@ register(clonesID, clones);
 
 /** isCloneCandidate says whether jscpd is given a file. */
 export function isCloneCandidate(rel: string): boolean {
-  switch (ext(rel)) {
-    case ".js":
-    case ".cjs":
-    case ".mjs":
-    case ".jsx":
-    case ".ts":
-    case ".mts":
-    case ".cts":
-    case ".tsx":
-      return true;
-  }
-  return false;
+  return codeExtensions.has(ext(rel));
 }
 
 /**
@@ -404,9 +394,6 @@ async function runClones(signal: AbortSignal, input: Input): Promise<Result> {
   return interpretClones(input, out);
 }
 
-/** clonesMaxFindings caps the Findings of one execution. */
-export const clonesMaxFindings = 2000;
-
 /** unreadableSummary is the fixed sentence for a report that cannot be read. */
 function unreadableSummary(kind: string): string {
   return kind === "not_json"
@@ -438,7 +425,7 @@ function largestFirst(a: FoundClone, b: FoundClone): number {
  * status. A scan in which every group failed is a tool_error, and one in which
  * only some failed is partial. A group whose report cannot be read is
  * tool_output_unreadable with the raw report kept (see tool_output.ts). The
- * Check keeps the clonesMaxFindings largest clones and says what it cut.
+ * Check keeps the maxFindings largest clones and says what it cut.
  */
 export function interpretClones(input: Input, out: CloneOutput): Result {
   const res: Result = { status: StatusCompleted };
@@ -488,9 +475,12 @@ export function interpretClones(input: Input, out: CloneOutput): Result {
   }
   // The largest clones are the ones worth a look, so they are the ones kept.
   found.sort(largestFirst);
-  const cut = Math.max(0, found.length - clonesMaxFindings);
-  found.length -= cut;
-  const findings = found.map((f) => cloneFinding(input, f.group, f.block));
+  const cut = cutFindings(found, {
+    checkID: clonesID,
+    what: "clones of jscpd",
+    order: "largest",
+  });
+  const findings = cut.kept.map((f) => cloneFinding(input, f.group, f.block));
   findings.sort((a, b) =>
     compareBytes(a.fingerprint.value, b.fingerprint.value),
   );
@@ -509,19 +499,9 @@ export function interpretClones(input: Input, out: CloneOutput): Result {
     res.reasonCode = "check_could_not_run_on_some_files";
     res.reason = "jscpd failed for part of the project: " + failed.join("; ");
   }
-  if (cut > 0) {
-    res.limitations = [
-      newLimitation({
-        reason_code: findingsCut,
-        check_id: clonesID,
-        message: `The Report keeps the ${String(clonesMaxFindings)} largest clones of jscpd; ${String(cut)} more were found and are left out.`,
-      }),
-    ];
-    if (res.status === StatusCompleted) {
-      res.status = StatusPartial;
-      res.reasonCode = findingsCut;
-      res.reason = "jscpd found more clones than the Report keeps";
-    }
+  if (cut.limitation !== null) {
+    res.limitations = [cut.limitation];
+    partialForCapped(res, "jscpd found more clones than the Report keeps");
   }
   outputs.apply(res);
   return res;

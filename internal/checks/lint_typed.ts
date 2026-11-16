@@ -62,7 +62,8 @@ import {
 } from "./eslint_run.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { eslintMaxFindings, plural } from "./lint_correctness.ts";
+import { cutFindings } from "./cut_findings.ts";
+import { plural } from "./lint_correctness.ts";
 import { workMount, workPath } from "./package_install.ts";
 import { regularSize } from "./readcap.ts";
 import { repoFinding } from "./repo_findings.ts";
@@ -675,22 +676,19 @@ export function interpretTypedLint(input: Input, run: TypedLintRun): Result {
     }
   }
   // Source code first, so that a cut never drops what the Benchmark counts.
-  let findings = [...source, ...test];
+  const findings = [...source, ...test];
 
   const limitations: Limitation[] = [];
   const left: string[] = [];
-  if (findings.length > eslintMaxFindings) {
-    limitations.push(
-      newLimitation({
-        reason_code: "findings_cut",
-        check_id: lintTypedID,
-        message: `The Report keeps the first ${String(eslintMaxFindings)} hits, Source code first; ${String(findings.length - eslintMaxFindings)} more were found and are left out.`,
-      }),
-    );
-    findings = findings.slice(0, eslintMaxFindings);
+  const cut = cutFindings(findings, {
+    checkID: lintTypedID,
+    what: "hits, Source code first",
+  });
+  if (cut.limitation !== null) {
+    limitations.push(cut.limitation);
     left.push("hits");
   }
-  res.findings = findings;
+  res.findings = cut.kept;
   if (unparsed.length > 0) {
     sortStrings(unparsed);
     limitations.push(
