@@ -311,6 +311,18 @@ test("a dry run checks everything and changes nothing", (t) => {
   assert.equal(dirty.code, 1, "a dry run still refuses a dirty tarball");
 });
 
+test("a release commit (a version without -dev) leaves main-latest as it was, and says so", (t) => {
+  const r = publish(t, { stamp: { version: "0.2.0" } });
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(r.writes, []);
+  assert.match(r.out, /::warning title=main-latest is not replaced::/);
+  assert.match(r.out, /version 0\.2\.0 .* no -dev suffix/);
+  assert.match(r.out, /tag v0\.2\.0/);
+  // The checks come first: a release commit with a dirty tarball still fails.
+  const dirty = publish(t, { stamp: { version: "0.2.0", vcsDirty: true } });
+  assert.equal(dirty.code, 1, dirty.out);
+});
+
 test("the script needs the repository, the commit and a folder", (t) => {
   for (const env of [{ GH_REPO: "" }, { EXPECTED_COMMIT: "" }]) {
     const r = publish(t, { env });

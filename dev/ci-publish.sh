@@ -22,7 +22,10 @@
 #   1. The commit is no longer the head of the branch: say so and exit 0, so
 #      the older run publishes nothing and does not fail. Nothing changed.
 #   2. The tarball does not match SHA256SUMS, is not stamped with the commit
-#      under test or carries the dirty flag: exit 1. Nothing changed.
+#      under test or carries the dirty flag: exit 1. Nothing changed. A
+#      version without the suffix -dev is a release commit: exit 0 with a
+#      warning and nothing published (dev/ci-release.sh publishes its build,
+#      for the tag).
 #   3. The assets are uploaded (replacing the old ones). A failed upload exits
 #      1 with the tag and the old assets as they were.
 #   4. The tag moves to the commit.
@@ -79,29 +82,24 @@ if [ "$head_sha" != "$EXPECTED_COMMIT" ]; then
 fi
 
 # 2. The bytes are the ones `pack` built, from this commit, from a clean tree.
-tarball="$folder/$TARBALL_NAME"
+# shellcheck source=dev/ci-package-lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/ci-package-lib.sh"
+check_package "$folder" "$EXPECTED_COMMIT"
 sums="$folder/SHA256SUMS"
-[ -f "$tarball" ] || fail "$tarball is missing"
-[ -f "$sums" ] || fail "$sums is missing"
-# The checksum file lists the tarball and nothing else, so that a check of
-# another file cannot pass for a check of the tarball.
-sum_lines="$(wc -l <"$sums" | tr -d ' ')"
-if [ "$sum_lines" != 1 ] || ! grep -Eq "^[0-9a-f]{64}  $TARBALL_NAME\$" "$sums"; then
-	fail "$sums must hold exactly one line: the checksum of $TARBALL_NAME"
-fi
-if command -v sha256sum >/dev/null 2>&1; then
-	(cd "$folder" && sha256sum --check SHA256SUMS) || fail "$TARBALL_NAME does not match SHA256SUMS"
-else
-	(cd "$folder" && shasum -a 256 --check SHA256SUMS) || fail "$TARBALL_NAME does not match SHA256SUMS"
-fi
-stamp="$(tar -xzOf "$tarball" package/package.json | node -e '
-const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
-process.stdout.write(String(m.vcsRevision) + "\n" + String(m.vcsDirty === true));
-')" || fail "cannot read the stamp from $tarball"
-stamped="${stamp%%$'\n'*}"
-dirty="${stamp#*$'\n'}"
-[ "$dirty" != true ] || fail "$tarball was packed from a tree with uncommitted changes (dirty): it is not a build of $EXPECTED_COMMIT"
-[ "$stamped" = "$EXPECTED_COMMIT" ] || fail "$tarball is stamped $stamped, not $EXPECTED_COMMIT"
+tarball="$folder/$TARBALL_NAME"
+# main carries the next version with the suffix -dev, so the version alone
+# tells a build of main from a versioned build. The commit that sets the
+# version without the suffix is a release commit: its build belongs to the tag
+# (the `release` job), and main-latest keeps the build before it. The
+# annotation makes a forgotten "next -dev version" visible on every later push.
+case "$package_version" in
+*-dev) ;;
+*)
+	echo "::warning title=main-latest is not replaced::version $package_version of $EXPECTED_COMMIT has no -dev suffix: it is a release commit, and its build belongs to the tag v$package_version. If this is not a release, set the version back to the next -dev version."
+	log "version $package_version has no -dev suffix: nothing is published as $tag for $EXPECTED_COMMIT"
+	exit 0
+	;;
+esac
 log "publishing $(cat "$sums") for $EXPECTED_COMMIT"
 
 notes="Built from $EXPECTED_COMMIT, the latest commit on $branch that passed every job of the ci workflow. Replaced on every push to $branch that passes. Install with: npm install --global https://github.com/$GH_REPO/releases/download/$tag/$TARBALL_NAME"
