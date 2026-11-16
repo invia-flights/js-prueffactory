@@ -12,6 +12,7 @@ import {
 import { outsideReadLimitations } from "../checks/readcap.ts";
 import type { Selection } from "../checks/selection.ts";
 import type { Project } from "../discovery/discovery.ts";
+import { appendAll } from "../gocompat/append.ts";
 import { second } from "../gocompat/time.ts";
 import { findingsCut } from "../resultset/reason_codes.ts";
 import {
@@ -42,7 +43,6 @@ import { reportServices } from "./services.ts";
 import { markFileClasses, probedTestFilesOf } from "./testcode.ts";
 import { recordContextTools } from "./tools.ts";
 import { repairTrustedText } from "./trusted_text.ts";
-import { appendAll } from "../gocompat/append.ts";
 
 let build: Producer | undefined;
 
@@ -190,7 +190,6 @@ export async function assemble(
     const inv = res.inventory;
     if (inv !== null) {
       appendAll(s.inventory.suppressions, inv.suppressions);
-      appendAll(s.inventory.file_hashes, inv.file_hashes);
       appendAll(s.inventory.size, inv.size);
       appendAll(s.inventory.tests, inv.tests);
       appendAll(s.inventory.test_suites, inv.test_suites);
@@ -203,6 +202,8 @@ export async function assemble(
   s.report_completeness.all_findings_included = !r.results.some((res) =>
     res.limitations.some((l) => l.reason_code === findingsCut),
   );
+  // The Run writes the file hashes itself: no Check's Inventory holds them.
+  appendAll(s.inventory.file_hashes, r.fileHashes);
   markFileClasses(proj, probedTestFilesOf(r, proj), s.findings);
   const [services, serviceLimits] = reportServices(r.results, proj, r.redactor);
   s.services = services;

@@ -474,8 +474,12 @@ test("a project with links, modes and a nested .git keeps the same files as with
   assert.equal(plain.fileCount, 8);
   assert.ok(!exists(join(withNested.dir, "sub", ".git")));
   assert.deepEqual(
-    withNested.limitations.map((l) => l.path),
-    ["escape.txt", "loop-a", "loop-b"],
+    withNested.limitations.map((l) => [l.path, l.code]),
+    [
+      ["escape.txt", "symlink_outside_root"],
+      ["loop-a", "symlink_loop"],
+      ["loop-b", "symlink_loop"],
+    ],
   );
 });
 

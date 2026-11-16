@@ -1,5 +1,5 @@
 import type { Context } from "../discovery/discovery.ts";
-import { formatRFC3339 } from "../gocompat/json.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 import { join } from "../gocompat/path.ts";
 import { compareBytes, sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
@@ -71,9 +71,9 @@ import {
   notCoveringLimitation,
   scannableLockfile,
   scannedPackages,
-  unmarshalText,
 } from "./security_dependencies_osv.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { unmarshalText } from "../gocompat/unmarshal.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import {
   requireShape,

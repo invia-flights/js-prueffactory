@@ -5,6 +5,12 @@ import { test } from "node:test";
 import { atoi, parseFloat } from "./strconv.ts";
 import * as url from "./neturl.ts";
 
+// fromByteString turns a byte string back into text; invalid UTF-8 becomes
+// U+FFFD.
+function fromByteString(s: string): string {
+  return Buffer.from(s, "latin1").toString("utf8");
+}
+
 // Recorded from Go 1.27.3 by testdata/go-oracle-neturl.go.txt. Strings are byte
 // strings: one character per byte, as neturl.ts holds them.
 interface URLCase {
@@ -171,8 +177,8 @@ test("parseText accepts and rejects what Go's url.Parse does, with Go's text, sc
         ok: true,
         err: "",
         scheme: r.scheme,
-        host: url.fromByteString(r.host),
-        hostname: url.fromByteString(r.hostname()),
+        host: fromByteString(r.host),
+        hostname: fromByteString(r.hostname()),
       };
     } catch (err) {
       assert.ok(err instanceof url.URLError);

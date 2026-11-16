@@ -7,9 +7,10 @@ import { type TestContext, test } from "node:test";
 
 import { tempDir } from "../testkit/fs.testutil.ts";
 
-import { Driver, env, locate, rfc3339 } from "./driver.ts";
+import { Driver, env, locate } from "./driver.ts";
 import { processNamespace, processStart } from "./procid.ts";
 import { docker, never, realDriver } from "./realdocker.testutil.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 type Kind = "volume" | "network" | "container";
 
@@ -36,7 +37,7 @@ function plant(
     "--label",
     `js-prueffactory.pid=${String(pid)}`,
     "--label",
-    "js-prueffactory.deadline=" + rfc3339(deadline),
+    "js-prueffactory.deadline=" + formatRFC3339(deadline),
   ];
   if (start !== "") {
     labels.push("--label", "js-prueffactory.pid-start=" + start);

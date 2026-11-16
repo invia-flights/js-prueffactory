@@ -144,8 +144,8 @@ export const depsTree: Check = {
           err.summary,
         );
       }
-      // Go writes npm's stderr tail raw into the reason; kept for parity
-      // (traps.md: Go bug for a later spec, untrusted text in trusted field).
+      // npm's stderr tail is redacted and cut to one line before it goes
+      // into the reason.
       res.status = StatusToolError;
       res.reasonCode = "npm_ls_failed";
       res.reason = `${errorMessage(err)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 400)}`;

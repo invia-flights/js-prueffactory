@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatRFC3339 } from "../gocompat/json.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 import { answered, readRegistryAnswers } from "./registry_answers.ts";
 import { answers } from "./registry.testutil.ts";
 

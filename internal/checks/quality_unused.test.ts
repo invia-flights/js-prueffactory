@@ -13,7 +13,8 @@ import {
 import { Implemented, lookup, PerPackage } from "./catalog.ts";
 import { impl } from "./checks.testutil.ts";
 import type { Input, Result } from "./input.ts";
-import { interpretKnip, unusedMaxFindings } from "./quality_unused.ts";
+import { maxFindings } from "./cut_findings.ts";
+import { interpretKnip } from "./quality_unused.ts";
 import {
   findingsByRule,
   packageInput,
@@ -209,7 +210,7 @@ void test("an import name with unusual characters is shown as a placeholder in t
 
 void test("more findings than the Report keeps are cut with a Limitation and the Check is partial", () => {
   const [proj, c, dir] = qualitySignalsPackageContext();
-  const exports = Array.from({ length: unusedMaxFindings + 5 }, (_, i) => ({
+  const exports = Array.from({ length: maxFindings + 5 }, (_, i) => ({
     name: `e${String(i)}`,
     line: i + 1,
     col: 1,
@@ -220,7 +221,7 @@ void test("more findings than the Report keeps are cut with a Limitation and the
   const res = interpretKnip(packageInput(proj, c, dir), Buffer.from(report));
   assert.equal(res.status, "partial");
   assert.equal(res.reasonCode, "findings_cut");
-  assert.equal(res.findings?.length, unusedMaxFindings);
+  assert.equal(res.findings?.length, maxFindings);
   assert.equal(res.limitations?.[0]?.reason_code, "findings_cut");
   assert.ok(res.limitations[0].message.includes("5 more"));
 });

@@ -47,7 +47,6 @@ import {
   yaml_FOLDED_SCALAR_STYLE,
   yaml_KEY_TOKEN,
   yaml_LITERAL_SCALAR_STYLE,
-  yaml_NO_ERROR,
   yaml_PLAIN_SCALAR_STYLE,
   yaml_SCALAR_TOKEN,
   yaml_SCANNER_ERROR,
@@ -209,21 +208,6 @@ function insert_token(parser: Parser, pos: number, token: Token): void {
 }
 
 // --- scanning ---
-
-export function yaml_parser_scan(parser: Parser): Token | null {
-  if (parser.stream_end_produced || parser.error !== yaml_NO_ERROR) {
-    return newToken(0, parser.mark, parser.mark);
-  }
-  if (!parser.token_available) {
-    if (!fetch_more_tokens(parser)) return null;
-  }
-  const token = headToken(parser);
-  parser.tokens_head++;
-  parser.tokens_parsed++;
-  parser.token_available = false;
-  if (token.typ === yaml_STREAM_END_TOKEN) parser.stream_end_produced = true;
-  return token;
-}
 
 function set_scanner_error(
   parser: Parser,
@@ -1928,5 +1912,3 @@ function scan_comments(parser: Parser, scan_mark_in: Mark): boolean {
   }
   return true;
 }
-
-export { len as bytesLen };

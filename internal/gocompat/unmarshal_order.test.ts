@@ -13,7 +13,7 @@ import {
   type Schema,
   unmarshal,
   unmarshalPartial,
-  UnmarshalTypeError,
+  unmarshalText,
 } from "./unmarshal.ts";
 
 interface OrderCase {
@@ -53,15 +53,6 @@ const doc: Schema = {
   ],
 };
 
-// text is the message of an error as the report check tool words it.
-function text(e: unknown): string {
-  if (e instanceof UnmarshalTypeError) {
-    return `json: cannot unmarshal ${e.value} into Go struct field doc.${e.field} of type ${e.type}`;
-  }
-  assert.ok(e instanceof Error);
-  return e.message;
-}
-
 describe("the oracle of the order of errors", () => {
   test("holds at least three cases of each kind", () => {
     assert.match(oracle.recordedFrom, /^encoding\/json of Go 1\.27\.1/);
@@ -80,13 +71,13 @@ describe("json.Unmarshal of the port names the first error in document order", (
       try {
         unmarshal(data, doc);
       } catch (e) {
-        got = text(e);
+        got = unmarshalText(e, "doc");
       }
       assert.equal(got, c.error);
     });
     test(`what is left in the value: ${c.name}`, () => {
       const [value, err] = unmarshalPartial(data, doc);
-      assert.equal(err === undefined ? "" : text(err), c.error);
+      assert.equal(err === undefined ? "" : unmarshalText(err, "doc"), c.error);
       const v = value as { a: bigint; b: boolean; l: GoSlice | null };
       assert.equal(Number(v.a), c.a);
       assert.equal(v.b, c.b);

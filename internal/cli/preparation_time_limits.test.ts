@@ -15,7 +15,6 @@ import {
   LabelPIDStart,
   LabelRunID,
   LabelToolsetVersion,
-  rfc3339,
 } from "../docker/driver.ts";
 import { ownProcessStart, processNamespace } from "../docker/procid.ts";
 import {
@@ -25,6 +24,7 @@ import {
 import { tempDir } from "./cli.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 // Seam A with the stand-in docker: the Docker setup check, the sweep and the
 // removal of old toolset volumes have time limits, and the Budget counts
@@ -304,7 +304,7 @@ describe("time limits of the Preparation phase", { concurrency: 4 }, () => {
       [LabelRunID]: "20250101T000000Z-leftover",
       [LabelHost]: hostname(),
       [LabelPID]: String(deadPid()),
-      [LabelDeadline]: rfc3339(new Date(Date.now() - 3_600_000)),
+      [LabelDeadline]: formatRFC3339(new Date(Date.now() - 3_600_000)),
       ...(start === undefined ? {} : { [LabelPIDStart]: start }),
       ...(namespace === undefined ? {} : { [LabelPIDNamespace]: namespace }),
     });

@@ -88,6 +88,16 @@ export const yamlComparedAsText = "yaml_compared_as_text";
 export const dockerfileNotRecognized = "dockerfile_not_recognized";
 
 /**
+ * symlinkLoop is the code of the Limitation of a link of the project that
+ * leads back to itself, so the Snapshot left it out. symlinkUnreadable is the
+ * code of a link that could not be read or resolved (its target cannot be
+ * read, or the walk to it fails). A link that leaves the project has
+ * `symlink_outside_root` and nothing else does.
+ */
+export const symlinkLoop = "symlink_loop";
+export const symlinkUnreadable = "symlink_unreadable";
+
+/**
  * reasonCodeMeanings is the one list of reason codes: every code that a Check
  * execution or a Limitation can carry in report.json, with one sentence that
  * says what it means for the reader of the Report. The keys are in
@@ -368,8 +378,12 @@ export const reasonCodeMeanings = {
     "A special file (device, socket or pipe) was left out of the Snapshot.",
   suite_not_repeated:
     "A Suite was not run again, so it is left out of the comparison.",
+  symlink_loop:
+    "A symbolic link leads back to itself, so the Snapshot left it out.",
   symlink_outside_root:
     "A symbolic link points outside the project and the Run did not follow it.",
+  symlink_unreadable:
+    "A symbolic link could not be read or resolved, so the Snapshot left it out.",
   templated_files_not_examined:
     "YAML files that are templates were not examined as YAML.",
   test_chain_all_steps_run:

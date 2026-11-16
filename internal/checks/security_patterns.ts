@@ -17,6 +17,7 @@ import { Njsscan } from "../toolset/njsscan.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { type Check, register } from "./check.ts";
 import { cutList, plural } from "./cut_text.ts";
+import { maxFindings } from "./cut_findings.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result } from "./input.ts";
@@ -64,12 +65,6 @@ const patternsRules = readFileSync(
 
 /** patternsRulesPath is where the tool-owned rules lie in the semgrep container. */
 const patternsRulesPath = "/jspf/security-patterns.yml";
-/**
- * patternsMaxFindings caps the Findings of one package, so that a large
- * generated codebase cannot turn the Report into noise. The cut is reported.
- */
-const patternsMaxFindings = 2000;
-
 const patternsRulesTool = "prueffactory-security-rules";
 
 /**
@@ -232,18 +227,12 @@ async function runPatterns(signal: AbortSignal, input: Input): Promise<Result> {
     notes = mergeSorted(notes, again.notes);
   }
 
-  const kept = keptFindings(input, found, patternsMaxFindings);
+  const kept = keptFindings(input, found, maxFindings);
   res.findings = kept.findings;
   res.limitations = [];
   res.status = StatusCompleted;
-  if (kept.cut > 0) {
-    const cut = kept.cut;
-    res.limitations.push(
-      limitation(
-        "findings_cut",
-        `The Report keeps the first ${String(patternsMaxFindings)} hits of this Check; ${String(cut)} more were found and are left out.`,
-      ),
-    );
+  if (kept.limitation !== null) {
+    res.limitations.push(kept.limitation);
     res.status = StatusPartial;
     res.reasonCode = "check_could_not_run_on_some_files";
     res.reason = "some hits are missing from this Check; see the Limitations";

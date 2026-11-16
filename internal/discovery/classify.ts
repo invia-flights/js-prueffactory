@@ -33,10 +33,14 @@ const proseExtensions = new Set([
   ".txt",
 ]);
 
-// codeExtensions are the JavaScript and TypeScript files. Below a folder named
-// docs or doc they stay code, so that a runnable example is still linted and
-// type-checked.
-const codeExtensions = new Set([
+/**
+ * codeExtensions are the extensions of JavaScript and TypeScript files, the
+ * one list that Discovery and the Checks that read source code share
+ * (`quality.clones`, `quality.unused`, `quality.size`). Below a folder named
+ * docs or doc they stay code, so that a runnable example is still linted and
+ * type-checked.
+ */
+export const codeExtensions: ReadonlySet<string> = new Set([
   ".js",
   ".cjs",
   ".mjs",

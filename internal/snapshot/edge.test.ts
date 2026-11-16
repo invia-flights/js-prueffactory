@@ -328,6 +328,69 @@ test("the symlinks test project keeps its inside links and leaves the outside li
   assert.equal(s.fileCount, 5);
 });
 
+// Spec 25, ticket 19 (finding E15): each reason a link is left out has its own
+// code, so a user who reads `symlink_outside_root` finds a link that leaves.
+test("the symlink-limits test project gives a link that leaves, a link loop and an unreadable link their own codes", async (t) => {
+  const root = new URL(
+    "../../testdata/projects/symlink-limits",
+    import.meta.url,
+  ).pathname;
+
+  const s = await takeIn(t, root);
+
+  assert.equal(readlinkSync(join(s.dir, "main-link.js")), "src/index.js");
+  for (const gone of [
+    "outside-link.md",
+    "loop-link.md",
+    "through-file-link.json",
+  ]) {
+    assert.ok(!exists(join(s.dir, gone)), `${gone} must be left out`);
+  }
+  assert.deepEqual(s.limitations, [
+    {
+      code: "symlink_loop",
+      message:
+        "symlink loop-link.md cannot be resolved: EvalSymlinks: too many links and was left out",
+      path: "loop-link.md",
+    },
+    {
+      code: "symlink_outside_root",
+      message:
+        "symlink outside-link.md points outside the project and was left out",
+      path: "outside-link.md",
+    },
+    {
+      code: "symlink_unreadable",
+      message:
+        "symlink through-file-link.json cannot be resolved: not a directory and was left out",
+      path: "through-file-link.json",
+    },
+  ]);
+});
+
+test("every form of a link loop is symlink_loop, also an absolute one and a ring of links", async (t) => {
+  const root = join(tempDir(t), "project");
+  write(root, "a.txt", "a");
+  symlinkSync("self", join(root, "self"));
+  symlinkSync("ring-b", join(root, "ring-a"));
+  symlinkSync("ring-c", join(root, "ring-b"));
+  symlinkSync("ring-a", join(root, "ring-c"));
+  symlinkSync(join(root, "abs-self"), join(root, "abs-self"));
+  mkdirSync(join(root, "d"));
+  symlinkSync("../d/loop", join(root, "d", "loop"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual([...limitedPaths(s)].sort(), [
+    ["abs-self", "symlink_loop"],
+    ["d/loop", "symlink_loop"],
+    ["ring-a", "symlink_loop"],
+    ["ring-b", "symlink_loop"],
+    ["ring-c", "symlink_loop"],
+    ["self", "symlink_loop"],
+  ]);
+});
+
 // A relative link is copied as written. One that only reaches the root again
 // through an alias would point somewhere else inside the copy, so it is left
 // out.

@@ -3,11 +3,10 @@
 // say how Go renders it), so that a result of the port compares with a
 // recorded answer of Go.
 import { formatFloatV } from "../gocompat/fmt.ts";
-import { compareBytes } from "../gocompat/strings.ts";
+import { compareBytes, trimRight, zeroPad } from "../gocompat/strings.ts";
 import {
   AnyMap,
   Decoder,
-  formatRFC3339Nano,
   GoTime,
   GoUint64,
   type Node,
@@ -19,6 +18,20 @@ import {
 export interface Result {
   error?: string;
   value?: unknown;
+}
+
+// formatRFC3339Nano is Go's Format(time.RFC3339Nano) of a decoded timestamp:
+// the nanoseconds without trailing zeros, and Z or a numeric zone with a colon.
+function formatRFC3339Nano(t: GoTime): string {
+  let zone = "Z";
+  if (t.offset !== null) {
+    const minutes = Math.floor(Math.abs(t.offset) / 60);
+    const sign = t.offset < 0 ? "-" : "+";
+    zone = `${sign}${zeroPad(Math.floor(minutes / 60), 2)}:${zeroPad(minutes % 60, 2)}`;
+  }
+  const fraction =
+    t.nanosecond === 0 ? "" : "." + trimRight(zeroPad(t.nanosecond, 9), "0");
+  return `${t.date()}T${t.clock()}${fraction}${zone}`;
 }
 
 function floatText(x: number): string {
@@ -72,13 +85,33 @@ export function dumpNode(n: Node): unknown {
     column: n.column,
   };
   if (n.value !== "") out.value = n.value;
-  if (n.anchor !== "") out.anchor = n.anchor;
   if (n.alias !== null) out.alias = [n.alias.line, n.alias.column];
-  if (n.headComment !== "") out.head = n.headComment;
-  if (n.lineComment !== "") out.lineComment = n.lineComment;
-  if (n.footComment !== "") out.foot = n.footComment;
   if (n.content.length > 0) out.content = n.content.map(dumpNode);
   return out;
+}
+
+// The recorded answers of Go hold the anchor name and the comments of each
+// node; the port keeps neither (no caller reads them), so a recorded node is
+// compared without those keys and with everything else as recorded.
+const keysNotKept = new Set(["anchor", "head", "lineComment", "foot"]);
+
+function withoutKeysNotKept(node: unknown): unknown {
+  if (typeof node !== "object" || node === null) return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (keysNotKept.has(k)) continue;
+    out[k] =
+      k === "content" && Array.isArray(v) ? v.map(withoutKeysNotKept) : v;
+  }
+  return out;
+}
+
+// recordedDocuments is a recorded Result of the Decoder as the port can give it.
+export function recordedDocuments(
+  recorded: Result | undefined,
+): Result | undefined {
+  if (recorded === undefined || !Array.isArray(recorded.value)) return recorded;
+  return { ...recorded, value: recorded.value.map(withoutKeysNotKept) };
 }
 
 export function judgeUnmarshal(data: Uint8Array): Result {

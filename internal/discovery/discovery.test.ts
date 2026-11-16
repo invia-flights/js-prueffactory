@@ -311,7 +311,7 @@ test("discover never follows a symlink out of the root", () => {
 // Go reads package.json for install and test decisions with a plain
 // os.ReadFile (install.go:28, testfiles.go:77,99), which follows every
 // link. The port follows a link that stays inside the project and refuses
-// one that leaves it (and says so), and reads up to 16 MiB; see traps.md.
+// one that leaves it (and says so), and reads up to 16 MiB.
 test("a package.json linked out of the project or over 16 MiB is never read for install or test decisions, and one over 16 MiB makes the package unsupported", () => {
   const manifest = {
     packageManager: "pnpm@9.0.0",

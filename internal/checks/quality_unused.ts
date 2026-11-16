@@ -4,6 +4,7 @@
 // when there is one. Undeclared and unresolvable imports are warnings. Unused
 // files, exports and dependencies are notes, because dynamic loading and a
 // public API can use code that Knip cannot see. It never fires a Gate.
+import { codeExtensions } from "../discovery/classify.ts";
 import type { Context, FileClass } from "../discovery/discovery.ts";
 import type { ContainerResult, ContainerSpec, File } from "../docker/driver.ts";
 import { clean, ext, isAbs, join } from "../gocompat/path.ts";
@@ -32,6 +33,7 @@ import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
+import { cutFindings, partialForCapped } from "./cut_findings.ts";
 import { cutList } from "./cut_text.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
@@ -72,28 +74,11 @@ import { examinesFileClass } from "./file_class_table.ts";
 export const unusedID = "quality.unused";
 
 /**
- * unusedMaxFindings caps the Findings of one execution, so that a project
- * that uses almost none of its exports cannot flood the Report.
- */
-export const unusedMaxFindings = 2000;
-
-/**
  * isScannableSource says whether a file is JavaScript or TypeScript that the
  * graph tools read.
  */
 export function isScannableSource(rel: string): boolean {
-  switch (ext(rel)) {
-    case ".js":
-    case ".cjs":
-    case ".mjs":
-    case ".jsx":
-    case ".ts":
-    case ".mts":
-    case ".cts":
-    case ".tsx":
-      return true;
-  }
-  return false;
+  return codeExtensions.has(ext(rel));
 }
 
 /**
@@ -548,7 +533,7 @@ export function interpretKnip(
     classOf.set(f.packageRel, f.class);
   }
 
-  let found: Finding[] = [];
+  const found: Finding[] = [];
   const add = (file: string, k: KnipKind, items: readonly KnipItem[]): void => {
     const cl = classOf.get(file);
     if (cl !== undefined && !examinesFileClass(unusedID, cl)) {
@@ -600,22 +585,16 @@ export function interpretKnip(
     }
     return compareBytes(x.fingerprint.value, y.fingerprint.value);
   });
-  if (found.length > unusedMaxFindings) {
-    limitations.push(
-      newLimitation({
-        reason_code: "findings_cut",
-        check_id: unusedID,
-        message: `The Report keeps the first ${String(unusedMaxFindings)} Findings of Knip; ${String(found.length - unusedMaxFindings)} more were found and are left out.`,
-      }),
-    );
-    found = found.slice(0, unusedMaxFindings);
-    res.status = StatusPartial;
-    res.reasonCode = "findings_cut";
-    res.reason = "Knip found more than the Report keeps";
-  } else {
-    res.status = StatusCompleted;
+  res.status = StatusCompleted;
+  const cut = cutFindings(found, {
+    checkID: unusedID,
+    what: "Findings of Knip",
+  });
+  if (cut.limitation !== null) {
+    limitations.push(cut.limitation);
+    partialForCapped(res, "Knip found more than the Report keeps");
   }
-  res.findings = found;
+  res.findings = cut.kept;
   if (limitations.length > 0) {
     res.limitations = limitations;
   }
