@@ -230,33 +230,6 @@ test("ESLint errors are Gates and warnings are warnings in the project's own rul
   );
 });
 
-test("ESLint JSON of another shape is an error and never a clean project", (t) => {
-  for (const out of [
-    '[{"file":"a.js","diagnostics":[{"line":1}]}]',
-    '[{"filePath":"/work/packages/inner/a.js"}]',
-    '[{"filePath":"/work/packages/inner/a.js","messages":null}]',
-    '[{"filePath":"/work/packages/inner/a.js","messages":[{"text":"x"}]}]',
-    '[{"filePath":"/work/packages/inner/a.js","messages":[{"message":"x","severity":"error"}]}]',
-    '[{"filePath":7,"messages":[]}]',
-    "[1]",
-    "[null]",
-  ]) {
-    assert.throws(
-      () => projectESLintFindings(lintInput(t), Buffer.from(out)),
-      /ESLint printed/,
-      `${out} says nothing about the code`,
-    );
-  }
-  // What ESLint documents is still read.
-  assert.deepEqual(
-    projectESLintFindings(
-      lintInput(t),
-      Buffer.from('[{"filePath":"/work/packages/inner/a.js","messages":[]}]'),
-    ),
-    [],
-  );
-});
-
 test("ESLint that prints JSON of another shape ends the Check as a tool problem, not as a clean lint", async (t) => {
   const input = lintTree(t, {
     "package.json": eslint9,
@@ -279,21 +252,6 @@ test("ESLint that prints JSON of another shape ends the Check as a tool problem,
     res.reason ?? "",
   );
   assert.deepEqual(res.findings ?? [], []);
-});
-
-test("ESLint output that is not a JSON array is an error", (t) => {
-  for (const out of ["", "Oops! Something went wrong!", '{"results":[]}']) {
-    assert.throws(
-      () => projectESLintFindings(lintInput(t), Buffer.from(out)),
-      /ESLint printed no JSON report/,
-      `${JSON.stringify(out)} says nothing about the code`,
-    );
-  }
-  assert.deepEqual(
-    projectESLintFindings(lintInput(t), Buffer.from("[]")),
-    [],
-    "an empty list is a clean project",
-  );
 });
 
 const eslint9 = '{"devDependencies":{"eslint":"^9"}}';

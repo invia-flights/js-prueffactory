@@ -8,6 +8,7 @@ import { numberedLogicalLines } from "../discovery/nodeversion.ts";
 import type { ComposeCommand } from "../discovery/compose.ts";
 import type { Package, Project } from "../discovery/discovery.ts";
 import { TestCode, TestData } from "../discovery/discovery.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import { base, clean, ext, isAbs, join } from "../gocompat/path.ts";
 import {
   sortStrings,
@@ -405,7 +406,7 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
       }
     }
   }
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "modules.cycles")) {
     for (const c of charts) {
       const templates = templatesPrefix(c);
       const e = ext(f.path);
@@ -447,7 +448,7 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
   for (const [f, cmds] of composeCommands(p, read)) {
     byFile.set(f, cmds);
   }
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "modules.cycles")) {
     if (base(f.path) !== "Procfile") {
       continue;
     }
@@ -840,24 +841,17 @@ class PackagePlaces {
   }
 
   private projectFiles(): Set<string> {
-    this.files ??= new Set(candidates(this.project).map((f) => f.path));
+    this.files ??= new Set(
+      candidates(this.project, "modules.cycles").map((f) => f.path),
+    );
     return this.files;
   }
 
   private packageScripts(pkgPath: string): ReadonlyMap<string, string> {
     let scripts = this.scripts.get(pkgPath);
     if (scripts === undefined) {
-      try {
-        scripts = manifestScripts(
-          readCapped(
-            this.project.root,
-            join(pkgPath, "package.json"),
-            maxProjectFileBytes,
-          ),
-        );
-      } catch {
-        scripts = new Map();
-      }
+      const read = readManifest(this.project.root, pkgPath);
+      scripts = read.kind === "ok" ? manifestScripts(read.data) : new Map();
       this.scripts.set(pkgPath, scripts);
     }
     return scripts;

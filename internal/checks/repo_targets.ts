@@ -3,9 +3,10 @@
 // the first bytes of files, never on Docker or project code. Paths are
 // literal project-relative paths and are never expanded as globs.
 import type { File, Project } from "../discovery/discovery.ts";
-import { BuildOutput, TestData } from "../discovery/discovery.ts";
 import { dockerfileName } from "../discovery/dockerfile_name.ts";
 import { base, ext } from "../gocompat/path.ts";
+import type { CheckId } from "./catalog.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 import { readGuarded } from "./readcap.ts";
 import { targetIndex } from "./target_index.ts";
 
@@ -13,14 +14,13 @@ export { dockerfileName };
 export { shebangShell } from "./shebang.ts";
 
 /**
- * candidates returns the project files a repository Check may look at: not
- * Test data, not Build output (only security.secrets and quality.size examine
- * it, see file_class_table.ts) and not below node_modules.
+ * candidates returns the project files the Check may look at: the files of the
+ * File classes that the table leaves to it (file_class_table.ts), and none
+ * below node_modules.
  */
-export function candidates(p: Project): File[] {
+export function candidates(p: Project, id: CheckId): File[] {
   return p.files.filter(
-    (f) =>
-      f.class !== TestData && f.class !== BuildOutput && !inNodeModules(f.path),
+    (f) => examinesFileClass(id, f.class) && !inNodeModules(f.path),
   );
 }
 
@@ -51,7 +51,7 @@ export function readRegular(
 export function dockerfileTargets(p: Project): string[] {
   const index = targetIndex(p);
   const out: string[] = [];
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "repository.dockerfile")) {
     if (dockerfileName(base(f.path)) && index.isDockerfile(f.path)) {
       out.push(f.path);
     }
@@ -75,7 +75,7 @@ export interface DockerfileRefusal {
 export function dockerfileRefusals(p: Project): DockerfileRefusal[] {
   const index = targetIndex(p);
   const out: DockerfileRefusal[] = [];
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "repository.dockerfile")) {
     if (!dockerfileName(base(f.path))) {
       continue;
     }
@@ -102,7 +102,7 @@ export interface ShellTarget {
 export function shellTargets(p: Project): ShellTarget[] {
   const index = targetIndex(p);
   const out: ShellTarget[] = [];
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "repository.shell")) {
     const interpreter = index.interpreter(f.path);
     const fromShebang = index.shebang(f.path);
     let byExt = "";
@@ -151,7 +151,7 @@ export function openAPITargets(
 ): OpenAPITarget[] {
   const index = targetIndex(p);
   const out: OpenAPITarget[] = [];
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "api.lint")) {
     const e = ext(f.path);
     if (e !== ".yaml" && e !== ".yml" && e !== ".json") {
       continue;

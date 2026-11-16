@@ -17,13 +17,13 @@ import {
   RunnerMocha,
   RunnerNodeTest,
   skipEnvWords,
-  skipNPMOptions,
   skipWrapperOptions,
   type Suite,
   type TestSetup,
 } from "./testcommand.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { appendAll } from "../gocompat/append.ts";
+import { parseNpmRun } from "./npm_run.ts";
 
 // MaxScriptDepth is how many levels of `npm run` references a script may
 // nest, for a test script and for the script of a deployment file. The
@@ -459,9 +459,11 @@ interface ScriptReference {
   extra: string[];
 }
 
-// parseNPMReference reads what follows `npm` in a step: options (ignored,
-// except workspace options), the command (`run`, `run-script`, `test`, `t`),
-// the script name and the arguments after `--`.
+// parseNPMReference reads what follows `npm` in a step (parseNpmRun): the
+// command is `run`, `run-script`, `test`, `t` or `tst`, and the arguments after
+// `--` go to the script it names. A workspace option, a command that runs no
+// script of the package, `npm start` and a word after the script that is not
+// behind `--` make the tests unsupported.
 function parseNPMReference(
   words: readonly string[],
   subject: string,
@@ -472,55 +474,31 @@ function parseNPMReference(
       reason: `${subject} ${msg}; ${onlyRunners}`,
     },
   });
-  let i = 0;
-  // options skips npm options and reports a workspace option.
-  const options = (): string => {
-    const skipped = skipNPMOptions(words, i);
-    i = skipped.next;
-    return skipped.workspace;
-  };
-  const workspaceFail = (bad: string) =>
+  const onlyFollowed = (command: string) =>
     fail(
-      `uses the npm option ${quote(bad)}, which selects another package (workspace options are not supported)`,
+      `runs ${quote("npm " + command)}, and only \`npm run\`, \`npm run-script\` and \`npm test\` are followed`,
     );
-  let bad = options();
-  if (bad !== "") return workspaceFail(bad);
-  if (i >= words.length) return fail("runs npm without a command");
-  const cmd = words[i] ?? "";
-  i++;
-  const ref: ScriptReference = { name: "", extra: [] };
-  switch (cmd) {
-    case "test":
-    case "t":
-    case "tst":
-      ref.name = "test";
-      break;
-    case "run":
-    case "run-script":
-      bad = options();
-      if (bad !== "") return workspaceFail(bad);
-      if (i >= words.length || words[i] === "--") {
-        return fail(`runs npm ${cmd} and names no script`);
+  const run = parseNpmRun(words);
+  switch (run.kind) {
+    case "workspace":
+      return fail(
+        `uses the npm option ${quote(run.option)}, which selects another package (workspace options are not supported)`,
+      );
+    case "no-command":
+      return fail("runs npm without a command");
+    case "no-script":
+      return fail(`runs npm ${run.command} and names no script`);
+    case "other":
+      return onlyFollowed(run.command);
+    case "script":
+      if (run.command === "start") return onlyFollowed(run.command);
+      if (run.stray !== null) {
+        return fail(
+          `passes the argument ${quote(run.stray)} to npm without \`--\``,
+        );
       }
-      ref.name = words[i] ?? "";
-      i++;
-      break;
-    default:
-      return fail(
-        `runs ${quote("npm " + cmd)}, and only \`npm run\`, \`npm run-script\` and \`npm test\` are followed`,
-      );
+      return { name: run.script, extra: run.extra };
   }
-  bad = options();
-  if (bad !== "") return workspaceFail(bad);
-  if (i < words.length) {
-    if (words[i] !== "--") {
-      return fail(
-        `passes the argument ${quote(words[i] ?? "")} to npm without \`--\``,
-      );
-    }
-    ref.extra = words.slice(i + 1);
-  }
-  return ref;
 }
 
 // --- splitting ---

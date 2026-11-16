@@ -16,12 +16,11 @@ import { newLimitation } from "../resultset/zero.ts";
 import { Njsscan } from "../toolset/njsscan.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { type Check, register } from "./check.ts";
-import { cutList } from "./cut_text.ts";
+import { cutList, plural } from "./cut_text.ts";
 import { maxFindings } from "./cut_findings.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result } from "./input.ts";
-import { plural } from "./lint_correctness.ts";
 import { shownPath } from "./shown_text.ts";
 import {
   addHitsOf,

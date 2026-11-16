@@ -1,8 +1,7 @@
-import { join } from "node:path";
-
+import { readManifest } from "../discovery/manifest.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
-import { trimBOM } from "../lockfile/lockfile.ts";
+import { dependencyEntries } from "../lockfile/classify.ts";
 import { type Metric, StatusCompleted } from "../resultset/types.ts";
 import { newMetric } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
@@ -16,7 +15,6 @@ import {
 } from "./lockfile_support.ts";
 import { metricInstallScripts } from "./names.ts";
 import { Turns } from "./turns.ts";
-import { maxProjectFileBytes, readCapped, relIn } from "./readcap.ts";
 
 export const packageInstallScriptsID = "package.install-scripts";
 
@@ -49,10 +47,9 @@ export const packageInstallScripts: Check = {
     turns.stop();
     const policy = declaresAllowScripts(input, lock.dir);
     const scripts: Metric[] = [];
-    for (const key of lock.keys()) {
+    for (const { key, entry: e } of dependencyEntries(lock.lock)) {
       await turns.next();
-      const e = lock.packages.get(key);
-      if (e === undefined || !e.hasInstallScript || e.link) {
+      if (!e.hasInstallScript) {
         continue;
       }
       scripts.push(
@@ -99,20 +96,11 @@ const allowScriptsDoc: Schema = {
  * camel case or list form).
  */
 export function declaresAllowScripts(input: Input, pkgDir: string): boolean {
-  let data: Uint8Array | null;
-  try {
-    data = readCapped(
-      input.snapshotDir,
-      relIn(input.snapshotDir, join(pkgDir, "package.json")),
-      maxProjectFileBytes,
-    );
-  } catch {
-    data = null;
-  }
-  if (data !== null) {
+  const read = readManifest(input.snapshotDir, pkgDir);
+  if (read.kind === "ok") {
     let doc: { allowScripts: Uint8Array | null } | null;
     try {
-      doc = unmarshal(trimBOM(data), allowScriptsDoc) as {
+      doc = unmarshal(read.data, allowScriptsDoc) as {
         allowScripts: Uint8Array | null;
       };
     } catch {

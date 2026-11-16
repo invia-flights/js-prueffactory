@@ -1,9 +1,9 @@
 // sbom.generate (Go: sbom_generate.go).
-import { join } from "../gocompat/path.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import { compareBytes, toLower } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
-import { classifyEntries } from "../lockfile/classify.ts";
+import { downloadedEntries } from "../lockfile/classify.ts";
 import type { Lock } from "../lockfile/lockfile.ts";
 import { quote } from "../resultset/quote.ts";
 import {
@@ -21,8 +21,7 @@ import type { Redactor } from "../redact/redact.ts";
 import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Result } from "./input.ts";
-import { npmEnv } from "./package_install.ts";
-import { maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { npmEnv } from "./install_support.ts";
 import {
   metric,
   registryDataApplicability,
@@ -123,17 +122,13 @@ export const sbomGenerate: Check = {
 
     // npm names the root component after the folder it runs in and reads
     // its metadata from package.json. A package.json that cannot be read
-    // gives an SBOM of the lockfile alone.
-    let manifest: Uint8Array = Buffer.from("{}");
-    try {
-      manifest = readCapped(
-        input.snapshotDir,
-        join(input.context.package?.path ?? ".", "package.json"),
-        maxProjectFileBytes,
-      );
-    } catch {
-      // keep "{}"
-    }
+    // gives an SBOM of the lockfile alone. One that is no strict JSON goes to
+    // npm as it is: npm says what is wrong with it.
+    const read = readManifest(
+      input.snapshotDir,
+      input.context.package?.path ?? ".",
+    );
+    const manifest: Uint8Array = "data" in read ? read.data : Buffer.from("{}");
     let c;
     try {
       c = await drv.runContainer(signal, {
@@ -267,13 +262,8 @@ export function sbomComponents(doc: Uint8Array): number {
  */
 export function incompleteLockEntries(lock: Lock): [number, string[]] {
   const seen = new Set<string>();
-  const classes = classifyEntries(lock);
   let count = 0;
-  for (const [key, e] of lock.packages) {
-    const cls = classes.get(key);
-    if (cls === undefined || cls === "link" || cls === "local") {
-      continue;
-    }
+  for (const { key, entry: e } of downloadedEntries(lock)) {
     if (e.resolved !== "" && e.integrity !== "") {
       continue;
     }

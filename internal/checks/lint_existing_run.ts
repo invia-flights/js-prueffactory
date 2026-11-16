@@ -55,7 +55,8 @@ import {
 } from "./biome_version.ts";
 import { loadPackage } from "./lockfile_support.ts";
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
-import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
+import { commandLogArtifact } from "./package_install.ts";
+import { workMount, workPath } from "./install_support.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
 import {
   type LegacyModeWalk,

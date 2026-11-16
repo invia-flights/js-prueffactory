@@ -183,7 +183,7 @@ function isCIValuesFile(name: string): boolean {
  */
 export function helmCharts(p: Project): HelmChart[] {
   const files = new Set(p.files.map((f) => f.path));
-  const cands = candidates(p);
+  const cands = candidates(p, "repository.helm");
   const names = new Map<string, string[]>();
   for (const f of cands) {
     const d = dir(f.path);

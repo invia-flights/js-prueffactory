@@ -15,9 +15,10 @@ import { join, resolve as resolvePath } from "node:path";
 import type { TestContext } from "node:test";
 
 import "../checks/all.ts";
-import { catalog, Implemented } from "../checks/catalog.ts";
+import { catalog, type CheckId, Implemented } from "../checks/catalog.ts";
 import { impl, packageContext, tree } from "../checks/checks.testutil.ts";
 import { maxFindings, maxLocations } from "../checks/cut_findings.ts";
+import { skippedFileClasses } from "../checks/file_class_table.ts";
 import { composeParserTextBytes } from "../checks/compose_limitations.ts";
 import { maxDocumentDepth } from "../checks/document_depth.ts";
 import { maxWalkWords } from "../checks/eslint_legacy_mode.ts";
@@ -197,6 +198,49 @@ export function checkTable(readme: string): string[] {
         `Check table: the Gate cell of ${e.id} says ${JSON.stringify(gate)}, the Catalog says canFireGates is ${String(e.canFireGates)}`,
       );
     }
+  }
+  return problems;
+}
+
+/**
+ * fileClassTable compares the README's table of the File classes that each
+ * Check leaves out with `skippedFileClasses` (spec 25, ticket 03, finding
+ * P19): every implemented Check has a row, and the classes of a row are the
+ * ones of the table in the code. A cell is `none`, `all` (the Check picks no
+ * file by class) or the code spans of the classes.
+ */
+export function fileClassTable(readme: string): string[] {
+  const table = tableUnder(readme, "What gets checked", [
+    "Check",
+    "Leaves out",
+  ]);
+  const implemented = catalog().filter((e) => e.status === Implemented);
+  const problems = differences(
+    "File class table",
+    table.rows.map((r) => plain(r[0] ?? "")),
+    implemented.map((e) => e.id),
+    "the Catalog",
+  );
+  for (const e of implemented) {
+    const row = table.rows.find((r) => plain(r[0] ?? "") === e.id);
+    if (row === undefined) {
+      continue;
+    }
+    const cell = row[1] ?? "";
+    const listed = codeSpans(cell);
+    const readmeClasses = listed.includes("all")
+      ? [...FileClasses]
+      : plain(cell) === "none"
+        ? []
+        : listed;
+    problems.push(
+      ...differences(
+        `File classes that ${e.id} leaves out`,
+        readmeClasses,
+        skippedFileClasses[e.id as CheckId],
+        "the table in file_class_table.ts",
+      ),
+    );
   }
   return problems;
 }
@@ -957,6 +1001,7 @@ export const comparisons: Record<
   (readme: string, help: string) => string[]
 > = {
   "the Check table": (r) => checkTable(r),
+  "the File classes each Check leaves out": (r) => fileClassTable(r),
   "the vocabularies": (r) => vocabularyTables(r),
   "the reason codes": (r) => reasonCodeTable(r),
   "the exit codes": exitCodeTable,

@@ -4,6 +4,7 @@ import {
   maxProjectFileBytes,
   readCapped,
 } from "../checks/readcap.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import { GoError } from "../gocompat/os.ts";
 import { join } from "../gocompat/path.ts";
 import { Detection, detect, NPM } from "./detect.ts";
@@ -84,12 +85,18 @@ export function lockfileVersionUnsupported(
 export function load(root: string, packagePath = "."): Loaded {
   const dir = join(root, packagePath);
   const l = new Loaded();
-  try {
-    l.manifest = parseManifest(
-      readCapped(root, join(packagePath, "package.json"), maxProjectFileBytes),
-    );
-  } catch (err) {
-    l.manifestErr = asError(err);
+  // The manifest is read by the one reader. What it could not read gives the
+  // error of the capped reader; text that is no JSON object gives the parser's
+  // SyntaxError, which says where it breaks.
+  const read = readManifest(root, packagePath);
+  if (read.kind === "unreadable" && read.cause !== "not_json") {
+    l.manifestErr = read.error;
+  } else {
+    try {
+      l.manifest = parseManifest(read.data);
+    } catch (err) {
+      l.manifestErr = asError(err);
+    }
   }
   Object.assign(l, detect(dir, l.manifest));
 
