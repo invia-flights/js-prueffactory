@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { Redactor } from "../redact/redact.ts";
+import { cutFindings } from "./cut_findings.ts";
 import { redactedShortenByteString, redactedTitle } from "./cut_redacted.ts";
 import { clean, join } from "../gocompat/path.ts";
 import { compareBytes, isSpace, sortStrings } from "../gocompat/strings.ts";
@@ -11,6 +12,7 @@ import {
   FingerprintV1,
   type Finding,
   KindSuspicion,
+  type Limitation,
   SeverityWarning,
   ConfidenceLikely,
 } from "../resultset/types.ts";
@@ -233,23 +235,29 @@ export function hitSpot(h: PatternHit): string {
 /**
  * keptFindings merges the hits of both tools that describe one weakness at
  * one spot, keeps the first max of what is left, in its order, and builds
- * the Findings of those only. cut is the number of hits left out.
+ * the Findings of those only. cut is the number of hits left out, and
+ * limitation the Limitation that says so.
  */
 export function keptFindings(
   input: Input,
   hits: readonly ScannedHit[],
   max: number,
-): { findings: Finding[]; cut: number } {
+): { findings: Finding[]; cut: number; limitation: Limitation | null } {
   const merged = mergeOverlapping(
     hits,
     (h) => h.rule,
     hitSpot,
     (h, rules) => ({ ...h, message: h.message + mergedNote(rules) }),
   );
-  const kept = merged.slice(0, max);
+  const cut = cutFindings(merged, {
+    checkID: patternsID,
+    what: "hits of this Check",
+    cap: max,
+  });
   return {
-    findings: buildFindings(input, kept),
-    cut: merged.length - kept.length,
+    findings: buildFindings(input, cut.kept),
+    cut: cut.cut,
+    limitation: cut.limitation,
   };
 }
 

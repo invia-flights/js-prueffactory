@@ -25,7 +25,7 @@ import {
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { quote } from "../resultset/quote.ts";
-import { eslintMaxFindings } from "./eslint_hits.ts";
+import { cutFindings, maxFindings } from "./cut_findings.ts";
 import { installUnsupported } from "./unsupported.ts";
 import {
   redactedErrorText,
@@ -432,16 +432,13 @@ export async function runLintExisting(
     }
   }
 
-  const [kept, cut] = capFindings(res.findings ?? [], eslintMaxFindings);
-  res.findings = kept;
-  if (cut > 0) {
-    limitations.push(
-      newLimitation({
-        reason_code: "findings_cut",
-        check_id: lintExistingID,
-        message: `The Report keeps the first ${String(eslintMaxFindings)} diagnostics of the project's linters, every error first; ${String(cut)} more were found and are left out.`,
-      }),
-    );
+  const cut = cutFindings(gatesFirst(res.findings ?? [], maxFindings), {
+    checkID: lintExistingID,
+    what: "diagnostics of the project's linters, every error first",
+  });
+  res.findings = cut.kept;
+  if (cut.limitation !== null) {
+    limitations.push(cut.limitation);
     res.status = StatusPartial;
     res.reasonCode = "check_could_not_run_on_some_files";
     res.reason =
@@ -525,22 +522,19 @@ export function joinCommands(commands: string[][]): string[] {
 }
 
 /**
- * capFindings keeps at most max findings: every Gate first, then every other
- * error, then the rest. An error outside Source code is no Gate but still
- * counts in the Project linter part, so it must not be cut before a warning.
- * It returns how many it left out.
+ * gatesFirst puts the Findings in the order a cut keeps them when there are
+ * more than max: every Gate first, then every other error, then the rest. An
+ * error outside Source code is no Gate but still counts in the Project linter
+ * part, so it must not be cut before a warning. A list within max stays as it
+ * is.
  */
-export function capFindings(
-  findings: Finding[],
-  max: number,
-): [Finding[], number] {
+function gatesFirst(findings: Finding[], max: number): Finding[] {
   if (findings.length <= max) {
-    return [findings, 0];
+    return findings;
   }
   const rank = (f: Finding): number =>
     f.gate ? 0 : f.severity === SeverityError ? 1 : 2;
-  const ordered = findings.toSorted((a, b) => rank(a) - rank(b));
-  return [ordered.slice(0, max), findings.length - max];
+  return findings.toSorted((a, b) => rank(a) - rank(b));
 }
 
 /**

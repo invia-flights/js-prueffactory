@@ -222,6 +222,42 @@ function norm(v: unknown): unknown {
   return walk(JSON.parse(JSON.stringify(v)));
 }
 
+/**
+ * cutStatus is the status that spec 25 (ticket 08, finding Q14) gives a Check
+ * that cut its Findings at the cap: partial with the reason code findings_cut,
+ * for types.javascript and types.strictness alike. The oracle recorded the Go
+ * build's answers for three cases that cut. The test states these three fields
+ * itself and compares the rest of each entry (Limitations, Findings, Metrics)
+ * as recorded.
+ */
+const cutStatus = (reason: string): Record<string, string> => ({
+  status: "partial",
+  reasonCode: "findings_cut",
+  reason,
+});
+const typesCut = cutStatus(
+  "some type errors are missing from this Check; see the Limitations",
+);
+const newStatusOfCases: Record<string, Record<string, string>> = {
+  "types.javascript over the cut": typesCut,
+  "types.javascript over the cut with resolution": typesCut,
+  "types.strictness over the cut": cutStatus(
+    "some strict-mode errors are missing from this Check; see the Limitations",
+  ),
+};
+
+/** withNewStatus is an oracle entry with the status fields spec 25 changed. */
+function withNewStatus(
+  check: string,
+  name: string,
+  want: unknown,
+): Record<string, unknown> {
+  return {
+    ...(want as Record<string, unknown>),
+    ...newStatusOfCases[`${check} ${name}`],
+  };
+}
+
 function same(got: unknown, want: unknown, what: string): void {
   assert.deepEqual(norm(got), norm(want), what);
 }
@@ -299,7 +335,11 @@ describe("what types.javascript makes of tsc's output", () => {
 
       const res = interpretTypes(input, diags, global, c.run.exit);
 
-      same(resultOf(res), oracle.types?.[i], c.name);
+      same(
+        resultOf(res),
+        withNewStatus("types.javascript", c.name, oracle.types?.[i]),
+        c.name,
+      );
     });
   });
 });
@@ -321,7 +361,11 @@ describe("what types.strictness makes of its runs", () => {
         c.tests === undefined ? null : cov(c.tests),
       );
 
-      same(resultOf(res), oracle.strictness?.[i], c.name);
+      same(
+        resultOf(res),
+        withNewStatus("types.strictness", c.name, oracle.strictness?.[i]),
+        c.name,
+      );
     });
   });
 });

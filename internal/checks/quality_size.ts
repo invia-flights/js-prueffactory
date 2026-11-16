@@ -1,3 +1,4 @@
+import { codeExtensions } from "../discovery/classify.ts";
 import {
   BuildOutput,
   Documentation,
@@ -141,7 +142,7 @@ async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
       byExt.set(ext, e);
     }
     add(e, n);
-    if (isCodeExtension(ext)) {
+    if (codeExtensions.has(ext)) {
       if (f.class === Source) {
         codeLines += n.lines;
       }
@@ -207,22 +208,6 @@ async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
     res.reason = `${String(unreadable)} file(s) could not be read and are not counted, for example ${firstErr}`;
   }
   return res;
-}
-
-/** codeExtensions are the extensions of JavaScript and TypeScript files. */
-const codeExtensions = new Set([
-  ".js",
-  ".cjs",
-  ".mjs",
-  ".jsx",
-  ".ts",
-  ".cts",
-  ".mts",
-  ".tsx",
-]);
-
-function isCodeExtension(ext: string): boolean {
-  return codeExtensions.has(ext);
 }
 
 function lineMetric(name: string, n: number): Metric {
