@@ -17,7 +17,7 @@ import type { TestContext } from "node:test";
 import "../checks/all.ts";
 import { catalog, type CheckId, Implemented } from "../checks/catalog.ts";
 import { impl, packageContext, tree } from "../checks/checks.testutil.ts";
-import { clonesMaxFindings } from "../checks/clones.ts";
+import { maxFindings, maxLocations } from "../checks/cut_findings.ts";
 import { skippedFileClasses } from "../checks/file_class_table.ts";
 import { composeParserTextBytes } from "../checks/compose_limitations.ts";
 import { maxDocumentDepth } from "../checks/document_depth.ts";
@@ -467,7 +467,8 @@ const constants: Record<string, number> = {
   ...defaultLimits,
   defaultBudget: ms(defaultBudget),
   fastBudget: ms(fastBudget),
-  clonesMaxFindings,
+  maxFindings,
+  maxLocations,
   composeParserTextBytes,
   dockerfileHeadBytes,
   driftMaxYAMLBytes,

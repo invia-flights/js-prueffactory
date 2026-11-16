@@ -13,7 +13,6 @@ import {
   env,
   locate,
   proxySecrets,
-  rfc3339,
 } from "./driver.ts";
 
 test("locate finds the docker CLI on PATH", (t) => {
@@ -144,9 +143,14 @@ test("the CLI gets the SSH agent socket and the proxy variables in both spelling
 });
 
 test("labels carry the deadline as RFC 3339 in UTC without fractions", () => {
-  assert.equal(
-    rfc3339(new Date("2026-10-25T10:15:00.123+02:00")),
-    "2026-10-25T08:15:00Z",
+  const d = new Driver("docker", undefined).withScope({
+    runID: "20261025T101500Z-x-aaaa",
+    host: "",
+    pid: 0,
+    deadline: new Date("2026-10-25T10:15:00.123+02:00"),
+  });
+  assert.ok(
+    d.labels().includes("js-prueffactory.deadline=2026-10-25T08:15:00Z"),
   );
 });
 

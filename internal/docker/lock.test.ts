@@ -6,8 +6,9 @@ import {
   standInDocker,
   type StandInDocker,
 } from "../testkit/docker.testutil.ts";
-import { Driver, rfc3339 } from "./driver.ts";
+import { Driver } from "./driver.ts";
 import { LockBusyError, takeLock } from "./lock.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 // The lock container, on its own against the stand-in docker: the edges that a
 // whole Run does not reach. A Run's behaviour is in internal/cli/toolset_lock.test.ts.
@@ -89,8 +90,8 @@ test("a lock that this Run left earlier is a leftover and is taken over", async 
     "js-prueffactory.run-id": "20250101T000001Z-me",
     "js-prueffactory.host": "this-host",
     "js-prueffactory.pid": String(process.pid),
-    "js-prueffactory.deadline": rfc3339(new Date(Date.now() + 3_600_000)),
-    "js-prueffactory.lock-taken": rfc3339(new Date()),
+    "js-prueffactory.deadline": formatRFC3339(new Date(Date.now() + 3_600_000)),
+    "js-prueffactory.lock-taken": formatRFC3339(new Date()),
   });
 
   const held = await takeLock(d, new AbortController().signal, options);
@@ -169,8 +170,10 @@ test("a failed removal of an abandoned lock is an error with its own cause", asy
     "js-prueffactory.run-id": "20250101T000000Z-gone",
     "js-prueffactory.host": "another-host",
     "js-prueffactory.pid": "4242",
-    "js-prueffactory.deadline": rfc3339(new Date(Date.now() - 3_600_000)),
-    "js-prueffactory.lock-taken": rfc3339(new Date(Date.now() - 7_200_000)),
+    "js-prueffactory.deadline": formatRFC3339(new Date(Date.now() - 3_600_000)),
+    "js-prueffactory.lock-taken": formatRFC3339(
+      new Date(Date.now() - 7_200_000),
+    ),
   });
 
   await assert.rejects(

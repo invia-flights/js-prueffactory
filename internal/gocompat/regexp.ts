@@ -809,7 +809,7 @@ export function re2(pattern: string): Matcher {
 }
 
 /** re2RegExp is re2's translation into a RegExp, without the replacements. */
-export function re2RegExp(pattern: string): RegExp {
+function re2RegExp(pattern: string): RegExp {
   if (compileError(pattern) !== undefined) {
     throw new Error(`not a Go regexp: ${pattern}`);
   }

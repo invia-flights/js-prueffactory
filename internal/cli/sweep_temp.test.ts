@@ -21,12 +21,12 @@ import {
   LabelPIDNamespace,
   LabelPIDStart,
   LabelRunID,
-  rfc3339,
 } from "../docker/driver.ts";
 import { ownProcessStart, processNamespace } from "../docker/procid.ts";
 import { tempDir } from "./cli.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 // Seam A with the stand-in docker: what the sweep at the start of a Run does
 // with the temporary folders that dead Runs left, and what the Run itself
@@ -84,7 +84,7 @@ function ownerText(runID: string, o: Owner): string {
     [LabelRunID]: runID,
     [LabelHost]: o.host,
     [LabelPID]: String(o.pid),
-    [LabelDeadline]: rfc3339(o.deadline),
+    [LabelDeadline]: formatRFC3339(o.deadline),
   };
   if (o.start !== undefined) {
     fields[LabelPIDStart] = o.start;
@@ -135,7 +135,7 @@ function cases(): Case[] {
         [LabelRunID]: runID,
         [LabelHost]: hostname(),
         [LabelPID]: pid,
-        [LabelDeadline]: rfc3339(past),
+        [LabelDeadline]: formatRFC3339(past),
         [omit]: undefined,
       });
   return [

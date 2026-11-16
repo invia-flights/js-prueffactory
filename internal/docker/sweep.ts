@@ -213,15 +213,8 @@ export function abandoned(
   if (verdict !== "unknown") {
     return verdict === "dead";
   }
-  const dl = parseRFC3339(o.deadline);
-  return dl !== undefined && now.getTime() > dl;
-}
-
-// parseRFC3339 reads a time as Go's time.Parse(time.RFC3339) does, in
-// milliseconds since the epoch, or undefined.
-function parseRFC3339(s: string): number | undefined {
-  const ns = parseRFC3339Nano(s);
-  return ns === undefined ? undefined : Number(ns / millisecond);
+  const dl = parseRFC3339Nano(o.deadline);
+  return dl !== undefined && BigInt(now.getTime()) * millisecond > dl;
 }
 
 // goneAlready reports whether a failed removal only says the resource no

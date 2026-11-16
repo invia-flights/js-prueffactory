@@ -5,15 +5,17 @@ import { discover } from "../discovery/discovery.ts";
 import {
   ConfidenceConfirmed,
   ConfidenceLikely,
+  MaxEvidenceBytes,
+  MaxTrustedTextBytes,
   SeverityWarning,
   StatusCompleted,
   StatusToolError,
   type Finding,
 } from "../resultset/types.ts";
 import { tree, writeTree } from "./checks.testutil.ts";
+import { maxFindings } from "./cut_findings.ts";
 import type { Input } from "./input.ts";
 import {
-  cruiseMaxFindings,
   type CruiseResult,
   cruiseTargets,
   cyclesEntryPoints,
@@ -334,7 +336,7 @@ void test("only the package without entry points gets the Limitation and it name
 // package.json, so a Report on several packages says which one it is about.
 void test("every Limitation of the Check names the package.json", () => {
   const out = cruiseOutput();
-  for (let i = 0; i <= cruiseMaxFindings; i++) {
+  for (let i = 0; i <= maxFindings; i++) {
     out.violations.push(
       violation(
         "not-to-dev-dep",
@@ -359,7 +361,57 @@ void test("every Limitation of the Check names the package.json", () => {
     assert.ok(codes.has(want), `no ${want} among ${[...codes].join(",")}`);
   }
   assert.equal(res.status, "partial");
-  assert.equal(res.findings?.length, cruiseMaxFindings);
+  assert.equal(res.findings?.length, maxFindings);
+});
+
+void test("a ring of 1,000 modules is one Finding with 100 locations, a message within the Evidence cap and the number it left out", () => {
+  const members = Array.from(
+    { length: 1000 },
+    (_, i) => `src/ring/module-${String(i).padStart(4, "0")}.js`,
+  );
+  const out = cruise({
+    violations: [
+      violation("no-circular", members[0] ?? "", members[1] ?? "", {
+        cycle: members,
+      }),
+    ],
+  });
+
+  const res = interpretCycles(cyclesInput(), out, [], entries());
+
+  const got = findingsByRule(res).get("circular-import") ?? [];
+  assert.equal(got.length, 1);
+  const ring = got[0];
+  assert.ok(ring);
+  assert.equal(ring.locations.length, 100, "the first 100 locations");
+  assert.deepEqual(
+    ring.locations.map((l) => l.path),
+    members.slice(0, 100),
+  );
+  assert.equal(ring.locations[0]?.role, "primary");
+  // The Evidence cap is the most the spec allows; the cap of a trusted field
+  // is lower, and a longer message would be repaired by the engine.
+  assert.ok(
+    Buffer.byteLength(ring.message) <= MaxEvidenceBytes &&
+      Buffer.byteLength(ring.message) <= MaxTrustedTextBytes,
+    `the message has ${String(Buffer.byteLength(ring.message))} bytes`,
+  );
+  assert.ok(
+    ring.message.includes("900 are left out"),
+    "the message says how many locations it left out",
+  );
+  assert.ok(
+    ring.message.includes("cut"),
+    "the message says that the chain was cut",
+  );
+  assert.ok(
+    ring.message.startsWith("Circular import: src/ring/module-0000.js -> "),
+  );
+  assert.equal(
+    res.status,
+    StatusCompleted,
+    "one Finding is no cut of the list",
+  );
 });
 
 void test("a cycle is one warning whose locations are its files", () => {

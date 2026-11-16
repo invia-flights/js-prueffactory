@@ -5,7 +5,8 @@
 // Checks, the module cycle and types Checks, which examine Source code only,
 // and the Checks that run the Suites, which exclude Test code from Coverage
 // and compare the files the runner loaded with the classes. The Inventory's
-// Test code hashes are part of quality.suppressions. lint.existing is listed
+// Test code hashes are no Check's work: the Run writes them (inventory_hashes.ts)
+// from the Project with the probed files. lint.existing is listed
 // since execution-v2: its error is a Gate only in Source code, and a file the
 // runner loads is Test code only after the probe.
 //

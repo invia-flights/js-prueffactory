@@ -29,12 +29,13 @@ import {
   trimSpace,
 } from "./common.ts";
 import { shownWord } from "../checks/shown_text.ts";
-import { type Driver, rfc3339 } from "./driver.ts";
+import { type Driver } from "./driver.ts";
 import { type ProcessView, realProcesses } from "./procid.ts";
 import { abandoned, goneAlready } from "./sweep.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
 import { pause } from "../pace/pace.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 /** LockOptions say which lock to take and how long to wait for it. */
 export interface LockOptions {
@@ -216,7 +217,7 @@ async function create(
     "--label",
     `${LabelLock}=${opts.name}`,
     "--label",
-    `${LabelLockTaken}=${rfc3339(now)}`,
+    `${LabelLockTaken}=${formatRFC3339(now)}`,
     opts.image,
     "true",
   ];

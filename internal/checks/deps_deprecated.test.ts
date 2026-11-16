@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatRFC3339 } from "../gocompat/json.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 import { type Finding, TrustUntrusted } from "../resultset/types.ts";
 import { newLocation } from "../resultset/zero.ts";
 import { deprecatedCounts, deprecatedFindings } from "./deps_deprecated.ts";

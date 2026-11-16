@@ -28,11 +28,6 @@ export function shortTag(tag: string): string {
   return tag;
 }
 
-export function longTag(tag: string): string {
-  if (tag.startsWith("!!")) return longTagPrefix + tag.slice(2);
-  return tag;
-}
-
 // GoUint64 is a uint64 value: an int above the int64 range. Go's int is a
 // bigint; float64 is a number; time.Time is a GoTime.
 export class GoUint64 {
@@ -242,7 +237,7 @@ function resolveInner(tag: string, input: string): [string, Resolved] {
 // parseTimestamp accepts the four layouts yaml.v3 tries with time.Parse:
 // "2006-1-2T15:4:5.999999999Z07:00", the same with a lower-case t,
 // "2006-1-2 15:4:5.999999999" and "2006-1-2".
-export function parseTimestamp(s: string): GoTime | null {
+function parseTimestamp(s: string): GoTime | null {
   let i = 0;
   for (; i < s.length; i++) {
     const c = s[i] ?? "";
@@ -349,8 +344,10 @@ function parseLayout(s: string, sep: string, zone: boolean): GoTime | null {
   }
   if (c.s !== "") return null;
   if (day < 1 || day > daysIn(mo, y)) return null;
-  // An offset of zero is the UTC location when the local zone is UTC; the
-  // Go build ran with whatever zone the host had (see traps.md).
+  // An offset of zero is always the UTC location here. Go's time.Parse gave
+  // a written +00:00 the host's local zone when that zone had no offset at
+  // that moment, and a nameless fixed zone otherwise, so the Go build's answer
+  // for such a time depended on the host (a known gap).
   if (offset === 0) offset = null;
   return new GoTime(y, mo, day, hour, min, sec, nsec, offset);
 }

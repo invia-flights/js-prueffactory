@@ -516,11 +516,11 @@ test("install scripts without any scripts still records the policy and a count o
   assert.equal(metricValue(res, "allow_scripts_policy"), 0);
 });
 
-// Pins Go's behaviour (a detection gap, listed in traps.md for a later spec):
-// a `resolved` value that does not parse, has no scheme or has a scheme other
-// than http(s), git, file, ssh or bitbucket is classified as "no resolved
-// value" and produces no resolved-* or dependency-* Finding. Only the
-// integrity rules still apply to the entry.
+// A known detection gap, pinned as Go had it: a `resolved` value that does not
+// parse, has no scheme or has a scheme other than http(s), git, file, ssh or
+// bitbucket is classified as "no resolved value" and produces no resolved-* or
+// dependency-* Finding, so an entry that points at ftp://evil.example goes
+// unflagged. Only the integrity rules still apply to the entry.
 test("security.integrity gives an unparseable or unknown-scheme resolved value no resolved Finding, as Go does", async (t) => {
   const lock = `{"lockfileVersion": 3, "packages": {"": {},
     "node_modules/bad": {"version": "1.0.0", "resolved": "https://h/%zz", "integrity": "sha512-x"},

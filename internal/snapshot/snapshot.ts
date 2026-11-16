@@ -32,6 +32,7 @@ import type { Dirent, Stats } from "node:fs";
 import type { Writable } from "node:stream";
 
 import { reasonOutsideRoot } from "../checks/readcap.ts";
+import { symlinkLoop, symlinkUnreadable } from "../resultset/reason_codes.ts";
 import { shownPath } from "../checks/shown_text.ts";
 import {
   byteString,
@@ -414,7 +415,7 @@ async function scan(
       const link = linkTarget(root, path);
       if ("why" in link) {
         limit(
-          reasonOutsideRoot,
+          link.code,
           `symlink ${shownRel(r)} ${link.why} and was left out`,
           r,
         );
@@ -734,16 +735,19 @@ function entryHash(
 // it is written into the copy: relative links stay as they are and absolute
 // links into the root become relative ones. A link is kept only when the file
 // system, walking it, stays inside the root (see walkLink); any other link is
-// refused so the tool never reads files outside the Original.
+// refused so the tool never reads files outside the Original. A refused link
+// has the code of its reason: a link that leaves the project, a link loop or a
+// link that cannot be read or resolved (see LinkRefused).
 function linkTarget(
   root: string,
   path: string,
-): { target: string } | { why: string } {
+): { target: string } | LinkRefused {
   let raw: string;
   try {
     raw = readlinkSync(fsPath(path), { encoding: "buffer" }).toString("latin1");
   } catch (err) {
     return {
+      code: symlinkUnreadable,
       why: "cannot be read: " + shownError(root, "readlink", path, err).message,
     };
   }
@@ -754,10 +758,22 @@ function linkTarget(
     // of it. Inside is decided on the resolved path, and the copy gets a
     // link to that path, relative to the link's own folder.
     const r = rel(dir(path), walked.final);
-    if (r === undefined) return { why: "cannot be made relative" };
+    if (r === undefined) {
+      return { code: symlinkUnreadable, why: "cannot be made relative" };
+    }
     return { target: r };
   }
   return { target: raw };
+}
+
+// LinkRefused says why a link is left out of the Snapshot, and with which
+// Limitation code: `symlink_outside_root` for a link that leaves the project,
+// `symlink_loop` for a link that leads back to itself, `symlink_unreadable`
+// for a link that cannot be read or resolved. why is the sentence of the
+// Limitation's message.
+interface LinkRefused {
+  readonly code: ReasonCode;
+  readonly why: string;
 }
 
 // maxLinks is how many links one walk follows before it gives up, as
@@ -782,8 +798,11 @@ function walkLink(
   root: string,
   from: string,
   raw: string,
-): { final: string } | { why: string } {
-  const outside = { why: "points outside the project" };
+): { final: string } | LinkRefused {
+  const outside: LinkRefused = {
+    code: reasonOutsideRoot,
+    why: "points outside the project",
+  };
   let dest = isAbs(raw) ? "/" : from;
   const strict = !isAbs(raw);
   // entering: the walk follows an absolute link and has not reached the root
@@ -824,6 +843,7 @@ function walkLink(
     } catch (err) {
       if (!isNotExist(err)) {
         return {
+          code: symlinkUnreadable,
           why:
             "cannot be resolved: " +
             shownError(root, "lstat", dest, err).message,
@@ -839,13 +859,19 @@ function walkLink(
     }
     if (!isLink) {
       if (!isDir && rest !== "") {
-        return { why: "cannot be resolved: not a directory" };
+        return {
+          code: symlinkUnreadable,
+          why: "cannot be resolved: not a directory",
+        };
       }
       continue;
     }
     links++;
     if (links > maxLinks) {
-      return { why: "cannot be resolved: EvalSymlinks: too many links" };
+      return {
+        code: symlinkLoop,
+        why: "cannot be resolved: EvalSymlinks: too many links",
+      };
     }
     let target: string;
     try {
@@ -854,6 +880,7 @@ function walkLink(
       );
     } catch (err) {
       return {
+        code: symlinkUnreadable,
         why:
           "cannot be resolved: " +
           shownError(root, "readlink", dest, err).message,

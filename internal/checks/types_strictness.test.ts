@@ -11,6 +11,7 @@ import {
   NotApplicable,
   SeverityNote,
   StatusCompleted,
+  StatusPartial,
   StatusToolError,
 } from "../resultset/types.ts";
 import "./all.ts";
@@ -29,10 +30,10 @@ import {
 } from "./types.testutil.ts";
 import {
   parseTSC,
-  typesMaxFindings,
   typesTsconfig,
   typesTsconfigFor,
 } from "./types_javascript.ts";
+import { maxFindings } from "./cut_findings.ts";
 import {
   interpretStrictness,
   parseTypeCoverage,
@@ -296,7 +297,7 @@ test("only Source code counts for the strict gap", (t) => {
 test("the strict gap is counted before the cut and the cut is reported", (t) => {
   const input = strictInput(t);
   let out = "";
-  for (let i = 1; i <= typesMaxFindings + 50; i++) {
+  for (let i = 1; i <= maxFindings + 50; i++) {
     out += `src/a.js(${String(i)},1): error TS7006: Parameter 'p${String(i)}' implicitly has an 'any' type.\n`;
   }
 
@@ -317,11 +318,12 @@ test("the strict gap is counted before the cut and the cut is reported", (t) => 
     ),
     JSON.stringify(res.limitations),
   );
-  // The type coverage is complete, and the cut only shortens the list of
-  // notes, so a large untyped project must not turn the Type coverage part
-  // into unknown.
-  assert.equal(res.status, StatusCompleted);
-  assert.equal(res.reasonCode, undefined);
+  // Spec 25, ticket 08 (finding Q14): every Check that cuts its Findings is
+  // partial with findings_cut, this one too. Its type coverage and the metric
+  // are complete, and stay in the Result.
+  assert.equal(res.status, StatusPartial);
+  assert.equal(res.reasonCode, "findings_cut");
+  assert.ok(metricOf(res, "type_coverage_percent") !== undefined);
 });
 
 test("type coverage of Source code and Test code are two metrics", (t) => {
