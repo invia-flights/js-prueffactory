@@ -9,11 +9,8 @@ import { test } from "node:test";
 
 import type { ListJSON } from "./listchecks.testutil.ts";
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  testdataProject,
-} from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
+import { listChecksJSON, testdataProject } from "./listchecks.testutil.ts";
 
 /** states are the words list-checks uses for the state of a Check in a Context. */
 const states = [
@@ -50,7 +47,7 @@ test("a package manager that is not supported shows tests.existing as unsupporte
     a.reason,
   );
 
-  const md = await call(noDockerEnv(t), "list-checks", dir);
+  const md = await call(noDocker(t), "list-checks", dir);
   assert.equal(md.code, 0, md.stderr);
   const row = md.stdout
     .split("\n")
@@ -106,7 +103,7 @@ test("the summary line counts the unsupported Checks on their own", async (t) =>
       .filter((a) => a.applicability === state).length;
   assert.ok(count("unsupported") > 0);
 
-  const md = await call(noDockerEnv(t), "list-checks", dir);
+  const md = await call(noDocker(t), "list-checks", dir);
   assert.equal(md.code, 0, md.stderr);
   const lines = md.stdout.split("\n").filter((x) => x.startsWith("Summary: "));
   assert.equal(lines.length, 1, lines.join("\n"));
@@ -120,7 +117,7 @@ test("the summary line counts the unsupported Checks on their own", async (t) =>
 
 test("a project with nothing unsupported has a summary with 0 unsupported", async (t) => {
   const md = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     testdataProject("clean-mocha"),
   );
