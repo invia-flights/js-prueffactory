@@ -1051,7 +1051,7 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
 
 ```
 .github/workflows/
-  ci.yml            pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests and an osv-scanner scan of package-lock.json for every PR and push to main
+  ci.yml            pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests, an osv-scanner scan of package-lock.json and the pack job (packs the tarball, installs it globally, runs the installed program, keeps the tarball and SHA256SUMS as an artifact) for every PR and push to main
   main-build.yml    tests main, packs the tarball, replaces the main-latest prerelease
 .pre-commit-config.yaml   the hooks that ci.yml runs too
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings
@@ -1092,6 +1092,7 @@ internal/
   gocompat/, yamlv3/, jsonschema/, tarwriter/   exact ports of the Go behaviour the Report depends on: encoding, durations, YAML errors and positions, tar bytes (see docs/adr/0005-typescript-on-node.md)
 dev/
   ci-readiness.sh   the local GitLab CI check
+  ci-installed-check.sh   what the pack job of ci.yml runs against the installed tarball: version, help, list-checks
   pack/             builds js-prueffactory.tgz, stamped with the commit
   reportcheck/      validates a report folder against schema and rules
   toolsettest/      npm run test:toolset: installs the toolset's lockfile into toolset-install/ (git ignores it) and runs the *.toolset.test.ts files

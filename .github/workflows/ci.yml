@@ -2,8 +2,11 @@
 # hygiene, actionlint, zizmor, ESLint, Prettier, the type check and the
 # lockfile check), the fast tests on every supported Node major (on Node 24
 # with the coverage thresholds), the toolset tests (helpers that need the
-# pinned toolset packages, no Docker), the Docker tests and a vulnerability
-# scan of both package lockfiles: the tool's own and the toolset's.
+# pinned toolset packages, no Docker), the Docker tests, a vulnerability scan
+# of both package lockfiles (the tool's own and the toolset's) and the pack
+# job: it packs the tarball, installs it globally from the file, runs the
+# installed program (version, help, list-checks) and keeps the tarball and
+# SHA256SUMS as a workflow artifact.
 name: ci
 
 on:
@@ -130,3 +133,82 @@ jobs:
             scan --config /work/osv-scanner.toml \
             --lockfile /work/package-lock.json \
             --lockfile /work/internal/toolset/npm/package-lock.json
+
+  # Packs the tarball, installs it globally from the file the way the README
+  # tells a user to and runs the installed program, so a packing mistake (a file
+  # the package lacks) fails here and not on a user's machine. The tarball and
+  # SHA256SUMS stay as the workflow artifact "package-tarball"; whatever
+  # publishes a build publishes exactly those bytes.
+  pack:
+    name: pack, install and run the tarball
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the repository
+    env:
+      # On a pull request the stamp must name the head commit of the pull
+      # request, not the merge commit GitHub would check out by default.
+      EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Check that the checkout is the commit under test and the tree is clean
+        run: |
+          head="$(git rev-parse HEAD)"
+          if [ "$head" != "$EXPECTED_COMMIT" ]; then
+            echo "the checkout is at $head, not at $EXPECTED_COMMIT" >&2
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short >&2
+            echo "the work tree has changes, so the stamp would not describe the tarball" >&2
+            exit 1
+          fi
+      # The pack script stamps the commit into the package and refuses
+      # uncommitted changes. The tarball goes outside the work tree.
+      - name: Pack
+        run: |
+          mkdir "$RUNNER_TEMP/dist"
+          node dev/pack/main.ts -o "$RUNNER_TEMP/dist/js-prueffactory.tgz"
+      - name: Write and print the checksum
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          sha256sum js-prueffactory.tgz > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum --check SHA256SUMS
+      # From the file, from outside the work tree, as `npm install --global
+      # ./js-prueffactory.tgz` in the README.
+      - name: Install the tarball globally
+        run: |
+          cd "$RUNNER_TEMP"
+          npm install --global "$RUNNER_TEMP/dist/js-prueffactory.tgz"
+          installed="$(realpath "$(command -v js-prueffactory)")"
+          echo "installed at $installed"
+          case "$installed" in
+            "$GITHUB_WORKSPACE"/*)
+              echo "js-prueffactory resolves into the work tree, not into an install" >&2
+              exit 1
+              ;;
+          esac
+      # version must print the commit under test, help and list-checks must
+      # exit 0, and list-checks must show Checks for the test project.
+      - name: Run the installed program
+        run: |
+          version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/dev/ci-installed-check.sh" "$version" "$EXPECTED_COMMIT" "$GITHUB_WORKSPACE/testdata/projects/clean-mocha"
+      - name: Keep the tarball and its checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-tarball
+          path: |
+            ${{ runner.temp }}/dist/js-prueffactory.tgz
+            ${{ runner.temp }}/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
