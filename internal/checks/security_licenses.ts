@@ -1,15 +1,21 @@
 import { compareBytes } from "../gocompat/strings.ts";
+import { dependencyEntries } from "../lockfile/classify.ts";
 import { StatusCompleted } from "../resultset/types.ts";
 import { newMetric } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import {
   lockfileApplicability,
+  lockfileUnsupported,
   loadPackageLockfile,
 } from "./lockfile_support.ts";
+import {
+  licenseNoneInLockfile,
+  metricLicensePrefix,
+  metricLocalPackages,
+} from "./names.ts";
+import { Turns } from "./turns.ts";
 
 export const securityLicensesID = "security.licenses";
-
-const noLicense = "none_in_lockfile";
 
 /**
  * securityLicenses is a license inventory of the locked dependencies,
@@ -21,27 +27,36 @@ const noLicense = "none_in_lockfile";
  * entries as its value. It is a side indicator.
  *
  * The root package and `link` entries are not dependencies and are not
- * counted. A `bundled` entry is, so it is counted too.
+ * counted. A `bundled` entry is, so it is counted too. A local package (see
+ * dependencyEntries: an entry that is not below a `node_modules` folder and
+ * records no download) is the project's own code, not a downloaded package: it is not counted under a license but in the one
+ * Metric `local_packages`, which is there only when the lockfile has one.
  */
 export const securityLicenses: Check = {
   applicability(_p, c) {
     return lockfileApplicability(securityLicensesID, c);
   },
 
-  run(_signal, input) {
+  unsupported: lockfileUnsupported,
+
+  async run(signal, input) {
     const [lock, unsupported] = loadPackageLockfile(input);
     if (unsupported !== null) {
-      return Promise.resolve(unsupported);
+      return unsupported;
     }
+    const turns = new Turns(signal);
+    turns.stop();
     const counts = new Map<string, number>();
-    for (const key of lock.keys()) {
-      const e = lock.packages.get(key);
-      if (e === undefined || e.link) {
+    let local = 0;
+    for (const { entry: e, class: cls } of dependencyEntries(lock.lock)) {
+      await turns.next();
+      if (cls === "local") {
+        local++;
         continue;
       }
       let license = e.license();
       if (license === "") {
-        license = noLicense;
+        license = licenseNoneInLockfile;
       }
       counts.set(license, (counts.get(license) ?? 0) + 1);
     }
@@ -51,16 +66,23 @@ export const securityLicenses: Check = {
       (a, b) =>
         (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || compareBytes(a, b),
     );
-    return Promise.resolve({
-      status: StatusCompleted,
-      metrics: names.map((name) =>
+    const metrics = names.map((name) =>
+      newMetric({
+        name: metricLicensePrefix + name,
+        value: counts.get(name) ?? 0,
+        unit: "packages",
+      }),
+    );
+    if (local > 0) {
+      metrics.push(
         newMetric({
-          name: "license:" + name,
-          value: counts.get(name) ?? 0,
+          name: metricLocalPackages,
+          value: local,
           unit: "packages",
         }),
-      ),
-    });
+      );
+    }
+    return { status: StatusCompleted, metrics };
   },
 };
 

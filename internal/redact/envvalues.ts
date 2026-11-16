@@ -313,8 +313,16 @@ export interface EnvSelection {
    * wins.
    */
   sources: Map<string, string>;
+  /** variables says for each of values the name of the variable it came from (the first by name when two give the same value). */
+  variables: Map<string, string>;
   /** left are the names of the variables with a value that the rule left readable, sorted. */
   left: string[];
+  /**
+   * shortPasswords are the passwords of URLs in the values that are redacted
+   * and are shorter than MinLength bytes, so that they cannot be registered.
+   * They are never replaced; the Report counts them.
+   */
+  shortPasswords: string[];
 }
 
 /** Env is an environment: a Map, or an object whose own keys are the names. */
@@ -337,7 +345,9 @@ function envEntries(env: Env): [string, string][] {
  */
 export function selectEnv(env: Env): EnvSelection {
   const sources = new Map<string, string>();
+  const variables = new Map<string, string>();
   const left: string[] = [];
+  const shortPasswords: string[] = [];
   const entries = envEntries(env).sort((a, b) => compareBytes(a[0], b[0]));
   for (const [name, v] of entries) {
     const rule = secretRule(name, v);
@@ -351,6 +361,7 @@ export function selectEnv(env: Env): EnvSelection {
     const add = (part: string): void => {
       if (utf8Length(part) >= MinLength && !sources.has(part)) {
         sources.set(part, source);
+        variables.set(part, name);
       }
     };
     add(v);
@@ -365,10 +376,18 @@ export function selectEnv(env: Env): EnvSelection {
     for (const part of urlSecretParts(v)) {
       add(part);
     }
+    for (const a of allAuthorities(v)) {
+      const [, pass, ok] = cut(a.userinfo, ":");
+      if (a.ok && ok && pass !== "" && utf8Length(pass) < MinLength) {
+        shortPasswords.push(pass);
+      }
+    }
   }
   return {
     values: sortStrings([...sources.keys()]),
     sources,
+    variables,
     left: sortStrings(left),
+    shortPasswords,
   };
 }

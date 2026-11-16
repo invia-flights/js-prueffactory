@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { background, withCancel, withTimeout } from "../gocompat/context.ts";
 import { millisecond } from "../gocompat/time.ts";
+import { limitsOf } from "../limits/limits.ts";
 import {
   NotApplicable,
   SeverityNote,
@@ -34,7 +35,7 @@ import {
 } from "./test_report.testutil.ts";
 import { parseTestEvents } from "./test_events.ts";
 import { testsExisting, testsExistingID } from "./tests_existing.ts";
-import { testsFlakyID } from "./tests_flaky.ts";
+import { testsFlakyID, withNotRepeated } from "./tests_flaky.ts";
 import {
   checkOf,
   cutRunWith,
@@ -58,7 +59,6 @@ import {
   testArtifactCheck,
   testLogPath,
   testLogStem,
-  useRepeatRunTimeout,
 } from "./tests_repeat.ts";
 
 const okRun = (input: Parameters<typeof suiteRunWith>[0]) =>
@@ -133,7 +133,10 @@ test("a test that passes, fails and passes is one Flaky test with the outcome of
   assert.equal(f.confidence, "confirmed");
   assert.equal(f.gate, false);
   assert.equal(f.suite, "scripts.test");
-  assert.equal(f.title, "Flaky test: add adds (runs: passed, failed, passed)");
+  assert.equal(
+    f.title,
+    "Flaky test: `add adds` (runs: passed, failed, passed)",
+  );
   // The test title is the project's text: it stands in the Message as a code span.
   assert.ok(
     f.message.startsWith("The test `add adds` passed in run 1, 3 and failed"),
@@ -327,9 +330,9 @@ test("notes for tests found in only some runs are capped and the cut is a Limita
   assert.equal(l.path, "package.json");
 });
 
-test("a repeat run that times out makes the execution partial and keeps the finished comparisons", async (t) => {
-  t.after(useRepeatRunTimeout(20n * millisecond));
+test("a repeat run that times out is left out, even the test it had finished, and makes the execution partial", async (t) => {
   const input = flakyInput(t);
+  input.limits = limitsOf({ suiteRunMs: 20 });
   stubRuns(t, async (i, n, signal) => {
     if (n === 1) {
       return okRun(i);
@@ -347,26 +350,19 @@ test("a repeat run that times out makes the execution partial and keeps the fini
   const res = await runCheck(testsFlakyID, input);
 
   assert.equal(res.status, StatusPartial);
-  assert.equal(res.reasonCode, "repeat_run_timed_out");
+  assert.equal(res.reasonCode, "repeat_run_incomplete");
   assert.equal(res.keepsStatus, true);
   assert.ok(
     res.reason?.startsWith(
-      "Run 2 of the suite `scripts.test` ran into its time limit of 20ms.",
+      "Run 2 of the suite `scripts.test` is left out: it ran into its time limit of 20ms.",
     ),
     res.reason,
   );
-  const fs = flakyFindings(res);
-  assert.equal(fs.length, 1, JSON.stringify(res.findings));
-  const f = fs[0];
-  assert.ok(f);
-  assert.ok(f.title.includes("add adds"), f.title);
-  assert.ok(f.title.includes("(runs: passed, failed, passed)"), f.title);
-  for (const f of res.findings ?? []) {
-    assert.ok(
-      !f.title.includes("add subtracts"),
-      `a test the cut run never reached is not compared: ${f.title}`,
-    );
-  }
+  assert.deepEqual(
+    flakyFindings(res),
+    [],
+    "no outcome of a run that did not reach its end is compared",
+  );
 });
 
 test("the Budget ending during a repeat run makes the execution partial and stops the later runs", async (t) => {
@@ -397,6 +393,71 @@ test("the Budget ending during a repeat run makes the execution partial and stop
     "test:unit#1 test:api#1 test:unit#2",
     "nothing starts once the Budget has ended",
   );
+});
+
+test("a Suite whose first run timed out is not repeated, and the reason names it next to the cut of another Suite's repeat run", async (t) => {
+  const input = twoSuiteInput(t);
+  input.limits = limitsOf({ suiteRunMs: 50 });
+  const order = stubRuns(t, async (i, n, signal) => {
+    const suite = i.suite()?.origin;
+    if (suite === "test:unit" && n === 1) {
+      await untilAborted(signal);
+      return cutRunWith(i);
+    }
+    if (suite === "test:api" && n === 2) {
+      await untilAborted(signal);
+      return cutRunWith(i);
+    }
+    return okRun(i);
+  });
+
+  const res = await runCheck(testsFlakyID, input);
+
+  assert.equal(res.status, StatusPartial);
+  assert.equal(res.reasonCode, "repeat_run_incomplete");
+  assert.equal(res.keepsStatus, true);
+  assert.ok(
+    res.reason?.startsWith(
+      "Run 2 of the suite `test:api` is left out: it ran into its time limit of 50ms.",
+    ),
+    res.reason,
+  );
+  assert.ok(
+    res.reason?.endsWith(
+      "The first run of the Suite `test:unit` ran into its time limit, so it was not run again and nothing is compared for it.",
+    ),
+    res.reason,
+  );
+  assert.equal(order.join(" "), "test:unit#1 test:api#1 test:api#2 test:api#3");
+});
+
+test("a package where every Suite timed out in its first run ends with the status and reason of that run, and no repeat starts", async (t) => {
+  const input = twoSuiteInput(t);
+  input.limits = limitsOf({ suiteRunMs: 50 });
+  const order = stubRuns(t, async (i, _n, signal) => {
+    await untilAborted(signal);
+    return cutRunWith(i);
+  });
+
+  const res = await runCheck(testsFlakyID, input);
+
+  assert.equal(res.status, "timed_out");
+  assert.equal(res.reasonCode, "timeout");
+  assert.equal(
+    res.reason,
+    "the Suite `test:unit` ran into its time limit of 50ms",
+  );
+  assert.equal(order.join(" "), "test:unit#1 test:api#1");
+});
+
+test("the reason for Suites that were not repeated names every one of them", () => {
+  assert.equal(withNotRepeated(null, []), null);
+  assert.deepEqual(withNotRepeated(null, ["test:unit", "test:api"]), {
+    code: "suite_not_repeated",
+    reason:
+      "The first run of the Suites `test:unit`, `test:api` ran into its time limit, so they were not run again and nothing is compared for them.",
+    end: "done",
+  });
 });
 
 test("a cancelled Run leaves the status to the engine", async (t) => {

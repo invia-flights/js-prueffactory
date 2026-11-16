@@ -21,13 +21,26 @@ import {
 } from "../gocompat/unmarshal.ts";
 import { parseText } from "../gocompat/neturl.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
+import {
+  type DependencyEntry,
+  dependencyEntries,
+  isDownloaded,
+} from "../lockfile/classify.ts";
 import type { Lock } from "../lockfile/lockfile.ts";
 import type { Entry } from "../lockfile/lockfile.ts";
 import type { Limitation } from "../resultset/types.ts";
 import { newLimitation } from "../resultset/zero.ts";
 import { shownByteString } from "./lockfile_support.ts";
+import {
+  hostnameOf,
+  isPublicRegistryHost,
+  noScopeRegistries,
+  packageScope,
+  type ScopeRegistries,
+} from "./public_registry.ts";
 import { shownWord } from "./shown_text.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** advisory is one vulnerability that affects one locked package version. */
 export interface Advisory {
@@ -332,9 +345,10 @@ export function interpretOSV(report: Uint8Array, lock: Lock): Advisory[] {
     return [];
   }
   let out: Advisory[] = [];
+  const scopes = scopeIndex(lock);
   for (const packages of parseReport(trimmed)) {
     for (const p of packages) {
-      out.push(...advisoriesOf(p, lock));
+      appendAll(out, advisoriesOf(p, scopes));
     }
   }
   // The same package version can show up in several results.
@@ -351,7 +365,7 @@ export function interpretOSV(report: Uint8Array, lock: Lock): Advisory[] {
 }
 
 /** advisoriesOf builds the advisories of one package version, one per group of IDs that belong together. */
-function advisoriesOf(p: OsvPackage, lock: Lock): Advisory[] {
+function advisoriesOf(p: OsvPackage, scopes: ScopeIndex): Advisory[] {
   const { name, version } = p.package;
   const byID = new Map<string, OsvVuln>();
   for (const v of p.vulnerabilities) {
@@ -385,7 +399,7 @@ function advisoriesOf(p: OsvPackage, lock: Lock): Advisory[] {
     [a.severity, a.severityNote] = severityOf(a.ids, g.maxSeverity, vulns);
     a.fixed = fixedVersion(name, version, vulns);
     a.summary = vulns.find((v) => v.summary !== "")?.summary ?? "";
-    [a.scope, a.lockKey] = scopeOf(lock, name, version);
+    [a.scope, a.lockKey] = scopeIn(scopes, name, version);
     out.push(a);
   }
   return out;
@@ -394,15 +408,19 @@ function advisoriesOf(p: OsvPackage, lock: Lock): Advisory[] {
 /** mergeAdvisories merges advisories of one package version that share an ID or an alias. */
 function mergeAdvisories(input: Advisory[]): Advisory[] {
   const out: Advisory[] = [];
+  // The advisories kept so far of each package version, in order.
+  const byVersion = new Map<string, Advisory[]>();
   for (const a of input) {
-    const b = out.find(
-      (x) =>
-        x.package === a.package &&
-        x.version === a.version &&
-        x.ids.some((id) => a.ids.includes(id)),
-    );
+    const versionKey = pairKey(a.package, a.version);
+    const same = byVersion.get(versionKey);
+    const b = same?.find((x) => x.ids.some((id) => a.ids.includes(id)));
     if (b === undefined) {
       out.push(a);
+      if (same === undefined) {
+        byVersion.set(versionKey, [a]);
+      } else {
+        same.push(a);
+      }
       continue;
     }
     b.ids = sortStrings([...new Set([...b.ids, ...a.ids])]);
@@ -536,6 +554,33 @@ function fixedVersion(
 }
 
 /**
+ * ScopeIndex holds the entries of a lockfile by package version, each list
+ * in the byte order of the keys: what scopeIn looks through for one advisory
+ * instead of the whole lockfile.
+ */
+export type ScopeIndex = ReadonlyMap<string, readonly [string, Entry][]>;
+
+/** pairKey names a package version; no two pairs share a key. */
+function pairKey(name: string, version: string): string {
+  return JSON.stringify([name, version]);
+}
+
+/** scopeIndex sorts the entries of the lockfile into lists by package version, without the root package and links. */
+export function scopeIndex(lock: Lock): ScopeIndex {
+  const out = new Map<string, [string, Entry][]>();
+  for (const { key: k, entry: e } of dependencyEntries(lock)) {
+    const id = pairKey(packageName(k, e), e.version);
+    const same = out.get(id);
+    if (same === undefined) {
+      out.set(id, [[k, e]]);
+    } else {
+      same.push([k, e]);
+    }
+  }
+  return out;
+}
+
+/**
  * scopeOf says whether a package version is a production or a development
  * dependency, from the dev flag of its lockfile entries. One entry that is
  * not development-only makes the version a production dependency. It also
@@ -546,20 +591,18 @@ export function scopeOf(
   name: string,
   version: string,
 ): [scope: string, key: string] {
-  const keys = sortStrings([...lock.packages.keys()]);
+  return scopeIn(scopeIndex(lock), name, version);
+}
+
+/** scopeIn is scopeOf over the index of the lockfile. */
+export function scopeIn(
+  index: ScopeIndex,
+  name: string,
+  version: string,
+): [scope: string, key: string] {
   let scope = "";
   let key = "";
-  for (const k of keys) {
-    const e = lock.packages.get(k);
-    if (
-      e === undefined ||
-      k === "" ||
-      e.link ||
-      e.version !== version ||
-      packageName(k, e) !== name
-    ) {
-      continue;
-    }
+  for (const [k, e] of index.get(pairKey(name, version)) ?? []) {
     if (!e.dev) {
       return ["prod", k];
     }
@@ -601,8 +644,15 @@ const rawMapSchema = (type: string): Schema => ({
  * filtered copy is rebuilt with sorted keys, as Go's json.Marshal of a map
  * writes it; only osv-scanner reads it. It throws Go's error text when the
  * lockfile is no JSON object.
+ *
+ * leave names further keys to leave out: the local packages of the project,
+ * which are its own code, so the advisory data must not be asked about a
+ * public package that happens to share their name.
  */
-export function scannableLockfile(raw: Uint8Array): [Uint8Array, string[]] {
+export function scannableLockfile(
+  raw: Uint8Array,
+  leave: ReadonlySet<string> = new Set(),
+): [Uint8Array, string[]] {
   const body =
     raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf
       ? raw.subarray(3)
@@ -638,6 +688,10 @@ export function scannableLockfile(raw: Uint8Array): [Uint8Array, string[]] {
     if (entry === null || key === "") {
       continue;
     }
+    if (leave.has(key)) {
+      dropped.push(key);
+      continue;
+    }
     let e: { resolved: string; link: boolean };
     try {
       e = unmarshal(entry, rawEntrySchema) as {
@@ -647,6 +701,9 @@ export function scannableLockfile(raw: Uint8Array): [Uint8Array, string[]] {
     } catch {
       continue;
     }
+    // This reads the raw JSON that osv-scanner reads, not the Lock: what a
+    // link is for the scan is only that it names no download. Which keys are
+    // the project's own code comes from the one rule, through `leave`.
     if (e.link || e.resolved === "") {
       continue;
     }
@@ -744,8 +801,8 @@ export function compactJSON(v: Uint8Array): Buffer {
  */
 export function lockedPackages(lock: Lock): Set<string> {
   const seen = new Set<string>();
-  for (const [key, e] of lock.packages) {
-    if (key === "" || e.link || e.version === "") {
+  for (const { key, entry: e } of dependencyEntries(lock)) {
+    if (e.version === "") {
       continue;
     }
     seen.add(packageName(key, e) + "@" + e.version);
@@ -774,47 +831,59 @@ export function scannedPackages(report: Uint8Array): Set<string> {
 }
 
 /**
- * publicRegistryHosts are the hosts of the public npm registry. The advisory
- * database knows packages by name and version as published there.
- */
-const publicRegistryHosts = new Set([
-  "registry.npmjs.org",
-  "registry.yarnpkg.com", // the same registry under Yarn's name
-]);
-
-/**
- * hostnameOf is url.Parse(s).Hostname() as a byte string, or undefined where
- * Go fails to parse.
- */
-function hostnameOf(s: string): string | undefined {
-  try {
-    return parseText(s).hostname();
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * notCoveredPackages returns, sorted, the lockfile entries that were
  * resolved from anywhere but the public npm registry: a private registry, a
  * git host or a URL. The advisory database has no data about them, so a scan
- * that finds nothing says nothing about them. Entries without a `resolved`
- * value are links and workspace folders of the project itself and are not
- * counted.
+ * that finds nothing says nothing about them. An entry without a `resolved`
+ * value that is a link or a local package is the project's own code and is
+ * not counted. One that is not (a package below `node_modules`) has no
+ * address to read: its registry is the one the project's .npmrc sets for its
+ * scope, so it is counted when `scopes` holds its scope, and public when it
+ * does not.
  */
-export function notCoveredPackages(lock: Lock): string[] {
-  const out: string[] = [];
-  for (const [key, e] of lock.packages) {
-    if (key === "" || e.link || e.resolved === "") {
-      continue;
-    }
-    const host = hostnameOf(e.resolved);
-    // The hosts are ASCII, so a byte string compares as Go's string does.
-    if (host === undefined || !publicRegistryHosts.has(host)) {
-      out.push(key);
+export function notCoveredPackages(
+  lock: Lock,
+  scopes: ScopeRegistries = noScopeRegistries,
+): string[] {
+  return notCovered(lock, scopes).map((n) => n.key);
+}
+
+/** notCovered is notCoveredPackages with the host that each entry comes from. */
+function notCovered(
+  lock: Lock,
+  scopes: ScopeRegistries,
+): { key: string; host: string }[] {
+  const out: { key: string; host: string }[] = [];
+  for (const d of dependencyEntries(lock)) {
+    const host = sourceHost(d, scopes);
+    if (host !== undefined) {
+      out.push({ key: d.key, host });
     }
   }
-  return sortStrings(out);
+  return out;
+}
+
+/**
+ * sourceHost is where the advisory data does not reach for a dependency
+ * entry: the host name that its `resolved` address or its scope's registry
+ * names, "" when that names no host, or undefined for an entry that is
+ * covered or is no registry package.
+ */
+function sourceHost(
+  { key, entry: e, class: cls }: DependencyEntry,
+  scopes: ScopeRegistries,
+): string | undefined {
+  if (e.resolved === "") {
+    if (!isDownloaded(cls)) {
+      return undefined;
+    }
+    return scopes.get(packageScope(packageName(key, e)));
+  }
+  const host = hostnameOf(e.resolved);
+  if (host === undefined) {
+    return "";
+  }
+  return isPublicRegistryHost(host) ? undefined : host;
 }
 
 /**
@@ -829,19 +898,17 @@ export function notCoveringLimitation(
   lock: Lock,
   lockfilePath: string,
   checkID: string,
+  scopes: ScopeRegistries = noScopeRegistries,
 ): Limitation | null {
-  const keys = notCoveredPackages(lock);
+  const keys = notCovered(lock, scopes);
   if (keys.length === 0) {
     return null;
   }
   const hosts = new Set<string>();
-  for (const key of keys) {
-    const host = hostnameOf(lock.packages.get(key)?.resolved ?? "");
+  for (const { host } of keys) {
     // The host is the project's; "other sources" is ours.
     hosts.add(
-      host === undefined || host === ""
-        ? "other sources"
-        : shownWord(shownByteString(host), "host"),
+      host === "" ? "other sources" : shownWord(shownByteString(host), "host"),
     );
   }
   const noun = keys.length === 1 ? "package" : "packages";

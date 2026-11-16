@@ -1,10 +1,24 @@
 // Building the result set from what the Run collected (Go: assemble.go).
 import { readFileSync } from "node:fs";
 
-import { CatalogVersion, ExecutionProfile } from "../checks/catalog.ts";
+import { apply as applyBenchmark, measure } from "../benchmark/benchmark.ts";
+
+import {
+  catalog,
+  CatalogVersion,
+  ExecutionProfile,
+  Planned,
+} from "../checks/catalog.ts";
+import { outsideReadLimitations } from "../checks/readcap.ts";
 import type { Selection } from "../checks/selection.ts";
 import type { Project } from "../discovery/discovery.ts";
 import { second } from "../gocompat/time.ts";
+import { findingsCut } from "../resultset/reason_codes.ts";
+import {
+  hasPackage,
+  noPackageFound,
+  runLimitation,
+} from "../resultset/run_limitations.ts";
 import {
   BenchmarkNotRequested,
   type Context,
@@ -15,9 +29,11 @@ import {
   type Set as ResultSet,
 } from "../resultset/types.ts";
 import { FormatID, SchemaVersion } from "../resultset/types.ts";
+import { finalize } from "../resultset/resultset.ts";
 import { newSet } from "../resultset/zero.ts";
 import type { Snapshot } from "../snapshot/snapshot.ts";
 import { version as toolsetVersion } from "../toolset/all.ts";
+import { elapsedMs, parallelism } from "./budget.ts";
 import type { RunState } from "./engine.ts";
 import { prerequisitesRun } from "./prerequisites.ts";
 import { redactSet } from "./redaction.ts";
@@ -25,20 +41,24 @@ import { registryDataDate } from "./registrydate.ts";
 import { reportServices } from "./services.ts";
 import { markFileClasses, probedTestFilesOf } from "./testcode.ts";
 import { recordContextTools } from "./tools.ts";
+import { repairTrustedText } from "./trusted_text.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 let build: Producer | undefined;
 
 /**
  * producer names the build from the package's own package.json: its version,
  * and as vcs_revision the commit the packaging step stamped into it (Go read
- * it from the binary's build information). Sources run directly carry no
- * stamp, so vcs_revision is null there.
+ * it from the binary's build information), and as vcs_dirty whether the
+ * packaging step was told to pack a tree with uncommitted changes. Sources
+ * run directly carry no stamp, so vcs_revision is null and vcs_dirty false
+ * there.
  */
 export function producer(): Producer {
   if (build === undefined) {
     const manifest = JSON.parse(
       readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-    ) as { version?: unknown; vcsRevision?: unknown };
+    ) as { version?: unknown; vcsRevision?: unknown; vcsDirty?: unknown };
     build = {
       name: "js-prueffactory",
       version: String(manifest.version),
@@ -46,6 +66,7 @@ export function producer(): Producer {
         typeof manifest.vcsRevision === "string" && manifest.vcsRevision !== ""
           ? manifest.vcsRevision
           : null,
+      vcs_dirty: manifest.vcsDirty === true,
     };
   }
   return { ...build };
@@ -76,15 +97,19 @@ function contextOf(c: Context): Context {
  * assemble builds the result set from what the Run collected. Executions,
  * Findings and metrics still carry temporary keys; finalize replaces them.
  */
-export function assemble(
+export async function assemble(
   r: RunState,
   signal: AbortSignal,
   snap: Snapshot,
   proj: Project,
   sel: Selection,
-): ResultSet {
-  const finished = new Date();
+): Promise<ResultSet> {
   const cfg = r.cfg;
+  // The duration is measured on the monotonic clock and finished_at is
+  // started_at plus it, so a wall clock that was set during the Run cannot
+  // give a negative duration or a Run that ends before it began.
+  const duration = elapsedMs(cfg.startMono);
+  const finished = new Date(cfg.start.getTime() + duration);
 
   const s = newSet({
     format: FormatID,
@@ -95,7 +120,7 @@ export function assemble(
   s.run.command = cfg.command;
   s.run.started_at = cfg.start;
   s.run.finished_at = finished;
-  s.run.duration_ms = finished.getTime() - cfg.start.getTime();
+  s.run.duration_ms = duration;
   s.run.budget_seconds = Number(cfg.budget / second);
   s.run.budget_source = cfg.budgetSource;
   s.run.status = RunCompleted;
@@ -129,14 +154,20 @@ export function assemble(
     fast: sel.fast,
   };
   s.summary.network_isolation = IsolationNotProbed;
+  s.summary.planned_catalog_entries = catalog().filter(
+    (e) => e.status === Planned,
+  ).length;
   s.benchmark.status = BenchmarkNotRequested;
-  s.report_completeness.all_findings_included = true;
   if (cfg.dockerInfo !== null) {
     s.run.docker = {
       server_version: cfg.dockerInfo.serverVersion,
       api_version: cfg.dockerInfo.apiVersion,
       cpus: cfg.dockerInfo.cpus,
       memory_bytes: cfg.dockerInfo.memoryBytes,
+      parallel_checks: parallelism(
+        cfg.dockerInfo.cpus,
+        cfg.dockerInfo.memoryBytes,
+      ).checks,
     };
   }
   if (r.isolation !== "") {
@@ -147,30 +178,85 @@ export function assemble(
   }
   s.contexts = proj.contexts.map(contextOf);
   s.run.registry_data_date = registryDataDate(r.results);
-  s.limitations.push(...r.snapLimits, ...r.limitations);
+  appendAll(s.limitations, r.snapLimits);
+  appendAll(s.limitations, r.limitations);
   for (const res of r.results) {
     s.checks.push(res.exec);
-    s.findings.push(...res.findings);
-    s.metrics.push(...res.metrics);
-    s.limitations.push(...res.limitations);
-    s.artifacts.push(...res.artifacts);
-    s.test_cases.push(...res.testCases);
+    appendAll(s.findings, res.findings);
+    appendAll(s.metrics, res.metrics);
+    appendAll(s.limitations, res.limitations);
+    appendAll(s.artifacts, res.artifacts);
+    appendAll(s.test_cases, res.testCases);
     const inv = res.inventory;
     if (inv !== null) {
-      s.inventory.suppressions.push(...inv.suppressions);
-      s.inventory.file_hashes.push(...inv.file_hashes);
-      s.inventory.size.push(...inv.size);
-      s.inventory.tests.push(...inv.tests);
-      s.inventory.test_suites.push(...inv.test_suites);
-      s.inventory.test_files.push(...inv.test_files);
-      s.inventory.moved_test_files.push(...inv.moved_test_files);
+      appendAll(s.inventory.suppressions, inv.suppressions);
+      appendAll(s.inventory.file_hashes, inv.file_hashes);
+      appendAll(s.inventory.size, inv.size);
+      appendAll(s.inventory.tests, inv.tests);
+      appendAll(s.inventory.test_suites, inv.test_suites);
+      appendAll(s.inventory.test_files, inv.test_files);
+      appendAll(s.inventory.moved_test_files, inv.moved_test_files);
     }
   }
+  // A Check that cut its Findings at its cap says so with the Limitation
+  // findings_cut, so the Report does not hold every Finding the Run found.
+  s.report_completeness.all_findings_included = !r.results.some((res) =>
+    res.limitations.some((l) => l.reason_code === findingsCut),
+  );
   markFileClasses(proj, probedTestFilesOf(r, proj), s.findings);
-  const [services, serviceLimits] = reportServices(r.results, proj);
+  const [services, serviceLimits] = reportServices(r.results, proj, r.redactor);
   s.services = services;
-  s.limitations.push(...serviceLimits);
+  appendAll(s.limitations, serviceLimits);
+  // The Snapshot keeps no link out of the project, so a read that the
+  // guarded reader refuses for leaving it is a second line of defence at work.
+  appendAll(s.limitations, outsideReadLimitations(snap.dir));
+  for (const pkg of proj.packages) {
+    for (const l of pkg.limitations) {
+      s.limitations.push({
+        reason_code: l.reason_code,
+        message: l.message,
+        check_id: null,
+        path: pkg.path === "." ? "package.json" : `${pkg.path}/package.json`,
+      });
+    }
+  }
+  if (!hasPackage(s)) {
+    // A folder without package.json is not empty for the tool (secrets, size
+    // and suppressions apply), but no package was examined.
+    s.limitations.push(runLimitation(noPackageFound));
+  }
   recordContextTools(s.contexts, r.results);
-  redactSet(r, s);
+  // The scorer reads what the Checks measured, before redaction can rewrite
+  // any of it: no text of the project, registered as a secret or not, can
+  // change a part. The Benchmark section is attached after finalize.
+  r.measured = r.cfg.command === "benchmark" ? measure(s) : null;
+  // Redaction comes first: a secret is replaced whole before any text is cut.
+  await redactSet(r, s, signal);
+  s.report_completeness.trusted_text_repaired = repairTrustedText(
+    s,
+    r.log,
+    r.redactor,
+  );
   return s;
+}
+
+/**
+ * finishReport brings the assembled result set into its final shape: it
+ * finalizes the set and, for the benchmark command, attaches the Benchmark
+ * section.
+ */
+export function finishReport(r: RunState, s: ResultSet): void {
+  finalize(s);
+  if (r.cfg.command === "benchmark") {
+    // The score reads the finished Report and changes nothing in it but
+    // the benchmark section. The exit code stays what the Checks decided.
+    if (r.measured === null) {
+      // assemble measures every benchmark Run before redaction. Scoring the
+      // redacted set instead would let project text move a part.
+      throw new Error(
+        "internal error: the benchmark Run has no measured parts",
+      );
+    }
+    applyBenchmark(s, r.measured);
+  }
 }

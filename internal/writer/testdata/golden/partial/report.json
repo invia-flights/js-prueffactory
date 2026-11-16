@@ -1,0 +1,254 @@
+{
+  "format": "js-prueffactory.report",
+  "schema_version": "0.13.0",
+  "producer": {
+    "name": "js-prueffactory",
+    "version": "test",
+    "vcs_revision": null,
+    "vcs_dirty": false
+  },
+  "run": {
+    "id": "20261025T101500Z-demo-aaaa",
+    "command": "test",
+    "started_at": "2026-10-25T10:15:00Z",
+    "finished_at": "2026-10-25T10:15:01Z",
+    "duration_ms": 1000,
+    "budget_seconds": 1800,
+    "budget_source": "default",
+    "status": "incomplete",
+    "registry_data_date": null,
+    "exit_code": 2,
+    "host": {
+      "os": "linux",
+      "arch": "amd64"
+    },
+    "docker": {
+      "server_version": "29.4.0",
+      "api_version": "1.56",
+      "cpus": 4,
+      "memory_bytes": 8589934592,
+      "parallel_checks": 2
+    }
+  },
+  "source": {
+    "original_path": "/work/demo",
+    "snapshot_algorithm": "sorted-path-sha256-v1",
+    "snapshot_hash": "abababababababababababababababababababababababababababababababab",
+    "file_count": 2,
+    "git": null,
+    "original_unchanged": true,
+    "changed_paths": [],
+    "excluded_paths": []
+  },
+  "profiles": {
+    "catalog_version": "1",
+    "execution_profile": "execution-v0",
+    "benchmark_profile": null,
+    "toolset_version": "abc"
+  },
+  "selection": {
+    "only": [],
+    "exclude": [],
+    "effective_checks": [
+      "security.patterns",
+      "syntax.parse"
+    ],
+    "deselected_checks": [],
+    "prerequisites_run": [],
+    "is_standard_scope": true,
+    "fast": false
+  },
+  "contexts": [
+    {
+      "id": "C-0001",
+      "kind": "project",
+      "path": ".",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    },
+    {
+      "id": "C-0002",
+      "kind": "package",
+      "path": ".",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    }
+  ],
+  "services": [],
+  "summary": {
+    "findings_by_severity": {
+      "error": 0,
+      "warning": 1,
+      "note": 0
+    },
+    "gates": 0,
+    "test_cases": {
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0,
+      "never_run": 0
+    },
+    "scope_completeness": {
+      "required": 2,
+      "completed": 1,
+      "ratio": 0.5
+    },
+    "standard_completeness": {
+      "required": 2,
+      "completed": 1,
+      "ratio": 0.5
+    },
+    "planned_catalog_entries": 0,
+    "network_isolation": "not_probed"
+  },
+  "benchmark": {
+    "status": "not_requested",
+    "profile_id": null,
+    "score": null,
+    "range": null,
+    "verdict": null
+  },
+  "checks": [
+    {
+      "id": "E-0001",
+      "check_id": "security.patterns",
+      "family": "security",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "partial",
+      "outcome": "unknown",
+      "reason_code": "files_not_parsed",
+      "reason": "1 file could not be parsed, so what it holds was not checked; see the Limitation files_not_parsed",
+      "gate": 0,
+      "finding_ids": [
+        "F-0001"
+      ],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    },
+    {
+      "id": "E-0002",
+      "check_id": "syntax.parse",
+      "family": "syntax",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "completed",
+      "outcome": "passed",
+      "reason_code": null,
+      "reason": null,
+      "gate": 0,
+      "finding_ids": [],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    }
+  ],
+  "test_cases": [],
+  "findings": [
+    {
+      "id": "F-0001",
+      "check_id": "security.patterns",
+      "execution_id": "E-0001",
+      "context_id": "C-0002",
+      "rule_id": "eval-call",
+      "fingerprint": {
+        "algorithm": "v1",
+        "value": "8126bb91af04d7a98fe9b79785657e2b1abc0bcc4c1f3b3fc436d27a3e9bf84b"
+      },
+      "kind": "suspicion",
+      "severity": "warning",
+      "confidence": "suspected",
+      "gate": false,
+      "in_test_data": false,
+      "in_test_code": false,
+      "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
+      "title": "eval of a dynamic string",
+      "message": "eval is called with a value that is not a literal.",
+      "locations": [
+        {
+          "role": "primary",
+          "path_base": "project_root",
+          "path": "src/run.js",
+          "start": {
+            "line": 1,
+            "column": null
+          },
+          "end": null,
+          "file_sha256": "abababababababababababababababababababababababababababababababab",
+          "snippet": null
+        }
+      ],
+      "expected": null,
+      "actual": null,
+      "evidence": [],
+      "reproduction": {
+        "rerun_command": [
+          "js-prueffactory",
+          "test",
+          "/work/demo",
+          "--only",
+          "security.patterns"
+        ],
+        "test": null,
+        "verified_by": [
+          "security.patterns"
+        ]
+      },
+      "limitations": [
+        "files_not_parsed"
+      ],
+      "suite": null
+    }
+  ],
+  "metrics": [],
+  "inventory": {
+    "tests": [],
+    "test_suites": [],
+    "test_files": [],
+    "suppressions": [],
+    "file_hashes": [],
+    "size": [],
+    "moved_test_files": []
+  },
+  "limitations": [
+    {
+      "reason_code": "files_not_parsed",
+      "message": "njsscan or semgrep could not parse these files and did not scan them: src/generated/parser.js",
+      "check_id": "security.patterns",
+      "path": null
+    }
+  ],
+  "artifacts": [],
+  "report_completeness": {
+    "all_findings_included": true,
+    "truncated_evidence_items": 0,
+    "redaction": {
+      "applied": false,
+      "count": 0,
+      "reason": "secrets scan not available",
+      "unread_values": 0,
+      "env_names_left_readable": []
+    },
+    "trusted_text_repaired": 0
+  }
+}

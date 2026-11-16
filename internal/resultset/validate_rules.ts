@@ -4,25 +4,34 @@ import { quote } from "../gocompat/fmt.ts";
 import { clean } from "../gocompat/path.ts";
 import { utf8Length } from "../gocompat/strings.ts";
 import { countFrames, evidenceKindStackTrace } from "./evidence.ts";
-import { completeness, sequenceID } from "./finalize.ts";
+import { compareFindingKeys, completeness, sequenceID } from "./finalize.ts";
+import { isReasonCode } from "./reason_codes.ts";
 import {
   type Artifact,
   type Completeness,
   type Execution,
+  EvidenceKinds,
   MaxEvidenceBytes,
   MaxStackFrames,
-  NotApplicable,
   ReasonDeselectedByFast,
   RunCancelled,
   RunIncomplete,
   type Set,
-  StatusCompleted,
   TestFailed,
   TestNeverRun,
   TestPassed,
   TestSkipped,
   TestTodo,
 } from "./types.ts";
+import {
+  examinedNothing,
+  hasIncompleteCheck,
+  hasLimitation,
+  hasPackage,
+  incompleteByLimitation,
+  noPackageFound,
+  nothingExamined,
+} from "./run_limitations.ts";
 import { completenessText, type Validator } from "./validate.ts";
 
 const contextIDPattern = /^C-[0-9]{4,}$/;
@@ -80,6 +89,65 @@ export function idFormats(v: Validator, s: Set): void {
     if (!contextIDPattern.test(c.id)) {
       v.add(`context ID ${quote(c.id)} is not of the form C-0001`);
     }
+  }
+}
+
+/**
+ * locationPathProblem says why a location path may not be joined to a copy of
+ * the project, or null when it may: it is not empty, is relative, uses "/" and
+ * has no ".." segment and no backslash.
+ */
+function locationPathProblem(path: string): string | null {
+  if (path === "") {
+    return "is empty";
+  }
+  if (path.startsWith("/")) {
+    return "is absolute";
+  }
+  if (path.includes("\\")) {
+    return "has a backslash";
+  }
+  if (path.split("/").includes("..")) {
+    return "has a .. segment";
+  }
+  return null;
+}
+
+const evidenceKinds: readonly string[] = EvidenceKinds;
+
+/**
+ * findingRules checks what a consumer relies on in every Finding: its location
+ * paths are relative project paths, its Evidence items say where they came
+ * from and what they are, and the Findings follow each other in the documented
+ * order (Gate, severity, Check ID, path, line, rule). The IDs ascend in that
+ * order: idFormats checks them against the position in the list.
+ */
+export function findingRules(v: Validator, s: Set): void {
+  let previous: (typeof s.findings)[number] | undefined;
+  for (const f of s.findings) {
+    f.locations.forEach((l, k) => {
+      const problem = locationPathProblem(l.path);
+      if (problem !== null) {
+        v.add(
+          `finding ${f.id} locations[${String(k)}].path ${quote(l.path)} ${problem}`,
+        );
+      }
+    });
+    f.evidence.forEach((ev, k) => {
+      const where = `finding ${f.id} evidence[${String(k)}]`;
+      if (ev.origin === "") {
+        v.add(`${where}.origin is empty`);
+      }
+      if (!evidenceKinds.includes(ev.kind)) {
+        v.add(`${where}.kind ${quote(ev.kind)} is not an Evidence kind`);
+      }
+    });
+    if (previous !== undefined && compareFindingKeys(previous, f) > 0) {
+      v.add(
+        `finding ${f.id} comes after ${previous.id} but sorts before it: Findings are in the order of Gate, severity, Check ID, path, line and rule`,
+      );
+    }
+    previous = f;
   }
 }
 
@@ -142,8 +210,14 @@ const reportFiles = new globalThis.Set([
   "report.invalid.json",
 ]);
 
+/**
+ * artifactRules checks the artifact paths. Paths are compared without regard
+ * to case: a case-insensitive file system writes two paths that differ only in
+ * case into one file, and a path that differs from a Report file only in case
+ * replaces it.
+ */
 export function artifactRules(v: Validator, s: Set): void {
-  const paths = new Map<string, string>();
+  const paths = new Map<string, { id: string; path: string }>();
   for (const a of s.artifacts) {
     const p = a.path;
     if (
@@ -157,14 +231,19 @@ export function artifactRules(v: Validator, s: Set): void {
       v.add(
         `artifact ${a.id} has the path ${quote(p)}, which is not a clean relative path inside the report folder`,
       );
-    } else if (reportFiles.has(p)) {
-      v.add(`artifact ${a.id} would overwrite ${p}`);
+    } else if (reportFiles.has(p.toLowerCase())) {
+      v.add(`artifact ${a.id} would overwrite ${p.toLowerCase()}`);
     }
-    const other = paths.get(p);
+    const folded = p.toLowerCase();
+    const other = paths.get(folded);
     if (other !== undefined) {
-      v.add(`artifacts ${other} and ${a.id} share the path ${quote(p)}`);
+      v.add(
+        other.path === p
+          ? `artifacts ${other.id} and ${a.id} share the path ${quote(p)}`
+          : `artifacts ${other.id} and ${a.id} have paths that differ only in case: ${quote(other.path)} and ${quote(p)}`,
+      );
     }
-    paths.set(p, a.id);
+    paths.set(folded, { id: a.id, path: p });
     if (a.content !== null) {
       const sum = createHash("sha256").update(a.content).digest("hex");
       if (sum !== a.sha256 || a.content.length !== a.size) {
@@ -208,7 +287,23 @@ export function consistency(v: Validator, s: Set): void {
   for (const e of s.checks) {
     execByID.set(e.id, e);
   }
-  const limitations = new globalThis.Set(
+  // The schema's enum says which codes exist but not which one is wrong; this
+  // rule names it.
+  for (const e of s.checks) {
+    if (e.reason_code !== null && !isReasonCode(e.reason_code)) {
+      v.add(
+        `execution ${e.id} has the reason code ${quote(e.reason_code)}, which is not on the list of reason codes`,
+      );
+    }
+  }
+  s.limitations.forEach((l, i) => {
+    if (!isReasonCode(l.reason_code)) {
+      v.add(
+        `limitations[${String(i)}] has the reason code ${quote(l.reason_code)}, which is not on the list of reason codes`,
+      );
+    }
+  });
+  const limitations = new globalThis.Set<string>(
     s.limitations.map((l) => l.reason_code),
   );
   for (const f of s.findings) {
@@ -246,18 +341,43 @@ export function consistency(v: Validator, s: Set): void {
       `summary.standard_completeness ${completenessText(s.summary.standard_completeness)} does not match the executions ${completenessText(standard)}`,
     );
   }
-  if (s.run.status !== RunCancelled) {
-    const incomplete = s.checks.some(
-      (e) =>
-        e.selected &&
-        e.applicability !== NotApplicable &&
-        e.status !== StatusCompleted,
+  const planned = s.summary.planned_catalog_entries;
+  if (!Number.isInteger(planned) || planned < 0) {
+    v.add(
+      `summary.planned_catalog_entries is ${String(planned)}, not a count of Catalog entries`,
     );
+  }
+  if (s.run.status !== RunCancelled) {
+    // A selected Check that applies and did not complete makes the Run
+    // incomplete, and so does a Limitation of the Run itself (nothing was
+    // examined, or no package).
+    const byChecks = hasIncompleteCheck(s);
+    const incomplete = byChecks || incompleteByLimitation(s);
     if (incomplete !== (s.run.status === RunIncomplete)) {
       v.add(
-        `run.status is ${quote(s.run.status)} but selected Checks incomplete is ${String(incomplete)}`,
+        `run.status is ${quote(s.run.status)} but selected Checks incomplete is ${String(byChecks)}` +
+          (incompleteByLimitation(s)
+            ? `, and the Report has the Limitation ${nothingExamined} or ${noPackageFound}, which make a Run incomplete`
+            : ""),
       );
     }
+  }
+  if (examinedNothing(s) !== hasLimitation(s, nothingExamined)) {
+    v.add(
+      examinedNothing(s)
+        ? `no selected Check applies, but the Report has no Limitation ${nothingExamined}`
+        : `the Report has the Limitation ${nothingExamined}, but a selected Check applies`,
+    );
+  }
+  if (hasLimitation(s, noPackageFound) && hasPackage(s)) {
+    v.add(
+      `the Report has the Limitation ${noPackageFound}, but a Context is a package`,
+    );
+  }
+  if (!hasPackage(s) && !hasLimitation(s, noPackageFound)) {
+    v.add(
+      `limitations: no Context is a package, but the Report has no Limitation ${noPackageFound}`,
+    );
   }
   for (const e of s.checks) {
     if (

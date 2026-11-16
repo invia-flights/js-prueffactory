@@ -1,0 +1,10 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
+  "files": { "includes": ["src/biome-only.js"] },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "suspicious": { "noDebugger": "error" }
+    }
+  }
+}

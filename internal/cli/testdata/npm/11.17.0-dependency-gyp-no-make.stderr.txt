@@ -1,0 +1,21 @@
+npm error code 1
+npm error path /work/node_modules/gypdep
+npm error command failed
+npm error command sh -c node-gyp rebuild
+npm error gyp ERR! build error 
+npm error gyp ERR! stack Error: not found: make
+npm error gyp ERR! stack at getNotFoundError (/usr/local/lib/node_modules/npm/node_modules/which/lib/index.js:16:17)
+npm error gyp ERR! stack at which (/usr/local/lib/node_modules/npm/node_modules/which/lib/index.js:77:9)
+npm error gyp ERR! stack at async doWhich (/usr/local/lib/node_modules/npm/node_modules/node-gyp/lib/build.js:120:22)
+npm error gyp ERR! stack at async loadConfigGypi (/usr/local/lib/node_modules/npm/node_modules/node-gyp/lib/build.js:78:7)
+npm error gyp ERR! stack at async build (/usr/local/lib/node_modules/npm/node_modules/node-gyp/lib/build.js:36:3)
+npm error gyp ERR! stack at async run (/usr/local/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js:81:18)
+npm error gyp ERR! System Darwin 25.6.0
+npm error gyp ERR! command "/usr/local/bin/node" "/usr/local/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js" "rebuild"
+npm error gyp ERR! cwd /work/node_modules/gypdep
+npm error gyp ERR! node -v v26.5.0
+npm error gyp ERR! node-gyp -v v12.4.0
+npm error gyp ERR! $npm_package_name gypdep
+npm error gyp ERR! $npm_package_version 1.0.0
+npm error gyp ERR! not ok
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_49_15_170Z-debug-0.log

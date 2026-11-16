@@ -1,0 +1,2 @@
+ERROR: Error loading .mocharc.js (config boom: this Mocha config cannot be loaded)
+ERROR: Please fix or visit https://knip.dev/reference/known-issues

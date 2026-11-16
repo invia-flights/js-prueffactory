@@ -1,4 +1,6 @@
-import type { ContainerResult } from "../docker/driver.ts";
+import { readFileSync } from "node:fs";
+
+import type { ContainerResult, File } from "../docker/driver.ts";
 import { TestCode } from "../discovery/discovery.ts";
 import { clean, join } from "../gocompat/path.ts";
 import { toLower } from "../gocompat/strings.ts";
@@ -13,14 +15,15 @@ import {
   NotApplicable,
   StatusCompleted,
   StatusToolError,
-  StatusUnsupported,
   type ToolRef,
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation, newMetric } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
-import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { cutList } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
+import { fileListFiles } from "./file_list_tool.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { workMount, workPath } from "./install_support.ts";
@@ -43,11 +46,17 @@ import {
   typesTargets,
   typesTsconfigFor,
   tscUnreadable,
-  typesUnsupported,
+  typesCheckUnsupported,
+  typesUnsupportedIn,
 } from "./types_javascript.ts";
-import { unreadableResult } from "./tool_output.ts";
+import { unreadableResult, tooLargeResult } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  metricTypeCoveragePercent,
+  metricTypeCoverageIdentifiers,
+  metricStrictGapErrors,
+} from "./names.ts";
 
 export const typesStrictnessID = "types.strictness";
 
@@ -58,6 +67,21 @@ const typesTestsConfigPath = "/jspf/tsconfig.tests.json";
 // folder are measured because of --not-only-in-cwd, and named relative to
 // this folder.
 const typeCoverageDir = "/jspf";
+// The names of the files type-coverage reads are a file of the container, one
+// per run, and not arguments of its command line.
+const typeCoverageFilesPath = "/jspf/typecoverage-files.json";
+// type-coverage starts through js/type-coverage-run.js, which switches off the
+// tool's ignore comments (`type-coverage:ignore-line` and
+// `type-coverage:ignore-next-line`: the pinned tool honours them and has no
+// option against it) and then hands over to js/file-list-tool.js. The comments
+// do not change the Type coverage part; they are Suppressions of the Inventory
+// (quality.suppressions).
+const typeCoverageRunPath = "/jspf/type-coverage-run.js";
+const typeCoverageRunHelper: File = {
+  path: typeCoverageRunPath,
+  mode: 0o644,
+  content: readFileSync(new URL("js/type-coverage-run.js", import.meta.url)),
+};
 
 // typesStrictness measures how much of a package's JavaScript TypeScript can
 // check, and what strict mode would add. It has two parts:
@@ -92,6 +116,8 @@ export const typesStrictness: Check = {
     }
     return typesApplicability(c);
   },
+
+  unsupported: typesCheckUnsupported,
 
   // Prerequisites, working copy, images and toolset are those of
   // types.javascript, which the Go Check embeds.
@@ -331,8 +357,8 @@ export function interpretStrictness(
   const metric = (name: string, unit: string, v: number): void => {
     metrics.push(newMetric({ name, unit, value: v }));
   };
-  metric("type_coverage_percent", "percent", typeCoveragePercent(source));
-  metric("type_coverage_identifiers", "identifiers", Number(source.total));
+  metric(metricTypeCoveragePercent, "percent", typeCoveragePercent(source));
+  metric(metricTypeCoverageIdentifiers, "identifiers", Number(source.total));
   if (tests !== null) {
     metric(
       "type_coverage_test_code_percent",
@@ -340,7 +366,7 @@ export function interpretStrictness(
       typeCoveragePercent(tests),
     );
   }
-  metric("strict_gap_errors", "errors", gap.length);
+  metric(metricStrictGapErrors, "errors", gap.length);
   metric("resolution_errors", "errors", resolution);
 
   // Errors that only exist because the generated config cannot see the
@@ -378,13 +404,9 @@ async function runTypesStrictness(
   if (pkg === null) {
     throw new Error("types.strictness examines packages");
   }
-  const u = pkg.installUnsupported;
+  const u = typesUnsupportedIn(input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
-  }
-  const [code, reason] = typesUnsupported(pkg);
-  if (reason !== "") {
-    return { status: StatusUnsupported, reasonCode: code, reason };
+    return unsupportedResult(u);
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(input, "TypeScript 6 and type-coverage");
@@ -433,6 +455,7 @@ async function runTypesStrictness(
     name: string,
     workDir: string,
     cmd: string[],
+    extra: readonly File[] = [],
   ): Promise<ContainerResult | Result> => {
     let container: ContainerResult;
     try {
@@ -446,7 +469,7 @@ async function runTypesStrictness(
           { volume: input.workVolume, path: workMount, readOnly: true },
           { volume: input.toolsetVolume, path: MountPath, readOnly: true },
         ],
-        files: configs,
+        files: [...configs, ...extra],
       });
     } catch (err) {
       return failedToRun({ status: StatusCompleted }, err);
@@ -456,7 +479,9 @@ async function runTypesStrictness(
         status: StatusToolError,
         reasonCode: "tsc_failed",
         reason:
-          name + " ran out of memory: " + tail(goString(container.stderr), 400),
+          name +
+          " ran out of memory: " +
+          redactedTail(input.redactor, goString(container.stderr), 400),
       };
     }
     return container;
@@ -476,6 +501,17 @@ async function runTypesStrictness(
     const container = await start(name, workPath(pkg), cmd);
     if (!("exitCode" in container)) {
       return container;
+    }
+    const tooLarge = tooLargeResult(
+      { status: StatusCompleted, ...strictnessToolInfo(container.exitCode) },
+      typesStrictnessID,
+      input.context.id,
+      "tsc6",
+      name,
+      container,
+    );
+    if (tooLarge !== undefined) {
+      return tooLarge;
     }
     const text = goString(container.stdout);
     const parsed = parseTSC(text);
@@ -509,6 +545,8 @@ async function runTypesStrictness(
   ): Promise<TypeCoverage | Result> => {
     const cmd = [
       "node",
+      typeCoverageRunPath,
+      typeCoverageFilesPath,
       ToolBin + "/type-coverage/bin/type-coverage",
       "-p",
       config,
@@ -518,12 +556,28 @@ async function runTypesStrictness(
       "--not-only-in-cwd",
       "--",
     ];
-    for (const f of targets) {
-      cmd.push("../" + workPath(pkg).replace(/^\//, "") + "/" + f);
-    }
-    const container = await start(name, typeCoverageDir, cmd);
+    const names = targets.map(
+      (f) => "../" + workPath(pkg).replace(/^\//, "") + "/" + f,
+    );
+    const container = await start(name, typeCoverageDir, cmd, [
+      typeCoverageRunHelper,
+      ...fileListFiles(typeCoverageFilesPath, names),
+    ]);
     if (!("exitCode" in container)) {
       return container;
+    }
+    if (container.exitCode === 0 || container.exitCode === 1) {
+      const tooLarge = tooLargeResult(
+        { status: StatusCompleted, ...strictnessToolInfo(container.exitCode) },
+        typesStrictnessID,
+        input.context.id,
+        "type-coverage",
+        name,
+        container,
+      );
+      if (tooLarge !== undefined) {
+        return tooLarge;
+      }
     }
     try {
       return parseTypeCoverage(container.stdout);
@@ -551,7 +605,8 @@ async function runTypesStrictness(
         reason:
           errorMessage(err) +
           ": " +
-          tail(
+          redactedTail(
+            input.redactor,
             goString(container.stderr) + "\n" + goString(container.stdout),
             800,
           ),

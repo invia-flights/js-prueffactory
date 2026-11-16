@@ -10,11 +10,11 @@
     {
       "name": "not-to-dev-dep",
       "severity": "warn",
-      "comment": "Production code that imports a package listed only under devDependencies fails where devDependencies are not installed.",
+      "comment": "Production code that imports a package listed under devDependencies and under none of dependencies, peerDependencies and optionalDependencies fails where devDependencies are not installed.",
       "from": {},
       "to": {
         "dependencyTypes": ["npm-dev"],
-        "dependencyTypesNot": ["type-only"],
+        "dependencyTypesNot": ["type-only", "npm", "npm-peer", "npm-optional"],
         "pathNot": ["node_modules/@types/"]
       }
     }

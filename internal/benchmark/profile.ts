@@ -8,6 +8,7 @@
 
 import {
   type Finding,
+  type ProfileConstants,
   SeverityError,
   SeverityWarning,
 } from "../resultset/types.ts";
@@ -26,66 +27,117 @@ import {
   measureSuppressions,
   measureTypeCoverage,
   measureVulnerabilities,
+  ruleOf,
   type Measure,
 } from "./parts.ts";
+import {
+  ruleExclusiveTests,
+  ruleJSONWithComments,
+  ruleTemplatedYAML,
+} from "../checks/names.ts";
 import { checkFlaky, measureFlakyTests } from "./parts_flaky.ts";
 import { checkSchemaDrift, measureSchemaDrift } from "./parts_schema_drift.ts";
 import {
   checkUnhandledRejections,
   measureUnhandledRejections,
 } from "./parts_unhandled_rejections.ts";
+import {
+  areaCode,
+  areaLabels,
+  areaOrder,
+  areaSecurity,
+  areaTests,
+  areaValidity,
+  areaWeights,
+  dampingRule,
+  manifestScores,
+  partScoreRule,
+  ProfileID,
+  requiredAreas,
+  scopeWeights,
+  severityWeights,
+  unknownScopeCountsAs,
+  unknownSeverityCountsAs,
+} from "./profile_constants.ts";
 
-/**
- * ProfileID is the Benchmark profile of milestone 2. Its v0 parts and
- * constants are those of milestone 1; the new parts are added by the Check
- * tickets. The ID moved from v1 to v2 with the Gate rules of execution-v2
- * (the Gates of a Run are part of the profile) and the stricter reading of
- * what api.lint calls an error, so that scores of both are never compared.
- */
-export const ProfileID = "benchmark-v2-uncalibrated";
-
-// Area IDs.
-export const areaTests = "tests";
-export const areaValidity = "validity";
-export const areaSecurity = "security";
-export const areaCode = "code_correctness";
+// The numbers of the profile are in profile_constants.ts, which the measures
+// import too; the names a caller needs are re-exported here.
+export {
+  areaCode,
+  areaLabels,
+  areaOrder,
+  areaSecurity,
+  areaTests,
+  areaValidity,
+  areaWeights,
+  dampingRule,
+  manifestScores,
+  partScoreRule,
+  ProfileID,
+  requiredAreas,
+  scopeWeights,
+  scoreMax,
+  scoreMin,
+  severityWeights,
+  unknownScopeCountsAs,
+  unknownSeverityCountsAs,
+} from "./profile_constants.ts";
 
 /**
  * Profile holds the weights and the single-score rule. The scorer takes it
- * as a value so that tests can try the rule at its boundary with other
- * weights.
+ * as a value so that tests can try the rule with other weights.
  */
 export interface Profile {
   readonly id: string;
   readonly weights: Readonly<Record<string, number>>;
   /**
-   * minMeasuredPercent is the share of the weight of all existing areas that
-   * fully measured areas must hold for a single score.
+   * required lists the core areas: every one of them that exists must be
+   * fully measured for a single score. An area whose parts are all not
+   * applicable does not exist and does not block a score.
    */
-  readonly minMeasuredPercent: number;
-  /** required lists the areas that must be fully measured for a single score. */
   readonly required: readonly string[];
+  /** labels are the names of the areas in report.md. */
+  readonly labels: Readonly<Record<string, string>>;
 }
 
-export const v0: Profile = {
+/**
+ * benchmarkV2Profile is the profile named benchmark-v2-uncalibrated: the
+ * weights, the required areas and the labels of the four areas. The parts and
+ * the other constants are those of this module and profile_constants.ts.
+ */
+export const benchmarkV2Profile: Profile = {
   id: ProfileID,
-  weights: {
-    [areaTests]: 40,
-    [areaValidity]: 20,
-    [areaSecurity]: 25,
-    [areaCode]: 15,
-  },
-  minMeasuredPercent: 80,
-  required: [areaTests, areaValidity, areaSecurity],
+  weights: areaWeights,
+  required: requiredAreas,
+  labels: areaLabels,
 };
 
-/** areaOrder is the order areas are reported in. */
-export const areaOrder: readonly string[] = [
-  areaTests,
-  areaValidity,
-  areaSecurity,
-  areaCode,
-];
+/**
+ * profileConstants is the benchmark.profile_constants of a Report: every
+ * number of the profile that the Report does not show elsewhere (the x50 of a
+ * part is in its row of the parts table).
+ */
+export function profileConstants(p: Profile): ProfileConstants {
+  return {
+    areas: areaOrder.map((id) => ({
+      id,
+      label: p.labels[id] ?? "",
+      weight: p.weights[id] ?? 0,
+      required: p.required.includes(id),
+    })),
+    severity_weights: { ...severityWeights },
+    scope_weights: { ...scopeWeights },
+    unknown_severity_counts_as: unknownSeverityCountsAs,
+    unknown_scope_counts_as: unknownScopeCountsAs,
+    manifest_scores: {
+      broken: manifestScores.broken,
+      missing_lockfile: manifestScores.missingLockfile,
+      clean: manifestScores.clean,
+    },
+    damping_rule: dampingRule,
+    part_score_rule: partScoreRule,
+  };
+}
 
 /** PartDef is one scored part of an area. */
 export interface PartDef {
@@ -153,7 +205,7 @@ export const parts: readonly PartDef[] = [
   def({ id: "pass_rate", label: "Pass rate", area: areaTests, checks: [checkTests], unit: "percent",
     noneIsFault: "no_tests", measure: measurePassRate }),
   def({ id: "smells", label: "Test smells", area: areaTests, checks: [checkSmells], x50: 5, unit: "hits",
-    measure: measureDampedHits((f) => !f.gate) }),
+    measure: measureDampedHits((f) => ruleOf(f) !== ruleExclusiveTests) }),
   def({ id: "flaky_tests", label: "Flaky tests", area: areaTests, checks: [checkFlaky], x50: 3, unit: "tests",
     measure: measureFlakyTests }),
 
@@ -164,7 +216,7 @@ export const parts: readonly PartDef[] = [
   def({ id: "syntax", label: "Syntax", area: areaValidity, checks: [checkSyntax], x50: 1, unit: "files",
     measure: measureFiles(notInTestData) }),
   def({ id: "structured_files", label: "Structured files", area: areaValidity, checks: [checkStructured], x50: 1, unit: "files",
-    measure: measureFiles(notInTestData) }),
+    measure: measureFiles((f) => !f.in_test_data && f.rule_id !== ruleJSONWithComments && f.rule_id !== ruleTemplatedYAML) }),
   def({ id: "openapi", label: "OpenAPI", area: areaValidity, checks: [checkAPILint], x50: 2, unit: "hits",
     measure: measureDampedHits((f) => isError(f) && !f.in_test_data) }),
   def({ id: "json_schema", label: "JSON Schema", area: areaValidity, checks: [checkSchema], x50: 2, unit: "schemas",

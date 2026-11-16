@@ -2,8 +2,10 @@
 // Checks that run or read the Suites go through the helpers here (Go:
 // test_suites.go): one Input is bound to one suite, and the results of the
 // suites are added up for the Checks that report the package as a whole.
-import type { Package } from "../discovery/discovery.ts";
+import type { LeftOutKind, Package } from "../discovery/discovery.ts";
+import { withTimeout } from "../gocompat/context.ts";
 import { toLower, trim } from "../gocompat/strings.ts";
+import { durationString, millisecond } from "../gocompat/time.ts";
 import { fingerprintWithSuite } from "../resultset/fingerprint.ts";
 import { quote } from "../resultset/quote.ts";
 import {
@@ -14,6 +16,7 @@ import {
   type Service,
   ServiceStarted,
   StatusCompleted,
+  StatusTimedOut,
 } from "../resultset/types.ts";
 import { zero } from "../resultset/zero.ts";
 import type { Input, Result } from "./input.ts";
@@ -22,9 +25,11 @@ import {
   markServicesNotStarted,
   type ServiceNeed,
   serviceNotStartedStatus,
+  suiteFailed,
 } from "./service_not_started.ts";
 import { sharedCoverage, withCoverageLocation } from "./tests_coverage.ts";
 import { unsupportedTests } from "./tests_existing.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 const testsExistingID = "tests.existing";
 
@@ -64,6 +69,12 @@ export function fileNameSlug(s: string): string {
  * other in list order, each with the Input bound to it. Every suite runs
  * whatever happened to the ones before it, until the signal ends. The
  * result of one suite is returned as it is.
+ *
+ * Every suite run has the limit of a Suite run of its own (suiteRunMs), counted
+ * from the start of that run: a slow suite does not take the time of the
+ * next. The execution that calls this has the sum of the limits of its
+ * suites (see timeLimit of the engine) and the Budget, and when the signal
+ * ends first, the suite ends as the signal says.
  */
 export async function runSuites(
   signal: AbortSignal,
@@ -82,12 +93,16 @@ export async function runSuites(
   const marked = new Map<string, ServiceNeed[]>();
   for (let i = 0; i < n; i++) {
     const bound = run.forSuite(i);
-    const part = await runTestSuite(signal, bound);
+    const part = await runWithinLimit(signal, bound);
     nameSuite(bound, part, n > 1);
     const services = markServicesNotStarted(bound, part);
     const origin = bound.suite()?.origin ?? "";
     if (services.length > 0) {
-      marked.set(origin, services);
+      // A marked suite in which nothing failed has nothing for the mark to
+      // excuse: it does not make the package partial.
+      if (suiteFailed(part)) {
+        marked.set(origin, services);
+      }
       part.mayNeed = services;
     }
     parts.push(part);
@@ -103,9 +118,37 @@ export async function runSuites(
   }
   const res = n > 1 ? mergeSuiteResults(parts, names) : first;
   serviceNotStartedStatus(res, marked, names);
-  (res.limitations ??= []).push(...setupLimitations(run));
+  appendAll((res.limitations ??= []), setupLimitations(run));
   res.coverage = await sharedCoverage(signal, run, parts);
   return res;
+}
+
+/**
+ * runWithinLimit performs the run of the suite the Input is bound to within
+ * the limit of a Suite run. A run that ends because of that limit, and not
+ * because the signal of the execution ended, is `timed_out` with the reason
+ * code `timeout`, and the reason names the suite.
+ */
+async function runWithinLimit(
+  signal: AbortSignal,
+  input: Input,
+): Promise<Result> {
+  const limit = BigInt(input.limits.suiteRunMs) * millisecond;
+  const own = withTimeout(signal, limit);
+  let part: Result;
+  let ownEnded: boolean;
+  try {
+    part = await runTestSuite(own.signal, input);
+    ownEnded = !aborted(signal) && own.signal.aborted;
+  } finally {
+    own.cancel();
+  }
+  if (ownEnded && part.status !== StatusCompleted) {
+    part.status = StatusTimedOut;
+    part.reasonCode = "timeout";
+    part.reason = `the Suite ${quote(input.suite()?.origin ?? "")} ran into its time limit of ${durationString(limit)}`;
+  }
+  return part;
 }
 
 /** aborted reads signal.aborted anew (TypeScript keeps a narrowing across awaits). */
@@ -152,9 +195,18 @@ export function nameSuite(input: Input, res: Result, qualify: boolean): void {
   }
 }
 
+const leftOutReasons = {
+  lint: "it is a linter, and lint.existing covers the project's linter.",
+  "type-check":
+    "it is a type check that writes no file, and the type Checks (types.strictness, lint.typed) cover the project's types.",
+  "format-check":
+    "it is a format check that changes no file, and no Check of this tool runs the project's formatter.",
+} as const satisfies Record<LeftOutKind, string>;
+
 /**
  * setupLimitations are the Limitations of how the project's test script was
- * read: a chain runs every step, and its lint steps are not run.
+ * read: a chain runs every step, and its lint, type check and format check
+ * steps are not run.
  */
 export function setupLimitations(input: Input): Limitation[] {
   const pkg = input.context.package;
@@ -173,7 +225,7 @@ export function setupLimitations(input: Input): Limitation[] {
   for (const l of pkg?.tests?.leftOut ?? []) {
     out.push({
       reason_code: "test_step_left_out",
-      message: `The step ${quote(l.step)} of the script ${quote(l.script)} is not run: it is a linter, and lint.existing covers the project's linter.`,
+      message: `The step ${quote(l.step)} of the script ${quote(l.script)} is not run: ${leftOutReasons[l.kind]}`,
       check_id: testsExistingID,
       path: manifest,
     });
@@ -229,7 +281,7 @@ export function mergeSuiteResults(
     }
     const findings = out.findings ?? [];
     const offset = findings.length;
-    findings.push(...(p.findings ?? []));
+    appendAll(findings, p.findings ?? []);
     for (const tc of p.testCases ?? []) {
       out.testCases?.push({
         testCase: { ...tc.testCase },
@@ -239,10 +291,10 @@ export function mergeSuiteResults(
     for (const l of p.limitations ?? []) {
       limitations.add(l, names[pi] ?? "", isOverride(l));
     }
-    out.artifacts?.push(...(p.artifacts ?? []));
-    out.toolRefs?.push(...(p.toolRefs ?? []));
-    out.contextTools?.push(...(p.contextTools ?? []));
-    out.redact?.push(...(p.redact ?? []));
+    if (out.artifacts) appendAll(out.artifacts, p.artifacts ?? []);
+    if (out.toolRefs) appendAll(out.toolRefs, p.toolRefs ?? []);
+    if (out.contextTools) appendAll(out.contextTools, p.contextTools ?? []);
+    if (out.redact) appendAll(out.redact, p.redact ?? []);
     if ((out.npmVersion ?? "") === "") {
       out.npmVersion = p.npmVersion ?? "";
     }
@@ -252,8 +304,8 @@ export function mergeSuiteResults(
       continue;
     }
     inventory ??= zero<Inventory>(InventoryShape);
-    inventory.test_files.push(...inv.test_files);
-    inventory.test_suites.push(...inv.test_suites);
+    appendAll(inventory.test_files, inv.test_files);
+    appendAll(inventory.test_suites, inv.test_suites);
     for (const t of inv.tests) {
       if (counts === null) {
         counts = { ...t };

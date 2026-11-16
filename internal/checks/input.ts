@@ -6,7 +6,8 @@ import type { Writable } from "node:stream";
 import type { Context, Package, Project } from "../discovery/discovery.ts";
 import type { Suite } from "../discovery/testcommand.ts";
 import type { Driver } from "../docker/driver.ts";
-import { join } from "../gocompat/path.ts";
+
+import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { toLower } from "../gocompat/strings.ts";
 import type {
   Artifact,
@@ -24,7 +25,12 @@ import type {
   ToolRef,
 } from "../resultset/types.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
-import { TrustUntrusted } from "../resultset/types.ts";
+import {
+  type EvidenceKind,
+  type LocationRole,
+  TrustUntrusted,
+} from "../resultset/types.ts";
+import { newRedactor, type Redactor } from "../redact/redact.ts";
 import { newLocation } from "../resultset/zero.ts";
 import { sha256File } from "./readcap.ts";
 import type { SuiteRun } from "./runtime_warnings.ts";
@@ -60,32 +66,65 @@ export interface InputFields {
   snapshotTar: ((out: Writable) => Promise<void>) | null;
   /**
    * toolsetVolume names the volume with the pinned npm tools. It is empty
-   * when the Preparation phase could not provide it; toolsetError says why.
+   * when the Preparation phase could not provide it; toolsetError says why
+   * and toolsetErrorCode is the reason code of the Checks that need it:
+   * "toolset_unavailable", or "cache_lock_busy" when the lock of the volume
+   * stayed held by another Run.
    */
   toolsetVolume: string;
   toolsetError: string;
+  toolsetErrorCode: ReasonCode;
   /**
    * advisoryVolume names the volume with the offline advisory database;
    * advisoryDate is when it was downloaded, advisoryWarning is set when it is
-   * older than a day, advisoryError says why there is none.
+   * older than a day, advisoryError says why there is none, and
+   * advisoryErrorCode is the reason code of the Checks that need it:
+   * "advisory_database_unavailable", or "cache_lock_busy" when the lock of the
+   * volume stayed held by another Run.
    */
   advisoryVolume: string;
   advisoryDate: Date | null;
   advisoryWarning: string;
   advisoryError: string;
-  /** kubernetesSchemaVolume names the volume with the Kubernetes schemas, or kubernetesSchemaError says why there is none. */
+  advisoryErrorCode: ReasonCode;
+  /**
+   * kubernetesSchemaVolume names the volume with the Kubernetes schemas, or
+   * kubernetesSchemaError says why there is none, and
+   * kubernetesSchemaErrorCode is the reason code: "kubernetes_schemas_unavailable",
+   * or "cache_lock_busy" when the lock of the volume stayed held by another Run.
+   */
   kubernetesSchemaVolume: string;
   kubernetesSchemaError: string;
+  kubernetesSchemaErrorCode: ReasonCode;
   /**
-   * redactText removes the secret values the Run knows from a text, such as
-   * the log of a Service that echoes a value of the project's .env file.
-   * null means nothing is redacted.
+   * redactor holds the secret values the Run knows. The cut helpers of
+   * cut_redacted.ts take it and redact a text before they shorten it, such
+   * as the log of a Service that echoes a value of the project's .env file.
+   * An Input that was not given one has an empty Redactor, which redacts
+   * nothing.
    */
-  redactText: ((s: string) => string) | null;
+  redactor: Redactor;
   /** selection is what the Run covers; null means all. */
   selection: Selection | null;
   /** shared holds the results that Checks of the Run share; null means no sharing. */
   shared: Shared | null;
+  /** limits is the table of time limits of the Run; defaultLimits when left out. */
+  limits: Readonly<Limits>;
+  /**
+   * runSignal ends when the user interrupts the Run; budgetSignal ends when
+   * the Budget does (when the reserve for the Report starts), or with the
+   * Run. A step that must not wait for the Check's own signal, because it
+   * is needed most after the Check was stopped, reads them through
+   * endedBy. They never end for an Input that was not given them.
+   */
+  runSignal: AbortSignal;
+  budgetSignal: AbortSignal;
+  /**
+   * imagePullFailures are the images the Preparation phase could not pull,
+   * by reference, with the daemon's last line. A Service whose image is among
+   * them cannot start.
+   */
+  imagePullFailures: ReadonlyMap<string, string>;
 }
 
 /** Input is everything a Check execution may use. */
@@ -101,15 +140,22 @@ export class Input implements InputFields {
   snapshotTar: ((out: Writable) => Promise<void>) | null = null;
   toolsetVolume = "";
   toolsetError = "";
+  toolsetErrorCode: ReasonCode = "toolset_unavailable";
   advisoryVolume = "";
   advisoryDate: Date | null = null;
   advisoryWarning = "";
   advisoryError = "";
+  advisoryErrorCode: ReasonCode = "advisory_database_unavailable";
   kubernetesSchemaVolume = "";
   kubernetesSchemaError = "";
-  redactText: ((s: string) => string) | null = null;
+  kubernetesSchemaErrorCode: ReasonCode = "kubernetes_schemas_unavailable";
+  redactor: Redactor = newRedactor();
   selection: Selection | null = null;
   shared: Shared | null = null;
+  limits: Readonly<Limits> = defaultLimits;
+  runSignal: AbortSignal = new AbortController().signal;
+  budgetSignal: AbortSignal = new AbortController().signal;
+  imagePullFailures: ReadonlyMap<string, string> = new Map();
   /**
    * suiteIndex says which suite of the package's tests the Input is bound to
    * (see forSuite). Zero for an Input that was not bound.
@@ -152,30 +198,52 @@ export class Input implements InputFields {
   /**
    * fileSHA256 returns the SHA-256 of a project file in the Snapshot. The
    * path is relative to the project root. The file is streamed and the result
-   * cached per file state. It returns "" when the path is not a regular file
-   * or cannot be read.
+   * cached per file state. It returns null when the path is not a regular
+   * file of the Snapshot (a link, a folder, a path the Snapshot lacks) or
+   * cannot be read.
    */
-  fileSHA256(rel: string): string {
-    return sha256File(join(this.snapshotDir, rel));
+  fileSHA256(rel: string): string | null {
+    return sha256File(this.snapshotDir, rel);
   }
 
   /**
    * location builds a location in the project with the SHA-256 of its file,
-   * so an agent can tell whether its copy still matches before it patches. A
-   * zero line means the position is unknown; a zero column means the column
-   * is.
+   * so an agent can tell whether its copy still matches before it patches. The
+   * hash is null when the path is not a regular file of the Snapshot: there is
+   * no Snapshot content to compare. A zero line means the position is
+   * unknown; a zero column means the column is. Every location of a Report
+   * is built here, so this is where the location rule holds: a backslash in a
+   * project path (a POSIX file name may have one) is written as %5C, because
+   * the Report refuses a backslash in a location path.
    */
-  location(role: string, rel: string, line: number, column: number): Location {
+  location(
+    role: LocationRole,
+    rel: string,
+    line: number,
+    column: number,
+  ): Location {
     const loc = newLocation({
       role,
       path_base: "project_root",
-      path: rel,
+      path: rel.replaceAll("\\", "%5C"),
       file_sha256: this.fileSHA256(rel),
     });
     if (line > 0) {
       loc.start = { line, column: column > 0 ? column : null };
     }
     return loc;
+  }
+
+  /**
+   * endedBy says why the Run is over for the work around a Suite: "interrupt"
+   * when the user interrupted it, "budget" when the Budget ended, null while
+   * neither did. It is read anew at each call.
+   */
+  endedBy(): "interrupt" | "budget" | null {
+    if (this.runSignal.aborted) {
+      return "interrupt";
+    }
+    return this.budgetSignal.aborted ? "budget" : null;
   }
 
   /**
@@ -246,7 +314,7 @@ export class Input implements InputFields {
  * original size and saves the full text as an artifact.
  */
 export function untrusted(
-  kind: string,
+  kind: EvidenceKind,
   text: string,
   origin: string,
 ): Evidence {
@@ -306,6 +374,12 @@ export interface Result {
    * whether or not the Check is selected. They never enter the Report.
    */
   redact?: (string | Uint8Array)[];
+  /**
+   * unreadValues counts the secrets the Check found but could not read, so
+   * they are not in redact. The engine records the count in the Report's
+   * completeness and adds a Limitation.
+   */
+  unreadValues?: number;
   /** contextTools are the tools the Check used; the engine records them in the Context. */
   contextTools?: ToolRef[];
   /** services are the test Services the execution started or failed to start. */
@@ -316,6 +390,14 @@ export interface Result {
    * cancellation by the user is always left to the engine.
    */
   keepsStatus?: boolean;
+  /**
+   * timeoutReasonStands says that a `timed_out` status of this Result keeps
+   * its reason when the execution's own time limit ended too, in place of the
+   * engine's "the Check ran into its time limit of ...". A Check that waited
+   * for a shared run which hit its time limit uses it to name that run. A
+   * Budget that ended or a cancellation still decide the status and reason.
+   */
+  timeoutReasonStands?: boolean;
 
   // What the suite Checks keep for each other (Go: the private fields of
   // Result). They never leave the checks package.

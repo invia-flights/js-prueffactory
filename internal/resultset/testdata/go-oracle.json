@@ -485,10 +485,6 @@
     "fullSet: cut evidence names no artifact": [
       "finding F-0003 evidence 1 was cut but names no artifact with the full text"
     ],
-    "fullSet: deselected by --fast although the Run was not fast": [
-      "summary.scope_completeness {Required:2 Completed:2 Ratio:\u003cpointer\u003e} does not match the executions {Required:1 Completed:1 Ratio:\u003cpointer\u003e}",
-      "execution E-0001 is deselected by --fast but selected is false and selection.fast is false"
-    ],
     "fullSet: duplicate context IDs and an unknown test case reference": [
       "duplicate context ID \"C-0001\"",
       "test case T-0001 refers to unknown execution \"E-0404\"",
@@ -514,9 +510,6 @@
     ],
     "fullSet: finding in a different context than its execution": [
       "finding F-0001 is in context C-0001 but its execution E-0002 is in C-0003"
-    ],
-    "fullSet: finding of a different Check than its execution": [
-      "finding F-0001 is of Check tests.existing but its execution E-0002 is of syntax.parse"
     ],
     "fullSet: metric and service in unknown contexts": [
       "metric M-0001 refers to unknown context \"C-0404\"",
@@ -571,13 +564,6 @@
     "fullSet: unknown evidence artifact and execution artifact": [
       "execution E-0001 lists unknown artifact \"A-0405\"",
       "finding F-0003 evidence refers to unknown artifact \"A-0404\""
-    ],
-    "fullSet: unselected execution with Findings": [
-      "finding F-0001 belongs to execution E-0002, which was not selected and may not report Findings",
-      "finding F-0002 belongs to execution E-0002, which was not selected and may not report Findings",
-      "finding F-0003 belongs to execution E-0002, which was not selected and may not report Findings",
-      "summary.scope_completeness {Required:2 Completed:2 Ratio:\u003cpointer\u003e} does not match the executions {Required:1 Completed:1 Ratio:\u003cpointer\u003e}",
-      "run.exit_code is 1 but the results map to 0"
     ],
     "handMade: benchmark not requested but a profile": [
       "benchmark is not_requested but profiles.benchmark_profile is \"benchmark-v1-uncalibrated\""

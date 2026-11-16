@@ -8,7 +8,9 @@ import {
   type Finding,
   NotApplicable,
   StatusCompleted,
+  StatusPartial,
 } from "../resultset/types.ts";
+import { newLimitation } from "../resultset/zero.ts";
 import { ShellCheck } from "../toolset/shellcheck.ts";
 import { type Check, register } from "./check.ts";
 import type { Input, Result } from "./input.ts";
@@ -23,8 +25,15 @@ import {
   toolRef,
 } from "./repo_tools.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const shellID = "repository.shell";
+
+/**
+ * shellMaxFindings caps the Findings of one execution, so that scripts that
+ * draw a hundred thousand comments from ShellCheck cannot flood the Report.
+ */
+export const shellMaxFindings = 2000;
 
 export const shellCheck: Check = {
   applicability(p, c) {
@@ -92,7 +101,7 @@ async function runShell(signal: AbortSignal, input: Input): Promise<Result> {
           undefined,
         ),
       (_chunk, c) => {
-        findings.push(...shellcheckFindings(input, c.stdout));
+        appendAll(findings, shellcheckFindings(input, c.stdout));
       },
     );
     if (!ok) {
@@ -100,6 +109,21 @@ async function runShell(signal: AbortSignal, input: Input): Promise<Result> {
     }
   }
   res.status = StatusCompleted;
+  if (findings.length > shellMaxFindings) {
+    const cut = findings.length - shellMaxFindings;
+    findings.length = shellMaxFindings;
+    res.status = StatusPartial;
+    res.reasonCode = "check_could_not_run_on_some_files";
+    res.reason =
+      "some Findings are missing from this Check; see the Limitations";
+    res.limitations = [
+      newLimitation({
+        reason_code: "findings_cut",
+        check_id: shellID,
+        message: `The Report keeps the first ${String(shellMaxFindings)} Findings of ShellCheck; ${String(cut)} more were found and are left out.`,
+      }),
+    ];
+  }
   outputs.apply(res);
   return res;
 }

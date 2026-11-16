@@ -2,6 +2,7 @@
 // includes against GitLab's published CI JSON Schema, on the host-side
 // Snapshot copy (Go: repository_gitlab_ci.go). It runs in the tool's own
 // process: no container starts, and GitLab is never contacted.
+import { ruleGitlabSchema } from "./names.ts";
 import { type FileClass, TestData } from "../discovery/discovery.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
@@ -22,6 +23,8 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { resolveCI } from "./gitlab_ci_includes.ts";
+import { holdsInput, inputsProblem, valueAt } from "./gitlab_ci_inputs.ts";
+import { linkFindings } from "./gitlab_ci_links.ts";
 import { referenceFindings } from "./gitlab_ci_refs.ts";
 import {
   ciSchemaErrorText,
@@ -38,9 +41,6 @@ import { errorMessage } from "../gocompat/errors.ts";
 export const gitlabCIID = "repository.gitlab-ci";
 
 export const gitlabCIFile = ".gitlab-ci.yml";
-
-const ruleGitlabSchema = "gitlab-ci.schema";
-export const ruleGitlabYAML = "gitlab-ci.yaml";
 
 /**
  * gitlabCISchemaTool is the name of the Context tool that carries the schema
@@ -83,7 +83,11 @@ async function runGitlabCI(signal: AbortSignal, input: Input): Promise<Result> {
     ],
   };
   const files = await resolveCI(input, signal);
-  const findings = [...files.findings, ...referenceFindings(input, files)];
+  const findings = [
+    ...files.findings,
+    ...referenceFindings(input, files),
+    ...(await linkFindings(signal, input, files)),
+  ];
   res.limitations = [
     ...files.limitations,
     ...tooLargeLimitation(gitlabCIID, files.tooLarge),
@@ -165,9 +169,51 @@ export function gitlabFinding(input: Input, s: GitlabFindingSpec): Finding {
 }
 
 /**
- * schemaFindings validates one file against the schema. An error at a node
- * that holds a !reference is a note: the schema cannot see what the tag
- * refers to. An error in a Test data file is a note too.
+ * schemaSentence is what a Finding of gitlab-ci.schema says: it names what
+ * was checked, the schema editors use, and not what GitLab does with the file.
+ */
+const schemaSentence = `The file does not match the GitLab CI schema that editors use (version ${gitlabCISchemaVersion}).`;
+
+/**
+ * headerFindings checks the spec header of a file. The editor schema is
+ * wrong for inputs without a type, so the header is not validated against
+ * it: the Check verifies only that spec.inputs is a mapping.
+ */
+export function headerFindings(
+  input: Input,
+  rel: string,
+  cls: FileClass,
+  header: CIDoc,
+): Finding[] {
+  const problem = inputsProblem(header.value);
+  if (problem === "") {
+    return [];
+  }
+  const inTestData = cls === TestData;
+  const pos = header.position("/spec/inputs");
+  return [
+    gitlabFinding(input, {
+      rule: ruleGitlabSchema,
+      path: rel,
+      line: pos.line,
+      column: pos.column,
+      error: !inTestData,
+      inTestData,
+      title: "GitLab CI spec header is malformed",
+      message: inTestData
+        ? `${problem} Test data may be invalid on purpose, so this is only a note.`
+        : problem,
+      key: "/spec/inputs",
+    }),
+  ];
+}
+
+/**
+ * schemaFindings validates the configuration of one file against the
+ * schema. An error at a node that holds a !reference is a note: the schema
+ * cannot see what the tag refers to. An error in a Test data file is a note
+ * too. In a file with a spec header, a scalar that holds `$[[` is where an
+ * input goes in, which the tool does not resolve: the schema does not judge it.
  */
 export function schemaFindings(
   input: Input,
@@ -178,6 +224,9 @@ export function schemaFindings(
   let errs: CISchemaError[];
   try {
     errs = validateCIDoc(doc.value);
+    if (doc.header !== null) {
+      errs = errs.filter((e) => !holdsInput(valueAt(doc.value, e.pointer)));
+    }
   } catch (err) {
     return [
       gitlabFinding(input, {
@@ -193,14 +242,12 @@ export function schemaFindings(
   return errs.map((e) => {
     const pos = doc.position(e.pointer);
     const ref = doc.underReference(e.pointer);
-    let msg =
-      "The file does not match GitLab's CI schema, so GitLab rejects the pipeline.";
+    let msg = schemaSentence;
     if (ref) {
       msg =
         "A !reference tag breaks the schema here. The tag is read as the list of strings it holds, which may not be what the schema expects, so this is only a note.";
     } else if (inTestData) {
-      msg =
-        "The file does not match GitLab's CI schema. Test data may be invalid on purpose, so this is only a note.";
+      msg = `${schemaSentence} Test data may be invalid on purpose, so this is only a note.`;
     }
     return gitlabFinding(input, {
       rule: ruleGitlabSchema,

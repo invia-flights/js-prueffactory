@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { tree } from "./checks.testutil.ts";
+import { dockerfileHeadBytes } from "./dockerfile_head.ts";
+import { dockerfileLimitation } from "./repository_dockerfile.ts";
 import {
+  dockerfileName,
+  dockerfileRefusals,
   dockerfileTargets,
   openAPITargets,
   shellTargets,
@@ -84,11 +88,17 @@ test("OpenAPI targets need a top-level openapi or swagger key", (t) => {
     "local.yaml": "openapi: 3.0.0\npaths:\n  /a:\n    $ref: './a.yaml'\n",
     "remote.json":
       '{"openapi":"3.0.0","paths":{"/a":{"$ref":"http://example.com/a.json"}}}',
-    // Go's (?m)^ starts a line only after "\n", and its \s has no \v.
+    // A carriage return ends a line in YAML, and the key is read from the
+    // parsed map (spec 19, ticket 17), not from a pattern. The \s of the $ref
+    // pattern has no \v and no NEL, as Go's.
     "cr.yaml": "x: 1\ropenapi: 3.0.0\n",
-    "vt.yaml": "openapi: 3\npaths:\n  $ref:\v'https://example.com/a.yaml'\n",
+    "vt.yaml":
+      "openapi: 3.0.0\npaths:\n  $ref:\v'https://example.com/a.yaml'\n",
     "nel.yaml":
-      "openapi: 3\npaths:\n  $ref:\u0085'https://example.com/a.yaml'\n",
+      "openapi: 3.0.0\npaths:\n  $ref:\u0085'https://example.com/a.yaml'\n",
+    // Spec 19, ticket 17: the key must hold a version.
+    "version-missing.yaml": "openapi: 3\n",
+    "config.yaml": "swagger:\n  enabled: true\n",
   });
   const got = Object.fromEntries(
     openAPITargets(proj).map((a) => [a.path, a.remoteRef]),
@@ -103,7 +113,136 @@ test("OpenAPI targets need a top-level openapi or swagger key", (t) => {
     "remote.yaml": true,
     "local.yaml": false,
     "remote.json": true,
+    "cr.yaml": false,
     "vt.yaml": false,
     "nel.yaml": false,
   });
+});
+
+test("Dockerfile names: the stems with a separator and a suffix, and a .dockerfile ending", () => {
+  const accepted = [
+    "Dockerfile",
+    "Containerfile",
+    "Dockerfile.prod",
+    "Dockerfile-dev",
+    "Dockerfile_prod",
+    "Containerfile.prod",
+    "Dockerfile.prod.1",
+    "app.dockerfile",
+    "app.Dockerfile",
+    "APP.DOCKERFILE",
+    "Dockerfile-md-notes",
+  ];
+  const refused = [
+    "Dockerfile.dockerignore",
+    "Dockerfile.md",
+    "Dockerfile.MD",
+    "Dockerfile.txt",
+    "Dockerfile.bak",
+    "Dockerfile.orig",
+    "Dockerfile.tmp",
+    "Dockerfile.swp",
+    "Dockerfile.j2",
+    "Dockerfile.tmpl",
+    "Dockerfile.tpl",
+    "Dockerfile.erb",
+    "Dockerfile.in",
+    "Containerfile.bak",
+    "Dockerfile.prod.bak",
+    "Dockerfile_prod.in",
+    "Dockerfile-md",
+    "Dockerfile.",
+    "Dockerfile-",
+    "Dockerfilex",
+    "MyDockerfile",
+    "dockerfile",
+    "containerfile",
+    ".dockerfile",
+    "Dockerfile.dockerfile.bak",
+  ];
+  for (const name of accepted) {
+    assert.equal(dockerfileName(name), true, name);
+  }
+  for (const name of refused) {
+    assert.equal(dockerfileName(name), false, name);
+  }
+});
+
+test("a Dockerfile target needs FROM as its first instruction", (t) => {
+  const proj = tree(t, {
+    Dockerfile: "# syntax=docker/dockerfile:1\nARG V=1\nFROM node:${V}\n",
+    "a/Containerfile": "FROM scratch\n",
+    "b/Dockerfile": "RUN echo hi\n",
+    "c/Dockerfile.md": "FROM scratch\n",
+    "d/Dockerfile": "# FROM scratch\n",
+    "e/app.dockerfile": "FROM scratch\n",
+    "dist/Dockerfile": "FROM scratch\n",
+  });
+  assert.deepEqual(dockerfileTargets(proj), [
+    "Dockerfile",
+    "a/Containerfile",
+    "e/app.dockerfile",
+  ]);
+});
+
+test("a script named for a shell is a target unless its shebang names another interpreter", (t) => {
+  const proj = tree(t, {
+    "a.sh": "echo hi\n",
+    "z.sh": "#!/bin/zsh\necho hi\n",
+    "f.sh": "#!/usr/bin/env fish\necho hi\n",
+    "n.sh": "#!/usr/bin/env node\n",
+    "p.sh": "#!/usr/bin/python3\n",
+    "p.bash": "#!/usr/bin/python3\n",
+    "k.sh": "#!/bin/ksh\n",
+    "e.sh": "#!/usr/bin/env\n",
+    "bin/d": "#!/bin/dash\n",
+    "bin/k": "#!/usr/bin/env ksh\n",
+    "bin/z": "#!/bin/zsh\n",
+    "dist/run.sh": "echo hi\n",
+  });
+  const got = Object.fromEntries(
+    shellTargets(proj).map((s) => [s.path, s.dialect]),
+  );
+  assert.deepEqual(got, {
+    "a.sh": "sh",
+    "k.sh": "ksh",
+    "e.sh": "sh",
+    "bin/d": "dash",
+    "bin/k": "ksh",
+  });
+});
+
+test("a file with a Dockerfile name that holds a NUL byte, or no instruction in its first 64 KiB, is named as refused", (t) => {
+  const proj = tree(t, {
+    Dockerfile: "FROM scratch\n",
+    "binary/Dockerfile": "FROM scratch\n\0\n",
+    "late/Dockerfile":
+      "# ".padEnd(dockerfileHeadBytes + 10, "c") + "\nFROM x\n",
+    "note/Dockerfile": "RUN echo hi\n",
+    "empty/Dockerfile": "",
+  });
+  assert.deepEqual(dockerfileTargets(proj), ["Dockerfile"]);
+  assert.deepEqual(dockerfileRefusals(proj), [
+    { path: "binary/Dockerfile", cause: "binary" },
+    { path: "late/Dockerfile", cause: "head_too_long" },
+  ]);
+});
+
+test("the Limitation of refused Dockerfile candidates names each with its cause", () => {
+  assert.deepEqual(dockerfileLimitation("repository.dockerfile", []), []);
+  assert.deepEqual(
+    dockerfileLimitation("repository.dockerfile", [
+      { path: "a/Dockerfile", cause: "binary" },
+      { path: "b/Dockerfile", cause: "head_too_long" },
+    ]),
+    [
+      {
+        reason_code: "dockerfile_not_recognized",
+        message:
+          "2 file(s) with a Dockerfile name were not checked with hadolint, because the tool recognizes a Dockerfile by its first instruction within the first 64 KiB and a file with a NUL byte is binary: a/Dockerfile (binary), b/Dockerfile (head_too_long)",
+        check_id: "repository.dockerfile",
+        path: null,
+      },
+    ],
+  );
 });

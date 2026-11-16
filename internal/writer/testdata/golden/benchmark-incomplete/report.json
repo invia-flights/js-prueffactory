@@ -1,10 +1,11 @@
 {
   "format": "js-prueffactory.report",
-  "schema_version": "0.5.0",
+  "schema_version": "0.13.0",
   "producer": {
     "name": "js-prueffactory",
     "version": "test",
-    "vcs_revision": null
+    "vcs_revision": null,
+    "vcs_dirty": false
   },
   "run": {
     "id": "20261025T101500Z-demo-aaaa",
@@ -25,7 +26,8 @@
       "server_version": "29.4.0",
       "api_version": "1.56",
       "cpus": 4,
-      "memory_bytes": 8589934592
+      "memory_bytes": 8589934592,
+      "parallel_checks": 2
     }
   },
   "source": {
@@ -164,6 +166,7 @@
       "completed": 22,
       "ratio": 0.9166666666666666
     },
+    "planned_catalog_entries": 0,
     "network_isolation": "not_probed"
   },
   "benchmark": {
@@ -828,11 +831,15 @@
       }
     ],
     "fingerprint": {
-      "hash": "0a511154caf3",
+      "hash": "ed7ca2645ee6",
       "fields": {
         "profile_id": "benchmark-v2-uncalibrated",
         "catalog_version": "1",
         "toolset_version": "abc",
+        "execution_profile_id": "execution-v0",
+        "deselected_checks": [
+          "security.secrets"
+        ],
         "image_digests": [
           "sha256:abababababababababababababababababababababababababababababababab"
         ],
@@ -854,6 +861,53 @@
           }
         ]
       }
+    },
+    "profile_constants": {
+      "areas": [
+        {
+          "id": "tests",
+          "label": "Tests",
+          "weight": 40,
+          "required": true
+        },
+        {
+          "id": "validity",
+          "label": "Validity",
+          "weight": 20,
+          "required": true
+        },
+        {
+          "id": "security",
+          "label": "Security",
+          "weight": 25,
+          "required": true
+        },
+        {
+          "id": "code_correctness",
+          "label": "Code correctness",
+          "weight": 15,
+          "required": true
+        }
+      ],
+      "severity_weights": {
+        "critical": 10,
+        "high": 5,
+        "moderate": 2,
+        "low": 0.5
+      },
+      "scope_weights": {
+        "prod": 1,
+        "dev": 0.25
+      },
+      "unknown_severity_counts_as": "moderate",
+      "unknown_scope_counts_as": "prod",
+      "manifest_scores": {
+        "broken": 0,
+        "missing_lockfile": 50,
+        "clean": 100
+      },
+      "damping_rule": "n_eff = sum over the rules of (1 + log2(hits of the rule))",
+      "part_score_rule": "score = 100 * 2^(-x / x50)"
     }
   },
   "checks": [
@@ -866,8 +920,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -961,8 +1015,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1151,8 +1205,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1170,8 +1224,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1189,8 +1243,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1208,8 +1262,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1227,8 +1281,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1246,8 +1300,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1265,8 +1319,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1303,8 +1357,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1322,8 +1376,8 @@
       "applicability": "not_applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "not_applicable",
+      "reason": "the project has nothing for this Check to examine",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1417,8 +1471,8 @@
       "applicability": "applicable",
       "status": "not_started",
       "outcome": "unknown",
-      "reason_code": null,
-      "reason": null,
+      "reason_code": "deselected",
+      "reason": "left out by --only or --exclude",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1456,7 +1510,7 @@
       "status": "unsupported",
       "outcome": "unknown",
       "reason_code": "test_runner_not_implemented",
-      "reason": null,
+      "reason": "The package uses a test runner that the Run does not support yet.",
       "gate": 0,
       "finding_ids": [],
       "started_at": null,
@@ -1544,6 +1598,8 @@
       "in_test_data": false,
       "in_test_code": false,
       "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
       "title": "mocha/no-pending-tests hit 1",
       "message": "mocha/no-pending-tests hit 1",
       "locations": [
@@ -1629,11 +1685,13 @@
   "report_completeness": {
     "all_findings_included": true,
     "truncated_evidence_items": 0,
-    "missing_artifacts": [],
     "redaction": {
       "applied": false,
       "count": 0,
-      "reason": "secrets scan not available"
-    }
+      "reason": "secrets scan not available",
+      "unread_values": 0,
+      "env_names_left_readable": []
+    },
+    "trusted_text_repaired": 0
   }
 }

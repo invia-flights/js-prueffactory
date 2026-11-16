@@ -157,7 +157,9 @@ test("repository OpenAPI files are linted with Redocly and errors are no Gates",
 
   const r = await realRun(t, ["test", original, "--only", "api.lint"]);
 
-  assert.equal(r.code, 0, r.stderr);
+  // repository-files has no package.json: the Run examined no package, so its exit
+  // code is 2 (spec 20, finding C13), and no Gate fired.
+  assert.equal(r.code, 2, r.stderr);
   const s = parseReport(r);
   const e = executionIn(s, "api.lint");
   assert.deepEqual(
@@ -324,6 +326,32 @@ test("a remote ref makes an OpenAPI file partial with a Limitation", async (t) =
       "a remote $ref that cannot be fetched must not become a Finding",
     );
   }
+  assertNothingLeft(r);
+});
+
+test("a problem in a path file that the entry file points at is located in that file", async (t) => {
+  // openapi-split-files: api/openapi.yaml (7 lines) points with $ref at
+  // api/paths/items.yaml, whose parameter `itemId` is no part of its path
+  // (path-parameters-defined, line 12). The line is a line of the path file.
+  const original = copyProject(t, "openapi-split-files");
+
+  const r = await realRun(t, ["test", original, "--only", "api.lint"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = parseReport(r);
+  const found = findingsIn(s, "api.lint");
+  assert.equal(found.length, 1, JSON.stringify(found));
+  const f = found[0];
+  assert.ok(f);
+  assert.equal(f.rule_id, "path-parameters-defined");
+  assert.deepEqual(
+    f.locations.map((l) => [l.role, l.path, l.start?.line ?? null]),
+    [
+      ["primary", "api/paths/items.yaml", 12],
+      ["related", "api/openapi.yaml", null],
+    ],
+  );
+  assert.equal(gatesIn(s, "api.lint").size, 0);
   assertNothingLeft(r);
 });
 

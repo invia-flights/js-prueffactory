@@ -20,11 +20,14 @@ import {
   SeverityNote,
   SeverityWarning,
   StatusCompleted,
-  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { type Check, register } from "./check.ts";
-import { shorten } from "./cut_text.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import {
+  redactedErrorText,
+  redactedQuotedTitle,
+  redactedShorten,
+} from "./cut_redacted.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
 import {
@@ -36,20 +39,24 @@ import { shownPackage, shownPath } from "./shown_text.ts";
 import type { SuiteEvents } from "./test_events.ts";
 import {
   type Frame,
-  oneLine,
   projectFrames,
   relativeStack,
   runnerName,
+  testFile,
 } from "./test_report.ts";
 import { perSuite, SuiteLimitations, suiteCount } from "./test_suites.ts";
 import { sharedSuite, testsCoverageID } from "./tests_coverage.ts";
 import {
   runSuite,
   testRunApplicability,
+  testsUnsupported,
   testsExisting,
   testsExistingID,
-  unsupportedTests,
+  shownUnsupportedTests,
 } from "./tests_existing.ts";
+import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 export const runtimeWarningsID = "runtime.warnings";
 
@@ -78,6 +85,8 @@ export const runtimeWarnings: Check = {
     return testRunApplicability(c.package);
   },
 
+  unsupported: testsUnsupported,
+
   /** The Check needs what the test run needs. */
   prerequisites(c) {
     return testsExisting.prerequisites?.(c) ?? [];
@@ -101,13 +110,9 @@ export const runtimeWarnings: Check = {
 
   async run(signal, input) {
     const pkg = input.context.package;
-    const u = pkg === null ? null : unsupportedTests(pkg);
+    const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
     if (u !== null) {
-      return {
-        status: StatusUnsupported,
-        reasonCode: u.code,
-        reason: u.reason,
-      };
+      return unsupportedResult(u);
     }
     const raw = await sharedSuite(signal, input);
     const out: Result = { status: StatusCompleted };
@@ -166,13 +171,32 @@ export const runtimeWarnings: Check = {
     // that hold for the suites they are listed with.
     const several = suiteCount(pkg) > 1;
     const limitations = new SuiteLimitations();
+    const outputs = new ToolOutputs(runtimeWarningsID, input.context.id);
     for (const [i, p] of parts.entries()) {
       const run = p.suite;
       if (run === undefined || run === null) {
         continue;
       }
       const bound = input.forSuite(i);
-      const [warnings, cut] = warningFindings(bound, goString(run.stderr));
+      // The warnings are read from stderr. A stderr that the Docker wrapper
+      // cut is not read: warnings beyond the limit would be missing.
+      let warnings: Finding[] = [];
+      let cut = 0;
+      if (run.stderrTruncated === true) {
+        outputs.rejectTooLarge(
+          run.runner,
+          `warnings-${String(i + 1)}`,
+          {
+            stdout: new Uint8Array(),
+            stderr: run.stderr,
+            stderrTruncated: true,
+          },
+          bound.suite()?.origin ?? "",
+        );
+      } else {
+        outputs.answered();
+        [warnings, cut] = warningFindings(bound, goString(run.stderr));
+      }
       const findings = [
         ...warnings,
         ...suiteHealthFindings(bound, run.events, run.hung),
@@ -187,23 +211,18 @@ export const runtimeWarnings: Check = {
         // failed lookups and sockets open because of it.
         noteServicesNotStarted(f, name, p.mayNeed ?? []);
       }
-      (out.findings ??= []).push(...findings);
+      appendAll((out.findings ??= []), findings);
       for (const l of warningLimitations(bound, run, cut)) {
         limitations.add(l, name, several);
       }
     }
     out.limitations = limitations.list();
+    outputs.apply(out);
     return out;
   },
 };
 
 register(runtimeWarningsID, runtimeWarnings);
-
-/**
- * exitGraceMs is how long the test process gets to exit after the reporter
- * wrote its end event (Go: exitGrace, 30 seconds).
- */
-export const exitGraceMs = 30_000;
 
 /**
  * warningFlags are what the Check adds to NODE_OPTIONS, after any value from
@@ -219,6 +238,8 @@ export interface SuiteRun {
   selected: boolean;
   /** stderr is what the run printed to stderr, as bytes (Go kept them raw). */
   stderr: Buffer;
+  /** stderrTruncated is true when the Docker wrapper cut stderr at its limit. */
+  stderrTruncated?: boolean;
   events: SuiteEvents;
   /**
    * hung is true when the process stayed alive for the whole grace period
@@ -267,6 +288,25 @@ function warningsSelected(input: Input): boolean {
 }
 
 /**
+ * stopAfterSeconds is how long after the end event the process that did not
+ * exit was ended: by the reporter after the limit reporterQuietMs, or by
+ * the host after the grace period exitGraceMs.
+ */
+function stopAfterSeconds(input: Input, ev: SuiteEvents): number {
+  return (
+    (ev.forcedExit ? input.limits.reporterQuietMs : input.limits.exitGraceMs) /
+    1000
+  );
+}
+
+/** stopBy says who ended the process, as the end of a sentence. */
+function stopBy(ev: SuiteEvents): string {
+  return ev.forcedExit
+    ? "the reporter ended the process, which let Node write the coverage data"
+    : "the tool stopped the container";
+}
+
+/**
  * recordSuiteRun notes in the suite's result what runtime.warnings reads,
  * and the Limitations that belong to the run whoever reports it: the Node
  * flags added to the project's command, and a process that had to be
@@ -292,7 +332,7 @@ export function recordSuiteRun(
   } else if (run.hung) {
     (res.limitations ??= []).push({
       reason_code: "process_stopped_after_grace",
-      message: `The test process was still running ${String(exitGraceMs / 1000)} seconds after the tests finished, so the tool stopped the container. Every result was recorded. runtime.warnings is not selected, so this is not reported as a Finding.`,
+      message: `The test process was still running ${String(stopAfterSeconds(input, ev))} seconds after the tests finished, so ${stopBy(ev)}. Every result was recorded. runtime.warnings is not selected, so this is not reported as a Finding.`,
       check_id: testsExistingID,
       path: input.manifestPath(),
     });
@@ -324,7 +364,7 @@ export function addWarningsEnv(
   }
   const marker = "@@jspf-end-" + randomBytes(12).toString("hex") + "@@";
   env.JSPF_END_MARKER = marker;
-  return { text: marker, graceMs: exitGraceMs };
+  return { text: marker, graceMs: input.limits.exitGraceMs };
 }
 
 /**
@@ -341,7 +381,8 @@ export function suiteRunOf(
     events: ev,
     runner: runnerName(input),
     stderr: c === null ? Buffer.alloc(0) : c.stderr,
-    hung: c?.stoppedAfterGrace ?? false,
+    stderrTruncated: c?.stderrTruncated === true,
+    hung: (c?.stoppedAfterGrace ?? false) || ev.forcedExit,
   };
 }
 
@@ -370,7 +411,7 @@ export function warningLimitations(
   cut: number,
 ): Limitation[] {
   const manifest = input.manifestPath();
-  const add = (code: string, message: string): Limitation => ({
+  const add = (code: ReasonCode, message: string): Limitation => ({
     reason_code: code,
     message,
     check_id: runtimeWarningsID,
@@ -424,7 +465,7 @@ export function suppressedWarnings(input: Input): string {
   }
   const words = fields(tc.env.get("NODE_OPTIONS") ?? "");
   for (const a of parseMochaArgs(tc.args)) {
-    words.push(...a.words);
+    appendAll(words, a.words);
   }
   for (const flag of ["--no-warnings", "--no-deprecation"]) {
     if (words.includes(flag) || tc.args.includes(flag)) {
@@ -638,6 +679,11 @@ function warningFinding(input: Input, w: RawWarning): Finding {
   if (w.code !== "") {
     kind += " " + w.code;
   }
+  // The name and the code are letters and digits that the project chose, and
+  // nothing limits how many. The fingerprint has them whole.
+  const shownKind =
+    redactedShorten(input.redactor, w.name, 60) +
+    (w.code === "" ? "" : " " + redactedShorten(input.redactor, w.code, 40));
 
   const head = input.manifestPath();
   let at: Frame = { path: head, line: 0, col: 0 };
@@ -646,7 +692,7 @@ function warningFinding(input: Input, w: RawWarning): Finding {
     at = frames[0];
   }
 
-  let message = `Node printed the ${kind} while the tests ran, and it comes from ${origin}: ${oneLine(w.message, 400)}`;
+  let message = `Node printed the ${shownKind} while the tests ran, and it comes from ${origin}: ${redactedErrorText(input.redactor, w.message, 400)}`;
   if (at.path !== head) {
     message += ` The first frame in the project is ${shownPath(at.path)}.`;
   }
@@ -673,7 +719,7 @@ function warningFinding(input: Input, w: RawWarning): Finding {
     kind: KindDefect,
     severity,
     confidence: ConfidenceConfirmed,
-    title: shorten(kind + ": " + oneLine(w.message, 140), 200),
+    title: `${shownKind}: ${redactedQuotedTitle(input.redactor, w.message, 200)}`,
     message,
     locations: [input.location("primary", at.path, at.line, at.col)],
     evidence: [
@@ -711,6 +757,22 @@ const resourceKinds = new Map<string, string>([
  * The names come from the project's process, so anything else is left out.
  */
 const safeResourceName = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+
+/** maxAliveFilesShown is how many test files the Finding names. */
+const maxAliveFilesShown = 10;
+
+/**
+ * aliveFilesText names the test files whose process was still running, as
+ * project paths. A path with unusual characters shows as a placeholder; the
+ * names come from the project, so no other text of them reaches the message.
+ */
+function aliveFilesText(files: readonly string[]): string {
+  const shown = files
+    .slice(0, maxAliveFilesShown)
+    .map((f) => shownPath(testFile(f)));
+  const more = files.length - shown.length;
+  return shown.join(", ") + (more > 0 ? ` and ${String(more)} more` : "");
+}
 
 /**
  * describeResources turns the list of open resources into counted names, in
@@ -774,8 +836,12 @@ export function suiteHealthFindings(
   if (hung) {
     rule = "process-did-not-exit";
     title = "process did not exit after tests finished";
-    message = `The test process was still running 30 seconds after the ${runner} reporter wrote its end event, so the tool stopped the container. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit.`;
-    if (!ev.resourcesKnown) {
+    message = `The test process was still running ${String(stopAfterSeconds(input, ev))} seconds after the ${runner} reporter wrote its end event, so ${stopBy(ev)}. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit.`;
+    if (ev.aliveFiles.length > 0) {
+      const quiet = String(input.limits.reporterQuietMs / 1000);
+      const grace = String(input.limits.exitGraceMs / 1000);
+      message = `The ${runner} reporter saw no event for ${quiet} seconds after the last test finished, while the process of a test file was still running, so it wrote its end event, and the tool stopped the container ${grace} seconds later. Every result was recorded, so the test counts are complete. A suite that keeps its process alive makes the project's own CI run hang unless it forces an exit. Still running: ${aliveFilesText(ev.aliveFiles)}.`;
+    } else if (!ev.resourcesKnown) {
       message += " This runner does not list the resources that were open.";
     } else if (counted === "") {
       message +=

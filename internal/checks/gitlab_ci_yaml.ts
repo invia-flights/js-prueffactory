@@ -45,6 +45,16 @@ class Ptr {
   }
 }
 
+/**
+ * ReferenceUse is one `!reference [job, key, ...]` tag of a file whose items
+ * are all scalars: the names it holds and where the tag is (the tag of an
+ * item of a list is at the item, the tag of a value at its key).
+ */
+export interface ReferenceUse {
+  path: string[];
+  pos: CIPos;
+}
+
 /** CIDoc is one CI file after reading. */
 export class CIDoc {
   /**
@@ -58,6 +68,19 @@ export class CIDoc {
    * the pointers of the nodes tagged !reference.
    */
   readonly root = new Ptr();
+  /**
+   * header is the spec header: the first document of a file whose only
+   * top-level key is `spec` and that has a second document. Then value is
+   * that second document, the pipeline configuration.
+   */
+  header: CIDoc | null = null;
+  /**
+   * ignoredDocuments counts the documents the Check does not read: the ones
+   * after the configuration.
+   */
+  ignoredDocuments = 0;
+  /** references are the !reference tags of the configuration, in reading order. */
+  references: ReferenceUse[] = [];
 
   // walk visits the nodes of a pointer string's tokens, root first, and
   // stops when one does not exist.
@@ -97,15 +120,28 @@ export class CIDoc {
 export class CIReadError extends Error {}
 
 /**
- * readCIDoc parses the first YAML document of a file. A file without a
- * document reads as null. The YAML tag !reference, as in
+ * readCIDoc parses every YAML document of a file. When the first document's
+ * only top-level key is `spec` and a second document exists, the first is the
+ * header and the second is the pipeline configuration, which is the value of
+ * the result. Otherwise the first document is the configuration. Every
+ * further document is counted in ignoredDocuments and not read. A file
+ * without a document reads as null. The YAML tag !reference, as in
  * `!reference [job, script]`, reads as the sequence of strings it holds, and
  * every other custom tag is ignored. It throws CIReadError.
  */
 export function readCIDoc(data: Uint8Array): CIDoc {
-  let node: yaml.Node | null;
+  // Only the documents that are read are decoded: the first, and the second
+  // when the first is a spec header. A later document is no business of the
+  // Check, so a syntax error in it is no error of the file; the documents
+  // after the last one read are counted by their markers.
+  let first: yaml.Node | null;
+  let second: yaml.Node | null = null;
   try {
-    node = new yaml.Decoder(data).decode();
+    const dec = new yaml.Decoder(data);
+    first = dec.decode();
+    if (first !== null && isSpecHeader(first)) {
+      second = dec.decode();
+    }
   } catch (err) {
     if (err instanceof yaml.YAMLError) {
       throw new CIReadError(err.message.replace(/^yaml: /, ""));
@@ -113,25 +149,95 @@ export function readCIDoc(data: Uint8Array): CIDoc {
     throw new CIReadError(`the YAML parser failed: ${errorMessage(err)}`);
   }
   const doc = new CIDoc();
-  if (node === null) {
+  if (first === null) {
     return doc;
   }
-  let root = node;
-  if (
-    root.kind === yaml.DocumentNode &&
-    root.content.length === 1 &&
-    root.content[0]
-  ) {
-    root = root.content[0];
+  // One converter for the file, so that the limit of nodes holds per file.
+  const c = new Converter();
+  let config = first;
+  if (second !== null) {
+    doc.header = new CIDoc();
+    doc.header.value = c.convert(contentOf(first), doc.header.root);
+    // A tag in the header is no part of the pipeline.
+    c.references.length = 0;
+    config = second;
   }
-  const c = new Converter(doc);
-  doc.value = c.convert(root, doc.root);
+  // The content starts after the marker of its document and after a %YAML
+  // directive, so no marker at or before its line is a later document.
+  doc.ignoredDocuments = countDocumentStarts(
+    data,
+    Math.max(config.line, contentOf(config).line),
+  );
+  doc.value = c.convert(contentOf(config), doc.root);
+  doc.references = c.references;
   if (c.tooBig) {
     throw new CIReadError(
       `the file expands to more than ${String(maxCINodes)} YAML nodes through aliases`,
     );
   }
   return doc;
+}
+
+/**
+ * countDocumentStarts counts the document markers (`---` at the start of a
+ * line, followed by a space, a tab or the end of the line) on the lines after
+ * `line`, which is where the last document that was read starts. It reads the
+ * bytes once and decodes nothing, so a file of any number of documents costs
+ * its size. A document that follows a `...` marker without a `---` of its own
+ * is not counted.
+ */
+function countDocumentStarts(data: Uint8Array, line: number): number {
+  const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  let count = 0;
+  let at = 0;
+  for (let n = 1; at < b.length; n++) {
+    if (
+      n > line &&
+      b[at] === 0x2d &&
+      b[at + 1] === 0x2d &&
+      b[at + 2] === 0x2d
+    ) {
+      const next = b[at + 3];
+      if (
+        next === undefined ||
+        next === 0x20 ||
+        next === 0x09 ||
+        next === 0x0a ||
+        next === 0x0d
+      ) {
+        count++;
+      }
+    }
+    const nl = b.indexOf(0x0a, at);
+    if (nl < 0) {
+      break;
+    }
+    at = nl + 1;
+  }
+  return count;
+}
+
+// contentOf is the root of a document: the node below its document node.
+function contentOf(node: yaml.Node): yaml.Node {
+  const [only] = node.content;
+  return node.kind === yaml.DocumentNode &&
+    node.content.length === 1 &&
+    only !== undefined
+    ? only
+    : node;
+}
+
+// isSpecHeader says whether a document is a mapping whose only key is `spec`.
+function isSpecHeader(node: yaml.Node): boolean {
+  const root = contentOf(node);
+  const key = root.content[0];
+  return (
+    root.kind === yaml.MappingNode &&
+    root.content.length === 2 &&
+    key?.kind === yaml.ScalarNode &&
+    key.tag !== "!!merge" &&
+    key.value === "spec"
+  );
 }
 
 /** jsonPointerToken escapes one token of a JSON pointer. */
@@ -148,13 +254,9 @@ export function pointerOf(tokens: readonly string[]): string {
 }
 
 class Converter {
-  readonly doc: CIDoc;
   nodes = 0;
   tooBig = false;
-
-  constructor(doc: CIDoc) {
-    this.doc = doc;
-  }
+  references: ReferenceUse[] = [];
 
   // count charges one node against the limit and says whether to go on.
   // Every expansion of an alias or a merge key must be charged, so that
@@ -220,6 +322,12 @@ class Converter {
               out[i] = item.value;
             }
           });
+          if (n.content.every((item) => item.kind === yaml.ScalarNode)) {
+            this.references.push({
+              path: n.content.map((item) => item.value),
+              pos: ptr.pos ?? noPos,
+            });
+          }
         }
         return out;
       }

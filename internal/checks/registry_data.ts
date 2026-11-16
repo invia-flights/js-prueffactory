@@ -3,6 +3,7 @@
 // fetched and read is in registry_fetch.ts and registry_answers.ts.
 import { compareBytes, utf8Length } from "../gocompat/strings.ts";
 import { parseText } from "../gocompat/neturl.ts";
+import { downloadedEntries } from "../lockfile/classify.ts";
 import { Entry, type Lock } from "../lockfile/lockfile.ts";
 import type { Manifest } from "../lockfile/manifest.ts";
 import { compareVersions, packageName } from "./security_dependencies_osv.ts";
@@ -24,18 +25,27 @@ export interface LockedVersion {
   direct: boolean;
   /** scope is "prod" when any entry of the version is not development-only, otherwise "dev". */
   scope: string;
-}
-
-function sortedKeys(lock: Lock): string[] {
-  return [...lock.packages.keys()].sort(compareBytes);
+  /**
+   * integrity is the integrity hash the lockfile records for the version,
+   * "" when the entry has none. The registry's answer is about this
+   * package only when it lists the version with the same hash.
+   */
+  integrity: string;
+  /**
+   * resolvedHost is the host (with its port) of the entry's `resolved`
+   * address in lower case, "" when the entry has none or the address has no
+   * host.
+   */
+  resolvedHost: string;
 }
 
 /**
  * lockedVersions lists the registry packages of a lockfile, one row per
- * name and version, in name and version order. Links, workspace folders and
- * entries that do not come from an http(s) registry (git and file sources)
- * are left out: the registry knows nothing about them, and they are no
- * unknowns.
+ * name and version, in name and version order. Links, local packages (the
+ * project's own folders, see downloadedEntries) and entries that do not come
+ * from an http(s) registry (git and file sources) are left out: the registry
+ * knows nothing about them, a public package of the same name tells nothing
+ * about them, and they are no unknowns.
  *
  * A version is direct when the manifest names it: the root entry of the
  * lockfile and the manifest, when there is one, are both read. An alias
@@ -48,15 +58,8 @@ export function lockedVersions(
   const direct = directFolders(lock, manifest);
   const rows = new Map<string, LockedVersion>();
   const order: LockedVersion[] = [];
-  for (const key of sortedKeys(lock)) {
-    const e = lock.packages.get(key);
-    if (
-      e === undefined ||
-      key === "" ||
-      e.link ||
-      e.version === "" ||
-      !fromRegistry(e)
-    ) {
+  for (const { key, entry: e } of downloadedEntries(lock)) {
+    if (e.version === "" || !fromRegistry(e)) {
       continue;
     }
     const name = packageName(key, e);
@@ -66,7 +69,15 @@ export function lockedVersions(
     const id = name + "\0" + e.version;
     let row = rows.get(id);
     if (row === undefined) {
-      row = { name, version: e.version, key, direct: false, scope: "dev" };
+      row = {
+        name,
+        version: e.version,
+        key,
+        direct: false,
+        scope: "dev",
+        integrity: e.integrity,
+        resolvedHost: resolvedHostOf(e),
+      };
       rows.set(id, row);
       order.push(row);
     }
@@ -153,7 +164,7 @@ export function validHost(s: string): boolean {
  * rejectedVersions lists, sorted, the registry entries of a lockfile whose
  * name or version is not valid (see validPackageName). lockedVersions leaves
  * them out; the registry-data step counts them as unknown, so they are never
- * read as fine.
+ * read as fine. A local package is no registry entry and is not listed.
  */
 export function rejectedVersions(lock: Lock): string[] {
   return rejected(lock, null);
@@ -173,8 +184,8 @@ export function rejectedDirectVersions(
 
 function rejected(lock: Lock, direct: Set<string> | null): string[] {
   const seen = new Set<string>();
-  for (const [key, e] of lock.packages) {
-    if (key === "" || e.link || e.version === "" || !fromRegistry(e)) {
+  for (const { key, entry: e } of downloadedEntries(lock)) {
+    if (e.version === "" || !fromRegistry(e)) {
       continue;
     }
     if (direct !== null) {
@@ -207,6 +218,21 @@ export function fromRegistry(e: Entry): boolean {
     return scheme === "http" || scheme === "https";
   } catch {
     return false;
+  }
+}
+
+/**
+ * resolvedHostOf is the host of an entry's `resolved` address, in lower case
+ * and with its port, or "" when there is none.
+ */
+function resolvedHostOf(e: Entry): string {
+  if (e.resolved === "") {
+    return "";
+  }
+  try {
+    return parseText(e.resolved).host.toLowerCase();
+  } catch {
+    return "";
   }
 }
 
@@ -244,6 +270,21 @@ export interface RegistryRequestPackage {
   name: string;
   versions: string[];
   direct: boolean;
+  /**
+   * locked is what the lockfile says about each of the versions: an answer
+   * of the registry counts for a version only when it lists the version
+   * with this integrity hash (see js/registry-data.js).
+   */
+  locked: LockedIdentity[];
+}
+
+/** LockedIdentity is how the script tells whether a registry lists the package a lockfile locks. */
+export interface LockedIdentity {
+  version: string;
+  /** integrity is the lockfile's hash, "" when the entry has none. */
+  integrity: string;
+  /** resolved_host is the host of the entry's `resolved` address, "" when it has none. */
+  resolved_host: string;
 }
 
 /** registryRequestPackages groups the locked versions by package name, in name order. */
@@ -253,12 +294,23 @@ export function registryRequestPackages(
   const out: RegistryRequestPackage[] = [];
   for (const v of versions) {
     const last = out[out.length - 1];
+    const identity: LockedIdentity = {
+      version: v.version,
+      integrity: v.integrity,
+      resolved_host: v.resolvedHost,
+    };
     if (last?.name === v.name) {
       last.versions.push(v.version);
+      last.locked.push(identity);
       last.direct = last.direct || v.direct;
       continue;
     }
-    out.push({ name: v.name, versions: [v.version], direct: v.direct });
+    out.push({
+      name: v.name,
+      versions: [v.version],
+      direct: v.direct,
+      locked: [identity],
+    });
   }
   return out;
 }

@@ -1,0 +1,7 @@
+{
+  "name": "syntax-file-kinds-esm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/ok.js"
+}

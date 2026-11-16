@@ -183,10 +183,13 @@ test("helm lint output becomes Findings; errors are not Gates", (t) => {
   }
   assert.match(errors[0]?.evidence[0]?.text ?? "", /second line/);
   assert.equal(errors[0]?.evidence[0]?.trust, TrustUntrusted);
+  // The message is one line (spec 21, ticket 15); the continuation line is in
+  // the Evidence as Helm printed it.
   assert.equal(
     errors[0].message,
-    'helm reports error helm.lint: template: web/templates/svc.yaml:4:11: executing "web/templates/svc.yaml" at <.Values.service.port>: nil pointer evaluating interface {}.port\nsecond line of the same message',
+    'helm reports error helm.lint: template: web/templates/svc.yaml:4:11: executing "web/templates/svc.yaml" at <.Values.service.port>: nil pointer evaluating interface {}.port second line of the same message',
   );
+  assert.match(errors[0].evidence[0].text, /port\nsecond line/u);
   assert.equal(
     w.message,
     'helm reports warning helm.lint: object name does not conform to Kubernetes naming requirements: "web_app"',
@@ -242,6 +245,21 @@ test("a chart that fails to render is an error without a Gate", (t) => {
   assert.equal(prod.locations[0]?.path, "web/values-prod.yaml");
   assert.match(prod.message, /values-prod\.yaml/);
   assert.notDeepEqual(def.fingerprint, prod.fingerprint);
+});
+
+test("the message of a chart that fails to render is on one line, however many lines helm printed", (t) => {
+  const input = repoInput(t, { "web/Chart.yaml": v2Chart });
+  const f = helmRenderFailure(
+    input,
+    "web",
+    "",
+    "Error: template: web/templates/x.yaml:1:3: executing nil pointer\n\nUse --debug flag to render out invalid YAML\n",
+  );
+  assert.doesNotMatch(f.message, /[\r\n]/);
+  assert.match(
+    f.message,
+    /executing nil pointer Use --debug flag to render out invalid YAML$/,
+  );
 });
 
 test("Helm containers get only absolute paths so nothing reads as an option", () => {

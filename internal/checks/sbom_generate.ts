@@ -3,6 +3,7 @@ import { join } from "../gocompat/path.ts";
 import { compareBytes, toLower } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
+import { downloadedEntries } from "../lockfile/classify.ts";
 import type { Lock } from "../lockfile/lockfile.ts";
 import { quote } from "../resultset/quote.ts";
 import {
@@ -15,8 +16,9 @@ import {
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
-import { packageFolder } from "./eslint_run.ts";
+import { nodeUnsupported } from "./unsupported.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Result } from "./input.ts";
 import { npmEnv } from "./install_support.ts";
@@ -24,14 +26,18 @@ import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import {
   metric,
   registryDataApplicability,
+  registryDataUnsupported,
   registryDataImages,
   registryDataPrerequisites,
   unknownList,
 } from "./registry_fetch.ts";
 import { dependencyLockfile } from "./security_dependencies.ts";
 import { packageName } from "./security_dependencies_osv.ts";
-import { oneLine } from "./test_report.ts";
-import { UnreadableOutput, unreadableResult } from "./tool_output.ts";
+import {
+  UnreadableOutput,
+  unreadableResult,
+  tooLargeResult,
+} from "./tool_output.ts";
 
 export const sbomGenerateID = "sbom.generate";
 
@@ -76,6 +82,8 @@ export const sbomGenerate: Check = {
     return registryDataApplicability(sbomGenerateID, c);
   },
 
+  unsupported: registryDataUnsupported,
+
   /** prerequisites asks for the install only when the package has no lockfile. */
   prerequisites(c) {
     return registryDataPrerequisites(c);
@@ -93,7 +101,7 @@ export const sbomGenerate: Check = {
     if (pkg === null) {
       throw new Error("sbom.generate needs a package Context");
     }
-    const u = pkg.nodeChoice.unsupported;
+    const u = nodeUnsupported(input.project, input.context);
     if (u !== null) {
       res.status = StatusUnsupported;
       res.reasonCode = u.code;
@@ -119,7 +127,8 @@ export const sbomGenerate: Check = {
     let manifest: Uint8Array = Buffer.from("{}");
     try {
       manifest = readCapped(
-        join(packageFolder(input), "package.json"),
+        input.snapshotDir,
+        join(input.context.package?.path ?? ".", "package.json"),
         maxProjectFileBytes,
       );
     } catch {
@@ -150,11 +159,22 @@ export const sbomGenerate: Check = {
     if (c.exitCode !== 0 || c.oomKilled) {
       res.status = StatusToolError;
       res.reasonCode = "npm_sbom_failed";
-      res.reason = `\`npm sbom\` exited with ${String(c.exitCode)}: ${quote(oneLine(tail(goString(c.stderr), 400), 400))}`;
+      res.reason = `\`npm sbom\` exited with ${String(c.exitCode)}: ${quote(redactedOneLine(input.redactor, redactedTail(input.redactor, goString(c.stderr), 400), 400))}`;
       if (c.oomKilled) {
         res.reason = "`npm sbom` ran out of memory: " + res.reason;
       }
       return res;
+    }
+    const tooLarge = tooLargeResult(
+      res,
+      sbomGenerateID,
+      input.context.id,
+      "npm sbom",
+      "sbom",
+      c,
+    );
+    if (tooLarge !== undefined) {
+      return tooLarge;
     }
     // A document that is not the CycloneDX JSON npm documents says nothing
     // about the lockfile: a tool problem, with the raw output kept.
@@ -190,7 +210,7 @@ export const sbomGenerate: Check = {
         content: c.stdout,
       }),
     ];
-    res.limitations = sbomLimitations(src.lock, src.path);
+    res.limitations = sbomLimitations(input.redactor, src.lock, src.path);
     return res;
   },
 };
@@ -225,7 +245,7 @@ export function sbomComponents(doc: Uint8Array): number {
     bom = json.unmarshal(doc, bomSchema) as typeof bom;
   } catch {
     throw new UnreadableOutput(
-      `\`npm sbom\` wrote no JSON document: ${quote(oneLine(tail(goString(doc), 200), 200))}`,
+      "`npm sbom` wrote no JSON document",
       "it is not the JSON document that npm sbom documents",
     );
   }
@@ -248,10 +268,7 @@ export function sbomComponents(doc: Uint8Array): number {
 export function incompleteLockEntries(lock: Lock): [number, string[]] {
   const seen = new Set<string>();
   let count = 0;
-  for (const [key, e] of lock.packages) {
-    if (key === "" || e.link || !key.includes("node_modules/")) {
-      continue;
-    }
+  for (const { key, entry: e } of downloadedEntries(lock)) {
     if (e.resolved !== "" && e.integrity !== "") {
       continue;
     }
@@ -271,6 +288,7 @@ export function incompleteLockEntries(lock: Lock): [number, string[]] {
  * 20.
  */
 export function sbomLimitations(
+  redactor: Redactor,
   lock: Lock,
   lockfilePath: string,
 ): Limitation[] {
@@ -278,7 +296,7 @@ export function sbomLimitations(
   if (count === 0) {
     return [];
   }
-  const [, list] = unknownList(names);
+  const [, list] = unknownList(redactor, names);
   const subject =
     count === 1
       ? "1 lockfile entry has"

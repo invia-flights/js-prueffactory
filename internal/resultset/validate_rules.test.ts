@@ -137,9 +137,6 @@ const mutations: Record<string, (s: Set) => void> = {
   "finding in a different context than its execution": (s) => {
     at(s.findings, 0).context_id = "C-0001";
   },
-  "finding of a different Check than its execution": (s) => {
-    at(s.findings, 0).check_id = "tests.existing";
-  },
   "scope completeness does not match the executions": (s) => {
     s.summary.scope_completeness.completed = 0;
   },
@@ -148,6 +145,10 @@ const mutations: Record<string, (s: Set) => void> = {
   },
   "run completed although a selected Check did not complete": (s) => {
     at(s.checks, 0).status = StatusBudgetExhausted;
+    // The Go build never read the reason; the engine always writes one (spec
+    // 22, ticket 03), so the mutation carries what reasonFor writes.
+    at(s.checks, 0).reason_code = "budget_exhausted";
+    at(s.checks, 0).reason = "the Budget ran out";
     at(s.checks, 0).outcome = OutcomeUnknown;
   },
   "finding ID is not in sequence": (s) => {
@@ -162,10 +163,6 @@ const mutations: Record<string, (s: Set) => void> = {
   },
   "context ID of the wrong form": (s) => {
     at(s.contexts, 2).id = "C-12\u00E9";
-  },
-  "deselected by --fast although the Run was not fast": (s) => {
-    at(s.checks, 0).selected = false;
-    at(s.checks, 0).reason_code = ReasonDeselectedByFast;
   },
   "Check both selected and deselected": (s) => {
     s.selection.deselected_checks.push(...s.selection.effective_checks);
@@ -193,9 +190,6 @@ const mutations: Record<string, (s: Set) => void> = {
   },
   "failed without a Gate": (s) => {
     at(s.checks, 0).outcome = OutcomeFailed;
-  },
-  "unselected execution with Findings": (s) => {
-    at(s.checks, 1).selected = false;
   },
   "metric and service in unknown contexts": (s) => {
     s.metrics.push(
@@ -249,5 +243,139 @@ describe("validate rejects every broken rule with the Go build's messages", () =
       cases.map((k) => k.slice("fullSet: ".length)).sort(),
       Object.keys(mutations).sort(),
     );
+  });
+});
+
+// Spec 20, finding M8: an execution that is not selected has the outcome
+// unknown, so the passed of the fixture is wrong once the execution is
+// deselected. The Go build's oracle entry for this mutation was dropped; the
+// messages are stated here.
+test("deselected by --fast although the Run was not fast", () => {
+  const s = fullSet();
+  s.selection.effective_checks = ["syntax.parse"];
+  at(s.checks, 0).selected = false;
+  at(s.checks, 0).reason_code = ReasonDeselectedByFast;
+  assert.deepEqual(normalizePointers(validate(s)), [
+    "execution E-0001 has outcome passed but was not selected",
+    'execution E-0001 is not selected but Check "syntax.parse" is in selection.effective_checks',
+    'execution E-0001 is not selected but Check "syntax.parse" is not in selection.deselected_checks',
+    "summary.scope_completeness {Required:2 Completed:2 Ratio:<pointer>} does not match the executions {Required:1 Completed:1 Ratio:<pointer>}",
+    "execution E-0001 is deselected by --fast but selected is false and selection.fast is false",
+  ]);
+});
+
+// Spec 22, ticket 03 (finding M5): an execution that is not selected has no
+// Finding and no Gate, and the Selection says the same as `selected`. The Go
+// build's oracle entry for this mutation ("unselected execution with
+// Findings") was dropped, because its answer lacks the rules of this ticket;
+// the messages are stated here.
+test("an execution that is not selected but lists Findings", () => {
+  const s = fullSet();
+  s.selection.effective_checks = ["syntax.parse"];
+  assert.deepEqual(validate(s), [], "fixture invalid before the mutation");
+  at(s.checks, 1).selected = false;
+  assert.deepEqual(normalizePointers(validate(s)), [
+    "finding F-0001 belongs to execution E-0002, which was not selected and may not report Findings",
+    "finding F-0002 belongs to execution E-0002, which was not selected and may not report Findings",
+    "finding F-0003 belongs to execution E-0002, which was not selected and may not report Findings",
+    "execution E-0002 is not selected but lists 3 Findings and has gate=2; an execution that is not applicable or not selected has no Findings",
+    'execution E-0002 is not selected but Check "syntax.parse" is in selection.effective_checks',
+    'execution E-0002 is not selected but Check "syntax.parse" is not in selection.deselected_checks',
+    "summary.scope_completeness {Required:2 Completed:2 Ratio:<pointer>} does not match the executions {Required:1 Completed:1 Ratio:<pointer>}",
+    "run.exit_code is 1 but the results map to 0",
+  ]);
+});
+
+// Spec 22, ticket 04 (finding M5): the Go build's oracle entry for this
+// mutation was dropped, because the Finding of another Check now also sorts
+// before the Finding that precedes it. The messages are stated here.
+test("finding of a different Check than its execution", () => {
+  const s = fullSet();
+  s.selection.effective_checks = ["syntax.parse"];
+  at(s.findings, 0).check_id = "tests.existing";
+  assert.deepEqual(validate(s), [
+    "finding F-0002 comes after F-0001 but sorts before it: Findings are in the order of Gate, severity, Check ID, path, line and rule",
+    "finding F-0001 is of Check tests.existing but its execution E-0002 is of syntax.parse",
+  ]);
+});
+
+// A case-insensitive file system writes two paths that differ only in case to
+// one file. No producer builds such paths; the rules guard the folder.
+describe("artifact paths are compared without regard to case", () => {
+  function twoPaths(first: string, second: string): Set {
+    const s = fullSet();
+    s.selection.effective_checks = ["syntax.parse"];
+    at(s.artifacts, 0).path = first;
+    at(s.artifacts, 1).path = second;
+    return s;
+  }
+
+  test("two paths that differ only in case fail, and the message names both", () => {
+    const s = twoPaths("artifacts/Log.txt", "artifacts/log.txt");
+    const a = at(s.artifacts, 0).id;
+    const b = at(s.artifacts, 1).id;
+    assert.deepEqual(validate(s), [
+      `artifacts ${a} and ${b} have paths that differ only in case: "artifacts/Log.txt" and "artifacts/log.txt"`,
+    ]);
+  });
+
+  test("paths that differ in more than case pass", () => {
+    assert.deepEqual(
+      validate(twoPaths("artifacts/Log.txt", "artifacts/log2.txt")),
+      [],
+    );
+  });
+
+  test("a path that differs from a report file only in case would overwrite it", () => {
+    const s = twoPaths("Report.JSON", "artifacts/log.txt");
+    assert.deepEqual(validate(s), [
+      `artifact ${at(s.artifacts, 0).id} would overwrite report.json`,
+    ]);
+  });
+});
+
+// Spec 22, finding M11: the schema's enum says which codes exist, but its
+// message lists the whole enum and does not name the offender. The rules name
+// the code that is not on the list of reason codes.
+describe("a reason code that is not on the list", () => {
+  test("an execution with an unknown code is named", () => {
+    const s = fullSet();
+    s.selection.effective_checks = ["syntax.parse"];
+    at(s.checks, 0).reason_code = "made_up_code" as never;
+    assert.ok(
+      validate(s).includes(
+        'execution E-0001 has the reason code "made_up_code", which is not on the list of reason codes',
+      ),
+      validate(s).join("\n"),
+    );
+  });
+
+  test("a Limitation with an unknown code is named", () => {
+    const s = fullSet();
+    s.selection.effective_checks = ["syntax.parse"];
+    s.limitations.push({
+      reason_code: "another_made_up_code" as never,
+      message: "m",
+      check_id: null,
+      path: null,
+    });
+    assert.ok(
+      validate(s).includes(
+        'limitations[0] has the reason code "another_made_up_code", which is not on the list of reason codes',
+      ),
+      validate(s).join("\n"),
+    );
+  });
+
+  test("every code on the list is accepted", () => {
+    const s = fullSet();
+    s.selection.effective_checks = ["syntax.parse"];
+    s.limitations.push({
+      reason_code: "findings_cut",
+      message: "m",
+      check_id: null,
+      path: null,
+    });
+    assert.deepEqual(validate(s), []);
   });
 });

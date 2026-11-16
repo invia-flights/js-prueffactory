@@ -1,8 +1,11 @@
 // The parsed arguments of test, benchmark and list-checks, read with Go's flag
-// rules (gocompat/flag.ts): flags before and after the single path, "--",
-// one or two dashes, "--flag value" and "--flag=value".
+// rules (gocompat/flag.ts): flags before and after the single path, one or two
+// dashes, "--flag value" and "--flag=value". Departures from Go: a "--" makes
+// every argument after it positional, errors name flags with two dashes, and
+// --format, --output-dir and --budget may be given once.
 
 import type { Selection } from "../checks/selection.ts";
+import { appendAll } from "../gocompat/append.ts";
 import { ErrHelp, FlagSet } from "../gocompat/flag.ts";
 import { quote } from "../gocompat/fmt.ts";
 import type { BudgetValue } from "./budget.ts";
@@ -48,13 +51,30 @@ export interface Options {
   fast: boolean;
 }
 
+// onceOnly are the flags that take one value; --only and --exclude may repeat.
+const onceOnly = ["format", "output-dir", "budget"];
+
+/**
+ * flagNames are the flags of test, benchmark and list-checks, without their
+ * dashes. The README's flag table has one name here for each of its rows, and
+ * its contract test fails when the two disagree.
+ */
+export const flagNames = [
+  "format",
+  "output-dir",
+  "only",
+  "exclude",
+  "budget",
+  "fast",
+] as const;
+
 /**
  * parse reads the arguments after the command name. Flags may come before or
  * after the single positional argument, the project path. It throws ErrHelp
  * for -h or -help, else a usage error.
  */
 export function parse(command: string, args: readonly string[]): Options {
-  const fs = new FlagSet();
+  const fs = new FlagSet({ prefix: "--" });
   const format = fs.string("format", "json,markdown");
   const outputDir = fs.string("output-dir", "");
   const only: string[] = [];
@@ -69,7 +89,7 @@ export function parse(command: string, args: readonly string[]): Options {
   const fast = fs.bool("fast", false);
 
   // Go's flag package stops at the first positional; the rest is parsed
-  // again, so flags after the path (even after "--") are flags.
+  // again, so flags may follow the path. A "--" ends the flags for good.
   const positional: string[] = [];
   let rest = [...args];
   for (;;) {
@@ -81,6 +101,10 @@ export function parse(command: string, args: readonly string[]): Options {
       }
       throw usageError(errorMessage(err));
     }
+    if (fs.terminated()) {
+      appendAll(positional, fs.args());
+      break;
+    }
     const [first, ...after] = fs.args();
     if (first === undefined) {
       break;
@@ -88,14 +112,23 @@ export function parse(command: string, args: readonly string[]): Options {
     positional.push(first);
     rest = after;
   }
-  const set = new Set(
-    ["format", "output-dir", "only", "exclude", "budget", "fast"].filter((n) =>
-      fs.isSet(n),
-    ),
-  );
+  for (const name of onceOnly) {
+    if (fs.given(name) > 1) {
+      throw usageError(`--${name} was given more than once`);
+    }
+  }
+  if (fs.isSet("output-dir") && outputDir.value === "") {
+    throw usageError(
+      "--output-dir is empty; name a folder, or leave the flag out for the default folder",
+    );
+  }
+  const set = new Set<string>(flagNames.filter((n) => fs.isSet(n)));
   const [path] = positional;
   if (path === undefined) {
     throw usageError(`missing project path: js-prueffactory ${command} <path>`);
+  }
+  if (path === "") {
+    throw usageError("the project path is empty");
   }
   if (positional.length > 1) {
     throw usageError(

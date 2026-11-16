@@ -3,10 +3,12 @@
 // marked: tests that need it will fail for reasons outside the project. The
 // check is a heuristic over env files and Test code, read as text.
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { project } from "./discovery.testutil.ts";
-import type { Project, ServiceRef } from "./discovery.ts";
+import { project, tempDir, writeFiles } from "./discovery.testutil.ts";
+import { discover, type Project, type ServiceRef } from "./discovery.ts";
 
 const composeWithMinio = `services:
   redis:
@@ -91,7 +93,7 @@ test("env files at any depth belong to their nearest package", () => {
   const p = project({
     "package.json": "{}",
     "docker-compose.yml": composeWithMinio,
-    "packages/api/package.json": "{}",
+    "packages/api/package.json": '{"name":"packages/api"}',
     "packages/api/.env.test": "S3=http://minio:9000\n",
   });
   assert.deepEqual(refsOf(p), []);
@@ -123,4 +125,73 @@ test("credentials in front of the host do not hide it", () => {
       "C=http://key:se@minio-seed:9000\nD=http://key:se@my.minio.example/\n",
   });
   assert.deepEqual(refsOf(p), [{ service: "minio", file: ".env", line: 1 }]);
+});
+
+// Evidence that a package uses a Service as a host (spec honest-test-results,
+// ticket 15, findings T6 and G2): a value that only equals the name under
+// another variable is none.
+
+test("a value that only equals the name under a variable that is no host variable is no reference", () => {
+  const p = project({
+    "package.json": "{}",
+    "docker-compose.yml": composeWithMinio,
+    ".env": "POSTGRES_USER=app\nNODE_ENV=minio\n",
+    "sub.env": 'export X="app" # app\nA=minio\n',
+  });
+  assert.deepEqual(refsOf(p), []);
+});
+
+test("an env value of a host variable that equals the name, with or without a port, is a reference", () => {
+  const p = project({
+    "package.json": "{}",
+    "docker-compose.yml": composeWithMinio,
+    ".env": "S3_ENDPOINT=minio:9000\nAPI_ADDR=app\n",
+  });
+  assert.deepEqual(refsOf(p), [
+    { service: "minio", file: ".env", line: 1 },
+    { service: "app", file: ".env", line: 2 },
+  ]);
+});
+
+test("name:<port> under any variable is a reference, a port that is no number is none", () => {
+  const p = project({
+    "package.json": "{}",
+    "docker-compose.yml": composeWithMinio,
+    ".env": "A=minio:abc\nB=minio:\nC=app:3000 # api\n",
+  });
+  assert.deepEqual(refsOf(p), [{ service: "app", file: ".env", line: 3 }]);
+});
+
+// The inline project the Go oracle recorded as "service references". The Go
+// build read an env value that equals a name as a reference (A=minio in .env,
+// export X="app" in sub/config/dev.env); the tool does not, so the oracle
+// entry is gone and the answer is stated here (spec 17, G2).
+test("references of the project the Go oracle recorded: only host evidence counts", () => {
+  const root = tempDir();
+  writeFiles(root, {
+    "package.json": "{}",
+    "docker-compose.yml":
+      'services:\n  minio:\n    image: quay.io/minio/minio\n  app:\n    build: .\n  redis:\n    image: redis:7\n  "bad name":\n    image: x/y\n  s3.local:\n    image: ghcr.io/x/s3\n',
+    ".env": "A=minio\nB=http://s3.local:9000\n",
+    "test/a.test.js":
+      "fetch('https://app/x')\nconst r = 'redis://redis:6379'\n",
+    "sub/package.json": '{"name":"sub"}',
+    "sub/config/dev.env": 'export X="app" # app\n',
+    "sub/test/x.spec.js": 'url: "http://minio"\r\n',
+    "sub/node_modules/x.js": "http://minio:1",
+  });
+  writeFileSync(
+    join(root, "test/bad.test.js"),
+    Buffer.from([0xff, 0x20, ...Buffer.from("http://minio:1\n")]),
+  );
+  const p = discover(root);
+  const refs = (path: string) =>
+    p.packages.find((x) => x.path === path)?.serviceRefs;
+  assert.deepEqual(refs("."), [
+    { service: "s3.local", file: ".env", line: 2 },
+    { service: "app", file: "test/a.test.js", line: 1 },
+  ]);
+  assert.deepEqual(refs("sub"), [
+    { service: "minio", file: "sub/test/x.spec.js", line: 1 },
+  ]);
 });

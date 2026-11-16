@@ -1,5 +1,5 @@
-// A generator script is a script with a generator-like name whose command
-// is a plain `node <file>` call. The scripts of the package.json are the
+// A generator script is a script that fits the written definition (README,
+// "Generator scripts"): its name, its arguments and its command. The scripts of the package.json are the
 // only input; nothing is run.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -11,12 +11,12 @@ const scripts = (o: Record<string, string>) => new Map(Object.entries(o));
 test("generator scripts are found by name and by a plain node command", () => {
   const got = generatorScripts(
     scripts({
-      swagger2schema: "node scripts/swagger2schema.js",
+      "swagger:build": "node scripts/swagger2schema.js",
       "gen:schema": "node ./tools/gen.mjs --out schemas --pretty",
       generate: "NODE_ENV=production API_URL='http://localhost:1' node gen.cjs",
       "generate-docs": "node docs/gen.js",
       codegen: "node codegen.js",
-      "openapi:types": "node tools/types.js",
+      "update-openapi": "node tools/types.js",
       "Build:Schema": "node tools/case.js",
     }),
   );
@@ -33,8 +33,8 @@ test("generator scripts are found by name and by a plain node command", () => {
         { NODE_ENV: "production", API_URL: "http://localhost:1" },
       ],
       ["generate-docs", "docs/gen.js", [], {}],
-      ["openapi:types", "tools/types.js", [], {}],
-      ["swagger2schema", "scripts/swagger2schema.js", [], {}],
+      ["swagger:build", "scripts/swagger2schema.js", [], {}],
+      ["update-openapi", "tools/types.js", [], {}],
     ],
   );
 });
@@ -42,6 +42,7 @@ test("generator scripts are found by name and by a plain node command", () => {
 test("scripts without a generator name or with any other command are ignored", () => {
   const cases: [string, string][] = [
     ["lint", "node scripts/schema-lint.js"],
+    ["swagger", "node scripts/swagger-ui-server.js"],
     ["gen:schema", "node scripts/a.js && node scripts/b.js"],
     ["gen:a", "node scripts/a.js | tee out.txt"],
     ["gen:b", "node scripts/a.js > out.json"],
@@ -85,5 +86,71 @@ test("npm lifecycle names are never generator scripts", () => {
     generatorScripts(scripts(input)).map((g) => g.name),
     ["build:schema"],
     "only build:schema, which is not a lifecycle name",
+  );
+});
+
+test("a name is split into words at colon, dash, underscore and dot, and a word counts whole", () => {
+  const generators = [
+    "generate",
+    "GEN",
+    "codegen:x",
+    "gen_api",
+    "schema.export",
+    "export-swagger",
+    "openapi-dump",
+    "sync:openapi",
+    "swagger:update",
+    "x:schema:build:y",
+    "::gen::",
+  ];
+  const others = [
+    "genesis",
+    "generated",
+    "schemas",
+    "openapi",
+    "swagger-docs",
+    "export",
+    "build",
+    "update-all",
+    "",
+    ":::",
+    "schema:build:ui",
+    "openapi:serve:dump",
+    "gen:dev",
+    "codegen:test",
+    "write-openapi-and-publish",
+    "generate-lint",
+  ];
+  for (const name of generators) {
+    assert.deepEqual(
+      generatorScripts(scripts({ [name]: "node a.js" })).map((g) => g.name),
+      [name],
+      name,
+    );
+  }
+  for (const name of others) {
+    assert.deepEqual(
+      generatorScripts(scripts({ [name]: "node a.js" })),
+      [],
+      name,
+    );
+  }
+});
+
+test("a script with --publish, --force, --watch or --serve in its arguments is ignored", () => {
+  for (const arg of ["--publish", "--force", "--watch", "--serve"]) {
+    for (const spelled of [arg, arg + "=true"]) {
+      assert.deepEqual(
+        generatorScripts(scripts({ generate: `node a.js --out x ${spelled}` })),
+        [],
+        spelled,
+      );
+    }
+  }
+  assert.equal(
+    generatorScripts(scripts({ generate: "node a.js --forced --out=force" }))
+      .length,
+    1,
+    "other arguments stay accepted",
   );
 });

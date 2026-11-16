@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdirSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { newRedactor } from "../redact/redact.ts";
+
+import { readProjectFile } from "../checks/readcap.ts";
 import { apply as applyBenchmark } from "../benchmark/benchmark.ts";
 import {
   type ComposeService,
@@ -15,9 +20,6 @@ import {
 } from "../resultset/resultsettest/scored.testutil.ts";
 import {
   type Finding,
-  IsolationConfirmed,
-  IsolationNotIsolated,
-  IsolationNotProbed,
   ServiceInfrastructureError,
   ServiceNotStarted,
   ServiceStarted,
@@ -34,22 +36,23 @@ import {
   newArtifact,
   newEvidence,
   newFinding,
+  newLimitation,
   newLocation,
   newService,
   newTestCase,
 } from "../resultset/zero.ts";
-import { producer } from "./assemble.ts";
+import { assemble, producer } from "./assemble.ts";
 import {
   entry,
   executeOne,
   fakeCheck,
   planned,
   runState,
+  selection,
   tempDir,
   writeTree,
 } from "./engine.testutil.ts";
 import { execResult, newExec } from "./execution.ts";
-import { readIsolationProbe } from "./isolation.ts";
 import { registryDataDate } from "./registrydate.ts";
 import { reportServices } from "./services.ts";
 import { markFileClasses } from "./testcode.ts";
@@ -57,7 +60,7 @@ import { markFileClasses } from "./testcode.ts";
 // One execution as the engine runs it, and the parts of the Report that the
 // engine assembles (Go: artifact_links_test.go, testcases_test.go,
 // flaky_test.go (keeps status), testcode_test.go, services_test.go,
-// registry_date_test.go, isolation_test.go).
+// registry_date_test.go).
 
 test("Evidence keeps its link to an artifact the Check keyed", async (t) => {
   // Go: TestEvidenceKeepsItsLinkToAnArtifactTheCheckKeyed
@@ -85,7 +88,7 @@ test("Evidence keeps its link to an artifact the Check keyed", async (t) => {
             text: "other",
             artifact_id: "diff-nowhere",
           }),
-          newEvidence({ kind: "text", text: "plain" }),
+          newEvidence({ kind: "script", text: "plain" }),
         ],
       }),
     ],
@@ -188,7 +191,7 @@ async function executeAfterBudget(
   keeps: boolean,
   run: AbortSignal,
 ) {
-  const budget = withDeadline(run, Date.now() - 1000);
+  const budget = withDeadline(run, performance.now() - 1000);
   t.after(() => {
     budget.cancel();
   });
@@ -231,7 +234,7 @@ test("a Check that throws is a tool_error, not the end of the Run", async (t) =>
   const res = await executeOne(runState(t), p);
   assert.equal(res.exec.status, StatusToolError);
   assert.equal(res.exec.reason_code, "internal_error");
-  assert.equal(res.exec.reason, "the Check panicked: index out of range");
+  assert.equal(res.exec.reason, "the execution failed inside the tool: Error");
 });
 
 test("the tools and the npm version a Check reports go into its Context, once and in name order", async (t) => {
@@ -409,10 +412,16 @@ function compose(fields: Partial<ComposeService>): ComposeService {
     unresolved: [],
     versionDiffers: false,
     definedIn: "",
+    decidedBy: "",
+    alsoDefinedIn: [],
     build: false,
+    buildContext: null,
+    commandFile: "",
+    entrypointFile: "",
     command: null,
     entrypoint: null,
     dependsOn: [],
+    waitsForCompletion: [],
     ...fields,
   };
 }
@@ -442,7 +451,12 @@ test("Services of several suites are merged with the worst status", () => {
     compose({ name: "idle", family: "redis", declared: "redis:8" }),
   ];
   proj.composeProblems = [
-    { path: "broken.yml", reason: "it is not valid YAML" },
+    {
+      path: "broken.yml",
+      reason: "it is not valid YAML",
+      messages: [],
+      more: 0,
+    },
   ];
   const p = planned({ check: fakeCheck({ status: StatusCompleted }) });
   const e = execResult(p, newExec(p));
@@ -490,7 +504,7 @@ test("Services of several suites are merged with the worst status", () => {
     },
     e,
   ];
-  const [services, limits] = reportServices(results, proj);
+  const [services, limits] = reportServices(results, proj, newRedactor());
   const by = (name: string) => services.find((s) => s.compose_service === name);
   const redis = by("redis");
   assert.equal(redis?.status, ServiceInfrastructureError);
@@ -549,11 +563,12 @@ test("an Init service is listed as not started, with the Service it prepares and
       command: "npm run migrate",
       prepares: ["postgres"],
       criteria: ["build_section"],
+      evidence: ["script_name"],
       package: "",
     },
   ];
 
-  const [services] = reportServices([], proj);
+  const [services] = reportServices([], proj, newRedactor());
 
   const migrate = services.find((s) => s.compose_service === "migrate");
   assert.equal(migrate?.status, ServiceNotStarted);
@@ -590,28 +605,6 @@ test("the Run records the oldest registry fetch as its registry data date", asyn
   assert.equal(registryDataDate([await fetched(null)]), null);
 });
 
-// --- the isolation probe (Go: isolation_test.go) ---
-
-test("the isolation probe only confirms what it saw fail", () => {
-  // Go: TestTheIsolationProbeOnlyConfirmsWhatItSawFail
-  const cases: [number, string, string][] = [
-    [0, "BLOCKED\n", IsolationConfirmed],
-    [0, "CONNECTED\n", IsolationNotIsolated],
-    [0, "PROBE_BROKEN\n", IsolationNotProbed],
-    [0, "", IsolationNotProbed],
-    [127, "", IsolationNotProbed],
-    [1, "BLOCKED\n", IsolationNotProbed],
-    [0, "BLOCKED\nCONNECTED\n", IsolationNotProbed],
-  ];
-  for (const [exitCode, out, want] of cases) {
-    assert.equal(
-      readIsolationProbe({ exitCode, stdout: Buffer.from(out) }),
-      want,
-      out,
-    );
-  }
-});
-
 test("producer names the package version and no revision when run from the sources", () => {
   // Version is the Go constant at the freeze commit. Sources run directly
   // have no stamped commit, as a Go build without VCS information had none.
@@ -619,5 +612,94 @@ test("producer names the package version and no revision when run from the sourc
     name: "js-prueffactory",
     version: "0.1.0-dev",
     vcs_revision: null,
+    vcs_dirty: false,
   });
+});
+
+test("a read of the Snapshot that the guarded reader refused is a symlink_outside_root Limitation of the Report", async (t) => {
+  // Spec 21 (finding E1): the second line of defence says so when it works.
+  const r = runState(t);
+  const snap = r.snap;
+  const proj = r.proj;
+  assert.ok(snap && proj);
+  const outside = tempDir(t);
+  writeTree(outside, { "secret.txt": "sk_prod_outside\n" });
+  mkdirSync(join(snap.dir, "d1/d2"), { recursive: true });
+  symlinkSync(outside, join(snap.dir, "d1/d2/dir-link"));
+  assert.throws(() =>
+    readProjectFile({ snapshotDir: snap.dir }, "d1/d2/dir-link/secret.txt"),
+  );
+
+  const set = await assemble(
+    r,
+    new AbortController().signal,
+    snap,
+    proj,
+    selection({}),
+  );
+
+  assert.deepEqual(
+    set.limitations
+      .filter((l) => l.reason_code === "symlink_outside_root")
+      .map((l) => l.path),
+    ["d1/d2/dir-link/secret.txt"],
+  );
+});
+
+// Spec 20 (finding M2): all_findings_included says what its name says.
+async function assembleWithResults(
+  t: TestContext,
+  checks: { id: string; limitations: ReturnType<typeof newLimitation>[] }[],
+) {
+  const r = runState(t);
+  let n = 0;
+  for (const c of checks) {
+    n++;
+    const p = planned({
+      key: `x${String(n)}`,
+      entry: entry(c.id),
+      check: fakeCheck({
+        status: StatusCompleted,
+        limitations: c.limitations,
+      }),
+    });
+    r.results.push(await executeOne(r, p));
+  }
+  const snap = r.snap;
+  const proj = r.proj;
+  assert.ok(snap && proj);
+  return assemble(r, new AbortController().signal, snap, proj, selection({}));
+}
+
+test("a Check that cut its Findings makes all_findings_included false", async (t) => {
+  const set = await assembleWithResults(t, [
+    {
+      id: "lint.correctness",
+      limitations: [
+        newLimitation({
+          reason_code: "findings_cut",
+          check_id: "lint.correctness",
+          message: "The Report keeps the first 10 hits; 5 more are left out.",
+        }),
+      ],
+    },
+    { id: "syntax.parse", limitations: [] },
+  ]);
+  assert.equal(set.report_completeness.all_findings_included, false);
+});
+
+test("a set in which no Check cut its Findings keeps all_findings_included true", async (t) => {
+  const set = await assembleWithResults(t, [
+    {
+      id: "lint.correctness",
+      limitations: [
+        newLimitation({
+          reason_code: "files_not_checked",
+          check_id: "lint.correctness",
+          message: "Some files were not checked.",
+        }),
+      ],
+    },
+  ]);
+  assert.equal(set.report_completeness.all_findings_included, true);
 });

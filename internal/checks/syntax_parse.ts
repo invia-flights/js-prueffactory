@@ -4,12 +4,32 @@
 // notes, and Build output is skipped and listed.
 import { readFileSync } from "node:fs";
 
-import type { File, FileClass, Package } from "../discovery/discovery.ts";
-import { BuildOutput, TestData } from "../discovery/discovery.ts";
-import type { ContainerResult } from "../docker/driver.ts";
+import type {
+  Classifier,
+  File,
+  FileClass,
+  Package,
+  Project,
+} from "../discovery/discovery.ts";
+import {
+  BuildOutput,
+  classifierOf,
+  type Context,
+  TestData,
+} from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
+import {
+  ContainerInterrupted,
+  type ContainerResult,
+} from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
-import { compareBytes, sortStrings, toLower } from "../gocompat/strings.ts";
-import { type GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
+import {
+  compareBytes,
+  sortStrings,
+  toLower,
+  utf8Length,
+} from "../gocompat/strings.ts";
+import { ContainerCPUs } from "../toolset/toolset.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
@@ -17,6 +37,7 @@ import {
   type Finding,
   KindDefect,
   type Limitation,
+  MaxEvidenceBytes,
   NotApplicable,
   SeverityError,
   SeverityNote,
@@ -26,6 +47,9 @@ import {
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
+import { nodeUnsupported } from "./unsupported.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedAroundColumn } from "./cut_redacted.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { isJavaScript } from "./javascript_files.ts";
@@ -35,6 +59,7 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
 
 export const syntaxParseID = "syntax.parse";
@@ -42,6 +67,31 @@ export const syntaxParseID = "syntax.parse";
 const syntaxParseScript = readFileSync(
   new URL("js/syntax-parse.js", import.meta.url),
 );
+
+/**
+ * syntaxParseUnsupported is why the Check cannot parse a package: a Node
+ * version the tool does not run, or a build step the JavaScript needs before
+ * it can run (the source is not what runs). Both are known from Discovery.
+ */
+export function syntaxParseUnsupported(
+  p: Project,
+  c: Context,
+): Unsupported | null {
+  const u = nodeUnsupported(p, c);
+  if (u !== null) {
+    return u;
+  }
+  const reason = c.package?.buildStepReason ?? "";
+  if (reason !== "") {
+    return {
+      code: "build_step_required",
+      reason:
+        "the package needs a build step before its JavaScript can run: " +
+        reason,
+    };
+  }
+  return null;
+}
 
 export const syntaxParse: Check = {
   applicability(_p, c) {
@@ -58,12 +108,10 @@ export const syntaxParse: Check = {
         "the package has no JavaScript files outside Build output",
       ];
     }
-    const u = c.package.nodeChoice.unsupported;
-    if (u !== null) {
-      return [Applicable, "unsupported: " + u.reason];
-    }
     return [Applicable, ""];
   },
+
+  unsupported: syntaxParseUnsupported,
 
   images(c) {
     if (c.package === null || c.node === null || c.package.buildStepReason) {
@@ -96,94 +144,145 @@ export function parseTargets(pkg: Package): [checked: File[], skipped: File[]] {
 
 interface SyntaxFailure {
   path: string;
-  line: bigint;
-  column: bigint;
+  line: number;
+  column: number;
   rule: string;
   message: string;
   output: string;
 }
 
-interface SyntaxOutput {
-  node_version: string;
-  checked: bigint;
-  failures: GoSlice | null;
-  errors: GoSlice | null;
+/** SyntaxLines is what the lines of the helper's stdout say. */
+interface SyntaxLines {
+  /** nodeVersion is the version of the first line, or null when there is no first line. */
+  nodeVersion: string | null;
+  /** seen is the number of files that have a result line. */
+  seen: number;
+  failures: SyntaxFailure[];
+  errors: { path: string; message: string }[];
+  /** done is true when the last line of the helper was read. */
+  done: boolean;
+  /** cutLine is true when the output ends in a line without its newline. */
+  cutLine: boolean;
 }
 
-const str: Schema = { kind: "string" };
-const int: Schema = { kind: "int" };
-const failureType =
-  'struct { Path string "json:\\"path\\""; Line int "json:\\"line\\""; Column int "json:\\"column\\""; Rule string "json:\\"rule\\""; Message string "json:\\"message\\""; Output string "json:\\"output\\"" }';
-const errorType =
-  'struct { Path string "json:\\"path\\""; Message string "json:\\"message\\"" }';
+/**
+ * lineShape is a line of the helper's output, which js/syntax-parse.js
+ * documents. Which of the optional keys a line must have depends on its
+ * state, see readLines.
+ */
+const lineShape = shape.object(
+  {},
+  {
+    node_version: shape.string,
+    done: shape.boolean,
+    path: shape.string,
+    state: shape.oneOf("ok", "failed", "error"),
+    line: shape.number,
+    column: shape.number,
+    rule: shape.string,
+    message: shape.string,
+    output: shape.string,
+  },
+);
 
-/** syntaxOutputShape is the document js/syntax-parse.js documents. */
-const syntaxOutputShape = shape.object({
-  node_version: shape.string,
-  checked: shape.number,
-  failures: shape.array(
-    shape.object({
-      path: shape.string,
-      line: shape.number,
-      column: shape.number,
-      rule: shape.string,
-      message: shape.string,
-      output: shape.string,
-    }),
-  ),
-  errors: shape.array(
-    shape.object({ path: shape.string, message: shape.string }),
-  ),
-});
+const notTheDocument = "it is not the document the helper writes";
 
-const syntaxOutputSchema: Schema = {
-  kind: "struct",
-  type: "checks.syntaxOutput",
-  fields: [
-    { name: "node_version", schema: str },
-    { name: "checked", schema: int },
-    {
-      name: "failures",
-      schema: {
-        kind: "slice",
-        type: "[]" + failureType,
-        elem: {
-          kind: "struct",
-          type: failureType,
-          fields: [
-            { name: "path", schema: str },
-            { name: "line", schema: int },
-            { name: "column", schema: int },
-            { name: "rule", schema: str },
-            { name: "message", schema: str },
-            { name: "output", schema: str },
-          ],
-        },
-      },
-    },
-    {
-      name: "errors",
-      schema: {
-        kind: "slice",
-        type: "[]" + errorType,
-        elem: {
-          kind: "struct",
-          type: errorType,
-          fields: [
-            { name: "path", schema: str },
-            { name: "message", schema: str },
-          ],
-        },
-      },
-    },
-  ],
-};
+/**
+ * readLines reads the lines of the helper's stdout. A last line without its
+ * newline may be cut off by the end of the container's run and is not read;
+ * cutLine says that there was one. A line that is not the documented one
+ * throws UnreadableOutput.
+ */
+function readLines(stdout: Uint8Array): SyntaxLines {
+  const out: SyntaxLines = {
+    nodeVersion: null,
+    seen: 0,
+    failures: [],
+    errors: [],
+    done: false,
+    cutLine: false,
+  };
+  const buf = Buffer.from(stdout);
+  let start = 0;
+  while (start < buf.length) {
+    const nl = buf.indexOf(0x0a, start);
+    if (nl < 0) {
+      out.cutLine = true;
+      break;
+    }
+    const raw = buf.subarray(start, nl);
+    start = nl + 1;
+    requireShape("the syntax helper", raw, lineShape);
+    const doc = JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
+    if (out.done || (out.nodeVersion === null) !== "node_version" in doc) {
+      throw new UnreadableOutput(
+        "the syntax helper printed its lines in another order",
+        notTheDocument,
+      );
+    }
+    if (typeof doc.node_version === "string") {
+      out.nodeVersion = doc.node_version;
+    } else if (doc.done === true) {
+      out.done = true;
+    } else if (typeof doc.path === "string") {
+      out.seen++;
+      readFileLine(out, doc, doc.path);
+    } else {
+      throw new UnreadableOutput(
+        "a line of the syntax helper is no known line",
+        notTheDocument,
+      );
+    }
+  }
+  return out;
+}
+
+/** readFileLine reads the result line of one file into out. */
+function readFileLine(
+  out: SyntaxLines,
+  doc: Record<string, unknown>,
+  path: string,
+): void {
+  switch (doc.state) {
+    case "ok":
+      return;
+    case "error":
+      if (typeof doc.message === "string") {
+        out.errors.push({ path, message: doc.message });
+        return;
+      }
+      break;
+    case "failed":
+      if (
+        typeof doc.line === "number" &&
+        typeof doc.column === "number" &&
+        typeof doc.rule === "string" &&
+        typeof doc.message === "string" &&
+        typeof doc.output === "string"
+      ) {
+        out.failures.push({
+          path,
+          line: doc.line,
+          column: doc.column,
+          rule: doc.rule,
+          message: doc.message,
+          output: doc.output,
+        });
+        return;
+      }
+      break;
+  }
+  throw new UnreadableOutput(
+    "a result line of the syntax helper lacks what its state needs",
+    notTheDocument,
+  );
+}
 
 /** syntaxInput is the helper's input document, as Go's json.Marshal writes it. */
 function syntaxInput(root: string, prefix: string, files: string[]): Buffer {
   const q = (s: string) => quoteJSONString(s, true);
   return Buffer.from(
-    `{"root":${q(root)},"display_prefix":${q(prefix)},"files":[${files.map((f) => `{"path":${q(f)}}`).join(",")}]}`,
+    `{"root":${q(root)},"display_prefix":${q(prefix)},"cpus":${String(ContainerCPUs)},"files":[${files.map((f) => `{"path":${q(f)}}`).join(",")}]}`,
   );
 }
 
@@ -197,22 +296,14 @@ async function runSyntaxParse(
   }
   const res: Result = {
     status: StatusCompleted,
-    limitations: skippedBuildOutput(pkg),
+    limitations: skippedBuildOutput(pkg, input.project),
   };
 
-  const u = pkg.nodeChoice.unsupported;
+  const u = syntaxParseUnsupported(input.project, input.context);
   if (u !== null) {
     res.status = StatusUnsupported;
     res.reasonCode = u.code;
     res.reason = u.reason;
-    return res;
-  }
-  if (pkg.buildStepReason !== "") {
-    res.status = StatusUnsupported;
-    res.reasonCode = "build_step_required";
-    res.reason =
-      "the package needs a build step before its JavaScript can run: " +
-      pkg.buildStepReason;
     return res;
   }
 
@@ -241,6 +332,7 @@ async function runSyntaxParse(
     throw new Error("no Docker driver or Node image is configured");
   }
   let container: ContainerResult;
+  let interrupted = false;
   try {
     container = await docker.runContainer(signal, {
       name: "syntax-" + toLower(input.context.id),
@@ -261,21 +353,56 @@ async function runSyntaxParse(
       ],
     });
   } catch (err) {
-    return failedToRun(res, err);
+    // The time limit, the Budget or a cancellation ended the container: the
+    // lines it had written stay. Without its first line the helper did not
+    // get as far as checking a file.
+    if (!(err instanceof ContainerInterrupted)) {
+      return failedToRun(res, err);
+    }
+    if (Buffer.from(err.stdout).indexOf(0x0a) < 0) {
+      return failedToRun(res, err);
+    }
+    interrupted = true;
+    container = {
+      exitCode: -1,
+      oomKilled: false,
+      stdout: err.stdout,
+      stderr: err.stderr,
+      stoppedAfterGrace: false,
+    };
   }
   const exit = container.exitCode;
   res.tool = { name: "node --check", version: null, exit_code: exit };
 
-  if (exit !== 0) {
-    return helperFailed(res, "syntax", container, 400);
+  if (exit !== 0 && !interrupted) {
+    return helperFailed(res, "syntax", container, 400, input.redactor);
   }
-  // A helper that exits cleanly but prints something else than its document
+  const tooLarge = tooLargeResult(
+    res,
+    syntaxParseID,
+    input.context.id,
+    "node --check",
+    "syntax",
+    container,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
+  }
+  // A helper that exits cleanly but prints something else than its lines
   // says nothing about the files, and its failures are Gates: a tool
   // problem, with the raw output kept, never a failure of a file.
-  let out: SyntaxOutput;
+  let out: SyntaxLines;
   try {
-    requireShape("the syntax helper", container.stdout, syntaxOutputShape);
-    out = unmarshal(container.stdout, syntaxOutputSchema) as SyntaxOutput;
+    out = readLines(container.stdout);
+    if (
+      out.nodeVersion === null ||
+      (!interrupted && (!out.done || out.cutLine))
+    ) {
+      throw new UnreadableOutput(
+        "the syntax helper did not print all its lines",
+        notTheDocument,
+      );
+    }
   } catch (err) {
     return unreadableResult(
       res,
@@ -284,14 +411,12 @@ async function runSyntaxParse(
       "node --check",
       "syntax",
       container,
-      err instanceof UnreadableOutput
-        ? err.summary
-        : "it is not the document the helper writes",
+      err instanceof UnreadableOutput ? err.summary : notTheDocument,
     );
   }
-  res.tool.version = out.node_version;
+  res.tool.version = out.nodeVersion;
 
-  const failures = (out.failures?.items() ?? []) as SyntaxFailure[];
+  const failures = out.failures;
   failures.sort((a, b) => compareBytes(a.path, b.path));
   const findings: Finding[] = [];
   for (const f of failures) {
@@ -308,10 +433,14 @@ async function runSyntaxParse(
       in_test_data: inTestData,
       title: "JavaScript file does not parse",
       message: "node --check reports a syntax error in this file.",
-      locations: [
-        input.location("primary", f.path, Number(f.line), Number(f.column)),
+      locations: [input.location("primary", f.path, f.line, f.column)],
+      evidence: [
+        untrusted(
+          "tool_output",
+          evidenceText(input.redactor, f),
+          "node --check",
+        ),
       ],
-      evidence: [untrusted("tool_output", f.output, "node --check")],
       reproduction: input.reproduction(syntaxParseID),
       limitations: [],
     });
@@ -327,30 +456,67 @@ async function runSyntaxParse(
     res.findings = findings;
   }
 
-  const errors = (out.errors?.items() ?? []) as {
-    path: string;
-    message: string;
-  }[];
-  const first = errors[0];
+  const first = out.errors[0];
+  const notChecked = checked.length - out.seen;
+  if (interrupted && notChecked > 0) {
+    // The Check watched its own limits: what it read stands, whatever ended
+    // the container. The engine still turns a cancelled Run into cancelled.
+    const text = `${String(notChecked)} of ${String(checked.length)} files were not checked before the time limit`;
+    res.status = StatusPartial;
+    res.reasonCode = "files_not_checked";
+    res.reason = text;
+    res.keepsStatus = true;
+    (res.limitations ??= []).push({
+      reason_code: "files_not_checked",
+      message: text,
+      check_id: syntaxParseID,
+      path: input.manifestPath(),
+    });
+    if (first !== undefined) {
+      res.reason += `; ${couldNotRun(out, checked.length)}`;
+    }
+    return res;
+  }
   if (first !== undefined) {
     res.status = StatusPartial;
     res.reasonCode = "check_could_not_run_on_some_files";
-    res.reason = `node --check could not be run on ${String(errors.length)} of ${String(out.checked)} files, for example ${shownPath(first.path)}: ${first.message}`;
+    res.reason = couldNotRun(out, checked.length);
     return res;
   }
   res.status = StatusCompleted;
   return res;
 }
 
+/** couldNotRun says for how many files node --check did not run, with the first of them. */
+function couldNotRun(out: SyntaxLines, total: number): string {
+  const first = out.errors[0];
+  return `node --check could not be run on ${String(out.errors.length)} of ${String(total)} files, for example ${shownPath(first?.path ?? "")}: ${first?.message ?? ""}`;
+}
+
+/**
+ * evidenceText is the output of node --check for the Evidence. The helper
+ * keeps a line of the output to the neighbourhood of the error column; a
+ * longer text comes only from a helper that does not, and its long lines are
+ * cut around the column here, so that the snippet shows the error and not the
+ * start of a minified line.
+ */
+function evidenceText(redactor: Redactor, f: SyntaxFailure): string {
+  if (utf8Length(f.output) <= MaxEvidenceBytes) {
+    return f.output;
+  }
+  return redactedAroundColumn(redactor, f.output, f.column, 800);
+}
+
 /**
  * skippedBuildOutput lists the Build output the Check did not look at, one
  * Limitation per build folder or minified file.
  */
-function skippedBuildOutput(pkg: Package): Limitation[] {
+function skippedBuildOutput(pkg: Package, project: Project): Limitation[] {
   const [, skipped] = parseTargets(pkg);
+  const classifier = classifierOf(project);
   const counts = new Map<string, number>();
   for (const f of skipped) {
-    const r = buildOutputRoot(f.path);
+    const r = buildOutputRoot(f.path, classifier);
     counts.set(r, (counts.get(r) ?? 0) + 1);
   }
   return sortStrings([...counts.keys()]).map((r) => ({
@@ -363,17 +529,11 @@ function skippedBuildOutput(pkg: Package): Limitation[] {
 
 /**
  * buildOutputRoot returns the shortest path that makes a file Build output:
- * the build folder itself, or the file for a minified file.
+ * the build folder itself (dist, build or coverage directly in a package's
+ * folder, see the Classifier), or the file for a minified file.
  */
-export function buildOutputRoot(file: string): string {
-  const parts = file.split("/");
-  for (let i = 0; i < parts.length - 1; i++) {
-    switch (parts[i]) {
-      case "dist":
-      case "build":
-      case "coverage":
-        return parts.slice(0, i + 1).join("/");
-    }
-  }
-  return file;
+export function buildOutputRoot(file: string, classifier: Classifier): string {
+  const slash = file.lastIndexOf("/");
+  const root = classifier.buildFolderOf(slash < 0 ? "" : file.slice(0, slash));
+  return root === "" ? file : root;
 }

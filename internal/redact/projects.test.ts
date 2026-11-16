@@ -233,6 +233,7 @@ describe("placeholder-env-values", () => {
               file: testFile,
               full_title: title,
               native_command: command,
+              native_command_scope: "test",
             },
             verified_by: ["tests.existing"],
           },

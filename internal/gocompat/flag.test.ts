@@ -55,3 +55,47 @@ describe("flag.FlagSet.Parse", () => {
     });
   }
 });
+
+describe("flag.FlagSet departures from Go", () => {
+  test("a prefix replaces the single dash in the error texts", () => {
+    const messageOf = (args: string[]): string => {
+      const fs = new FlagSet({ prefix: "--" });
+      fs.string("format", "");
+      fs.bool("fast", false);
+      try {
+        fs.parse(args);
+      } catch (e) {
+        return e instanceof Error ? e.message : "";
+      }
+      return "";
+    };
+    assert.equal(
+      messageOf(["-bogus"]),
+      "flag provided but not defined: --bogus",
+    );
+    assert.equal(messageOf(["-format"]), "flag needs an argument: --format");
+    assert.equal(
+      messageOf(["-fast=x"]),
+      'invalid boolean value "x" for --fast: parse error',
+    );
+  });
+
+  test("given counts a flag over every call of parse", () => {
+    const fs = new FlagSet();
+    fs.string("format", "");
+    fs.parse(["-format", "a", "path"]);
+    fs.parse(["--format=b"]);
+    assert.equal(fs.given("format"), 2);
+    assert.equal(fs.given("other"), 0);
+  });
+
+  test("terminated tells a -- from the first non-flag", () => {
+    const fs = new FlagSet();
+    fs.bool("fast", false);
+    fs.parse(["--fast", "--", "--fast"]);
+    assert.equal(fs.terminated(), true);
+    assert.deepEqual(fs.args(), ["--fast"]);
+    fs.parse(["path", "--"]);
+    assert.equal(fs.terminated(), false);
+  });
+});

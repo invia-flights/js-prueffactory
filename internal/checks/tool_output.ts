@@ -12,10 +12,12 @@
 //
 //   const outputs = new ToolOutputs(checkID, input.context.id);
 //   ...
-//   // once per tool call; `parse` is the adapter's reader and throws for
-//   // output it cannot read. An unreadable call is recorded, not rethrown.
+//   // once per tool call; `parse` is the adapter's reader and throws
+//   // UnreadableOutput for output it cannot read. An unreadable call is
+//   // recorded, not rethrown. Any other error is a defect of the adapter and
+//   // is rethrown: the execution ends internal_error.
 //   const found = outputs.read("hadolint", "hadolint-1", c, () => hadolintFindings(input, c.stdout));
-//   if (found !== undefined) findings.push(...found);
+//   if (found !== undefined) appendAll(findings, found);
 //   ...
 //   res.status = StatusCompleted;
 //   outputs.apply(res); // tool_error, or partial when some call was read
@@ -28,12 +30,24 @@
 // files besides it; a tool whose raw output may hold what redaction removes
 // (gitleaks) is recorded with rejectWithheld and keeps none.
 //
+// Output that the Docker wrapper cut (a stream beyond maxCapture bytes, 32
+// MiB) is its own case: the reader would see a stream that stops in the
+// middle, or one that ends in a place that looks whole. `read` takes the
+// stream it parses and records a call whose stream was cut as too large
+// without calling the reader; an adapter that does not use `read` asks
+// tooLargeResult before it parses. The Check then ends tool_error with the
+// reason code tool_output_too_large and the reason "the tool printed more
+// than 32 MiB"; the start of the output is kept like unreadable output. Only
+// the stream the adapter parses counts: a cut stderr does not matter to a
+// reader of stdout.
+//
 // A reader that also wants to reject JSON with another shape than the
 // documented one calls requireShape after it decoded the output. The raw
 // stdout and stderr of an unreadable call become two artifacts of the
 // execution, each capped at maxRawOutputBytes. The cut is made by finalize
 // after redaction (Artifact.maxBytes), so a secret in the output is replaced
 // before anything is cut off.
+import { maxCapture } from "../docker/common.ts";
 import { quote } from "../resultset/quote.ts";
 import {
   type Artifact,
@@ -67,8 +81,6 @@ export class UnreadableOutput extends Error {
     this.summary = summary;
   }
 }
-
-const genericSummary = "it is not the output the tool documents";
 
 // --- shapes of JSON output ---
 
@@ -223,10 +235,45 @@ function member(
 
 // --- the raw output of one call ---
 
-/** RawCall is what a tool call left behind: the two streams. */
+/**
+ * RawCall is what a tool call left behind: the two streams, and whether the
+ * Docker wrapper cut one of them at its limit (ContainerResult has these
+ * fields, so a container result is a RawCall).
+ */
 export interface RawCall {
   readonly stdout: Uint8Array;
   readonly stderr: Uint8Array;
+  readonly stdoutTruncated?: boolean;
+  readonly stderrTruncated?: boolean;
+}
+
+/**
+ * Streams says which stream of a call an adapter parses: "both" for an
+ * adapter that reads the two together.
+ */
+export type Streams = "stdout" | "stderr" | "both";
+
+/** tooLargeSummary is why a call is too large; the limit is maxCapture. */
+export const tooLargeSummary = `the tool printed more than ${String(maxCapture >> 20)} MiB`;
+
+/** tooLargeReasonCode is the reason code of a Check whose tool printed too much. */
+export const tooLargeReasonCode = "tool_output_too_large";
+
+/**
+ * outputCut says whether the Docker wrapper dropped output of the stream
+ * that the adapter parses.
+ */
+export function outputCut(c: RawCall, streams: Streams = "stdout"): boolean {
+  const out = c.stdoutTruncated === true;
+  const err = c.stderrTruncated === true;
+  switch (streams) {
+    case "stdout":
+      return out;
+    case "stderr":
+      return err;
+    case "both":
+      return out || err;
+  }
 }
 
 /**
@@ -300,6 +347,8 @@ interface Unreadable {
   withheld: string;
   /** files is true for a call whose raw output is files the tool wrote. */
   files: boolean;
+  /** tooLarge is true for a call whose output the Docker wrapper cut. */
+  tooLarge: boolean;
 }
 
 /**
@@ -320,11 +369,15 @@ export class ToolOutputs {
 
   /**
    * read runs parse, the adapter's reader of one call's output, and returns
-   * what it returned. When it throws, the call is recorded as unreadable,
-   * its raw output is kept, and read returns undefined. tool is the tool's
+   * what it returned. When it throws UnreadableOutput, the call is recorded
+   * as unreadable, its raw output is kept, and read returns undefined. Any
+   * other error is a defect of the adapter and passes through: the Check
+   * execution ends tool_error with the reason code internal_error. tool is the tool's
    * name as the Report shows it, call a name that is unique within the Check,
    * and where an optional trusted text that says which file or group of files
-   * the call was about.
+   * the call was about. streams is the stream parse reads: when the Docker
+   * wrapper cut it, parse is not called and the call is recorded as too
+   * large.
    */
   read<T>(
     tool: string,
@@ -332,19 +385,24 @@ export class ToolOutputs {
     c: RawCall,
     parse: () => T,
     where = "",
+    streams: Streams = "stdout",
   ): T | undefined {
+    if (outputCut(c, streams)) {
+      this.rejectTooLarge(tool, call, c, where);
+      return undefined;
+    }
     try {
       const out = parse();
       this.#read++;
       return out;
     } catch (err) {
-      this.reject(
-        tool,
-        call,
-        c,
-        err instanceof UnreadableOutput ? err.summary : genericSummary,
-        where,
-      );
+      if (!(err instanceof UnreadableOutput)) {
+        // A defect of the adapter (a type error, a bug), not a failure the
+        // tool's output documents. The execution ends internal_error and the
+        // log names the error (see the catch in the engine's execute).
+        throw err;
+      }
+      this.reject(tool, call, c, err.summary, where);
       return undefined;
     }
   }
@@ -368,6 +426,7 @@ export class ToolOutputs {
       where,
       logged: [],
       withheld: "",
+      tooLarge: false,
       files: extra.length > 0,
       artifacts:
         this.#unreadable.length < maxKeptCalls
@@ -375,6 +434,33 @@ export class ToolOutputs {
               ...rawOutputArtifacts(this.#check, this.#context, call, c),
               ...rawFileArtifacts(this.#check, this.#context, call, extra),
             ]
+          : [],
+    });
+  }
+
+  /**
+   * rejectTooLarge records a call whose output the Docker wrapper cut. The
+   * start of the output is kept like that of an unreadable call, or not at
+   * all when withheld says why (as rejectWithheld).
+   */
+  rejectTooLarge(
+    tool: string,
+    call: string,
+    c: RawCall,
+    where = "",
+    withheld = "",
+  ): void {
+    this.#unreadable.push({
+      tool,
+      summary: tooLargeSummary,
+      where,
+      logged: [],
+      withheld,
+      tooLarge: true,
+      files: false,
+      artifacts:
+        withheld === "" && this.#unreadable.length < maxKeptCalls
+          ? rawOutputArtifacts(this.#check, this.#context, call, c)
           : [],
     });
   }
@@ -396,6 +482,7 @@ export class ToolOutputs {
       where,
       logged: [],
       withheld: "",
+      tooLarge: false,
       files: true,
       artifacts:
         this.#unreadable.length < maxKeptCalls
@@ -417,6 +504,7 @@ export class ToolOutputs {
       where,
       logged: [],
       withheld: why,
+      tooLarge: false,
       files: false,
       artifacts: [],
     });
@@ -453,6 +541,7 @@ export class ToolOutputs {
       where,
       logged: [logPath],
       withheld: "",
+      tooLarge: false,
       files: true,
       artifacts:
         this.#unreadable.length < maxKeptCalls
@@ -469,7 +558,9 @@ export class ToolOutputs {
   /**
    * apply sets res to what the unreadable calls mean: tool_error when no call
    * could be read, partial when some could, both with the reason code
-   * tool_output_unreadable and a reason that names the raw output artifacts.
+   * tool_output_unreadable (tool_output_too_large when every unreadable call
+   * was cut by the Docker wrapper) and a reason that names the raw output
+   * artifacts.
    * It adds the artifacts to res. It changes nothing when every call was
    * read, and it never replaces a status that is worse than partial: it only
    * adds the artifacts then.
@@ -526,7 +617,9 @@ export class ToolOutputs {
       reason += ` Also${code}: ${res.reason ?? ""}`;
     }
     res.status = this.#read > 0 ? StatusPartial : StatusToolError;
-    res.reasonCode = "tool_output_unreadable";
+    res.reasonCode = this.#unreadable.every((u) => u.tooLarge)
+      ? tooLargeReasonCode
+      : "tool_output_unreadable";
     res.reason = reason;
   }
 }
@@ -562,4 +655,52 @@ export function unreadableResult(
   delete out.reason;
   outputs.apply(out);
   return out;
+}
+
+/**
+ * markTooLarge is the Result of a Check whose tool printed more than the
+ * Docker wrapper keeps: res with the status tool_error, the reason code
+ * tool_output_too_large and the start of the output as artifacts. The other
+ * parameters are those of unreadableResult. An adapter that does not know
+ * whether the stream was cut calls tooLargeResult instead.
+ */
+export function markTooLarge(
+  res: Result,
+  checkID: string,
+  contextID: string,
+  tool: string,
+  call: string,
+  c: RawCall,
+  where = "",
+  withheld = "",
+): Result {
+  const outputs = new ToolOutputs(checkID, contextID);
+  outputs.rejectTooLarge(tool, call, c, where, withheld);
+  const out: Result = { ...res, status: StatusCompleted };
+  delete out.reasonCode;
+  delete out.reason;
+  outputs.apply(out);
+  return out;
+}
+
+/**
+ * tooLargeResult is markTooLarge for a call whose stream may not have been
+ * cut: it returns undefined when the stream the adapter parses is whole, so
+ * an adapter writes `const big = tooLargeResult(...); if (big !== undefined)
+ * return big;` before it parses.
+ */
+export function tooLargeResult(
+  res: Result,
+  checkID: string,
+  contextID: string,
+  tool: string,
+  call: string,
+  c: RawCall,
+  streams: Streams = "stdout",
+  where = "",
+  withheld = "",
+): Result | undefined {
+  return outputCut(c, streams)
+    ? markTooLarge(res, checkID, contextID, tool, call, c, where, withheld)
+    : undefined;
 }

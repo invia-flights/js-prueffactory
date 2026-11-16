@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 
 import { discover } from "../discovery/discovery.ts";
 import {
+  ConfidenceConfirmed,
   ConfidenceLikely,
   SeverityWarning,
   StatusCompleted,
@@ -37,7 +38,7 @@ function cyclesInput(): Input {
 }
 
 function entries(...files: string[]): ProductionEntries {
-  return { files, started: new Map() };
+  return { files, started: new Map(), unresolved: [] };
 }
 
 function cruise(fields: Partial<CruiseResult>): CruiseResult {
@@ -47,7 +48,11 @@ function cruise(fields: Partial<CruiseResult>): CruiseResult {
     violations: [],
     unresolved: [],
     edges: new Map(),
+    unparsed: [],
+    unparsed_total: 0,
     error: "",
+    unreadable: "",
+    raw: "",
     ...fields,
   };
 }
@@ -524,18 +529,89 @@ void test("the rule file has exactly the two rules and nothing from the project"
   }
 });
 
-// Gaps found while porting: where Go reached these cases they panicked or
-// wrote the text raw.
-void test("a cycle that cannot be shown panics as Go's did", () => {
+// A module that imports itself (spec gates-only-for-real-defects, ticket 15,
+// finding Q2): the Go build threw for a cycle of one member and so did this
+// build. The three views below are what dependency-cruiser prints for
+// `require('./service')` inside service.js, for `import './service.js'` inside
+// service.js and for src/lib/index.js that requires its own folder (see
+// testdata/depcruise-18.7.0-self-import.json for the real output).
+void test("a module that imports itself is one Finding, in CommonJS, in ES module form and through a folder index", () => {
+  const views: [string, CruiseResult["violations"][number]][] = [
+    [
+      "src/service.js",
+      violation("no-circular", "src/service.js", "src/service.js", {
+        specifier: "./service",
+        cycle: ["src/service.js"],
+      }),
+    ],
+    [
+      "src/esm.mjs",
+      violation("no-circular", "src/esm.mjs", "src/esm.mjs", {
+        specifier: "./esm.mjs",
+        cycle: ["src/esm.mjs"],
+      }),
+    ],
+    [
+      "src/lib/index.js",
+      violation("no-circular", "src/lib/index.js", "src/lib/index.js", {
+        specifier: "./",
+        cycle: ["src/lib/index.js"],
+      }),
+    ],
+  ];
   const out = cruise({
     violations: [
-      violation("no-circular", "src/a.js", "src/a.js", { cycle: ["src/a.js"] }),
+      ...views.map(([, v]) => v),
+      violation("no-circular", "src/ring/a.js", "src/ring/b.js", {
+        cycle: ["src/ring/b.js", "src/ring/a.js"],
+      }),
     ],
   });
-  assert.throws(
-    () => interpretCycles(cyclesInput(), out, [], entries()),
-    /index out of range/,
+
+  const res = interpretCycles(cyclesInput(), out, [], entries());
+
+  assert.equal(res.status, StatusCompleted, res.reason);
+  const got = findingsByRule(res).get("circular-import") ?? [];
+  assert.equal(got.length, 4, "three modules and the ring of two");
+  const alone = got.filter((f) => f.locations.length === 1);
+  assert.deepEqual(
+    alone.map((f) => f.locations[0]?.path).sort(),
+    views.map(([file]) => file).sort(),
   );
+  const first = alone[0];
+  assert.ok(first);
+  for (const f of alone) {
+    assert.equal(f.message, "The module imports itself.");
+    assert.equal(f.severity, SeverityWarning);
+    assert.equal(f.confidence, ConfidenceConfirmed);
+    assert.equal(f.gate, false);
+    assert.equal(f.locations[0]?.role, "primary");
+    // The three Findings differ only in their module.
+    assert.equal(f.rule_id, first.rule_id);
+    assert.equal(f.title, first.title);
+  }
+  assert.equal(
+    new Set(alone.map((f) => f.fingerprint.value)).size,
+    3,
+    "each module has its own fingerprint",
+  );
+  const ring = got.find((f) => f.locations.length === 2);
+  assert.ok(ring);
+  assert.equal(ring.severity, first.severity, "the severity of other cycles");
+  assert.ok(ring.message.includes("src/ring/a.js -> src/ring/b.js"));
+});
+
+void test("a module that imports itself is one Finding when the cruiser gives no cycle list, and once when it reports the import twice", () => {
+  const same = violation("no-circular", "src/a.js", "src/a.js");
+  const res = interpretCycles(
+    cyclesInput(),
+    cruise({ violations: [same, same] }),
+    [],
+    entries(),
+  );
+  const got = findingsByRule(res).get("circular-import") ?? [];
+  assert.equal(got.length, 1);
+  assert.equal(got[0]?.message, "The module imports itself.");
 });
 
 void test("without entry points a dev import names the package folder as its entry point, as Go's inProject does", () => {
@@ -592,4 +668,43 @@ void test("the helper's output is decoded as Go's json.Unmarshal decodes it", ()
   );
   assert.throws(() => parseCruiseResult(Buffer.from("not json")));
   assert.throws(() => parseCruiseResult(Buffer.from(`{"total_cruised":"3"}`)));
+});
+
+// TypeScript files that dependency-cruiser could not parse (spec
+// checks-find-what-they-say, ticket 11): the Limitation lists 20 of them with
+// their project paths, says how many more there are, and the Check is partial
+// with the reason files_not_parsed.
+void test("the Limitation of the TypeScript files that could not be parsed lists 20 and counts the rest, also past the helper's own cap", () => {
+  const input = cyclesInput();
+  const files = Array.from(
+    { length: 500 },
+    (_, i) => `src/ts/f${String(i).padStart(3, "0")}.ts`,
+  );
+  const out = cruise({ unparsed: files, unparsed_total: 1234 });
+
+  const res = interpretCycles(input, out, [], entries("src/index.js"));
+
+  assert.equal(res.status, "partial");
+  assert.equal(res.reasonCode, "files_not_parsed");
+  assert.match(res.reason ?? "", /^1234 TypeScript files could not be parsed/);
+  const l = res.limitations?.find((x) => x.reason_code === "files_not_parsed");
+  assert.ok(l);
+  assert.equal(l.check_id, "modules.cycles");
+  assert.ok(l.message.includes("src/ts/f019.ts, and 1214 more"), l.message);
+  assert.ok(!l.message.includes("f020.ts"), l.message);
+});
+
+void test("a Check whose TypeScript files all parsed has no files_not_parsed Limitation", () => {
+  const res = interpretCycles(
+    cyclesInput(),
+    cruise({}),
+    [],
+    entries("src/index.js"),
+  );
+
+  assert.equal(res.status, "completed");
+  assert.equal(
+    res.limitations?.some((l) => l.reason_code === "files_not_parsed") ?? false,
+    false,
+  );
 });

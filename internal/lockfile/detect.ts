@@ -57,7 +57,11 @@ export class Detection {
   }
 }
 
-const lockfileNames: ReadonlyMap<string, Manager> = new Map([
+/**
+ * lockfileNames are the names of the lockfiles of every package manager the
+ * tool knows, with the manager of each.
+ */
+export const lockfileNames: ReadonlyMap<string, Manager> = new Map([
   ["package-lock.json", NPM],
   ["npm-shrinkwrap.json", NPM],
   ["pnpm-lock.yaml", PNPM],

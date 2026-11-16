@@ -24,8 +24,10 @@ import {
   SeverityNote,
   StatusCompleted,
   StatusPartial,
+  StatusToolError,
 } from "../resultset/types.ts";
-import { newFinding, newMetric } from "../resultset/zero.ts";
+import { findingsCut } from "../resultset/reason_codes.ts";
+import { newFinding, newLimitation, newMetric } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
@@ -35,14 +37,18 @@ import {
   toolsetUnavailable,
 } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { toolImage } from "./quality_unused.ts";
 import { shownPath } from "./shown_text.ts";
 import {
   requireShape,
   shape,
+  ToolOutputs,
   UnreadableOutput,
+  tooLargeResult,
   unreadableResult,
 } from "./tool_output.ts";
+import { metricDuplicationPercentPrefix } from "./names.ts";
 
 export const clonesID = "quality.clones";
 
@@ -136,6 +142,13 @@ export interface CloneGroup {
   lines: number;
   clones: CloneBlock[];
   error: string;
+  /**
+   * unreadable is "not_json" or "other_shape" for a group whose jscpd run
+   * ended cleanly but wrote a report that cannot be read, and raw is the start
+   * of that report. Both are "" for any other group.
+   */
+  unreadable: string;
+  raw: string;
 }
 
 /** CloneOutput is what the helper prints. */
@@ -196,6 +209,8 @@ const outputSchema: Schema = {
               },
             },
             { name: "error", schema: str },
+            { name: "unreadable", schema: str },
+            { name: "raw", schema: str },
           ],
         },
       },
@@ -230,7 +245,11 @@ const cloneOutputShape = shape.object({
           ),
         ),
       },
-      { error: shape.string },
+      {
+        error: shape.string,
+        unreadable: shape.oneOf("not_json", "other_shape"),
+        raw: shape.string,
+      },
     ),
   ),
 });
@@ -265,6 +284,8 @@ export function parseCloneOutput(stdout: Uint8Array): CloneOutput {
         fragment: string;
       }> | null;
       error: string;
+      unreadable: string;
+      raw: string;
     }> | null;
   };
   const place = (p: RawPlace): ClonePlace => ({
@@ -288,6 +309,8 @@ export function parseCloneOutput(stdout: Uint8Array): CloneOutput {
         fragment: b.fragment,
       })),
       error: g.error,
+      unreadable: g.unreadable,
+      raw: g.raw,
     })),
   };
 }
@@ -346,7 +369,18 @@ async function runClones(signal: AbortSignal, input: Input): Promise<Result> {
   res.tool = { name: "jscpd", version: null, exit_code: exit };
 
   if (exit !== 0) {
-    return helperFailed(res, "jscpd", container, 800);
+    return helperFailed(res, "jscpd", container, 800, input.redactor);
+  }
+  const tooLarge = tooLargeResult(
+    res,
+    clonesID,
+    input.context.id,
+    "jscpd",
+    "clones",
+    container,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
   }
   // A helper that exits cleanly but prints something else than its document
   // says nothing about the code: a tool problem, with the raw output kept.
@@ -370,7 +404,42 @@ async function runClones(signal: AbortSignal, input: Input): Promise<Result> {
   return interpretClones(input, out);
 }
 
-/** interpretClones turns the helper's output into Findings, metrics and a status. */
+/** clonesMaxFindings caps the Findings of one execution. */
+export const clonesMaxFindings = 2000;
+
+/** unreadableSummary is the fixed sentence for a report that cannot be read. */
+function unreadableSummary(kind: string): string {
+  return kind === "not_json"
+    ? "its report is not valid JSON"
+    : "its report does not have the shape jscpd documents";
+}
+
+/** FoundClone is a clone with the group of files it was found in. */
+interface FoundClone {
+  group: string;
+  block: CloneBlock;
+}
+
+/** largestFirst orders clones by their size and then by where they are. */
+function largestFirst(a: FoundClone, b: FoundClone): number {
+  return (
+    b.block.lines - a.block.lines ||
+    b.block.tokens - a.block.tokens ||
+    compareBytes(a.group, b.group) ||
+    compareBytes(a.block.first.path, b.block.first.path) ||
+    a.block.first.start - b.block.first.start ||
+    compareBytes(a.block.second.path, b.block.second.path) ||
+    a.block.second.start - b.block.second.start
+  );
+}
+
+/**
+ * interpretClones turns the helper's output into Findings, metrics and a
+ * status. A scan in which every group failed is a tool_error, and one in which
+ * only some failed is partial. A group whose report cannot be read is
+ * tool_output_unreadable with the raw report kept (see tool_output.ts). The
+ * Check keeps the clonesMaxFindings largest clones and says what it cut.
+ */
 export function interpretClones(input: Input, out: CloneOutput): Result {
   const res: Result = { status: StatusCompleted };
   res.tool = { name: "jscpd", version: out.version, exit_code: null };
@@ -381,28 +450,47 @@ export function interpretClones(input: Input, out: CloneOutput): Result {
     ];
   }
 
-  const findings: Finding[] = [];
+  const found: FoundClone[] = [];
   const metrics: Metric[] = [];
   const failed: string[] = [];
+  const outputs = new ToolOutputs(clonesID, input.context.id);
+  let read = 0;
   for (const g of out.groups) {
     const label = g.name === "test" ? "Test code" : "Source code";
     const metric = newMetric({
-      name: "duplication_percent_" + g.name,
+      name: metricDuplicationPercentPrefix + g.name,
       unit: "percent",
     });
-    if (g.error !== "") {
-      metric.reason = `jscpd failed on the ${label}: ${g.error}`;
-      failed.push(`${label}: ${g.error}`);
+    if (g.unreadable !== "") {
+      metric.reason = `the jscpd report of the ${label} could not be read`;
+      outputs.rejectFiles(
+        "jscpd",
+        "jscpd-" + (g.name === "test" ? "test" : "source"),
+        [{ name: "report.json", content: Buffer.from(g.raw, "utf8") }],
+        unreadableSummary(g.unreadable),
+        label,
+      );
+    } else if (g.error !== "") {
+      const text = redactedOneLineTail(input.redactor, g.error, 300);
+      metric.reason = `jscpd failed on the ${label}: ${text}`;
+      failed.push(`${label}: ${text}`);
     } else if (g.files === 0) {
       metric.reason = `the project has no ${label} JavaScript or TypeScript files`;
     } else {
+      read++;
+      outputs.answered();
       metric.value = g.percentage;
       for (const block of g.clones) {
-        findings.push(cloneFinding(input, g.name, block));
+        found.push({ group: g.name, block });
       }
     }
     metrics.push(metric);
   }
+  // The largest clones are the ones worth a look, so they are the ones kept.
+  found.sort(largestFirst);
+  const cut = Math.max(0, found.length - clonesMaxFindings);
+  found.length -= cut;
+  const findings = found.map((f) => cloneFinding(input, f.group, f.block));
   findings.sort((a, b) =>
     compareBytes(a.fingerprint.value, b.fingerprint.value),
   );
@@ -410,12 +498,32 @@ export function interpretClones(input: Input, out: CloneOutput): Result {
   res.metrics = metrics;
 
   if (failed.length > 0) {
+    if (read === 0 && outputs.unreadableCalls === 0) {
+      res.status = StatusToolError;
+      res.reasonCode = "jscpd_failed";
+      res.reason =
+        "jscpd failed on every group it scanned: " + failed.join("; ");
+      return res;
+    }
     res.status = StatusPartial;
     res.reasonCode = "check_could_not_run_on_some_files";
     res.reason = "jscpd failed for part of the project: " + failed.join("; ");
-    return res;
   }
-  res.status = StatusCompleted;
+  if (cut > 0) {
+    res.limitations = [
+      newLimitation({
+        reason_code: findingsCut,
+        check_id: clonesID,
+        message: `The Report keeps the ${String(clonesMaxFindings)} largest clones of jscpd; ${String(cut)} more were found and are left out.`,
+      }),
+    ];
+    if (res.status === StatusCompleted) {
+      res.status = StatusPartial;
+      res.reasonCode = findingsCut;
+      res.reason = "jscpd found more clones than the Report keeps";
+    }
+  }
+  outputs.apply(res);
   return res;
 }
 

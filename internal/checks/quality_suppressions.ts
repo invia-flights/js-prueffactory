@@ -23,6 +23,7 @@ import { newLimitation } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
 import { isBinary } from "./quality_size.ts";
 import type { Input, Result } from "./input.ts";
+import { readFailure } from "../gocompat/os.ts";
 import {
   errNotRegular,
   errTooLarge,
@@ -30,7 +31,9 @@ import {
   tooLargeLimitation,
 } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
-import { errorMessage } from "../gocompat/errors.ts";
+import { countCommentSuppressions } from "./quality_suppressions_scan.ts";
+import { Turns } from "./turns.ts";
+import { isKnipConfigName } from "./knip_config_names.ts";
 
 export const qualitySuppressionsID = "quality.suppressions";
 
@@ -55,72 +58,55 @@ export const qualitySuppressions: Check = {
     return [Applicable, ""];
   },
 
-  run(_signal, input) {
-    return Promise.resolve(runSuppressions(input));
+  run(signal, input) {
+    return runSuppressions(signal, input);
   },
 };
 
 register(qualitySuppressionsID, qualitySuppressions);
 
-// ws is RE2's \s: [\t\n\f\r ]. JavaScript's \s also holds \v, U+00A0 and the
-// other Unicode spaces, which RE2 does not.
-const ws = "[\\t\\n\\f\\r ]";
-
-// ci is RE2's (?i:word): every letter in both cases, with the characters that
-// Unicode simple case folding adds for s (U+017F) and k (U+212A).
-function ci(word: string): string {
-  return word
-    .split("")
-    .map((ch) => {
-      const lower = ch.toLowerCase();
-      const upper = ch.toUpperCase();
-      const extra = lower === "s" ? "\\u017f" : lower === "k" ? "\\u212a" : "";
-      return `[${lower}${upper}${extra}]`;
-    })
-    .join("");
-}
-
 /**
- * suppressionKinds lists the kinds in report order, each with the pattern
- * that follows a comment opener. Closing and re-enabling forms such as
- * `eslint-enable`, `c8 ignore stop` and `jscpd:ignore-end` are not
- * Suppressions.
+ * suppressionKinds lists the kinds in report order. Group i + 1 of
+ * suppressionRE is kind i for the first seventeen; the last two kinds are found
+ * only in the comments of JavaScript and TypeScript files (see
+ * quality_suppressions_scan.ts). Closing and re-enabling forms such as
+ * `eslint-enable`, `c8 ignore stop`, `biome-ignore-end` and
+ * `jscpd:ignore-end` are not Suppressions.
  */
-export const suppressionKinds: readonly { kind: string; pattern: string }[] = [
-  { kind: "eslint-disable", pattern: "eslint-disable(?:-next-line|-line)?\\b" },
-  { kind: "biome-ignore", pattern: "biome-ignore(?:-all|-start)?\\b" },
-  { kind: "@ts-ignore", pattern: "@ts-ignore\\b" },
-  { kind: "@ts-expect-error", pattern: "@ts-expect-error\\b" },
-  { kind: "@ts-nocheck", pattern: "@ts-nocheck\\b" },
-  {
-    kind: "c8 ignore",
-    pattern: `c8${ws}+ignore${ws}+(?:next|start|file)\\b`,
-  },
-  {
-    kind: "istanbul ignore",
-    pattern: `istanbul${ws}+ignore${ws}+(?:next|if|else|file)\\b`,
-  },
-  {
-    kind: "node:coverage ignore",
-    pattern: `node:coverage${ws}+(?:ignore${ws}+next|disable)\\b`,
-  },
-  { kind: "gitleaks:allow", pattern: "gitleaks:allow\\b" },
-  { kind: "hadolint ignore", pattern: `hadolint${ws}+ignore${ws}*=` },
-  { kind: "shellcheck disable", pattern: `shellcheck${ws}+disable${ws}*=` },
-  { kind: "jscpd:ignore-start", pattern: "jscpd:ignore-start\\b" },
-  {
-    kind: "stryker disable",
-    pattern: `${ci("stryker")}${ws}+${ci("disable")}\\b`,
-  },
-  { kind: "njsscan-ignore", pattern: "njsscan-ignore\\b" },
-  { kind: "nosemgrep", pattern: "nosemgrep\\b" },
+export const suppressionKinds: readonly string[] = [
+  "eslint-disable",
+  "biome-ignore",
+  "@ts-ignore",
+  "@ts-expect-error",
+  "@ts-nocheck",
+  "c8 ignore",
+  "istanbul ignore",
+  "node:coverage ignore",
+  "gitleaks:allow",
+  "hadolint ignore",
+  "shellcheck disable",
+  "jscpd:ignore-start",
+  "stryker disable",
+  "njsscan-ignore",
+  "nosemgrep",
+  "type-coverage:ignore-line",
+  "type-coverage:ignore-next-line",
+  "eslint rule off",
+  "v8 ignore",
 ];
 
 /**
  * suppressionRE finds a directive that starts a comment: a comment opener
  * (`//`, `/*`, a leading `*` of a block comment, `#` or `<!--`), optional
- * white space, then one of the kinds, each in its own capture group. A word in
- * a string or in the middle of a sentence is therefore not counted.
+ * white space, then one of the kinds, each in its own capture group, in the
+ * order of suppressionKinds. A word in a string or in the middle of a sentence
+ * is therefore not counted.
+ *
+ * It is a literal so that the rule against slow regular expressions reads it.
+ * `[\t\n\f\r ]` is RE2's \s: JavaScript's \s also holds \v, U+00A0 and the
+ * other Unicode spaces, which RE2 does not. The stryker kind is RE2's
+ * (?i:word): every letter in both cases, with the characters that Unicode
+ * simple case folding adds for s (U+017F) and k (U+212A).
  *
  * Go's RE2 runs in linear time and a backtracking engine must too, because
  * the text is the project's: a line of ten thousand slashes would cost ten
@@ -130,14 +116,69 @@ export const suppressionKinds: readonly { kind: string; pattern: string }[] = [
  * nor any kind starts with), and a start inside a run is found at its start
  * first, so the matches are the same.
  */
-const suppressionRE = new RegExp(
-  `(?:(?<!/)//+|/\\*+|<!--|#|^${ws}*\\*+)${ws}*(?:` +
-    suppressionKinds.map((k) => "(" + k.pattern + ")").join("|") +
-    ")",
-  "g",
-);
+const suppressionRE =
+  /(?:(?<!\/)\/\/+|\/\*+|<!--|#|^[\t\n\f\r ]*\*+)[\t\n\f\r ]*(?:(eslint-disable(?:-next-line|-line)?\b)|(biome-ignore(?:-all|-start)?\b)|(@ts-ignore\b)|(@ts-expect-error\b)|(@ts-nocheck\b)|(c8[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|start|file)\b)|(istanbul[\t\n\f\r ]+ignore[\t\n\f\r ]+(?:next|if|else|file)\b)|(node:coverage[\t\n\f\r ]+(?:ignore[\t\n\f\r ]+next|disable)\b)|(gitleaks:allow\b)|(hadolint[\t\n\f\r ]+ignore[\t\n\f\r ]*=)|(shellcheck[\t\n\f\r ]+disable[\t\n\f\r ]*=)|(jscpd:ignore-start\b)|([sS\u017f][tT][rR][yY][kK\u212a][eE][rR][\t\n\f\r ]+[dD][iI][sS\u017f][aA][bB][lL][eE]\b)|(njsscan-ignore\b)|(nosemgrep\b)|(type-coverage:ignore-line\b)|(type-coverage:ignore-next-line\b))/g;
 
-/** countSuppressions returns the number of Suppressions of each kind in a file. */
+/**
+ * isScript reports whether a file is JavaScript or TypeScript, the files whose
+ * comments are told from their literals.
+ */
+function isScript(rel: string): boolean {
+  switch (toLower(pathExt(rel))) {
+    case ".js":
+    case ".mjs":
+    case ".cjs":
+    case ".jsx":
+    case ".ts":
+    case ".mts":
+    case ".cts":
+    case ".tsx":
+      return true;
+  }
+  return false;
+}
+
+/**
+ * countFileSuppressions returns the number of Suppressions of each kind in a
+ * file. A JavaScript or TypeScript file is read as comments: a directive
+ * counts only in a comment, and a block comment may span lines. Any other file,
+ * and a script that cannot be read to the end (a block comment or a template
+ * literal that is never closed), is read line by line.
+ *
+ * A mistake of the scanner must never hide a Suppression. The scanner drops a
+ * directive in a string or a regular expression only when it is sure of the
+ * file: when it had to guess (a string or regular expression without its
+ * closing character at the end of the line, a slash after a closing brace) the
+ * file counts, for each kind, the larger of the scanner's count and the line
+ * match's count.
+ */
+export async function countFileSuppressions(
+  rel: string,
+  data: Uint8Array,
+  turns: Turns,
+): Promise<Map<string, number>> {
+  if (isScript(rel)) {
+    const scanned = await countCommentSuppressions(goString(data), turns);
+    if (scanned !== null) {
+      if (!scanned.unsure) {
+        return scanned.counts;
+      }
+      const counts = scanned.counts;
+      for (const [kind, n] of countSuppressions(data)) {
+        if (n > (counts.get(kind) ?? 0)) {
+          counts.set(kind, n);
+        }
+      }
+      return counts;
+    }
+  }
+  return countSuppressions(data);
+}
+
+/**
+ * countSuppressions returns the number of Suppressions of each kind in a file,
+ * line by line.
+ */
 export function countSuppressions(data: Uint8Array): Map<string, number> {
   const counts = new Map<string, number>();
   for (const line of goString(data).split("\n")) {
@@ -147,9 +188,9 @@ export function countSuppressions(data: Uint8Array): Map<string, number> {
       if (m === null) {
         break;
       }
-      suppressionKinds.forEach((k, i) => {
+      suppressionKinds.forEach((kind, i) => {
         if (m[i + 1] !== undefined) {
-          counts.set(k.kind, (counts.get(k.kind) ?? 0) + 1);
+          counts.set(kind, (counts.get(kind) ?? 0) + 1);
         }
       });
     }
@@ -158,7 +199,7 @@ export function countSuppressions(data: Uint8Array): Map<string, number> {
 }
 
 /**
- * configRole returns the Inventory role of a test, lint, coverage or
+ * configRole returns the Inventory role of a test, lint, coverage, Knip or
  * TypeScript config file, a manifest or a lockfile, or "" for any other file.
  */
 export function configRole(rel: string): string {
@@ -177,6 +218,11 @@ export function configRole(rel: string): string {
     case "biome.json":
     case "biome.jsonc":
       return "lint_config";
+  }
+  // The config files of Knip: a config of `"ignore": ["**"]` empties
+  // quality.unused, so the hash makes an attempt that adds one visible.
+  if (isKnipConfigName(name)) {
+    return "knip_config";
   }
   const hasPrefix = (...prefixes: string[]): boolean =>
     prefixes.some((p) => name.startsWith(p));
@@ -208,7 +254,10 @@ export function configRole(rel: string): string {
   return "";
 }
 
-function runSuppressions(input: Input): Result {
+async function runSuppressions(
+  signal: AbortSignal,
+  input: Input,
+): Promise<Result> {
   const res: Result = {
     status: StatusCompleted,
     limitations: [
@@ -227,8 +276,10 @@ function runSuppressions(input: Input): Result {
   let unreadable = 0;
   let firstErr = "";
   const tooLarge: string[] = [];
+  const turns = new Turns(signal);
 
   for (const f of input.project.files) {
+    await turns.next();
     if (f.class === TestData || f.class === BuildOutput) {
       continue;
     }
@@ -248,7 +299,7 @@ function runSuppressions(input: Input): Result {
         continue;
       }
       if (++unreadable === 1) {
-        firstErr = shownPath(f.path) + ": " + errorMessage(err);
+        firstErr = shownPath(f.path) + ": " + readFailure(err);
       }
       continue;
     }
@@ -262,18 +313,18 @@ function runSuppressions(input: Input): Result {
     if (isBinary(data) || isProse(f.path)) {
       continue;
     }
-    for (const [kind, n] of countSuppressions(data)) {
+    for (const [kind, n] of await countFileSuppressions(f.path, data, turns)) {
       const key = kind + "\x00" + f.class;
       counts.set(key, (counts.get(key) ?? 0) + n);
     }
   }
 
   const suppressions: SuppressionCount[] = [];
-  for (const k of suppressionKinds) {
+  for (const kind of suppressionKinds) {
     for (const class_ of [Source, TestCode] as FileClass[]) {
-      const n = counts.get(k.kind + "\x00" + class_) ?? 0;
+      const n = counts.get(kind + "\x00" + class_) ?? 0;
       if (n > 0) {
-        suppressions.push({ kind: k.kind, file_class: class_, count: n });
+        suppressions.push({ kind, file_class: class_, count: n });
       }
     }
   }

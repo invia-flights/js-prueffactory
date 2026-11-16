@@ -1,52 +1,77 @@
-// artifacts.structured parses every .json, .yaml and .yml file of the project
+// artifacts.structured parses every .json, .jsonc, .yaml and .yml file of the project
 // on the host-side Snapshot copy (Go: artifacts_structured.go). It is native
 // and starts no container. A file that does not parse is a Gate, an error
 // without a Gate in Documentation (its errors there stay errors), or a note in
-// Test data. Build output and the templates/ folders of Helm charts are
-// skipped and listed.
+// Test data. A JSON file of a tool the table of json_comments.ts does not know
+// that parses once its comments are removed is the warning json-with-comments.
+// A YAML file whose error line holds a template marker is the warning
+// templated-yaml, without a Gate, and the Limitation templated_files_not_examined
+// names it (spec 19, P16). Build output and the templates/ folders of the Helm
+// charts that repository.helm examines are skipped and listed.
 import type { File, Project } from "../discovery/discovery.ts";
 import {
   BuildOutput,
+  classifierOf,
   Documentation,
   TestData,
 } from "../discovery/discovery.ts";
-import { stripJSONC } from "../discovery/jsonc.ts";
-import { base, dir, ext, match } from "../gocompat/path.ts";
+import { base, dir } from "../gocompat/path.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
-import { checkValid } from "../gocompat/unmarshal.ts";
-import { decodeRune } from "../gocompat/utf8.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
   ConfidenceConfirmed,
+  ConfidenceLikely,
+  ConfidenceSuspected,
   type Finding,
   KindDefect,
   type Limitation,
   NotApplicable,
   SeverityError,
   SeverityNote,
+  SeverityWarning,
   StatusCompleted,
   StatusPartial,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import * as yaml from "../yamlv3/yaml.ts";
 import { type Check, register } from "./check.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import {
-  errNotRegular,
-  errTooLarge,
-  readProjectFile,
-  tooLargeLimitation,
-} from "./readcap.ts";
+import { cutList } from "./cut_text.ts";
+import { tooLargeLimitation } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
+import {
+  type ParseError,
+  ruleInvalidJSON,
+  ruleInvalidYAML,
+  ruleJSONWithComments,
+  ruleTemplatedYAML,
+  structuredKindOf,
+} from "./structured_parse.ts";
+import { candidates } from "./repo_targets.ts";
+import { targetIndex } from "./target_index.ts";
 import { buildOutputRoot } from "./syntax_parse.ts";
-import { errorMessage } from "../gocompat/errors.ts";
-import { atoiClamped } from "../gocompat/strconv.ts";
+import { appendAll } from "../gocompat/append.ts";
+
+export {
+  type ParseError,
+  parseStructured,
+  ruleInvalidJSON,
+  ruleInvalidYAML,
+  ruleJSONWithComments,
+  ruleTemplatedYAML,
+  type StructuredKind,
+  structuredKindOf,
+  yamlParseError,
+} from "./structured_parse.ts";
 
 export const structuredID = "artifacts.structured";
-export const ruleInvalidJSON = "invalid-json";
-export const ruleInvalidYAML = "invalid-yaml";
 const reasonHelmTemplate = "helm_templates_skipped";
+
+/** reasonTemplatedFiles is the Limitation code for the YAML files that are templates. */
+export const reasonTemplatedFiles = "templated_files_not_examined";
+
+/** maxNamedTemplates is how many templated files the Limitation names. */
+const maxNamedTemplates = 20;
 
 export const artifactsStructured: Check = {
   applicability(p, c) {
@@ -76,29 +101,31 @@ register(structuredID, artifactsStructured);
 function runStructured(input: Input): Result {
   const [checked, build, helm] = structuredTargets(input.project);
   const findings: Finding[] = [];
-  const limitations = structuredLimitations(build, helm);
+  const limitations = structuredLimitations(build, helm, input.project);
   const res: Result = { status: StatusCompleted, findings, limitations };
 
   const unreadable: string[] = [];
   const tooLarge: string[] = [];
+  const templated: string[] = [];
+  const index = targetIndex(input.project);
   for (const f of checked) {
-    let data: Uint8Array;
-    try {
-      data = readProjectFile(input, f.path);
-    } catch (err) {
-      if (err === errNotRegular) {
+    const facts = index.file(f.path);
+    switch (facts.kind) {
+      case "not_regular":
         continue;
-      }
-      if (err === errTooLarge) {
+      case "too_large":
         tooLarge.push(f.path);
         continue;
-      }
-      unreadable.push(shownPath(f.path) + ": " + errorMessage(err));
-      continue;
-    }
-    const perr = parseStructured(f.path, data);
-    if (perr !== null) {
-      findings.push(structuredFinding(input, f, perr));
+      case "unreadable":
+        unreadable.push(shownPath(f.path) + ": " + facts.message);
+        continue;
+      case "read":
+        if (facts.parseError !== null) {
+          findings.push(structuredFinding(input, f, facts.parseError));
+          if (facts.parseError.rule === ruleTemplatedYAML) {
+            templated.push(f.path);
+          }
+        }
     }
   }
   // Array.prototype.sort is stable, as Go's sort.SliceStable.
@@ -106,7 +133,8 @@ function runStructured(input: Input): Result {
     compareBytes(a.locations[0]?.path ?? "", b.locations[0]?.path ?? ""),
   );
 
-  limitations.push(...tooLargeLimitation(structuredID, tooLarge));
+  appendAll(limitations, templatedLimitation(templated));
+  appendAll(limitations, tooLargeLimitation(structuredID, tooLarge));
   if (unreadable.length > 0) {
     res.status = StatusPartial;
     res.reasonCode = "check_could_not_run_on_some_files";
@@ -115,23 +143,18 @@ function runStructured(input: Input): Result {
   return res;
 }
 
-/**
- * ParseError is where and why a file does not parse. A zero line or column
- * means the parser does not say.
- */
-export interface ParseError {
-  rule: string;
-  line: number;
-  column: number;
-  message: string;
-}
-
 const kindWord: Readonly<Record<string, string>> = {
   [ruleInvalidJSON]: "JSON",
   [ruleInvalidYAML]: "YAML",
 };
 
 function structuredFinding(input: Input, f: File, perr: ParseError): Finding {
+  if (perr.rule === ruleJSONWithComments) {
+    return commentsFinding(input, f, perr);
+  }
+  if (perr.rule === ruleTemplatedYAML) {
+    return templatedFinding(input, f, perr);
+  }
   const inTestData = f.class === TestData;
   const inDocumentation = f.class === Documentation;
   const word = kindWord[perr.rule] ?? "";
@@ -149,7 +172,7 @@ function structuredFinding(input: Input, f: File, perr: ParseError): Finding {
       perr.rule === ruleInvalidYAML
         ? "YAML file does not parse"
         : "JSON file does not parse",
-    message: `The file is not valid ${word}, so a tool that reads it will fail.`,
+    message: `The file is not valid ${word}, so a tool that reads it will fail.${trailingCommaNote(perr)}`,
     locations: [input.location("primary", f.path, perr.line, perr.column)],
     evidence: [
       untrusted("tool_output", perr.message, "artifacts.structured parser"),
@@ -160,22 +183,124 @@ function structuredFinding(input: Input, f: File, perr: ParseError): Finding {
   if (inTestData) {
     finding.severity = SeverityNote;
     finding.gate = false;
-    finding.message = `The file is not valid ${word}. Test data may be invalid on purpose, so this is only a note.`;
+    finding.message = `The file is not valid ${word}. Test data may be invalid on purpose, so this is only a note.${trailingCommaNote(perr)}`;
   } else if (inDocumentation) {
     finding.gate = false;
-    finding.message = `The file is not valid ${word}. It lies in Documentation, which the service does not load, so this is an error without a Gate.`;
+    finding.message = `The file is not valid ${word}. It lies in Documentation, which the service does not load, so this is an error without a Gate.${trailingCommaNote(perr)}`;
   }
   return finding;
+}
+
+/**
+ * commentsFinding is the warning for a config file of a tool the table of
+ * JSON files with comments does not know, which is valid JSON only without
+ * its comments. The tool cannot tell whether the reader of that tool accepts
+ * them, so there is no Gate. In Test data it is a note, as every Finding of
+ * the Check is.
+ */
+function commentsFinding(input: Input, f: File, perr: ParseError): Finding {
+  const inTestData = f.class === TestData;
+  return newFinding({
+    check_id: structuredID,
+    context_id: input.context.id,
+    rule_id: ruleJSONWithComments,
+    fingerprint: newFingerprint(
+      structuredID,
+      ruleJSONWithComments,
+      f.path,
+      perr.message,
+    ),
+    kind: KindDefect,
+    severity: inTestData ? SeverityNote : SeverityWarning,
+    confidence: ConfidenceLikely,
+    gate: false,
+    in_test_data: inTestData,
+    title: "JSON file holds comments",
+    message:
+      "The file is valid JSON only without its comments. It looks like the configuration file of a tool that is not in the table of known readers, and the tool does not know whether the reader of that tool accepts comments.",
+    locations: [input.location("primary", f.path, perr.line, perr.column)],
+    evidence: [
+      untrusted("tool_output", perr.message, "artifacts.structured parser"),
+    ],
+    reproduction: input.reproduction(structuredID),
+    limitations: [],
+  });
+}
+
+/**
+ * templatedFinding is the warning for a YAML file that fails to parse at a
+ * template marker. A Jinja or Ansible template is valid only after the engine
+ * has filled it in, so the tool cannot tell a broken config file from a
+ * template: the Finding is suspected and has no Gate. In Test data it is a
+ * note, as every Finding of the Check is.
+ */
+function templatedFinding(input: Input, f: File, perr: ParseError): Finding {
+  const inTestData = f.class === TestData;
+  return newFinding({
+    check_id: structuredID,
+    context_id: input.context.id,
+    rule_id: ruleTemplatedYAML,
+    fingerprint: newFingerprint(
+      structuredID,
+      ruleTemplatedYAML,
+      f.path,
+      perr.message,
+    ),
+    kind: KindDefect,
+    severity: inTestData ? SeverityNote : SeverityWarning,
+    confidence: ConfidenceSuspected,
+    gate: false,
+    in_test_data: inTestData,
+    title: "YAML file looks like a template",
+    message:
+      "The file does not parse as YAML, and the line of the error holds a template marker ({% or {{). It looks like a Jinja or Ansible template that is valid only after the template engine has filled it in, so the tool does not call it a broken file and sets no Gate.",
+    locations: [input.location("primary", f.path, perr.line, perr.column)],
+    evidence: [
+      untrusted("tool_output", perr.message, "artifacts.structured parser"),
+    ],
+    reproduction: input.reproduction(structuredID),
+    limitations: [],
+  });
+}
+
+/**
+ * templatedLimitation names the YAML files that are templates, at most
+ * maxNamedTemplates of them, or returns nothing when there are none.
+ */
+function templatedLimitation(paths: readonly string[]): Limitation[] {
+  if (paths.length === 0) {
+    return [];
+  }
+  return [
+    {
+      reason_code: reasonTemplatedFiles,
+      message: `${String(paths.length)} YAML file(s) look like templates that fail to parse at a template marker and were not examined further: ${cutList(paths.map(shownPath), maxNamedTemplates).join(", ")}`,
+      check_id: structuredID,
+      path: null,
+    },
+  ];
+}
+
+/**
+ * trailingCommaNote says what a file whose reader strips comments but not
+ * trailing commas fails on, when a trailing comma is the cause.
+ */
+function trailingCommaNote(perr: ParseError): string {
+  return perr.trailingComma === true
+    ? " The file may hold comments, but a trailing comma is not allowed in it."
+    : "";
 }
 
 function structuredLimitations(
   build: readonly File[],
   helm: ReadonlyMap<string, number>,
+  project: Project,
 ): Limitation[] {
   const out: Limitation[] = [];
+  const classifier = classifierOf(project);
   const counts = new Map<string, number>();
   for (const f of build) {
-    const r = buildOutputRoot(f.path);
+    const r = buildOutputRoot(f.path, classifier);
     counts.set(r, (counts.get(r) ?? 0) + 1);
   }
   for (const r of sortStrings([...counts.keys()])) {
@@ -197,20 +322,6 @@ function structuredLimitations(
   return out;
 }
 
-/** StructuredKind is how a file is parsed. */
-export type StructuredKind = "none" | "json" | "yaml";
-
-export function structuredKindOf(rel: string): StructuredKind {
-  switch (ext(rel)) {
-    case ".json":
-      return "json";
-    case ".yaml":
-    case ".yml":
-      return "yaml";
-  }
-  return "none";
-}
-
 /**
  * structuredTargets splits the project's files into the ones to parse, the
  * Build output files that are skipped, and the files below Helm templates/
@@ -222,7 +333,7 @@ export function structuredTargets(
   const checked: File[] = [];
   const build: File[] = [];
   const helm = new Map<string, number>();
-  const templates = helmTemplateFolders(p.files);
+  const templates = helmTemplateFolders(p);
   for (const f of p.files) {
     if (structuredKindOf(f.path) === "none") {
       continue;
@@ -243,11 +354,14 @@ export function structuredTargets(
 
 /**
  * helmTemplateFolders returns the templates/ folder of every folder that
- * holds a Chart.yaml, as project-relative paths.
+ * holds a Chart.yaml that repository.helm examines (not Test data, not Build
+ * output, not below node_modules), as project-relative paths. A templates
+ * folder of any other kind, and one below a chart that repository.helm leaves
+ * out, is not skipped: nothing else would look at it (spec 19, P16).
  */
-function helmTemplateFolders(files: readonly File[]): string[] {
+function helmTemplateFolders(p: Project): string[] {
   const out: string[] = [];
-  for (const f of files) {
+  for (const f of candidates(p)) {
     if (base(f.path) !== "Chart.yaml") {
       continue;
     }
@@ -269,185 +383,4 @@ function containingFolder(folders: readonly string[], file: string): string {
     }
   }
   return "";
-}
-
-/** parseStructured parses one file, returning null when it is valid. */
-export function parseStructured(
-  rel: string,
-  data: Uint8Array,
-): ParseError | null {
-  if (structuredKindOf(rel) === "yaml") {
-    return parseYAML(data);
-  }
-  return parseJSON(data, jsoncLeniencyOf(rel));
-}
-
-/**
- * yamlLine is Go's `line (\d+):\s*` with RE2's \d and \s. It runs in linear
- * time: a match can only start at the literal "line ", and the digits and
- * the white space after it are each scanned once per start.
- */
-const yamlLine = /line ([0-9]+):[\t\n\f\r ]*/;
-const yamlLineAll = /line [0-9]+:[\t\n\f\r ]*/g;
-
-/**
- * parseYAML reads every document of the file into yaml.Node values, which
- * accepts any tag, including unknown ones such as !reference. The parser
- * names the line of an error but not the column.
- */
-function parseYAML(data: Uint8Array): ParseError | null {
-  const dec = new yaml.Decoder(data);
-  for (;;) {
-    let doc: yaml.Node | null;
-    try {
-      doc = dec.decode();
-    } catch (err) {
-      if (!(err instanceof yaml.YAMLError)) {
-        // Go recovers a panic of the parser.
-        return {
-          rule: ruleInvalidYAML,
-          line: 0,
-          column: 0,
-          message: "the YAML parser failed: " + errorMessage(err),
-        };
-      }
-      return yamlParseError(data, err.message);
-    }
-    if (doc === null) {
-      return null;
-    }
-  }
-}
-
-export function yamlParseError(data: Uint8Array, text: string): ParseError {
-  let msg = text.startsWith("yaml: ") ? text.slice("yaml: ".length) : text;
-  let line = 0;
-  let column = 0;
-  const m = yamlLine.exec(msg);
-  if (m !== null) {
-    line = atoiClamped(m[1] ?? "0");
-    msg = msg.replace(yamlLineAll, "");
-  } else if (msg.includes("control characters are not allowed")) {
-    // The reader of the parser does not say where. A UTF-8 text that was
-    // once read as Windows-1252 leaves U+009D and the like in it.
-    const [off, r] = firstDisallowedYAMLChar(data);
-    if (off >= 0) {
-      [line, column] = lineAndColumn(data, off);
-      msg = `${msg} (U+${r.toString(16).toUpperCase().padStart(4, "0")})`;
-    }
-  }
-  return { rule: ruleInvalidYAML, line, column, message: msg };
-}
-
-/**
- * firstDisallowedYAMLChar returns the byte offset and the code point of the
- * first character that YAML does not allow in a stream: a control character
- * other than tab, line feed, carriage return and NEL, and U+FFFE and U+FFFF.
- * The offset is -1 when there is none. Invalid UTF-8 counts as U+FFFD.
- */
-function firstDisallowedYAMLChar(data: Uint8Array): [number, number] {
-  for (let i = 0; i < data.length;) {
-    const [r, size] = decodeRune(data, i);
-    const allowed = r === 0x09 || r === 0x0a || r === 0x0d || r === 0x85;
-    if (
-      !allowed &&
-      (r < 0x20 || (r >= 0x7f && r < 0xa0) || r === 0xfffe || r === 0xffff)
-    ) {
-      return [i, r];
-    }
-    i += size;
-  }
-  return [-1, 0];
-}
-
-function hasBOM(data: Uint8Array): boolean {
-  return (
-    data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf
-  );
-}
-
-/**
- * parseJSON checks a document with encoding/json and turns its byte offset
- * into a line and a column counted in characters.
- */
-function parseJSON(
-  data: Uint8Array,
-  lenient: JSONCLeniency,
-): ParseError | null {
-  if (hasBOM(data)) {
-    data = data.subarray(3);
-  }
-  const toParse =
-    lenient === "strict"
-      ? data
-      : stripJSONC(data, lenient === "commentsAndTrailingCommas");
-  const err = checkValid(toParse);
-  if (err === undefined) {
-    return null;
-  }
-  let offset = data.length;
-  if (
-    err.offset > 0 &&
-    err.offset <= data.length &&
-    err.message !== "unexpected end of JSON input"
-  ) {
-    // Offset counts the bytes read, including the offending one.
-    offset = err.offset - 1;
-  }
-  const [line, column] = lineAndColumn(data, offset);
-  return { rule: ruleInvalidJSON, line, column, message: err.message };
-}
-
-/**
- * lineAndColumn returns the 1-based line and character column of a byte
- * offset. Each byte of invalid UTF-8 counts as one character, as in Go's
- * utf8.RuneCount.
- */
-export function lineAndColumn(
-  data: Uint8Array,
-  offset: number,
-): [line: number, column: number] {
-  let line = 1;
-  let lineStart = 0;
-  for (let i = 0; i < offset && i < data.length; i++) {
-    if (data[i] === 0x0a) {
-      line++;
-      lineStart = i + 1;
-    }
-  }
-  const head = data.subarray(0, Math.min(offset, data.length));
-  let runes = 0;
-  for (let i = lineStart; i < head.length; runes++) {
-    i += decodeRune(head, i)[1];
-  }
-  return [line, runes + 1];
-}
-
-/**
- * JSONCLeniency says what a JSON file may contain beyond strict JSON:
- * "commentsOnly" for files whose tools accept comments but not trailing
- * commas, "commentsAndTrailingCommas" for files read as JSONC by TypeScript
- * or VS Code.
- */
-type JSONCLeniency = "strict" | "commentsOnly" | "commentsAndTrailingCommas";
-
-/**
- * jsoncLeniencyOf returns what the file may contain, by its name. Files not
- * named here must be strict JSON.
- */
-function jsoncLeniencyOf(rel: string): JSONCLeniency {
-  const b = base(rel);
-  if (b === ".eslintrc.json" || b === "biome.json") {
-    return "commentsOnly";
-  }
-  if (
-    b === "biome.jsonc" ||
-    b === "devcontainer.json" ||
-    match("tsconfig*.json", b) === true ||
-    match("jsconfig*.json", b) === true ||
-    base(dir(rel)) === ".vscode"
-  ) {
-    return "commentsAndTrailingCommas";
-  }
-  return "strict";
 }

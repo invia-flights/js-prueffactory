@@ -10,6 +10,7 @@ import { describe, test, type TestContext } from "node:test";
 import { discover } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
+import { goHash } from "../resultset/goreport.testutil.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
 import type { Finding } from "../resultset/types.ts";
 import { ToolBin } from "../toolvolume/toolvolume.ts";
@@ -28,10 +29,11 @@ import { eslintHelperDocument, eslintHelperInput } from "./eslint_run.ts";
 import { Input, type Result } from "./input.ts";
 import { interpretLintCorrectness } from "./lint_correctness.ts";
 import {
-  biomeFindings,
+  biomeReport,
   biomeLineAndColumn,
   projectESLintFindings,
 } from "./lint_existing_parse.ts";
+import { asFileRun } from "./lint_existing.testutil.ts";
 import { useLintContainer } from "./lint_existing_run.ts";
 import {
   interpretTypedLint,
@@ -167,7 +169,7 @@ function findingsOf(fs: Finding[]): unknown {
     const l = f.locations[0];
     if (l !== undefined) {
       m.path = l.path;
-      m.sha = l.file_sha256;
+      m.sha = goHash(l.file_sha256);
       if (l.start !== null) {
         m.line = l.start.line;
         if (l.start.column !== null) {
@@ -261,10 +263,37 @@ describe("the combined ESLint run's helper input", () => {
         eslintHelperDocument(eslintHelperInput(input, groups, ToolBin)),
       );
 
-      assert.equal(got, oracle.helperInputs?.[i]);
+      // Spec 17, ticket 12 (finding T13): the tests.smells group has the
+      // helper's own plugin and its rule for a focused node:test test. The test
+      // states these two fields of the group itself and compares the rest of
+      // the recorded input, down to the order of the keys.
+      const have = JSON.parse(got) as HelperDocument;
+      const want = JSON.parse(
+        oracle.helperInputs?.[i] as string,
+      ) as HelperDocument;
+      const haveGroup = have.groups.find((g) => g.id === "tests.smells");
+      const wantGroup = want.groups.find((g) => g.id === "tests.smells");
+      if (haveGroup !== undefined && wantGroup !== undefined) {
+        assert.deepEqual(haveGroup.plugins, [...wantGroup.plugins, "jspf"]);
+        assert.deepEqual(haveGroup.rules, [
+          { name: "jspf/no-focused-node-test", options: null },
+          ...wantGroup.rules,
+        ]);
+        wantGroup.plugins = haveGroup.plugins;
+        wantGroup.rules = haveGroup.rules;
+      }
+      assert.equal(JSON.stringify(have), JSON.stringify(want));
     });
   });
 });
+
+interface HelperDocument {
+  groups: {
+    id: string;
+    plugins: string[];
+    rules: { name: string; options: null }[];
+  }[];
+}
 
 const configSchema: Schema = {
   kind: "map",
@@ -312,13 +341,48 @@ test("tsc's text output is read as Go reads it", () => {
   });
 });
 
+// The generated config module of lint.typed holds the text of the helper
+// js/typed-lint-rules.js, which Prettier formatted (spec 23, T15) after Go
+// recorded the module. The test states the helper's text itself, in place of
+// the recorded one, and compares the rest of the module with Go's. The
+// recorded file is not edited.
+function withCurrentHelper(recordedModule: string): string {
+  const start = recordedModule.indexOf("// js-prueffactory's changes");
+  // The helper ends with the function whose closing brace is at column 0.
+  const end = recordedModule.indexOf("\n}\n", start) + "\n}\n".length;
+  assert.ok(start >= 0 && end > start, "the recorded module holds the helper");
+  const helper = readFileSync(
+    new URL("js/typed-lint-rules.js", import.meta.url),
+    "utf8",
+  );
+  return recordedModule.slice(0, start) + helper + recordedModule.slice(end);
+}
+
 test("the typed lint config, rule list and command are Go's", (t) => {
   cases.typedConfigs.forEach((c, i) => {
     const input = inputOf(t, undefined, c.files);
     const want = oracle.typedConfigs?.[i] as Record<string, unknown>;
-    assert.equal(typedLintConfigModule(input), want.module);
+    assert.equal(
+      typedLintConfigModule(input),
+      withCurrentHelper(want.module as string),
+    );
     assert.equal(typedLintRulesHash(), want.hash);
-    assert.deepEqual(typedLintCommand(["src/a.js", "-x.js"]), want.command);
+    // Spec 15, ticket 16 (Q8): the file names are no arguments, they are a file
+    // of the container. Go's recorded command line, with one argument per
+    // file, is not compared; the rest of the entry is.
+    assert.deepEqual(typedLintCommand(), [
+      "node",
+      "/jspf/file-list-tool.js",
+      "/jspf/typedlint-files.json",
+      "/toolset/node_modules/eslint/bin/eslint.js",
+      "--no-config-lookup",
+      "--no-inline-config",
+      "--config",
+      "/jspf/eslint.config.mjs",
+      "--format",
+      "json",
+      "--",
+    ]);
     const res = interpretTypedLint(input, newTypedLintRun());
     const list = res.artifacts?.find((a) => a.path.endsWith("-rules.json"));
     assert.equal(Buffer.from(list?.content ?? []).toString(), want.ruleList);
@@ -354,6 +418,21 @@ const unreadableSinceGo = new Set([
   "biome 2.5 style output",
 ]);
 
+// Answers that Go recorded for an ESLint exit code 2 whose stderr has no
+// banner ("Oops! Something went wrong! :(" and "ESLint: <version>"), and that
+// the spec 18 review (finding "spoofable classifier") changed on purpose: the
+// message of ESLint is only what follows its last banner, since what a
+// project's configuration prints before it can say anything. Real ESLint 8, 9
+// and 10 print the banner for every exit code 2 (the recorded samples in
+// testdata/eslint). Without one the text is unrecognized, a problem of the
+// tool and no Gate. The recorded files are not edited; these cases assert the
+// new answer instead.
+const noBannerSinceGo = new Set([
+  "eslint legacy beta version",
+  "eslint failed",
+  "eslint config fails to load",
+]);
+
 describe("the project linters' output is read as Go reads it", () => {
   cases.parsing.forEach((c, i) => {
     test(c.name, (t) => {
@@ -369,7 +448,7 @@ describe("the project linters' output is read as Go reads it", () => {
       try {
         findings =
           c.kind === "biome"
-            ? biomeFindings(input, Buffer.from(c.stdout))
+            ? biomeReport(input, Buffer.from(c.stdout)).findings
             : projectESLintFindings(input, Buffer.from(c.stdout));
       } catch (err) {
         error = err as Error;
@@ -474,6 +553,93 @@ test("the exact Node version given to the plugin is Go's", (t) => {
   });
 });
 
+// ESLint's command line, as Go recorded it in every lint case that runs
+// ESLint, and as the tool runs it since spec 18 (finding L2): ESLint writes its
+// JSON result to a file in the tool's own folder, so a line the project's
+// configuration prints to stdout cannot hide the result; and since ticket 08
+// (findings L4 and L5) the run passes --no-error-on-unmatched-pattern, so that
+// a pattern without a file is not an exit code 2. This is the one field that
+// changed in the cases of the oracle (the cases whose stderr has no ESLint
+// banner changed their answer too: see noBannerSinceGo). The oracle file is
+// not edited.
+//
+// The command appears in three places of an answer: the commands the container
+// step was asked to run, the command of the execution and the lint record
+// artifact. withOldESLintCommand
+// asserts the new command in each of them, and puts the recorded command in
+// its place, so that everything else of the answer is compared as before.
+const eslintCommand = [
+  "node",
+  "node_modules/eslint/bin/eslint.js",
+  "--format",
+  "json",
+  "--output-file",
+  "/jspf-lint/eslint.json",
+  "--no-error-on-unmatched-pattern",
+  ".",
+];
+const recordedESLintCommand = [
+  "node",
+  "node_modules/eslint/bin/eslint.js",
+  "--format",
+  "json",
+  ".",
+];
+
+/** swapCommand replaces the ESLint command in a command or in a list of commands joined by "&&". */
+function swapCommand(cmd: string[], from: string[], to: string[]): string[] {
+  const at = cmd.findIndex((_, i) =>
+    from.every((word, k) => cmd[i + k] === word),
+  );
+  return at < 0
+    ? cmd
+    : [...cmd.slice(0, at), ...to, ...cmd.slice(at + from.length)];
+}
+
+function withOldESLintCommand(got: Record<string, unknown>): void {
+  const commands = got.commands as string[][] | null;
+  got.commands =
+    commands === null
+      ? null
+      : commands.map((c) => {
+          if (c.includes("node_modules/eslint/bin/eslint.js")) {
+            assert.deepEqual(c, eslintCommand);
+          }
+          return swapCommand(c, eslintCommand, recordedESLintCommand);
+        });
+  if (got.command !== null) {
+    got.command = swapCommand(
+      got.command as string[],
+      eslintCommand,
+      recordedESLintCommand,
+    );
+  }
+  const artifacts = got.artifacts as { path: string; content: string }[] | null;
+  for (const a of artifacts ?? []) {
+    if (!a.path.endsWith("/linters.json")) {
+      continue;
+    }
+    const doc = JSON.parse(a.content) as {
+      linters: { name: string; command: string[] }[];
+    };
+    for (const l of doc.linters) {
+      if (l.name === "eslint") {
+        assert.deepEqual(l.command, eslintCommand);
+      }
+    }
+    // The two words are lines of their own in the indented document.
+    a.content = a.content
+      .split("\n")
+      .filter(
+        (line) =>
+          line.trim() !== '"--output-file",' &&
+          line.trim() !== '"/jspf-lint/eslint.json",' &&
+          line.trim() !== '"--no-error-on-unmatched-pattern",',
+      )
+      .join("\n");
+  }
+}
+
 describe("lint.existing runs the project's linters as Go does", () => {
   cases.existing.forEach((c, i) => {
     test(c.name, async (t) => {
@@ -522,7 +688,7 @@ describe("lint.existing runs the project's linters as Go does", () => {
             stderr: Buffer.from(a.stderr ?? ""),
             stoppedAfterGrace: false,
           };
-          return Promise.resolve(result);
+          return Promise.resolve(asFileRun(cmd, result));
         }),
       );
 
@@ -540,9 +706,77 @@ describe("lint.existing runs the project's linters as Go does", () => {
         );
         return;
       }
+      if (noBannerSinceGo.has(c.name)) {
+        assert.deepEqual(
+          [res.status, res.reasonCode, res.findings ?? []],
+          ["tool_error", "lint_failed_unrecognized", []],
+          res.reason ?? "",
+        );
+        return;
+      }
       const got = resultOf(res);
       got.commands = commands.length === 0 ? null : commands;
+      withOldESLintCommand(got);
       same(got, oracle.existing?.[i], c.name);
     });
   });
+});
+
+// Spec 22 (ticket 19, finding L14) changed on purpose what Go recorded for two
+// cases that answer every version query with 1.0.0: Biome 1.x is unsupported,
+// because no test covers the reader of its JSON report. The entries "one of
+// two fails" and "both fail" are dropped from the oracle, and these tests state
+// the new answer: Biome never runs, so the answer of ESLint, which ran out of
+// memory in both, is the whole answer.
+describe("lint.existing with Biome 1.x, which is unsupported (spec 22, L14)", () => {
+  for (const [name, biomeAnswer] of [
+    ["one of two fails", { exit: 1, stdout: '{"diagnostics":[]}' }],
+    ["both fail", { exit: 126, stderr: "no" }],
+  ] as const) {
+    test(name, async (t) => {
+      const input = inputOf(t, undefined, {
+        "package.json":
+          '{"devDependencies":{"eslint":"^9","@biomejs/biome":"2.1.2"}}',
+        "eslint.config.js": "export default [];\n",
+      });
+      const commands: string[][] = [];
+      t.after(
+        useLintContainer((_s, _in, _name, cmd) => {
+          commands.push(cmd);
+          const joined = cmd.join(" ");
+          const a =
+            cmd[1] === "-p"
+              ? { exit: 0, stdout: "1.0.0\n" }
+              : joined.includes("eslint.js")
+                ? { exit: 137, oom: true }
+                : biomeAnswer;
+          const result: ContainerResult = {
+            exitCode: a.exit,
+            oomKilled: "oom" in a,
+            stdout: Buffer.from("stdout" in a ? a.stdout : ""),
+            stderr: Buffer.from("stderr" in a ? a.stderr : ""),
+            stoppedAfterGrace: false,
+          };
+          return Promise.resolve(asFileRun(cmd, result));
+        }),
+      );
+
+      const res = await impl("lint.existing").run(
+        new AbortController().signal,
+        input,
+      );
+
+      assert.ok(res);
+      assert.deepEqual(
+        [res.status, res.reasonCode, res.findings ?? []],
+        ["tool_error", "linter_failed", []],
+        res.reason ?? "",
+      );
+      assert.deepEqual(
+        commands.filter((cmd) => cmd.includes("lint")),
+        [],
+        "Biome 1.x never runs",
+      );
+    });
+  }
 });

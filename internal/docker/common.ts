@@ -9,6 +9,15 @@ export const LabelRunID = "js-prueffactory.run-id";
 export const LabelHost = "js-prueffactory.host";
 export const LabelPID = "js-prueffactory.pid";
 export const LabelDeadline = "js-prueffactory.deadline";
+// LabelPIDStart and LabelPIDNamespace say which process the pid label means:
+// when it started and, on Linux, in which process namespace. A Run of an older
+// build has neither.
+export const LabelPIDStart = "js-prueffactory.pid-start";
+export const LabelPIDNamespace = "js-prueffactory.pid-namespace";
+// LabelLock names the lock that a lock container stands for, and LabelLockTaken
+// is the time its holder took it. Both are on lock containers only.
+export const LabelLock = "js-prueffactory.lock";
+export const LabelLockTaken = "js-prueffactory.lock-taken";
 
 // volumeName is a resource this tool names: jspf-<run-id>-<suffix> or a cache
 // volume. Mounts, networks and tar targets must match it, so no host path and
@@ -73,6 +82,37 @@ export function fastLookupFailure(): string[] {
   return ["--dns-opt", "timeout:1", "--dns-opt", "attempts:1"];
 }
 
+// logSize is the most that the daemon keeps of the output of one container:
+// two files of 64 MiB ("m" is MiB for Docker). The tool reads the output
+// through the attached stream and the tail of a Service's log through
+// `docker logs`; neither depends on what the daemon drops from the start of
+// an old log.
+const logSize = "64m";
+const logFiles = "2";
+
+// resourceLimits are the create flags that bound what one container takes of
+// the host: its CPUs, its memory, no swap beyond the memory (with --memory
+// alone Docker allows as much swap again, so a program that allocates without
+// end pushes the host into swap before it is stopped) and a log of bounded
+// size (the daemon's default keeps everything a Suite prints).
+export function resourceLimits(cpus: number, memoryMB: number): string[] {
+  const memory = `${String(memoryMB)}m`;
+  return [
+    "--cpus",
+    String(cpus),
+    "--memory",
+    memory,
+    "--memory-swap",
+    memory,
+    "--log-driver",
+    "json-file",
+    "--log-opt",
+    `max-size=${logSize}`,
+    "--log-opt",
+    `max-file=${logFiles}`,
+  ];
+}
+
 // trimSpace and fields are Go's strings.TrimSpace and strings.Fields;
 // byteOrder is Go's byte-wise string order. They live in gocompat.
 export { fields, trimSpace } from "../gocompat/strings.ts";
@@ -84,11 +124,14 @@ export function lastLine(s: string): string {
   return trimSpace(lines[lines.length - 1] ?? "");
 }
 
-// LimitedBuffer keeps at most max bytes and drops the rest.
+// LimitedBuffer keeps at most max bytes and drops the rest. truncated says
+// whether it dropped any: output of exactly max bytes is kept whole and is
+// not truncated.
 export class LimitedBuffer {
   readonly #max: number;
   readonly #chunks: Buffer[] = [];
   #len = 0;
+  #truncated = false;
 
   constructor(max: number) {
     this.#max = max;
@@ -101,6 +144,13 @@ export class LimitedBuffer {
       this.#chunks.push(part);
       this.#len += part.length;
     }
+    if (p.length > Math.max(room, 0)) {
+      this.#truncated = true;
+    }
+  }
+
+  get truncated(): boolean {
+    return this.#truncated;
   }
 
   bytes(): Buffer {

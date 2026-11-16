@@ -2,12 +2,15 @@
 // suites that it shares with tests.existing.
 import type { ContainerSpec } from "../docker/driver.ts";
 import { NetworkNone } from "../docker/driver.ts";
-import { background, withTimeout } from "../gocompat/context.ts";
+import { withTimeout } from "../gocompat/context.ts";
 import { minute, second } from "../gocompat/time.ts";
 import {
   NotApplicable,
+  StatusBudgetExhausted,
+  StatusCancelled,
   StatusCompleted,
   StatusInfrastructureError,
+  StatusPartial,
   StatusToolError,
   StatusUnsupported,
   type Metric,
@@ -27,11 +30,12 @@ import {
   c8Bin,
   c8ConfigPath,
   coverageConfig,
+  coverageEnvName,
   coverageFilesFile,
   coverageMount,
   coverageSummaryFile,
-  suiteCoverageConfig,
-  wrapWithC8,
+  coverageTmp,
+  repeatCoverageTmp,
 } from "./tests_coverage_config.ts";
 import {
   type Coverage,
@@ -40,16 +44,26 @@ import {
   noteFailures,
   testsCoverageID,
 } from "./tests_coverage_report.ts";
-import { runnable, testsExisting, testsExistingID } from "./tests_existing.ts";
+import {
+  runnable,
+  testsExisting,
+  testsExistingID,
+  testsUnsupported,
+} from "./tests_existing.ts";
 import {
   type RawFile,
   requireShape,
   shape,
   ToolOutputs,
   UnreadableOutput,
+  outputCut,
+  tooLargeSummary,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  coverageNotWritten,
+  type ReasonCode,
+} from "../resultset/reason_codes.ts";
 
 export { testsCoverageID };
 
@@ -57,8 +71,9 @@ export { testsCoverageID };
  * testsCoverage reports the line, branch and function Coverage of a
  * package's own test run. It does not run the suite a second time: the
  * suite's one run is shared with tests.existing (see sharedSuite), and when
- * tests.coverage is selected, c8 from the toolset wraps the runner of that
- * run. Whichever of the two Checks starts first performs the run; the other
+ * tests.coverage is selected, Node writes raw V8 coverage while the runner of
+ * that run goes on (see addCoverage), and c8 from the toolset builds the
+ * report afterwards. Whichever of the two Checks starts first performs the run; the other
  * reads its result.
  *
  * Coverage is a measurement. It has no Findings and no Gates. A suite with
@@ -74,6 +89,8 @@ export const testsCoverage: Check = {
     }
     return testsExisting.applicability(p, c);
   },
+
+  unsupported: testsUnsupported,
 
   prerequisites(c) {
     return testsExisting.prerequisites?.(c) ?? [];
@@ -142,6 +159,38 @@ export interface CoverageRun {
    */
   summary: Uint8Array | null;
   perFile: Uint8Array | null;
+  /**
+   * endedFromOutside is set on the run of one suite when its test process was
+   * stopped from outside or died, so that Node wrote no coverage data.
+   */
+  endedFromOutside?: boolean;
+  /**
+   * notWritten, on the run of a package (see sharedCoverage), names the
+   * suites with endedFromOutside: the package has no percentages then, and no
+   * c8 report was built.
+   */
+  notWritten?: string[];
+  /**
+   * cut is set when one of the two files was larger than the Docker wrapper
+   * keeps: c8's report cannot be read whole.
+   */
+  cut?: CutFile;
+  /**
+   * notBuilt is set when the report was not built because the Run was over
+   * when the suites were: the user interrupted it, or the Budget ended.
+   * Building it can take minutes, and the Report must be written at once.
+   */
+  notBuilt?: "interrupt" | "budget";
+}
+
+/** CutFile is a file of c8 that was read beyond the limit: its name and the part kept. */
+export class CutFile {
+  readonly file: string;
+  readonly start: Uint8Array;
+  constructor(file: string, start: Uint8Array) {
+    this.file = file;
+    this.start = start;
+  }
 }
 
 /**
@@ -152,6 +201,15 @@ export function wantsCoverage(input: Input): boolean {
   if (input.repeat !== null) {
     return false; // a repeat run is never measured
   }
+  return selectedForCoverage(input);
+}
+
+/**
+ * selectedForCoverage says whether the first run is measured: tests.coverage
+ * is in the Selection. A Repeat run has the first run's environment (see
+ * addCoverage) when it is.
+ */
+function selectedForCoverage(input: Input): boolean {
   return input.selection === null || selected(input.selection, testsCoverageID);
 }
 
@@ -165,16 +223,32 @@ function unavailable(why: string, code: ReasonCode | "" = ""): CoverageRun {
 }
 
 /**
- * addCoverage puts c8 around the runner of a suite container when the run is
- * to be measured. The c8 of every suite adds its raw coverage to the
- * package's one coverage volume (see withCoverageLocation). It returns the
- * spec to run with what the run needs to remember (null when the run is not
- * measured).
+ * addCoverage makes a suite container write raw V8 coverage when the run is
+ * to be measured: Node itself writes it, into the package's one coverage
+ * volume (see withCoverageLocation), when its process ends by itself. No c8
+ * stands around the runner, so nothing but the project's process runs
+ * between the end of the runner and the end of the container (ticket 09,
+ * finding T12). It returns the spec to run with what the run needs to
+ * remember (null when the run is not measured).
  */
 export function addCoverage(
   input: Input,
   spec: ContainerSpec,
 ): [ContainerSpec, CoverageRun | null] {
+  if (input.repeat !== null) {
+    // A Repeat run has the first run's environment, so that a test that
+    // fails only while V8 collects coverage is not called flaky (spec 17,
+    // decision 5): the same switch of Node, with a folder of its own inside
+    // the container that nobody reads. No coverage volume is mounted, and no
+    // c8 report is built for it.
+    if (!selectedForCoverage(input)) {
+      return [spec, null];
+    }
+    return [
+      { ...spec, env: { ...spec.env, [coverageEnvName]: repeatCoverageTmp } },
+      null,
+    ];
+  }
   if (!wantsCoverage(input)) {
     return [spec, null];
   }
@@ -184,6 +258,7 @@ export function addCoverage(
       unavailable(
         "the toolset volume with c8 could not be prepared: " +
           input.toolsetError,
+        input.toolsetErrorCode,
       ),
     ];
   }
@@ -194,26 +269,18 @@ export function addCoverage(
         : input.coverageError;
     return [spec, unavailable(why, "coverage_location_unavailable")];
   }
-  const pkg = input.context.package;
-  if (pkg === null) {
+  if (input.context.package === null) {
     return [spec, unavailable("the Context has no package")];
   }
   return [
     {
       ...spec,
-      cmd: wrapWithC8(spec.cmd ?? []),
+      // Set after the project's own variables: the raw coverage of every
+      // suite goes to the one directory the report reads.
+      env: { ...spec.env, [coverageEnvName]: coverageTmp },
       mounts: [
         ...(spec.mounts ?? []),
-        { volume: input.toolsetVolume, path: MountPath, readOnly: true },
         { volume: input.coverageVolume, path: coverageMount },
-      ],
-      files: [
-        ...(spec.files ?? []),
-        {
-          path: c8ConfigPath,
-          mode: 0o644,
-          content: suiteCoverageConfig(input.project, pkg),
-        },
       ],
     },
     { unavailable: "", unavailableCode: "", summary: null, perFile: null },
@@ -257,7 +324,9 @@ export async function sharedCoverage(
   parts: readonly Result[],
 ): Promise<CoverageRun | null> {
   let measured = false;
-  for (const p of parts) {
+  const notWritten: string[] = [];
+  const suites = input.context.package?.tests?.suites ?? [];
+  for (const [i, p] of parts.entries()) {
     const cov = p.coverage ?? null;
     if (cov === null) {
       continue;
@@ -266,12 +335,42 @@ export async function sharedCoverage(
       return cov;
     }
     measured = true;
+    if (cov.endedFromOutside === true) {
+      notWritten.push(suites[i]?.origin ?? "");
+    }
   }
   if (!measured) {
     return null;
   }
-  const [summary, perFile] = await hooks.buildReport(signal, input);
-  return { unavailable: "", unavailableCode: "", summary, perFile };
+  const over = input.endedBy();
+  if (over !== null) {
+    return {
+      unavailable: "",
+      unavailableCode: "",
+      summary: null,
+      perFile: null,
+      notBuilt: over,
+    };
+  }
+  if (notWritten.length > 0) {
+    // The data of a process that was stopped from outside is missing, and a
+    // report over what the others wrote would list its files with 0 hits.
+    return {
+      unavailable: "",
+      unavailableCode: "",
+      summary: null,
+      perFile: null,
+      notWritten,
+    };
+  }
+  const [summary, perFile, cut] = await hooks.buildReport(signal, input);
+  return {
+    unavailable: "",
+    unavailableCode: "",
+    summary,
+    perFile,
+    ...(cut === undefined ? {} : { cut }),
+  };
 }
 
 /**
@@ -284,7 +383,7 @@ export interface CoverageHooks {
   buildReport: (
     signal: AbortSignal,
     input: Input,
-  ) => Promise<[Uint8Array | null, Uint8Array | null]>;
+  ) => Promise<readonly [Uint8Array | null, Uint8Array | null, CutFile?]>;
 }
 
 const hooks: CoverageHooks = {
@@ -320,8 +419,9 @@ async function createCoverageVolume(
 
 /**
  * coverageReportTimeout is how long the one c8 report over all suites gets.
- * It does not depend on the Check's own signal, like the reading of the
- * events: the raw coverage is there after a timeout as well.
+ * It does not depend on the Check's own signal: the raw coverage is there
+ * after a time limit of the suites as well. It ends with the Run and with the
+ * Budget, though, and is not started after either (see sharedCoverage).
  */
 export const coverageReportTimeout = 5n * minute;
 
@@ -334,7 +434,7 @@ export const coverageReportTimeout = 5n * minute;
 async function buildCoverageReport(
   _signal: AbortSignal,
   input: Input,
-): Promise<[Uint8Array | null, Uint8Array | null]> {
+): Promise<readonly [Uint8Array | null, Uint8Array | null, CutFile?]> {
   const pkg = input.context.package;
   const node = input.context.node;
   const drv = input.docker;
@@ -343,7 +443,7 @@ async function buildCoverageReport(
   }
   const image = node.image;
   const suffix = input.context.id.toLowerCase();
-  const r = withTimeout(background(), coverageReportTimeout);
+  const r = withTimeout(input.budgetSignal, coverageReportTimeout);
   try {
     const c = await drv.runContainer(r.signal, {
       name: "coveragereport-" + suffix,
@@ -379,6 +479,9 @@ async function buildCoverageReport(
     "coverage-summary-" + suffix,
     coverageSummaryFile,
   );
+  if (summary instanceof CutFile) {
+    return [null, null, summary];
+  }
   const perFile =
     summary === null
       ? null
@@ -389,6 +492,9 @@ async function buildCoverageReport(
           "coverage-files-" + suffix,
           coverageFilesFile,
         );
+  if (perFile instanceof CutFile) {
+    return [null, null, perFile];
+  }
   return [summary, perFile];
 }
 
@@ -398,12 +504,12 @@ async function readVolumeFile(
   volume: string,
   name: string,
   file: string,
-): Promise<Buffer | null> {
+): Promise<Buffer | CutFile | null> {
   const drv = input.docker;
   if (drv === null) {
     return null;
   }
-  const r = withTimeout(background(), 60n * second);
+  const r = withTimeout(input.budgetSignal, 60n * second);
   try {
     const c = await drv.runContainer(r.signal, {
       name,
@@ -412,7 +518,10 @@ async function readVolumeFile(
       mounts: [{ volume, path: coverageMount, readOnly: true }],
       network: NetworkNone,
     });
-    return c.exitCode === 0 ? c.stdout : null;
+    if (c.exitCode !== 0) {
+      return null;
+    }
+    return outputCut(c) ? new CutFile(file, c.stdout) : c.stdout;
   } catch {
     return null;
   } finally {
@@ -522,6 +631,18 @@ export function coverageResult(input: Input, suite: Result): Result {
     res.reason = cov.unavailable;
     return res;
   }
+  if (cov.notBuilt !== undefined) {
+    // The engine words the reason of the status (the user's interrupt, or the
+    // end of the Budget); the metrics say that nothing was measured.
+    res.status =
+      cov.notBuilt === "interrupt" ? StatusCancelled : StatusBudgetExhausted;
+    res.metrics = unmeasuredCoverage(
+      cov.notBuilt === "interrupt"
+        ? "the Run was interrupted before the coverage report was built"
+        : "the Budget ended before the coverage report was built",
+    );
+    return res;
+  }
   res.tool = c8Tool(suite.tool ?? null);
   const tool = npmTool("c8");
   if (tool !== undefined) {
@@ -530,6 +651,34 @@ export function coverageResult(input: Input, suite: Result): Result {
     ];
   }
 
+  if (cov.notWritten !== undefined) {
+    const reason = notWrittenReason(cov.notWritten);
+    res.status = StatusPartial;
+    res.reasonCode = coverageNotWritten;
+    res.reason = reason;
+    res.metrics = unmeasuredCoverage(reason);
+    return res;
+  }
+  if (cov.cut !== undefined) {
+    // A file of c8 that was printed beyond the limit would be read in part.
+    // The start of the file is kept; the reason names the file.
+    const outputs = new ToolOutputs(testsCoverageID, input.context.id);
+    outputs.rejectTooLarge(
+      "c8",
+      "c8",
+      {
+        stdout: cov.cut.start,
+        stderr: new Uint8Array(),
+        stdoutTruncated: true,
+      },
+      cov.cut.file,
+    );
+    outputs.apply(res);
+    res.metrics = unmeasuredCoverage(
+      `c8's ${cov.cut.file} is too large to read: ${tooLargeSummary}`,
+    );
+    return res;
+  }
   if (cov.summary === null) {
     let reason = "c8 wrote no coverage report";
     if (suite.status !== StatusCompleted) {
@@ -591,8 +740,25 @@ export function coverageResult(input: Input, suite: Result): Result {
 }
 
 /**
- * c8Tool is the Tool of the Check: c8, which returned the exit code of the
- * runner it wrapped.
+ * notWrittenReason is the fixed sentence for a package whose test process was
+ * stopped from outside or died: the names of the suites go through the shown
+ * text helper, nothing else of the project is in it.
+ */
+function notWrittenReason(suites: readonly string[]): string {
+  const names = suites.map((s) => shownWord(s, "suite name"));
+  const what =
+    names.length === 1
+      ? `the test process of Suite ${names[0] ?? ""} was`
+      : `the test processes of Suites ${names.join(", ")} were`;
+  return `${what} stopped from outside, and Node writes coverage data only when a process ends by itself`;
+}
+
+/**
+ * c8Tool is the Tool of the Check: c8 and its version, because c8 builds
+ * the report the Metrics come from. No c8 wraps the runner (ticket 09), so
+ * its exit_code is not one of c8's: it is the exit code of the test runner of
+ * the package's first Suite (the Tool of the shared run), null when that run
+ * has none. The README says so next to the c8 report.
  */
 function c8Tool(suite: Tool | null): Tool {
   const tool = npmTool("c8");

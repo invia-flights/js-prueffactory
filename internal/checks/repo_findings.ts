@@ -6,9 +6,10 @@
 // ShellCheck and Redocly examine do not run in the service, so none of their
 // errors is.
 import { quoteJSONString } from "../gocompat/json.ts";
-import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
-import { fields, trimSpace } from "../gocompat/strings.ts";
+import { goString } from "../gocompat/utf8.ts";
+import { trimSpace } from "../gocompat/strings.ts";
 import { type Schema, type GoSlice, unmarshal } from "../gocompat/unmarshal.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   ConfidenceConfirmed,
@@ -22,11 +23,18 @@ import {
   SeverityWarning,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { cutBytes, shorten } from "./cut_text.ts";
+import {
+  redactedCutBytes,
+  redactedErrorText,
+  redactedHead,
+  redactedTitle,
+} from "./cut_redacted.ts";
 import { type Input, untrusted } from "./input.ts";
 import type { ParseError } from "./artifacts_structured.ts";
 import type { OpenAPITarget } from "./repo_targets.ts";
 import { snapshotMount } from "./repo_tools.ts";
+import { base } from "../gocompat/path.ts";
+import { placeOfRef } from "./api_lint_locations.ts";
 import { requireShape, shape, UnreadableOutput } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { atoiClamped } from "../gocompat/strconv.ts";
@@ -58,7 +66,18 @@ export interface ToolProblem {
    * says otherwise and has no effect on a result below error level.
    */
   gate?: boolean;
+  /**
+   * related are project-relative paths of other files that the result is
+   * about, such as the entry file of a description whose problem is in a
+   * file it points at.
+   */
+  related?: readonly string[];
 }
+
+/** maxToolMessageBytes is the most of a tool's message that a title or message shows. */
+const maxToolMessageBytes = 497;
+/** maxToolRuleBytes is the most of a tool's rule name that a title or message shows. */
+const maxToolRuleBytes = 100;
 
 /**
  * repoFinding builds the Finding for one tool result. An error-level result
@@ -70,6 +89,16 @@ export function repoFinding(
   checkID: string,
   p: ToolProblem,
 ): Finding {
+  // A tool's message echoes the project's words (a job name, an identifier, a
+  // value), so title and message show it on one line, with the known secrets
+  // replaced and control characters dropped, cut to its cap (spec 21, ticket
+  // 15). The tool's text as it printed it is the Evidence.
+  const said = redactedErrorText(
+    input.redactor,
+    p.message,
+    maxToolMessageBytes,
+  );
+  const rule = redactedErrorText(input.redactor, p.rule, maxToolRuleBytes);
   const f = newFinding({
     check_id: checkID,
     context_id: input.context.id,
@@ -78,9 +107,12 @@ export function repoFinding(
     kind: KindDefect,
     severity: SeverityNote,
     confidence: ConfidenceSuspected,
-    title: cutTitle(p.rule + ": " + p.message),
-    message: `${p.tool} reports ${levelWord(p.level)} ${p.rule}: ${p.message}`,
-    locations: [input.location("primary", p.path, p.line, p.column)],
+    title: redactedTitle(input.redactor, rule + ": " + said),
+    message: `${p.tool} reports ${levelWord(p.level)} ${rule}: ${said}`,
+    locations: [
+      input.location("primary", p.path, p.line, p.column),
+      ...(p.related ?? []).map((r) => input.location("related", r, 0, 0)),
+    ],
     evidence: [untrusted("tool_output", p.raw, p.tool)],
     reproduction: input.reproduction(checkID),
     limitations: [],
@@ -104,43 +136,6 @@ export function repoFinding(
 
 function levelWord(level: string): string {
   return level === "warn" ? "warning" : level;
-}
-
-/** cutTitle collapses white space and cuts a title to about 120 bytes. */
-export function cutTitle(s: string): string {
-  return shorten(fields(s).join(" "), 120);
-}
-
-/** outputHead returns the first 200 bytes of the first non-empty output. */
-export function outputHead(...outputs: string[]): string {
-  for (const o of outputs) {
-    const t = trimSpace(o);
-    if (t !== "") {
-      return cutBytes(t, 200);
-    }
-  }
-  return "";
-}
-
-/**
- * outputHeadBytes is outputHead of raw tool output: trimmed and cut as bytes,
- * as Go does, and only then decoded, so that invalid UTF-8 counts one byte
- * each.
- */
-export function outputHeadBytes(...outputs: Uint8Array[]): string {
-  for (const o of outputs) {
-    const t = trimSpaceBytes(o);
-    if (t.length > 0) {
-      let n = Math.min(t.length, 200);
-      if (t.length > 200) {
-        while (n > 0 && ((t[n] ?? 0) & 0xc0) === 0x80) {
-          n--;
-        }
-      }
-      return goString(t.subarray(0, n));
-    }
-  }
-  return "";
 }
 
 // --- hadolint ---
@@ -402,6 +397,7 @@ const redoclyPosition = /\(([0-9]+):([0-9]+)\)[.:]?$/;
  * message in what it printed, on either stream. Any other text is not it.
  */
 export function redoclyParseFailure(
+  redactor: Redactor,
   ...outputs: Uint8Array[]
 ): RedoclyParseFailure | null {
   for (const out of outputs) {
@@ -417,7 +413,7 @@ export function redoclyParseFailure(
     const reason = message[1];
     const m = reason === undefined ? null : redoclyPosition.exec(reason);
     return {
-      message: cutBytes(message.join("\n"), 400),
+      message: redactedCutBytes(redactor, message.join("\n"), 400),
       line: m === null ? 0 : atoiClamped(m[1] ?? "0"),
       column: m === null ? 0 : atoiClamped(m[2] ?? "0"),
     };
@@ -603,13 +599,18 @@ function redoclyLevel(p: RedoclyProblem): string {
  * For a file with a remote $ref it drops the failures to fetch that
  * reference, since the Execution phase has no network: the caller records a
  * Limitation instead. It throws RedoclyNoJSON for output that is not that
- * JSON.
+ * JSON. A problem is located in the file that the source reference of its
+ * location names, when that is a regular file of the Snapshot
+ * (api_lint_locations.ts); entryName is the name that Redocly was given for
+ * the entry file, which is the name of the target unless it was linted under
+ * a plain name.
  */
 export function redoclyFindings(
   input: Input,
   target: OpenAPITarget,
   stdout: Uint8Array,
   stderr: Uint8Array,
+  entryName: string = base(target.path),
 ): Finding[] {
   let problems: RedoclyProblem[];
   try {
@@ -619,13 +620,14 @@ export function redoclyFindings(
     problems = (doc.problems?.items() ?? []) as RedoclyProblem[];
   } catch {
     throw new RedoclyNoJSON(
-      outputHeadBytes(stderr, stdout),
-      redoclyParseFailure(stderr, stdout),
+      redactedHead(input.redactor, stderr, stdout),
+      redoclyParseFailure(input.redactor, stderr, stdout),
     );
   }
   requireShape("redocly", stdout, redoclyShape);
+  const refs = sourceRefs(stdout);
   const out: Finding[] = [];
-  for (const p of problems) {
+  for (const [i, p] of problems.entries()) {
     if (
       target.remoteRef &&
       p.ruleId === "no-unresolved-refs" &&
@@ -634,18 +636,44 @@ export function redoclyFindings(
       continue;
     }
     const first = p.location?.items()[0] as RedoclyLocation | undefined;
+    const ref = refs[i];
+    const place =
+      ref === undefined
+        ? ({ kind: "entry" } as const)
+        : placeOfRef(input, target.path, entryName, ref);
+    const at = place.kind === "file" ? place.path : target.path;
+    // A reference that cannot be believed, or no reference at all, gives no
+    // line: the line may be a line of some other file.
+    const known =
+      first !== undefined && ref !== undefined && place.kind !== "unknown";
     out.push(
       repoFinding(input, "api.lint", {
         tool: "redocly",
         rule: p.ruleId,
         level: redoclyLevel(p),
-        path: target.path,
-        line: first === undefined ? 0 : Number(first.start.line),
-        column: first === undefined ? 0 : Number(first.start.col),
+        path: at,
+        line: known ? Number(first.start.line) : 0,
+        column: known ? Number(first.start.col) : 0,
         message: p.message,
         raw: redoclyRaw(p),
+        related: place.kind === "file" ? [target.path] : [],
       }),
     );
   }
   return out;
+}
+
+/**
+ * sourceRefs are the source references of the first location of each problem
+ * of a Redocly report, in the order of the problems: undefined for a problem
+ * whose location names none. The report has the documented shape already.
+ */
+function sourceRefs(stdout: Uint8Array): (string | undefined)[] {
+  const doc = JSON.parse(Buffer.from(stdout).toString("utf8")) as {
+    problems: { location?: { source?: { ref?: unknown } }[] | null }[];
+  };
+  return doc.problems.map((p) => {
+    const ref = p.location?.[0]?.source?.ref;
+    return typeof ref === "string" ? ref : undefined;
+  });
 }

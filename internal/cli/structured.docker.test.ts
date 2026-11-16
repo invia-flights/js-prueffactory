@@ -34,10 +34,13 @@ test("broken structured files are Gates except in Test data", async (t) => {
     [["C-0001", "completed"]],
   );
 
-  // tsconfig.json (JSONC) and .gitlab-ci.yml (!reference) are accepted, so
-  // exactly these three files have a Finding.
+  // The commented files of the table (tsconfig.json, tsconfig/base.json,
+  // turbo.json, .mocharc.json, .vscode/sub/launch.json, config/runtime.jsonc)
+  // and .gitlab-ci.yml (!reference) are accepted, so exactly these three files
+  // have a Finding that is an error, and .toolrc.json has the warning.
   const found = byPath(findingsIn(s, "artifacts.structured"));
   assert.deepEqual([...found.keys()].sort(), [
+    ".toolrc.json",
     "config/settings.json",
     "deploy/values.yaml",
     "test/fixtures/invalid.json",
@@ -57,6 +60,12 @@ test("broken structured files are Gates except in Test data", async (t) => {
   );
   // The tab-indented line.
   assert.equal(yaml?.locations[0]?.start?.line, 3);
+
+  const unknownTool = found.get(".toolrc.json");
+  assert.deepEqual(
+    [unknownTool?.rule_id, unknownTool?.gate, unknownTool?.severity],
+    ["json-with-comments", false, "warning"],
+  );
 
   const note = found.get("test/fixtures/invalid.json");
   assert.deepEqual(

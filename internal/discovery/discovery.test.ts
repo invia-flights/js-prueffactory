@@ -312,7 +312,7 @@ test("discover never follows a symlink out of the root", () => {
 // os.ReadFile (install.go:28, testfiles.go:77,99), which follows every
 // link. The port follows a link that stays inside the project and refuses
 // one that leaves it (and says so), and reads up to 16 MiB; see traps.md.
-test("a package.json linked out of the project or over 16 MiB is never read for install or test decisions", () => {
+test("a package.json linked out of the project or over 16 MiB is never read for install or test decisions, and one over 16 MiB makes the package unsupported", () => {
   const manifest = {
     packageManager: "pnpm@9.0.0",
     workspaces: ["sub"],
@@ -338,7 +338,7 @@ test("a package.json linked out of the project or over 16 MiB is never read for 
   for (const [name, setup] of Object.entries(cases)) {
     const root = tempDir();
     mkdirSync(join(root, "sub"));
-    writeFileSync(join(root, "sub", "package.json"), "{}");
+    writeFileSync(join(root, "sub", "package.json"), '{"name":"sub"}');
     mkdirSync(join(root, "scripts"));
     writeFileSync(join(root, "scripts", "gen.js"), "");
     setup(root);
@@ -361,9 +361,28 @@ test("a package.json linked out of the project or over 16 MiB is never read for 
         name,
       );
     } else {
-      assert.equal(top.installUnsupported, null, name);
+      // Spec 15 (X12): a package.json over 16 MiB makes the package
+      // unsupported, for install and for the lockfile Checks.
+      const unsupported = {
+        code: "manifest_too_large",
+        reason: "package.json is larger than 16 MiB",
+      };
+      assert.deepEqual(top.installUnsupported, unsupported, name);
+      assert.deepEqual(top.lockfileUnsupported, unsupported, name);
     }
-    assert.equal(top.tests, null, `${name}: scripts.test is not read`);
+    // Spec 19 (G6): a manifest that is not read is no "no test script": the
+    // package's tests are unsupported with the reason code of the Limitation.
+    assert.equal(
+      top.tests?.unsupported?.code,
+      "package_json_unreadable",
+      `${name}: scripts.test is not read`,
+    );
+    assert.deepEqual(top.tests.suites, [], name);
+    assert.deepEqual(
+      top.limitations.map((l) => l.reason_code),
+      ["package_json_unreadable"],
+      name,
+    );
     assert.equal(top.mochaDependency, false, `${name}: mocha is not read`);
     assert.deepEqual(top.generatorScripts, [], name);
     assert.equal(
@@ -422,10 +441,12 @@ test("an unreadable folder fails the discovery with Go's error text", (t) => {
   }
   const root = tempDir();
   mkdirSync(join(root, "locked"), { mode: 0o000 });
-  t.after(() => {
+  try {
+    assert.throws(() => discover(root), {
+      message: `discovery: open ${join(root, "locked")}: permission denied`,
+    });
+  } finally {
+    // So that the test kit can remove the folder.
     chmodSync(join(root, "locked"), 0o755);
-  });
-  assert.throws(() => discover(root), {
-    message: `discovery: open ${join(root, "locked")}: permission denied`,
-  });
+  }
 });

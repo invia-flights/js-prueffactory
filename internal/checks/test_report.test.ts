@@ -93,6 +93,7 @@ test("a failed test is a Gate Finding with everything an agent needs to fix it",
       "add subtracts",
       "test/add.test.js",
     ],
+    native_command_scope: "test",
   });
 
   // Test cases: the passed one and the failed one, linked to the Finding.

@@ -1,4 +1,9 @@
 // deps.deprecated (Go: deps_deprecated.go).
+import {
+  evidenceDependencyScope,
+  metricDeprecatedDev,
+  metricDeprecatedProd,
+} from "./names.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -21,6 +26,7 @@ import {
   metric,
   registryData,
   registryDataApplicability,
+  registryDataUnsupported,
   registryDataImages,
   registryDataPrerequisites,
 } from "./registry_fetch.ts";
@@ -42,6 +48,8 @@ export const depsDeprecated: Check = {
   applicability(_p, c) {
     return registryDataApplicability(depsDeprecatedID, c);
   },
+
+  unsupported: registryDataUnsupported,
 
   /** prerequisites asks for the install only when the package has no lockfile. */
   prerequisites(c) {
@@ -67,8 +75,8 @@ export const depsDeprecated: Check = {
     );
     const [prod, dev] = deprecatedCounts(data.versions, data.answers);
     res.metrics = [
-      metric("deprecated_prod", prod, "versions"),
-      metric("deprecated_dev", dev, "versions"),
+      metric(metricDeprecatedProd, prod, "versions"),
+      metric(metricDeprecatedDev, dev, "versions"),
       data.unknownMetric(),
     ];
     res.limitations = data.unknownLimitations(depsDeprecatedID);
@@ -90,7 +98,8 @@ export function deprecatedVersions(
   const texts: string[] = [];
   for (const v of versions) {
     const a = answers.byName.get(v.name);
-    if (a === undefined || !answered(a)) {
+    // An answer counts for the locked package only.
+    if (a === undefined || !answered(a) || a.notLocked.has(v.version)) {
       continue;
     }
     const text = trimSpace(a.versions.get(v.version)?.deprecated ?? "");
@@ -155,7 +164,7 @@ export function deprecatedFindings(
       actual,
       evidence: [
         untrusted("deprecation_text", texts[i] ?? "", "npm registry"),
-        untrusted("dependency_scope", v.scope, "package-lock"),
+        untrusted(evidenceDependencyScope, v.scope, "package-lock"),
         untrusted("dependency_kind", directness, "package-lock"),
         untrusted("registry_data_date", date, "npm registry"),
       ],

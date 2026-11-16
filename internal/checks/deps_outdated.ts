@@ -1,4 +1,9 @@
 // deps.outdated (Go: deps_outdated.go).
+import {
+  evidenceDependencyScope,
+  metricLibyearsTotal,
+  metricMajorsBehind,
+} from "./names.ts";
 import { formatFloatFixed } from "../gocompat/fmt.ts";
 import * as gojson from "../gocompat/json.ts";
 import { round } from "../gocompat/math.ts";
@@ -19,13 +24,18 @@ import { type Input, untrusted } from "./input.ts";
 import { type LockedVersion, validVersion } from "./registry_data.ts";
 import {
   answered,
+  causeNoAnswer,
+  causeNotTheLockedPackage,
+  causeRegistryUrlInvalid,
   formatFetchedAt,
   type RegistryAnswers,
+  type UnknownCause,
 } from "./registry_answers.ts";
 import {
   metric,
   registryData,
   registryDataApplicability,
+  registryDataUnsupported,
   registryDataImages,
   registryDataPrerequisites,
 } from "./registry_fetch.ts";
@@ -52,6 +62,8 @@ export const depsOutdated: Check = {
     return registryDataApplicability(depsOutdatedID, c);
   },
 
+  unsupported: registryDataUnsupported,
+
   /** prerequisites asks for the install only when the package has no lockfile. */
   prerequisites(c) {
     return registryDataPrerequisites(c);
@@ -73,13 +85,13 @@ export const depsOutdated: Check = {
     const [libyears, majors] = outdatedTotals(rows);
     const unknown = outdatedUnknownNames(rows, data.rejectedDirect);
     res.metrics = [
-      metric("libyears_total", libyears, "years"),
-      metric("majors_behind", majors, "dependencies"),
+      metric(metricLibyearsTotal, libyears, "years"),
+      metric(metricMajorsBehind, majors, "dependencies"),
       data.unknownMetricOf(unknown),
     ];
-    res.limitations = data.unknownLimitationsOf(
+    res.limitations = data.unknownLimitationsByCause(
       depsOutdatedID,
-      unknown,
+      outdatedUnknownByCause(rows, data.rejectedDirect),
       outdatedUnknownCause,
     );
     res.artifacts = [
@@ -179,7 +191,15 @@ export function outdatedRows(
     const a = answers.byName.get(v.name);
     if (a === undefined || !answered(a)) {
       row.status = outdatedUnknown;
-      row.reason = reasonNoAnswer;
+      row.reason =
+        a?.error === causeNotTheLockedPackage ||
+        a?.error === causeRegistryUrlInvalid
+          ? a.error
+          : reasonNoAnswer;
+    } else if (a.notLocked.has(v.version)) {
+      // The registry's latest is the latest of another package.
+      row.status = outdatedUnknown;
+      row.reason = causeNotTheLockedPackage;
     } else if (!validVersion(a.latest)) {
       // The registry's text is no version, or there is none.
       row.status = outdatedUnknown;
@@ -291,6 +311,47 @@ export function outdatedUnknownNames(
 }
 
 /**
+ * outdatedUnknownByCause is outdatedUnknownNames grouped by the cause a
+ * name is unknown for. A name that is unknown for two causes is listed under
+ * the first row's. The registry's two causes about the lockfile and the
+ * .npmrc have their own group; every other reason, and an invalid entry of
+ * the lockfile, is "no_answer".
+ */
+export function outdatedUnknownByCause(
+  rows: readonly OutdatedRow[],
+  rejectedDirect: readonly string[],
+): Map<UnknownCause, string[]> {
+  const causeOfName = new Map<string, UnknownCause>();
+  for (const r of rows) {
+    if (r.status !== outdatedUnknown || causeOfName.has(r.name)) {
+      continue;
+    }
+    causeOfName.set(
+      r.name,
+      r.reason === causeNotTheLockedPackage ||
+        r.reason === causeRegistryUrlInvalid
+        ? r.reason
+        : causeNoAnswer,
+    );
+  }
+  for (const r of rejectedDirect) {
+    if (!causeOfName.has(r)) {
+      causeOfName.set(r, causeNoAnswer);
+    }
+  }
+  const out = new Map<UnknownCause, string[]>();
+  for (const [name, cause] of causeOfName) {
+    const names = out.get(cause);
+    if (names === undefined) {
+      out.set(cause, [name]);
+    } else {
+      names.push(name);
+    }
+  }
+  return out;
+}
+
+/**
  * outdatedFindings makes one note of each dependency a major version or
  * more behind. The message names the package, the versions and the
  * numbers; names and versions have been checked, and the registry's
@@ -320,7 +381,7 @@ export function outdatedFindings(
     const evidence: Evidence[] = [
       untrusted("latest_version", r.latest, "npm registry"),
       untrusted("libyears", formatFloatFixed(r.libyears, 3), "npm registry"),
-      untrusted("dependency_scope", r.scope, "package-lock"),
+      untrusted(evidenceDependencyScope, r.scope, "package-lock"),
       untrusted("registry_data_date", date, "npm registry"),
     ];
     if (r.latestDeprecated) {

@@ -154,6 +154,42 @@ void test("file names that look like options or globs are never acted on", async
   );
 });
 
+// Spec gates-only-for-real-defects, ticket 15, finding Q2. Not run in the
+// ticket's session (no Docker daemon there).
+void test("module-requires-itself: a module that imports itself is one Finding and the ring of two is kept", async (t) => {
+  const original = copyProject(t, "module-requires-itself");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  const e = oneExecution(s, "modules.cycles");
+  assert.equal(
+    e.status,
+    "completed",
+    `${e.reason_code ?? ""}: ${e.reason ?? ""}`,
+  );
+  const found = ruleFindings(s, "modules.cycles", "circular-import");
+  assert.deepEqual(
+    found.map((f) => [f.locations.map((l) => l.path), f.message]),
+    [
+      [["src/esm.mjs"], "The module imports itself."],
+      [["src/lib/index.js"], "The module imports itself."],
+      [
+        ["src/ring/a.js", "src/ring/b.js"],
+        "Circular import: src/ring/a.js -> src/ring/b.js -> src/ring/a.js.",
+      ],
+      [["src/service.js"], "The module imports itself."],
+    ],
+  );
+  for (const f of found) {
+    assert.equal(f.severity, "warning");
+    assert.equal(f.gate, false);
+  }
+  assert.equal(s.summary.gates, 0);
+  assertNothingLeft(r);
+});
+
 void test("a production import of a devDependency is a warning", async (t) => {
   const original = copyProject(t, "clean-mocha");
   writeFiles(original, {
@@ -204,6 +240,66 @@ void test("a dev script may use devDependencies but code the entry point reaches
     assert.equal(f.gate, false);
   }
   assert.deepEqual([...got.keys()].sort(), ["src/app.js", "src/lazy.js"]);
+  assert.equal(entryPointsUnknown(s), undefined, "the entry point is known");
+  assertNothingLeft(r);
+});
+
+// Spec checks-find-what-they-say, ticket 13, finding Q7. Not run in the
+// ticket's session (no Docker daemon there); a fast test with the stand-in
+// docker, `entry_point_sources.test.ts`, states the same on this project.
+void test("entry-point-compose: the entry point of a compose command is found and its devDependency import is reported", async (t) => {
+  const original = copyProject(t, "entry-point-compose");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  assert.equal(
+    oneExecution(s, "modules.cycles").status,
+    "completed",
+    oneExecution(s, "modules.cycles").reason ?? "",
+  );
+  const got = devDependencyFiles(s);
+  assert.deepEqual([...got.keys()], ["server.js"]);
+  const f = got.get("server.js");
+  assert.ok(f);
+  assert.ok(
+    f.message.includes("a production entry point") &&
+      f.message.includes("`compose.yaml`") &&
+      f.message.includes("mocha"),
+    f.message,
+  );
+  assert.equal(f.gate, false);
+  assert.equal(entryPointsUnknown(s), undefined, "the entry point is known");
+  assertNothingLeft(r);
+});
+
+// Spec checks-find-what-they-say, ticket 12, finding Q7. Not run in the
+// ticket's session (no Docker daemon there); a fast test with the stand-in
+// docker, `start_command_entry_points.test.ts`, states the same on this project.
+void test("entry-point-wrappers: the entry point behind tini in the Dockerfile's CMD is found", async (t) => {
+  const original = copyProject(t, "entry-point-wrappers");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  assert.equal(
+    oneExecution(s, "modules.cycles").status,
+    "completed",
+    oneExecution(s, "modules.cycles").reason ?? "",
+  );
+  const got = devDependencyFiles(s);
+  assert.deepEqual([...got.keys()], ["server.js"]);
+  const f = got.get("server.js");
+  assert.ok(f);
+  assert.ok(
+    f.message.includes("a production entry point") &&
+      f.message.includes("`Dockerfile`") &&
+      f.message.includes("mocha"),
+    f.message,
+  );
+  assert.equal(f.gate, false);
   assert.equal(entryPointsUnknown(s), undefined, "the entry point is known");
   assertNothingLeft(r);
 });
@@ -321,4 +417,49 @@ void test("without an entry point every Source file counts as production code", 
   assert.ok(l, JSON.stringify(s.limitations));
   assert.ok(l.message.includes("`main`"), l.message);
   assert.equal(l.path, "package.json", "the package the Limitation is about");
+});
+
+// Spec checks-find-what-they-say, ticket 11, finding Q5. Not run in the
+// ticket's session (no Docker daemon there); a toolset test
+// (`modules_cycles_typescript.toolset.test.ts`) states the same on the files
+// of this project with the pinned dependency-cruiser.
+void test("ts-import-cycle: the circular import between two TypeScript files is a Finding that names both, and the cycle of type-only imports is not", async (t) => {
+  const original = copyProject(t, "ts-import-cycle");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  const e = oneExecution(s, "modules.cycles");
+  assert.equal(e.status, "completed", e.reason ?? "");
+  const cycle = ruleFindings(s, "modules.cycles", "circular-import");
+  assert.equal(cycle.length, 1, JSON.stringify(cycle));
+  assert.deepEqual(
+    cycle[0]?.locations.map((l) => l.path),
+    ["src/customers.ts", "src/orders.ts"],
+  );
+  assert.equal(cycle[0].gate, false);
+  assert.equal(s.summary.gates, 0);
+  assertNothingLeft(r);
+});
+
+// Spec checks-find-what-they-say, ticket 11, finding Q3. Not run in the
+// ticket's session (no Docker daemon there); the toolset test of the same
+// file states the rule on a package that is a peer dependency and a
+// devDependency.
+void test("plugin-peer-dev: a package that is a peer dependency and a devDependency is not reported as only a devDependency", async (t) => {
+  const original = copyProject(t, "plugin-peer-dev");
+
+  const r = await realRun(t, ["test", original, "--only", "modules.cycles"]);
+
+  assert.equal(r.code, 0, r.stderr);
+  const s = full(r);
+  const e = oneExecution(s, "modules.cycles");
+  assert.equal(e.status, "completed", e.reason ?? "");
+  assert.deepEqual(
+    [...devDependencyFiles(s).keys()],
+    [],
+    "mocha is a peer dependency too",
+  );
+  assertNothingLeft(r);
 });

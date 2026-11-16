@@ -1,6 +1,10 @@
-import { join as osJoin } from "node:path";
-
-import type { Context, FileClass, Package } from "../discovery/discovery.ts";
+import type {
+  Context,
+  FileClass,
+  Package,
+  Project,
+} from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
 import { isTypeScript, Source } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
@@ -23,7 +27,6 @@ import {
   StatusCompleted,
   StatusPartial,
   StatusToolError,
-  StatusUnsupported,
   type ToolRef,
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation, newMetric } from "../resultset/zero.ts";
@@ -31,21 +34,17 @@ import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
-import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
-import { packageFolder } from "./eslint_run.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { cutList } from "./cut_text.ts";
+import { redactedTail } from "./cut_redacted.ts";
+import { packageRel } from "./eslint_run.ts";
 import { isJavaScript } from "./javascript_files.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import {
-  packageInstallID,
-  unsupportedInstallReason,
-  workMount,
-  workPath,
-} from "./install_support.ts";
-import { lstatRegular } from "./readcap.ts";
+import { packageInstallID, workMount, workPath } from "./install_support.ts";
+import { regularSize } from "./readcap.ts";
 import { rawJSON, repoFinding } from "./repo_findings.ts";
-import { unreadableResult } from "./tool_output.ts";
+import { unreadableResult, tooLargeResult } from "./tool_output.ts";
 import { atoiClamped } from "../gocompat/strconv.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
@@ -76,6 +75,8 @@ export const typesJavascript: Check = {
   applicability(_p, c) {
     return typesApplicability(c);
   },
+
+  unsupported: typesCheckUnsupported,
 
   /**
    * Prerequisites is the install, except for a package that is unsupported
@@ -122,9 +123,9 @@ export function typesCandidate(rel: string): boolean {
 
 /**
  * typesApplicability explains why the Check cannot or need not run in a
- * Context. A Context that has JavaScript and can be checked gives Applicable
- * and no reason; unsupported packages are Applicable with an "unsupported"
- * reason, as for the other Checks that need the install.
+ * Context. A Context that has JavaScript gives Applicable and no reason; a
+ * package that cannot be checked is Applicable too, and typesCheckUnsupported
+ * gives its status, as for the other Checks that need the install.
  */
 export function typesApplicability(c: Context): [Applicability, string] {
   if (c.package === null) {
@@ -132,14 +133,6 @@ export function typesApplicability(c: Context): [Applicability, string] {
       NotApplicable,
       "types.javascript examines packages, and this is the project Context",
     ];
-  }
-  const install = unsupportedInstallReason(c);
-  if (install !== "") {
-    return [Applicable, install];
-  }
-  const [, reason] = typesUnsupported(c.package);
-  if (reason !== "") {
-    return [Applicable, "unsupported: " + reason];
   }
   for (const f of c.package.files) {
     if (f.class === Source && typesCandidate(f.packageRel)) {
@@ -150,6 +143,31 @@ export function typesApplicability(c: Context): [Applicability, string] {
     NotApplicable,
     "the package's Source code has no .js, .cjs, .mjs, .ts, .tsx, .mts or .cts files",
   ];
+}
+
+/**
+ * typesUnsupportedIn is why the Checks that give the package's files to
+ * TypeScript cannot examine it: the package cannot be installed, or it needs
+ * a build step and has TypeScript files in its Source code.
+ */
+export function typesUnsupportedIn(c: Context): Unsupported | null {
+  if (c.package === null) {
+    return null;
+  }
+  const u = c.package.installUnsupported;
+  if (u !== null) {
+    return u;
+  }
+  const [code, reason] = typesUnsupported(c.package);
+  return code === "" ? null : { code, reason };
+}
+
+/** typesCheckUnsupported is typesUnsupportedIn as the Checks' unsupported method. */
+export function typesCheckUnsupported(
+  _p: Project,
+  c: Context,
+): Unsupported | null {
+  return typesUnsupportedIn(c);
 }
 
 /**
@@ -194,11 +212,16 @@ export const typesConfigPath = "/jspf/tsconfig.json";
  */
 export const typesMaxFindings = 2000;
 
-// A Limitation says the Check ran without the project's tsconfig when at least
-// typesFloodMin Findings are resolution errors and they are more than 1 in
-// typesFloodShare of all Findings.
-const typesFloodMin = 5;
-const typesFloodShare = 5;
+// The rule of the Limitation project_tsconfig_not_used, for types.javascript,
+// types.strictness and lint.typed alike (projectTsconfigNotUsed): the Check
+// most likely ran without the project's tsconfig when at least
+// tsconfigHintMin errors are resolution errors and they are at least 1 in
+// tsconfigHintShare of all type errors, or when at least tsconfigHintFlood of
+// them are resolution errors whatever their share. The README states the rule
+// with these numbers.
+export const tsconfigHintMin = 3;
+export const tsconfigHintShare = 2;
+export const tsconfigHintFlood = 20;
 
 /**
  * typesResolutionCodes are the TS codes of errors that a missing project
@@ -227,7 +250,7 @@ export const typesResolutionCodes = new Set([
 /** typesRunnable says whether the Check starts a container in the Context. */
 export function typesRunnable(c: Context): boolean {
   const [app, reason] = typesApplicability(c);
-  return app === Applicable && reason === "";
+  return app === Applicable && reason === "" && typesUnsupportedIn(c) === null;
 }
 
 /**
@@ -279,7 +302,8 @@ export function targetsOfClass(input: Input, class_: FileClass): string[] {
       continue;
     }
     if (
-      lstatRegular(osJoin(packageFolder(input), f.packageRel)) === undefined
+      regularSize(input.snapshotDir, packageRel(input, f.packageRel)) ===
+      undefined
     ) {
       continue;
     }
@@ -432,17 +456,9 @@ export function parseTSC(out: string): {
     if (trimSpace(line) === "") {
       continue;
     }
-    if (line.startsWith(" ") || line.startsWith("\t")) {
-      const text = trimSpace(line);
-      const d = last >= 0 ? diags[last] : undefined;
-      if (d !== undefined) {
-        d.message += "\n" + text;
-      } else if (last === -2) {
-        const i = global.length - 1;
-        global[i] = (global[i] ?? "") + "\n" + text;
-      }
-      continue;
-    }
+    // A line that holds the position and code form is a diagnostic wherever
+    // its path starts: a file name may begin with a space. Every other line
+    // that starts with white space continues the message before it.
     const m = tscFileDiagnostic.exec(line);
     if (m !== null) {
       diags.push({
@@ -454,6 +470,15 @@ export function parseTSC(out: string): {
         message: m[6] ?? "",
       });
       last = diags.length - 1;
+    } else if (line.startsWith(" ") || line.startsWith("\t")) {
+      const text = trimSpace(line);
+      const d = last >= 0 ? diags[last] : undefined;
+      if (d !== undefined) {
+        d.message += "\n" + text;
+      } else if (last === -2) {
+        const i = global.length - 1;
+        global[i] = (global[i] ?? "") + "\n" + text;
+      }
     } else if (tscGlobalDiagnostic.test(line)) {
       global.push(line);
       last = -2;
@@ -545,7 +570,9 @@ export function typesNodeLoadsJSON(
   }
   const dir = join(pathDir(rel), specifier);
   for (const candidate of [dir + ".json", join(dir, "index.json")]) {
-    if (lstatRegular(osJoin(packageFolder(input), candidate)) !== undefined) {
+    if (
+      regularSize(input.snapshotDir, packageRel(input, candidate)) !== undefined
+    ) {
       return { specifier, resolvesTo: candidate };
     }
   }
@@ -554,7 +581,8 @@ export function typesNodeLoadsJSON(
 
 /**
  * projectTsconfigNotUsed is the Limitation project_tsconfig_not_used, or none:
- * when resolution errors are a flood among the total type errors, the Check
+ * when resolution errors are at least tsconfigHintMin and at least half of the
+ * total type errors, or at least tsconfigHintFlood, the Check
  * most likely ran without the project's own tsconfig. consequence ends the
  * message with what the cause means for the Check's results.
  */
@@ -564,7 +592,9 @@ export function projectTsconfigNotUsed(
   total: number,
   consequence: string,
 ): Limitation[] {
-  if (resolution < typesFloodMin || resolution * typesFloodShare <= total) {
+  const mostOfThem =
+    resolution >= tsconfigHintMin && resolution * tsconfigHintShare >= total;
+  if (!mostOfThem && resolution < tsconfigHintFlood) {
     return [];
   }
   return [
@@ -587,13 +617,9 @@ async function runTypesJavascript(
   input: Input,
 ): Promise<Result> {
   const pkg = input.pkg();
-  const u = pkg.installUnsupported;
+  const u = typesUnsupportedIn(input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
-  }
-  const [code, reason] = typesUnsupported(pkg);
-  if (reason !== "") {
-    return { status: StatusUnsupported, reasonCode: code, reason };
+    return unsupportedResult(u);
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(input, "TypeScript");
@@ -642,32 +668,52 @@ async function runTypesJavascript(
     res.status = StatusToolError;
     res.reasonCode = "tsc_failed";
     res.reason =
-      "tsc ran out of memory: " + tail(goString(container.stderr), 400);
+      "tsc ran out of memory: " +
+      redactedTail(input.redactor, goString(container.stderr), 400);
     return res;
   }
-  const text = goString(container.stdout);
-  const parsed = parseTSC(text);
-  const unreadable = tscUnreadable(text, parsed, container.exitCode);
-  // Output that is not the diagnostics tsc documents says nothing about the
-  // code: a tool problem, with the raw output kept.
-  const out =
-    unreadable === ""
-      ? interpretTypes(input, parsed.diags, parsed.global, container.exitCode)
-      : unreadableResult(
-          { status: StatusCompleted, ...typesToolInfo(container.exitCode) },
-          typesJavascriptID,
-          input.context.id,
-          "tsc",
-          "tsc",
-          container,
-          unreadable,
-        );
+  const info: Result = {
+    status: StatusCompleted,
+    ...typesToolInfo(container.exitCode),
+  };
+  // Diagnostics of which tsc printed more than the limit are not all there.
+  let out = tooLargeResult(
+    info,
+    typesJavascriptID,
+    input.context.id,
+    "tsc",
+    "tsc",
+    container,
+  );
+  if (out === undefined) {
+    const text = goString(container.stdout);
+    const parsed = parseTSC(text);
+    const unreadable = tscUnreadable(text, parsed, container.exitCode);
+    // Output that is not the diagnostics tsc documents says nothing about
+    // the code: a tool problem, with the raw output kept.
+    out =
+      unreadable === ""
+        ? interpretTypes(input, parsed.diags, parsed.global, container.exitCode)
+        : unreadableResult(
+            info,
+            typesJavascriptID,
+            input.context.id,
+            "tsc",
+            "tsc",
+            container,
+            unreadable,
+          );
+  }
   out.command = res.command;
   if (out.status === StatusToolError && out.reasonCode === "tsc_failed") {
     out.reason =
       (out.reason ?? "") +
       ": " +
-      tail(goString(container.stderr) + "\n" + goString(container.stdout), 800);
+      redactedTail(
+        input.redactor,
+        goString(container.stderr) + "\n" + goString(container.stdout),
+        800,
+      );
   }
   out.artifacts = [
     ...(out.artifacts ?? []),

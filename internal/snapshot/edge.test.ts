@@ -3,12 +3,13 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  mkdirSync,
   readdirSync,
   readlinkSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
@@ -29,7 +30,7 @@ const isRoot = process.getuid?.() === 0;
 test(
   "unreadable files and special files are left out and listed with their paths",
   { skip: isRoot ? "root can read every file" : false },
-  (t) => {
+  async (t) => {
     const root = tempDir(t);
     write(root, "ok.js", "ok");
     write(root, "locked.js", "secret");
@@ -38,7 +39,7 @@ test(
       chmodSync(join(root, rel), 0);
     execFileSync("mkfifo", [join(root, "pipe")]);
 
-    const s = takeIn(t, root);
+    const s = await takeIn(t, root);
 
     for (const rel of ["locked.js", "src/locked-too.js", "pipe"]) {
       assert.ok(
@@ -55,32 +56,32 @@ test(
         ["src/locked-too.js", "unreadable_path"],
       ]),
     );
-    // Go's texts: os.Open's error and the type of the special file.
+    // The reason without the path of the machine, and the type of the special file.
     assert.deepEqual(
       s.limitations.map((l) => l.message),
       [
-        `cannot read locked.js: open ${root}/locked.js: permission denied`,
+        `cannot read locked.js: permission denied`,
         "pipe is a special file (p---------) and was left out",
-        `cannot read src/locked-too.js: open ${root}/src/locked-too.js: permission denied`,
+        `cannot read src/locked-too.js: permission denied`,
       ],
     );
     assert.equal(s.fileCount, 1, "left-out files do not count");
     // Left-out files do not make the final re-hash differ.
-    assert.deepEqual(s.compare(root, {}), []);
+    assert.deepEqual((await s.compare(root, {})).changed, []);
   },
 );
 
 test(
   "an unreadable folder is left out with its path",
   { skip: isRoot ? "root can read every folder" : false },
-  (t) => {
+  async (t) => {
     const root = tempDir(t);
     write(root, "ok.js", "ok");
     write(root, "private/a.js", "a");
     chmodSync(join(root, "private"), 0);
     let s;
     try {
-      s = takeIn(t, root);
+      s = await takeIn(t, root);
     } finally {
       // node:test runs after hooks first-in first-out: unlock before the
       // temporary folder is removed.
@@ -90,15 +91,46 @@ test(
     assert.equal(limitedPaths(s).get("private"), "unreadable_path");
     assert.deepEqual(
       s.limitations.map((l) => l.message),
-      [`cannot read private: open ${root}/private: permission denied`],
+      [`cannot read private: permission denied`],
     );
+  },
+);
+
+test(
+  "no Limitation names a path of the machine, not for a file, a folder or a link",
+  { skip: isRoot ? "root can read every file" : false },
+  async (t) => {
+    const root = tempDir(t);
+    write(root, "secret.js", "x");
+    chmodSync(join(root, "secret.js"), 0);
+    write(root, "closed/inside.js", "x");
+    symlinkSync("closed/inside.js", join(root, "into"));
+    chmodSync(join(root, "closed"), 0);
+    let s;
+    try {
+      s = await takeIn(t, root);
+    } finally {
+      chmodSync(join(root, "closed"), 0o755);
+    }
+
+    assert.deepEqual(
+      s.limitations.map((l) => l.message).sort(),
+      [
+        "cannot read closed: permission denied",
+        "cannot read secret.js: permission denied",
+        "symlink into cannot be resolved: lstat closed/inside.js: permission denied and was left out",
+      ].sort(),
+    );
+    for (const l of s.limitations) {
+      assert.ok(!l.message.includes(root), l.message);
+    }
   },
 );
 
 // The tool resolves symbolic links before it decides what lies inside the
 // root: an absolute link written through another name of the root is still
 // inside.
-test("an absolute link through an alias of the root is kept as a relative link", (t) => {
+test("an absolute link through an alias of the root is kept as a relative link", async (t) => {
   const root = tempDir(t);
   write(root, "README.md", "readme");
   write(root, "docs/.keep", "");
@@ -106,7 +138,7 @@ test("an absolute link through an alias of the root is kept as a relative link",
   symlinkSync(root, alias);
   symlinkSync(join(alias, "README.md"), join(root, "docs", "readme-link"));
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   assert.equal(
     readlinkSync(join(s.dir, "docs", "readme-link")),
@@ -115,7 +147,7 @@ test("an absolute link through an alias of the root is kept as a relative link",
   assert.deepEqual(s.limitations, []);
 });
 
-test("links that leave the root by any route are left out", (t) => {
+test("links that leave the root by any route are left out", async (t) => {
   const outside = tempDir(t);
   write(outside, "secret.txt", "do not read");
   write(outside, "dir/inner.txt", "x");
@@ -129,17 +161,23 @@ test("links that leave the root by any route are left out", (t) => {
     "loop-a": "loop-b", // cannot be resolved
     "loop-b": "loop-a",
     "to-root-dir": "..", // the parent of the root
+    // as text this is the root, on the file system the parent of "outside"
+    "chain-up": "to-dir/..",
+    // leaves the root and comes back in: the copy has another parent
+    returns: "../" + basename(root) + "/a.txt",
   };
   for (const [name, target] of Object.entries(links))
     symlinkSync(target, join(root, name));
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   assert.deepEqual([...limitedPaths(s).keys()].sort(), [
+    "chain-up",
     "dangling",
     "hop",
     "loop-a",
     "loop-b",
+    "returns",
     "to-dir",
     "to-root-dir",
     "via-inside",
@@ -153,11 +191,120 @@ test("links that leave the root by any route are left out", (t) => {
   }
 });
 
-test("the symlinks test project keeps its inside links and leaves the outside link out", (t) => {
+// The route of a link is what the file system walks: each link on the way is
+// followed before the next ".." applies, so "sub/../.." is not the same as
+// ".." as text.
+test("a chain of links that leaves the root is left out, the first link and the second", async (t) => {
+  const outside = tempDir(t);
+  write(outside, "secret.txt", "do not read");
+  const root = tempDir(t);
+  write(root, "a.txt", "a");
+  mkdirSync(join(root, "d1", "d2"), { recursive: true });
+  symlinkSync(outside, join(root, "top"));
+  symlinkSync("../../top", join(root, "d1", "d2", "sub"));
+  symlinkSync("sub/../../..", join(root, "d1", "d2", "up"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual([...limitedPaths(s)].sort(), [
+    ["d1/d2/sub", "symlink_outside_root"],
+    ["d1/d2/up", "symlink_outside_root"],
+    ["top", "symlink_outside_root"],
+  ]);
+  assert.ok(!exists(join(s.dir, "d1", "d2", "up")));
+  assert.ok(!exists(join(s.dir, "d1", "d2", "sub")));
+});
+
+test('a link whose ".." follows an inside link out of the root is left out', async (t) => {
+  const root = join(tempDir(t), "project");
+  write(root, "top/inner.txt", "inner");
+  write(root, "a.txt", "a");
+  mkdirSync(join(root, "d1", "d2"), { recursive: true });
+  symlinkSync("../../top", join(root, "d1", "d2", "sub"));
+  // as text this is the root, on the file system it is the root's parent
+  symlinkSync("sub/../../..", join(root, "d1", "d2", "up"));
+  // the parent of the folder "top" is the root: this one stays
+  symlinkSync("sub/..", join(root, "d1", "d2", "back"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual(
+    [...limitedPaths(s)],
+    [["d1/d2/up", "symlink_outside_root"]],
+  );
+  assert.equal(readlinkSync(join(s.dir, "d1", "d2", "sub")), "../../top");
+  assert.equal(readlinkSync(join(s.dir, "d1", "d2", "back")), "sub/..");
+});
+
+test("links that stay inside the root are kept, also through other inside links", async (t) => {
+  const root = tempDir(t);
+  write(root, "real/x.txt", "x");
+  mkdirSync(join(root, "deep", "er"), { recursive: true });
+  symlinkSync("b", join(root, "a")); // a link to a link
+  symlinkSync("real/x.txt", join(root, "b"));
+  symlinkSync("../../a", join(root, "deep", "er", "c")); // up and across
+  symlinkSync("real", join(root, "dir-link"));
+  symlinkSync("dir-link/../real/x.txt", join(root, "d")); // ".." after a link
+  symlinkSync("missing.txt", join(root, "dangling")); // inside, not there
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual(s.limitations, []);
+  for (const [name, want] of [
+    ["a", "b"],
+    ["b", "real/x.txt"],
+    ["deep/er/c", "../../a"],
+    ["dir-link", "real"],
+    ["d", "dir-link/../real/x.txt"],
+    ["dangling", "missing.txt"],
+  ] as const) {
+    assert.equal(readlinkSync(join(s.dir, name)), want, name);
+  }
+});
+
+// A relative link is copied as written, so every place its walk stands in
+// must be inside the root. Leaving the root and coming back in is not enough:
+// in the copy the root has another name and another parent.
+test("a walk that follows an absolute link and then leaves the root and comes back is left out", async (t) => {
+  const root = join(tempDir(t), "project");
+  write(root, "a.txt", "a");
+  write(root, "real/x.txt", "x");
+  symlinkSync(join(root, "real"), join(root, "abs-dir")); // absolute, inside
+  symlinkSync("abs-dir/../a.txt", join(root, "stays"));
+  symlinkSync("abs-dir/../../project/a.txt", join(root, "returns"));
+  symlinkSync("abs-dir/../../outside", join(root, "leaves"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual([...limitedPaths(s)].sort(), [
+    ["leaves", "symlink_outside_root"],
+    ["returns", "symlink_outside_root"],
+  ]);
+  assert.equal(readlinkSync(join(s.dir, "stays")), "abs-dir/../a.txt");
+  assert.equal(readlinkSync(join(s.dir, "abs-dir")), "real");
+});
+
+test("a link to a missing file whose tail leaves the root and comes back is left out", async (t) => {
+  const root = join(tempDir(t), "project");
+  write(root, "a.txt", "a");
+  symlinkSync("missing/../a.txt", join(root, "stays"));
+  symlinkSync("missing/../../project/a.txt", join(root, "returns"));
+  symlinkSync("missing/../../project/gone.txt", join(root, "returns-missing"));
+
+  const s = await takeIn(t, root);
+
+  assert.deepEqual([...limitedPaths(s)].sort(), [
+    ["returns", "symlink_outside_root"],
+    ["returns-missing", "symlink_outside_root"],
+  ]);
+  assert.equal(readlinkSync(join(s.dir, "stays")), "missing/../a.txt");
+});
+
+test("the symlinks test project keeps its inside links and leaves the outside link out", async (t) => {
   const root = new URL("../../testdata/projects/symlinks", import.meta.url)
     .pathname;
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   for (const [rel, want] of [
     ["main-link.js", "src/index.js"],
@@ -184,14 +331,14 @@ test("the symlinks test project keeps its inside links and leaves the outside li
 // A relative link is copied as written. One that only reaches the root again
 // through an alias would point somewhere else inside the copy, so it is left
 // out.
-test("a relative link that reaches the root through an alias is left out", (t) => {
+test("a relative link that reaches the root through an alias is left out", async (t) => {
   const parent = tempDir(t);
   const root = join(parent, "project");
   write(root, "README.md", "readme");
   symlinkSync(root, join(parent, "alias"));
   symlinkSync("../alias/README.md", join(root, "link"));
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   assert.ok(!exists(join(s.dir, "link")));
   assert.equal(limitedPaths(s).get("link"), "symlink_outside_root");
@@ -199,12 +346,12 @@ test("a relative link that reaches the root through an alias is left out", (t) =
 
 // New in the port: Go sorts paths by their bytes. JavaScript's own order
 // compares UTF-16 units and puts U+1F600 (a surrogate pair) before U+FF61.
-test("paths are ordered by their UTF-8 bytes", (t) => {
+test("paths are ordered by their UTF-8 bytes", async (t) => {
   const root = tempDir(t);
   write(root, "\uff61", "halfwidth");
   write(root, "\u{1f600}", "emoji");
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   const sha = (b: string | Buffer) => createHash("sha256").update(b).digest();
   const entry = (path: string, content: string) =>
@@ -227,12 +374,12 @@ test(
         ? "the file system needs UTF-8 names"
         : false,
   },
-  (t) => {
+  async (t) => {
     const root = tempDir(t);
     const name = Buffer.from([0x61, 0xff, 0x62]);
     writeFileSync(Buffer.concat([Buffer.from(root + "/"), name]), "x");
 
-    const s = takeIn(t, root);
+    const s = await takeIn(t, root);
 
     const sha = (b: string | Buffer) => createHash("sha256").update(b).digest();
     const entry = sha(
@@ -243,7 +390,7 @@ test(
     );
     assert.equal(s.hash, sha(entry).toString("hex"));
     assert.equal(s.fileCount, 1);
-    assert.deepEqual(s.compare(root, {}), []);
+    assert.deepEqual((await s.compare(root, {})).changed, []);
   },
 );
 
@@ -267,7 +414,7 @@ test(
     writeFileSync(at(raw("a\xff.js")), "ff");
     symlinkSync(raw("a\xff.js"), at(raw("l\xff")));
 
-    const s = takeIn(t, root);
+    const s = await takeIn(t, root);
 
     assert.deepEqual(
       readTar(await tarOf(s)).map((e) => [

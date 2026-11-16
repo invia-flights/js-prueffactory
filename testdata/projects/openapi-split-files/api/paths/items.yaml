@@ -1,0 +1,16 @@
+get:
+  operationId: listItems
+  summary: List the items
+  description: >-
+    Returns every item.
+  tags:
+    - items
+  responses:
+    "200":
+      description: The items.
+  parameters:
+    - name: itemId
+      in: path
+      required: true
+      schema:
+        type: string

@@ -3,7 +3,7 @@
 // testdata/security-oracle.go.txt. Byte strings hold one character per byte;
 // file contents are base64.
 import assert from "node:assert/strict";
-import { readFileSync, symlinkSync } from "node:fs";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { buffer } from "node:stream/consumers";
@@ -20,7 +20,7 @@ import {
   MetricShape,
   TrustUntrusted,
 } from "../resultset/types.ts";
-import { GoFindingShape } from "../resultset/goreport.testutil.ts";
+import { goFindingsJSON } from "../resultset/goreport.testutil.ts";
 import { writeFiles } from "../testkit/fs.testutil.ts";
 import { impl, tempDir } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
@@ -108,8 +108,7 @@ function lockOf(entries: string) {
 }
 
 // The Go build knew no in_documentation: Findings are written as it wrote them.
-const findingsJSON = (fs: readonly Finding[]): string =>
-  marshal(fs, array(GoFindingShape));
+const findingsJSON = goFindingsJSON;
 
 // Go writes names, hosts and values of the project raw into the title and
 // message of a Finding, and the port shows the unusual ones as placeholders
@@ -462,9 +461,14 @@ describe("Go parity: the tar copy of a package's Source code", () => {
     plain: { oversized: string[] | null; bytes: string };
     rewritten: { oversized: string[] | null; bytes: string };
   };
+  // The oracle recorded a link that the Go build did not read. Spec 21
+  // (finding E1) follows a link that stays inside the project, so the oracle's
+  // link points at a file outside it, which is still not read.
   const setup = (t: TestContext): Input => {
     const dir = writeFilesBase64(t, tar.files);
-    symlinkSync(join(dir, tar.symlink[1]), join(dir, tar.symlink[0]));
+    const outside = join(tempDir(t), "outside.js");
+    writeFileSync(outside, "outside\n");
+    symlinkSync(outside, join(dir, tar.symlink[0]));
     return inputAt(dir, ".");
   };
   test("the scanned files and every byte of the archive", async (t) => {
@@ -482,6 +486,22 @@ describe("Go parity: the tar copy of a package's Source code", () => {
       assert.deepEqual(oversized, want.oversized ?? []);
       assert.ok((await data).equals(Buffer.from(want.bytes, "base64")));
     }
+  });
+  test("a link that stays inside the project is followed and archived", async (t) => {
+    const dir = writeFilesBase64(t, tar.files);
+    symlinkSync(join(dir, tar.symlink[1]), join(dir, tar.symlink[0]));
+    const out = new PassThrough();
+    const data = buffer(out);
+    const oversized = await writePatternsTar(
+      out,
+      inputAt(dir, "."),
+      [tar.symlink[0]],
+      false,
+    );
+    assert.deepEqual(oversized, []);
+    const archive = await data;
+    assert.ok(archive.includes(Buffer.from(tar.symlink[0])), "the link's path");
+    assert.ok(archive.length > 1024, "an entry beside the end of the archive");
   });
 });
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -8,6 +9,7 @@ import {
   readlinkSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   statSync,
   symlinkSync,
   unlinkSync,
@@ -24,7 +26,7 @@ import { readTar } from "../tarwriter/tar.testutil.ts";
 
 // Ports of internal/snapshot/snapshot_test.go.
 
-test("the Snapshot keeps everything except node_modules and .git", (t) => {
+test("the Snapshot keeps everything except node_modules and .git", async (t) => {
   const root = tempDir(t);
   write(root, "package.json", "{}");
   write(root, ".env", "SECRET=1");
@@ -35,7 +37,7 @@ test("the Snapshot keeps everything except node_modules and .git", (t) => {
   write(root, "sub/a.js", "x");
   write(root, ".git/HEAD", "ref: refs/heads/main");
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   for (const rel of [
     "package.json",
@@ -54,12 +56,60 @@ test("the Snapshot keeps everything except node_modules and .git", (t) => {
   assert.equal(Algorithm, "sorted-path-sha256-v1");
 });
 
-test("the Snapshot keeps the executable bit and nothing else of the mode", (t) => {
+test("the Snapshot leaves out a .git folder and a .git file at any depth, and keeps the files next to them", async (t) => {
+  const root = tempDir(t);
+  write(root, "package.json", "{}");
+  write(root, "fixtures/repo/.git/HEAD", "ref: refs/heads/main");
+  write(root, "fixtures/repo/.git/config", "[core]\n");
+  write(root, "fixtures/repo/index.js", "x");
+  write(root, "vendor/sub/.git", "gitdir: ../../.git/modules/sub\n"); // a submodule's .git file
+  write(root, "vendor/sub/lib.js", "x");
+  write(root, "a/b/c/.git/objects/pack/p", "x");
+  write(root, "a/b/c/c.js", "x");
+
+  const s = await takeIn(t, root);
+
+  for (const rel of [
+    "package.json",
+    "fixtures/repo/index.js",
+    "vendor/sub/lib.js",
+    "a/b/c/c.js",
+  ]) {
+    assert.ok(exists(join(s.dir, rel)), `${rel} missing from the Snapshot`);
+  }
+  for (const rel of ["fixtures/repo/.git", "vendor/sub/.git", "a/b/c/.git"]) {
+    assert.ok(!exists(join(s.dir, rel)), `${rel} must not be in the Snapshot`);
+  }
+  assert.equal(s.fileCount, 4);
+  const tar = readTar(await tarOf(s)).map((e) => e.name);
+  assert.deepEqual(
+    tar.filter((n) => /(^|\/)\.git(\/|$)/.test(n)),
+    [],
+  );
+});
+
+test("nothing below a nested .git changes the Snapshot, and a change there is no change of the project", async (t) => {
+  const root = tempDir(t);
+  write(root, "a.txt", "a");
+  const plain = await takeIn(t, root);
+  write(root, "sub/.git/HEAD", "ref: refs/heads/main");
+  write(root, "sub2/.git", "gitdir: /elsewhere\n");
+
+  const s = await takeIn(t, root);
+
+  assert.equal(s.hash, plain.hash);
+  assert.equal(s.fileCount, 1);
+  write(root, "sub/.git/objects/new", "y");
+  write(root, "sub2/.git", "gitdir: /somewhere/else\n");
+  assert.deepEqual((await s.compare(root, {})).changed, []);
+});
+
+test("the Snapshot keeps the executable bit and nothing else of the mode", async (t) => {
   const root = tempDir(t);
   write(root, "run.sh", "#!/bin/sh\n", 0o755);
   write(root, "data.txt", "x", 0o600);
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   assert.notEqual(
     statSync(join(s.dir, "run.sh")).mode & 0o100,
@@ -73,12 +123,12 @@ test("the Snapshot keeps the executable bit and nothing else of the mode", (t) =
   );
 });
 
-test("the Snapshot hash follows the documented algorithm", (t) => {
+test("the Snapshot hash follows the documented algorithm", async (t) => {
   const root = tempDir(t);
   write(root, "b.txt", "bee");
   write(root, "a/run.sh", "go", 0o755);
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   // sorted-path-sha256-v1: per entry in byte-sorted path order, hash the
   // path, the entry type, the executable bit and the content SHA-256; then
@@ -95,24 +145,24 @@ test("the Snapshot hash follows the documented algorithm", (t) => {
   assert.equal(s.hash, want.toString("hex"));
 });
 
-test("the hash ignores timestamps and other permission bits", (t) => {
+test("the hash ignores timestamps and other permission bits", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "x");
-  const before = takeIn(t, root).hash;
+  const before = (await takeIn(t, root)).hash;
 
   chmodSync(join(root, "a.txt"), 0o600);
   const old = new Date(Date.now() - 48 * 3600 * 1000);
   utimesSync(join(root, "a.txt"), old, old);
-  assert.equal(takeIn(t, root).hash, before);
+  assert.equal((await takeIn(t, root)).hash, before);
 });
 
-test("the hash changes with content, names and the executable bit", (t) => {
+test("the hash changes with content, names and the executable bit", async (t) => {
   const base = () => {
     const root = tempDir(t);
     write(root, "a.txt", "x");
     return root;
   };
-  const ref = takeIn(t, base()).hash;
+  const ref = (await takeIn(t, base())).hash;
   const cases: Record<string, (root: string) => void> = {
     content: (root) => {
       write(root, "a.txt", "y");
@@ -131,35 +181,100 @@ test("the hash changes with content, names and the executable bit", (t) => {
     const root = base();
     mutate(root);
     assert.notEqual(
-      takeIn(t, root).hash,
+      (await takeIn(t, root)).hash,
       ref,
       `hash did not change after ${name}`,
     );
   }
 });
 
-test("compare finds every changed path of the Original", (t) => {
+test("compare finds every changed path of the Original", async (t) => {
   const root = tempDir(t);
   write(root, "keep.txt", "k");
   write(root, "edit.txt", "1");
   write(root, "gone.txt", "1");
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
-  assert.deepEqual(s.compare(root, {}), []);
+  assert.deepEqual((await s.compare(root, {})).changed, []);
 
   write(root, "edit.txt", "2");
   unlinkSync(join(root, "gone.txt"));
   write(root, "new/file.txt", "n");
   write(root, "node_modules/x/y.js", "ignored");
 
-  assert.deepEqual(s.compare(root, {}), [
+  assert.deepEqual((await s.compare(root, {})).changed, [
     "edit.txt",
     "gone.txt",
+    "new",
     "new/file.txt",
   ]);
 });
 
-test("symbolic links inside are kept and outside are left out with a Limitation", (t) => {
+test("compare covers the type and every permission bit, folders and special files", async (t) => {
+  const root = tempDir(t);
+  write(root, "a.txt", "a", 0o644);
+  write(root, "bin/run.sh", "#!/bin/sh\n", 0o755);
+  mkdirSync(join(root, "empty"));
+  mkdirSync(join(root, "gone"));
+  symlinkSync("a.txt", join(root, "link"));
+  const s = await takeIn(t, root);
+  assert.deepEqual((await s.compare(root, {})).changed, []);
+
+  chmodSync(join(root, "a.txt"), 0o666);
+  chmodSync(join(root, "bin/run.sh"), 0o775);
+  chmodSync(join(root, "empty"), 0o700);
+  rmdirSync(join(root, "gone"));
+  mkdirSync(join(root, "added"));
+  execFileSync("mkfifo", [join(root, "pipe")]);
+
+  assert.deepEqual((await s.compare(root, {})).changed, [
+    "a.txt",
+    "added",
+    "bin/run.sh",
+    "empty",
+    "gone",
+    "pipe",
+  ]);
+});
+
+test("a regular file that becomes a folder or a link counts as changed", async (t) => {
+  const root = tempDir(t);
+  write(root, "a.txt", "a");
+  write(root, "b.txt", "b");
+  const s = await takeIn(t, root);
+
+  unlinkSync(join(root, "a.txt"));
+  mkdirSync(join(root, "a.txt"));
+  unlinkSync(join(root, "b.txt"));
+  symlinkSync("a.txt", join(root, "b.txt"));
+
+  assert.deepEqual((await s.compare(root, {})).changed, ["a.txt", "b.txt"]);
+});
+
+test(
+  "compare names a folder it cannot read and calls nothing below it changed",
+  { skip: process.getuid?.() === 0 && "root reads every folder" },
+  async (t) => {
+    const root = tempDir(t);
+    write(root, "a/b/c.txt", "c");
+    write(root, "a/d.txt", "d");
+    write(root, "z.txt", "z");
+    const s = await takeIn(t, root);
+    chmodSync(join(root, "a", "b"), 0o000);
+    let found;
+    try {
+      found = await s.compare(root, {});
+    } finally {
+      chmodSync(join(root, "a", "b"), 0o755);
+    }
+
+    assert.deepEqual(found.unreadable, ["a/b"]);
+    // the folder's own mode changed, and nothing below it is judged
+    assert.deepEqual(found.changed, ["a/b"]);
+  },
+);
+
+test("symbolic links inside are kept and outside are left out with a Limitation", async (t) => {
   const outside = tempDir(t);
   write(outside, "secret.txt", "do not read");
   const root = tempDir(t);
@@ -173,7 +288,7 @@ test("symbolic links inside are kept and outside are left out with a Limitation"
     join(root, "docs", "escape2.txt"),
   );
 
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   assert.equal(readlinkSync(join(s.dir, "docs", "index.md")), "../README.md");
   assert.equal(
@@ -191,14 +306,14 @@ test("symbolic links inside are kept and outside are left out with a Limitation"
   assert.deepEqual(limited.sort(), ["docs/escape2.txt", "escape.txt"]);
 });
 
-test("an explicit output folder inside the root is left out and ignored by compare", (t) => {
+test("an explicit output folder inside the root is left out and ignored by compare", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "a");
   const out = join(root, ".output", "js-prueffactory");
   const opts = { excludeAbs: [out] };
 
   write(root, ".output/js-prueffactory/old.txt", "x");
-  const s = takeIn(t, root, opts);
+  const s = await takeIn(t, root, opts);
   assert.ok(
     !exists(join(s.dir, ".output", "js-prueffactory")),
     "output folder was copied",
@@ -210,7 +325,7 @@ test("an explicit output folder inside the root is left out and ignored by compa
   ]);
   write(root, ".output/js-prueffactory/report.json", "{}");
   assert.deepEqual(
-    s.compare(root, opts),
+    (await s.compare(root, opts)).changed,
     [],
     "writing the Report must not count as a change",
   );
@@ -221,7 +336,7 @@ test("writeTar streams the copy with root-owned entries", async (t) => {
   write(root, "a/run.sh", "go", 0o755);
   write(root, "b.txt", "bee");
   symlinkSync("b.txt", join(root, "link"));
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   const chunks: Buffer[] = [];
   await s.writeTar(
@@ -265,7 +380,7 @@ test("the tar keeps long and non-ASCII names", async (t) => {
   write(root, "\u00e9t\u00e9.txt", "summer");
   symlinkSync(long, join(root, "long-link"));
   symlinkSync("\u00e9t\u00e9.txt", join(root, "accent-link"));
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
 
   const entries = readTar(await tarOf(s));
   const byName = new Map(entries.map((e) => [e.name, e]));
@@ -275,20 +390,20 @@ test("the tar keeps long and non-ASCII names", async (t) => {
   assert.equal(byName.get("long-link")?.linkname, long);
 });
 
-test("remove deletes the host-side copy", (t) => {
+test("remove deletes the host-side copy", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "a");
-  const s = takeIn(t, root);
+  const s = await takeIn(t, root);
   s.remove();
   assert.ok(!exists(s.dir), "copy still exists");
 });
 
-test("take refuses a destination that already holds a file", (t) => {
+test("take refuses a destination that already holds a file", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "a");
   const dest = join(tempDir(t), "copy");
   write(dest, "a.txt", "old");
-  assert.throws(() => take(root, dest, {}), /a\.txt: file exists/);
+  await assert.rejects(take(root, dest, {}), /a\.txt: file exists/);
   assert.ok(!exists(dest), "a failed Take removes the destination");
 });
 
@@ -333,6 +448,45 @@ function build(t: TestContext, spec: SpecEntry[]): string {
   return root;
 }
 
+// Spec 22 (ticket 11, finding E11) changed what the Go build recorded for the
+// project "exclusions, links and modes": a nested .git folder is left out now,
+// so that entry of go-oracle.json is dropped and this test states the result.
+test("a project with links, modes and a nested .git keeps the same files as without the .git", async (t) => {
+  const spec: SpecEntry[] = [
+    { path: "README.md", content: "readme" },
+    { path: "run.sh", content: "#!/bin/sh\n", mode: 0o755 },
+    { path: "empty.txt", content: "" },
+    { path: "group-exec", content: "g", mode: 0o654 },
+    { path: "node_modules/dep/index.js", content: "x" },
+    { path: "sub/node_modules/dep/index.js", content: "x" },
+    { path: ".git/HEAD", content: "ref: refs/heads/main\n" },
+    { path: "emptydir", dir: true },
+    { path: "deep/er/est/f.txt", content: "deep" },
+    { path: "docs/index.md", link: "../README.md" },
+    { path: "abs-link.md", link: "@ROOT/README.md" },
+    { path: "escape.txt", link: "@OUTSIDE/secret.txt" },
+    { path: "dir-link", link: "deep" },
+    { path: "loop-a", link: "loop-b" },
+    { path: "loop-b", link: "loop-a" },
+  ];
+  const nested: SpecEntry[] = [
+    { path: "sub/.git/HEAD", content: "kept" },
+    { path: "sub/.git", dir: true },
+    { path: "deeper/sub/.git", content: "gitdir: /elsewhere\n" },
+  ];
+  const plain = await takeIn(t, build(t, spec));
+  const withNested = await takeIn(t, build(t, [...spec, ...nested]));
+
+  assert.equal(withNested.hash, plain.hash);
+  assert.equal(withNested.fileCount, 8);
+  assert.equal(plain.fileCount, 8);
+  assert.ok(!exists(join(withNested.dir, "sub", ".git")));
+  assert.deepEqual(
+    withNested.limitations.map((l) => l.path),
+    ["escape.txt", "loop-a", "loop-b"],
+  );
+});
+
 describe("the Snapshot matches the Go build", () => {
   const repo = new URL("../../", import.meta.url);
   const projects = readdirSync(new URL("testdata/projects/", repo), {
@@ -350,11 +504,11 @@ describe("the Snapshot matches the Go build", () => {
   });
 
   for (const want of recorded.snapshots) {
-    test(want.name, (t) => {
+    test(want.name, async (t) => {
       const root = want.spec
         ? build(t, want.spec)
         : realpathSync(new URL(want.name, repo));
-      const s = takeIn(t, root);
+      const s = await takeIn(t, root);
       assert.equal(s.hash, want.hash);
       assert.equal(s.fileCount, want.fileCount);
       assert.deepEqual(s.excluded, want.excluded);

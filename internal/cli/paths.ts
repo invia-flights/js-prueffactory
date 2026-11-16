@@ -10,7 +10,8 @@ import {
 } from "../gocompat/filepath.ts";
 import { quote } from "../gocompat/fmt.ts";
 import { isNotExist } from "../gocompat/os.ts";
-import { base, clean, dir, join } from "../gocompat/path.ts";
+import { base, clean, dir, isAbs, join } from "../gocompat/path.ts";
+import { markerName, markerOnlyError } from "./reportfolder.ts";
 import { usageError } from "./usage.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -59,12 +60,16 @@ export interface OutputPlan {
  * exist or be an empty folder, and may lie inside the Original. The default
  * folder lies under the state directory and must not lie inside the
  * Original. Symlinks are resolved before the "inside the project" test.
+ * XDG_STATE_HOME counts only when it is an absolute path, as the XDG
+ * specification says; a relative one is ignored with a warning. Without one,
+ * the folder lies below the home folder, which must be an absolute path.
  */
 export function resolveOutput(
   explicit: string,
   original: string,
   runID: string,
   getenv: (name: string) => string,
+  warn: (message: string) => void,
 ): OutputPlan {
   if (explicit !== "") {
     let absolute: string;
@@ -84,11 +89,25 @@ export function resolveOutput(
   }
 
   let state = getenv("XDG_STATE_HOME");
+  const stateGiven = state !== "";
+  if (stateGiven && !isAbs(state)) {
+    warn(
+      `warning: XDG_STATE_HOME ${quote(state)} is not an absolute path; it is ignored`,
+    );
+    state = "";
+  }
   if (state === "") {
     const home = getenv("HOME");
     if (home === "") {
       throw usageError(
-        "cannot find the default report folder: neither XDG_STATE_HOME nor HOME is set; pass --output-dir",
+        stateGiven
+          ? "cannot find the default report folder: XDG_STATE_HOME is not an absolute path and HOME is not set; pass --output-dir"
+          : "cannot find the default report folder: neither XDG_STATE_HOME nor HOME is set; pass --output-dir",
+      );
+    }
+    if (!isAbs(home)) {
+      throw usageError(
+        `cannot find the default report folder: HOME ${quote(home)} is not an absolute path; pass --output-dir`,
       );
     }
     state = join(home, ".local", "state");
@@ -108,6 +127,27 @@ export function resolveOutput(
     );
   }
   return { dir: absolute, excludeFromSnapshot: "" };
+}
+
+/**
+ * requireTempOutside refuses a temporary folder that lies inside the Original,
+ * the Original itself included, after symbolic links are resolved: the
+ * Snapshot would copy its own copy, and the tool would write into the project.
+ */
+export function requireTempOutside(original: string, tmp: string): void {
+  let absolute: string;
+  try {
+    absolute = abs(tmp);
+  } catch (err) {
+    throw usageError(
+      `cannot resolve the temporary folder ${quote(tmp)}: ${errorMessage(err)}`,
+    );
+  }
+  if (within(original, resolveThroughExisting(absolute))) {
+    throw usageError(
+      `the temporary folder ${absolute} lies inside the project; set TMPDIR to a folder outside it`,
+    );
+  }
 }
 
 function requireNewOrEmpty(absolute: string, shown: string): void {
@@ -134,6 +174,9 @@ function requireNewOrEmpty(absolute: string, shown: string): void {
     throw usageError(
       `cannot read --output-dir ${quote(shown)}: ${errorMessage(err)}`,
     );
+  }
+  if (entries.length === 1 && entries[0] === markerName) {
+    throw markerOnlyError(absolute, shown);
   }
   if (entries.length > 0) {
     throw usageError(

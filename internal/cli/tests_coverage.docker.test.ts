@@ -1,7 +1,7 @@
 // Seam A tests of tests.coverage with a real Docker daemon and the public npm
-// registry: c8 from the toolset wraps the project's own runner, so the one
-// test run per suite also measures coverage (Go:
-// tests_coverage_docker_test.go).
+// registry: the project's own runner runs with Node's coverage switch, so the
+// one test run per suite also measures coverage, and one c8 report over the
+// raw coverage gives the percentages (Go: tests_coverage_docker_test.go).
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -58,7 +58,7 @@ test("a Mocha suite has line, branch and function coverage and the untested func
   const e = oneExecution(s, coverage);
   assert.equal(e.selected, true);
   assert.equal(e.status, "completed");
-  assert.equal(e.outcome, "observations_only");
+  assert.equal(e.outcome, "passed");
   assert.equal(e.gate, 0);
   // tests.existing was not asked for: it reports nothing, and the suite ran
   // for the coverage.
@@ -127,14 +127,13 @@ test("the suite runs once for tests.existing and tests.coverage and both read th
   const cov = oneExecution(s, coverage);
   assert.equal(suite.status, "completed", JSON.stringify(suite));
   assert.equal(cov.status, "completed", JSON.stringify(cov));
-  // One run: the command is c8's with Mocha inside, for both.
+  // One run: the command is Mocha's own for both, with no c8 around it.
   assert.ok(
-    suite.command.length >= 6 &&
-      suite.command[0] === "node" &&
-      suite.command[1]?.endsWith("/c8/bin/c8.js") === true &&
-      suite.command.includes("--") &&
-      suite.command.includes("--no-bail"),
-    `tests.existing command ${suite.command.join(" ")}, want Mocha wrapped by c8`,
+    suite.command[0] === "node" &&
+      suite.command[1]?.endsWith("/mocha/bin/mocha.js") === true &&
+      suite.command.includes("--no-bail") &&
+      !suite.command.some((word) => word.endsWith("/c8/bin/c8.js")),
+    `tests.existing command ${suite.command.join(" ")}, want Mocha itself`,
   );
   assert.deepEqual(
     suite.command,
@@ -207,8 +206,8 @@ test("a node:test suite has coverage from its child processes", async (t) => {
   assert.deepEqual(suite.command, cov.command);
   assert.ok(
     suite.command.includes("--test") &&
-      suite.command[1]?.endsWith("/c8/bin/c8.js") === true,
-    `commands ${suite.command.join(" ")}, want one run of node --test wrapped by c8`,
+      !suite.command.some((word) => word.endsWith("/c8/bin/c8.js")),
+    `commands ${suite.command.join(" ")}, want one run of node --test, with no c8 around it`,
   );
   const ms = coverageMetrics(s);
   // Each test file runs in a child process of node --test. Both functions of

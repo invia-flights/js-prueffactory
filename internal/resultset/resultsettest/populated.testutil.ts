@@ -44,6 +44,7 @@ export function populated(): Set {
       name: "js-prueffactory",
       version: "0.1.0",
       vcs_revision: "abc",
+      vcs_dirty: false,
     },
     run: newRun({
       id: "20261025T101500Z-x-aaaa",
@@ -59,6 +60,7 @@ export function populated(): Set {
         api_version: "1.56",
         cpus: 8,
         memory_bytes: 2 ** 33,
+        parallel_checks: 2,
       },
     }),
     source: {
@@ -80,7 +82,7 @@ export function populated(): Set {
     selection: {
       only: ["syntax"],
       exclude: [],
-      effective_checks: ["syntax.parse"],
+      effective_checks: ["syntax.parse", "tests.existing"],
       deselected_checks: [],
       prerequisites_run: [],
       is_standard_scope: false,
@@ -112,6 +114,7 @@ export function populated(): Set {
         image: "valkey",
         image_digest: "sha256:x",
         declared_image: "valkey/valkey:8",
+        compose_file: "compose.yaml",
         context_ids: ["C-0002"],
         status: "started",
       }),
@@ -181,7 +184,7 @@ export function populated(): Set {
         actual: "2",
         evidence: [
           {
-            kind: "stack",
+            kind: "stack_trace",
             text: "x",
             origin: "mocha",
             trust: TrustUntrusted,
@@ -196,10 +199,11 @@ export function populated(): Set {
             file: "test/a.js",
             full_title: "a b",
             native_command: ["mocha", "--fgrep", "a b"],
+            native_command_scope: "test",
           },
           verified_by: ["tests.existing"],
         },
-        limitations: ["x"],
+        limitations: ["findings_cut"],
         suite: "scripts.test",
       }),
     ],
@@ -266,7 +270,12 @@ export function populated(): Set {
       ],
     },
     limitations: [
-      { reason_code: "x", message: "m", check_id: "syntax.parse", path: "a" },
+      {
+        reason_code: "findings_cut",
+        message: "m",
+        check_id: "syntax.parse",
+        path: "a",
+      },
     ],
     artifacts: [
       newArtifact({
@@ -281,8 +290,14 @@ export function populated(): Set {
     report_completeness: {
       all_findings_included: true,
       truncated_evidence_items: 0,
-      missing_artifacts: [],
-      redaction: { applied: false, count: 0, reason: "secrets scan not run" },
+      redaction: {
+        applied: false,
+        count: 0,
+        reason: "secrets scan not run",
+        unread_values: 0,
+        env_names_left_readable: [],
+      },
+      trusted_text_repaired: 0,
     },
   });
   s.summary.network_isolation = IsolationNotProbed;

@@ -11,7 +11,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { assertNothingLeft, copyProject, realRun } from "./realrun.testutil.ts";
-import { full, limitationOf, oneExecution } from "./suites.testutil.ts";
+import {
+  findingsOf,
+  full,
+  limitationOf,
+  oneExecution,
+} from "./suites.testutil.ts";
 
 test("files the runner loads are Test code even next to the code, and a file with a test-like name is not", async (t) => {
   const original = copyProject(t, "colocated-tests");
@@ -76,4 +81,29 @@ test("a Mocha config that throws leaves the static classes and says so", async (
     );
   }
   assert.deepEqual(s.inventory.moved_test_files, []);
+});
+
+test("a Mocha config that throws does not cost quality.unused its report: the Check is partial, names the file and keeps the Findings", async (t) => {
+  const original = copyProject(t, "colocated-tests-broken-config");
+
+  const r = await realRun(t, [
+    "test",
+    original,
+    "--only",
+    "package.install,quality.unused",
+  ]);
+
+  assertNothingLeft(r);
+  const s = full(r);
+  const e = oneExecution(s, "quality.unused");
+  // Knip exits with 2 and prints its report; the Mocha plugin could not load
+  // .mocharc.js.
+  assert.equal(e.status, "partial", e.reason ?? "");
+  assert.equal(e.reason_code, "project_config_not_loaded");
+  assert.ok(e.reason?.includes("`.mocharc.js`"), e.reason ?? "");
+  assert.ok(e.reason?.includes("config boom"), e.reason ?? "");
+  assert.ok(
+    findingsOf(s, "quality.unused").length > 0,
+    "the Findings of Knip's report are there",
+  );
 });

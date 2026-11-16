@@ -12,14 +12,17 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test 'bin/**/!(*.docker).test.ts' 'cmd/**/!(*.docker).test.ts' 'dev/**/!(*.docker).test.ts' 'internal/**/!(*.docker).test.ts'",
+    "test": "node --test 'bin/**/!(*.docker|*.toolset).test.ts' 'cmd/**/!(*.docker|*.toolset).test.ts' 'dev/**/!(*.docker|*.toolset).test.ts' 'internal/**/!(*.docker|*.toolset).test.ts'",
+    "test:coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-lines=98 --test-coverage-branches=93 --test-coverage-functions=98 --test-coverage-exclude='**/*.test.ts' --test-coverage-exclude='**/*.testutil.ts' --test-coverage-exclude='**/testdata/**' --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info 'bin/**/!(*.docker|*.toolset).test.ts' 'cmd/**/!(*.docker|*.toolset).test.ts' 'dev/**/!(*.docker|*.toolset).test.ts' 'internal/**/!(*.docker|*.toolset).test.ts'",
     "test:docker": "s=0; node --test --test-timeout=3600000 'bin/**/!(*.serial).docker.test.ts' 'cmd/**/!(*.serial).docker.test.ts' 'dev/**/!(*.serial).docker.test.ts' 'internal/**/!(*.serial).docker.test.ts' || s=1; node --test --test-concurrency=1 --test-timeout=3600000 'internal/**/*.serial.docker.test.ts' || s=1; exit $s",
     "lint": "eslint --max-warnings=0 .",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc",
     "pack:tarball": "node dev/pack/main.ts -o js-prueffactory.tgz",
     "prepack": "echo 'npm pack of the repository root would ship sources and test data: run npm run pack:tarball instead' >&2; exit 1",
+    "test:toolset": "node dev/toolsettest/main.ts 'bin/**/*.toolset.test.ts' 'cmd/**/*.toolset.test.ts' 'dev/**/*.toolset.test.ts' 'internal/**/*.toolset.test.ts'",
     "test:golden-update": "UPDATE_GOLDEN=1 node --test internal/writer/golden.test.ts"
   },
   "overrides": {
@@ -28,14 +31,17 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.2",
+    "@types/semver": "7.7.1",
     "eslint": "10.14.0",
     "eslint-plugin-regexp": "3.3.1",
+    "mocha": "12.0.3",
     "prettier": "3.9.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1"
   },
   "dependencies": {
     "ajv": "8.20.0",
-    "ajv-formats": "3.0.1"
+    "ajv-formats": "3.0.1",
+    "semver": "7.8.5"
   }
 }

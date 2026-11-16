@@ -5,11 +5,17 @@ import { normalize } from "./normalize.ts";
 import { canonical, derefString, sortLists } from "./order.ts";
 import { movePassedTestCases } from "./passedtests.ts";
 import {
+  addRunLimitations,
+  hasIncompleteCheck,
+  incompleteByLimitation,
+} from "./run_limitations.ts";
+import {
   type Completeness,
   type ExecStatus,
   type Execution,
   type Finding,
   FindingShape,
+  type Metric,
   NotApplicable,
   type Outcome,
   OutcomeFailed,
@@ -48,6 +54,11 @@ export function sequenceID(prefix: string, n: number): string {
  * status and the exit code. Context IDs are assigned by Discovery and kept.
  *
  * Every string comparison is byte-wise, as Go's.
+ *
+ * finalize and everything between the redaction and it must keep the set's own
+ * objects (Evidence entries, test cases): the Redactor's notes of replaced
+ * values live on them (replaced.ts), and a copy makes `redacted` of an
+ * artifact read false.
  */
 export function finalize(s: Set): void {
   capEvidence(s);
@@ -59,6 +70,7 @@ export function finalize(s: Set): void {
   const findingMap = sortFindings(s, execMap, artifactMap);
   sortTestCases(s, execMap, findingMap);
   sortMetrics(s);
+  addRunLimitations(s);
   sortLists(s);
   fillExecutionDerivedFields(s, artifactMap);
   fillSummary(s);
@@ -81,12 +93,25 @@ function countTruncatedEvidence(s: Set): void {
   s.report_completeness.truncated_evidence_items = n;
 }
 
-function sortExecutions(s: Set): Map<string, string> {
-  s.checks.sort(
-    (a, b) =>
-      compareBytes(a.check_id, b.check_id) ||
-      compareBytes(a.context_id, b.context_id),
+/** compareExecutions is the report order of executions. */
+export function compareExecutions(a: Execution, b: Execution): number {
+  return (
+    compareBytes(a.check_id, b.check_id) ||
+    compareBytes(a.context_id, b.context_id)
   );
+}
+
+/** compareMetrics is the report order of Metrics. */
+export function compareMetrics(a: Metric, b: Metric): number {
+  return (
+    compareBytes(a.check_id, b.check_id) ||
+    compareBytes(a.context_id, b.context_id) ||
+    compareBytes(a.name, b.name)
+  );
+}
+
+function sortExecutions(s: Set): Map<string, string> {
+  s.checks.sort(compareExecutions);
   const m = new Map<string, string>();
   s.checks.forEach((e, i) => {
     const id = sequenceID("E", i + 1);
@@ -127,7 +152,13 @@ function firstLocation(f: Finding): [path: string, line: number] {
   return [l.path, l.start?.line ?? 0];
 }
 
-function compareFindings(a: Finding, b: Finding): number {
+/**
+ * compareFindingKeys is the part of the report order of Findings that the
+ * README documents: Gate first, then severity, Check ID, the path and line of
+ * the first location, and rule. 0 means that these keys tie and the other
+ * fields of compareFindings decide. The validator checks this part.
+ */
+export function compareFindingKeys(a: Finding, b: Finding): number {
   if (a.gate !== b.gate) {
     return a.gate ? -1 : 1;
   }
@@ -148,8 +179,13 @@ function compareFindings(a: Finding, b: Finding): number {
   if (la !== lb) {
     return la < lb ? -1 : 1;
   }
+  return compareBytes(derefString(a.rule_id), derefString(b.rule_id));
+}
+
+/** compareFindings is the report order of Findings. */
+export function compareFindings(a: Finding, b: Finding): number {
   return (
-    compareBytes(derefString(a.rule_id), derefString(b.rule_id)) ||
+    compareFindingKeys(a, b) ||
     compareBytes(a.message, b.message) ||
     // Past the keys the spec names, every remaining field breaks ties, so
     // that the order never depends on arrival order.
@@ -227,12 +263,7 @@ function sortTestCases(
 }
 
 function sortMetrics(s: Set): void {
-  s.metrics.sort(
-    (a, b) =>
-      compareBytes(a.check_id, b.check_id) ||
-      compareBytes(a.context_id, b.context_id) ||
-      compareBytes(a.name, b.name),
-  );
+  s.metrics.sort(compareMetrics);
   s.metrics.forEach((m, i) => {
     m.id = sequenceID("M", i + 1);
   });
@@ -240,35 +271,31 @@ function sortMetrics(s: Set): void {
 
 /**
  * deriveOutcome applies the Outcome rules: failed when a Gate fired (even for
- * a partial execution), passed for a completed execution without Findings,
- * observations_only for a completed one with Findings or measurements but no
- * Gate, unknown otherwise.
+ * a partial execution), unknown for an execution that was not selected (the
+ * Report drops its Findings, so it cannot say passed) and for one that did not
+ * complete, passed for a completed execution without Findings, and
+ * observations_only for a completed one with Findings but no Gate. Metrics
+ * play no role.
  */
 export function deriveOutcome(
   status: ExecStatus,
   gates: number,
-  hasObservations: boolean,
+  hasFindings: boolean,
+  selected: boolean,
 ): Outcome {
   if (gates > 0) {
     return OutcomeFailed;
   }
-  if (status !== StatusCompleted) {
+  if (!selected || status !== StatusCompleted) {
     return OutcomeUnknown;
   }
-  return hasObservations ? OutcomeObservationsOnly : OutcomePassed;
+  return hasFindings ? OutcomeObservationsOnly : OutcomePassed;
 }
 
 function fillExecutionDerivedFields(
   s: Set,
   artifactMap: Map<string, string>,
 ): void {
-  const key = (check: string, ctx: string): string =>
-    JSON.stringify([check, ctx]);
-  const metricCount = new Map<string, number>();
-  for (const m of s.metrics) {
-    const k = key(m.check_id, m.context_id);
-    metricCount.set(k, (metricCount.get(k) ?? 0) + 1);
-  }
   const byID = new Map<string, Execution>();
   for (const e of s.checks) {
     byID.set(e.id, e);
@@ -282,21 +309,12 @@ function fillExecutionDerivedFields(
   }
   for (const e of s.checks) {
     e.artifact_ids = e.artifact_ids.map((a) => artifactMap.get(a) ?? a);
-    const observed =
-      e.finding_ids.length > 0 ||
-      (metricCount.get(key(e.check_id, e.context_id)) ?? 0) > 0;
-    e.outcome = deriveOutcome(e.status, e.gate, observed);
-    if (
-      !e.selected &&
-      e.status === StatusCompleted &&
-      e.reason_code !== null &&
-      e.outcome === OutcomePassed
-    ) {
-      // A prerequisite that ran without being selected reports no Findings,
-      // so a failure it had left no Gate behind. Its reason code says it
-      // failed, and "passed" would be wrong.
-      e.outcome = OutcomeUnknown;
-    }
+    e.outcome = deriveOutcome(
+      e.status,
+      e.gate,
+      e.finding_ids.length > 0,
+      e.selected,
+    );
   }
 }
 
@@ -383,17 +401,10 @@ function ratio(c: Completeness): number | null {
 
 function fillRunStatus(s: Set): void {
   if (s.run.status !== RunCancelled) {
-    s.run.status = RunCompleted;
-    for (const e of s.checks) {
-      if (
-        e.selected &&
-        e.applicability !== NotApplicable &&
-        e.status !== StatusCompleted
-      ) {
-        s.run.status = RunIncomplete;
-        break;
-      }
-    }
+    s.run.status =
+      incompleteByLimitation(s) || hasIncompleteCheck(s)
+        ? RunIncomplete
+        : RunCompleted;
   }
   s.run.exit_code = exitCode(s);
 }

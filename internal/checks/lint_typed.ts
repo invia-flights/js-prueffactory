@@ -29,9 +29,8 @@
 // project_tsconfig_not_used.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join as osJoin } from "node:path";
 
-import type { ContainerResult } from "../docker/driver.ts";
+import type { ContainerResult, File } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
 import { clean, dir as pathDir, join } from "../gocompat/path.ts";
@@ -45,18 +44,19 @@ import {
   StatusInfrastructureError,
   StatusPartial,
   StatusToolError,
-  StatusUnsupported,
   type ToolRef,
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation, newMetric } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
 import { TestCode } from "../discovery/discovery.ts";
-import { type Check, register } from "./check.ts";
-import { cutList, plural, tail } from "./cut_text.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { cutList, plural } from "./cut_text.ts";
+import { redactedOneLineTail, redactedTitle } from "./cut_redacted.ts";
+import { fileListCommand, fileListFiles } from "./file_list_tool.ts";
 import {
   eslintMaxFileBytes,
-  packageFolder,
+  packageRel,
   readPackageFacts,
 } from "./eslint_run.ts";
 import { decodeESLintJSON } from "./eslint_json.ts";
@@ -64,8 +64,8 @@ import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { eslintMaxFindings } from "./eslint_hits.ts";
 import { workMount, workPath } from "./install_support.ts";
-import { lstatRegular } from "./readcap.ts";
-import { cutTitle, repoFinding } from "./repo_findings.ts";
+import { regularSize } from "./readcap.ts";
+import { repoFinding } from "./repo_findings.ts";
 import { shownPath } from "./shown_text.ts";
 import {
   parseTSC,
@@ -81,7 +81,8 @@ import {
   typesRunnable,
   typesTargets,
   typesTsconfigFor,
-  typesUnsupported,
+  typesCheckUnsupported,
+  typesUnsupportedIn,
 } from "./types_javascript.ts";
 import {
   type TscRun,
@@ -92,6 +93,9 @@ import {
   type RawCall,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
+  tooLargeSummary,
+  outputCut,
 } from "./tool_output.ts";
 
 export const lintTypedID = "lint.typed";
@@ -198,6 +202,8 @@ export function typedLintRulesHash(): string {
 }
 
 const typedLintConfigPath = "/jspf/eslint.config.mjs";
+/** typedLintFilesPath holds the names of the files ESLint reads. */
+const typedLintFilesPath = "/jspf/typedlint-files.json";
 /** typedLintToolsName is the Context tool whose digest is the rule list hash. */
 const typedLintToolsName = "typed-lint-rules";
 
@@ -211,6 +217,8 @@ export const lintTyped: Check = {
     }
     return typesApplicability(c);
   },
+
+  unsupported: typesCheckUnsupported,
 
   // Prerequisites, working copy, images and toolset are those of the type
   // Checks: the install, the Working copy, the toolset's Node image.
@@ -251,7 +259,7 @@ export function typedLintFiles(input: Input): {
   const program: string[] = [];
   const oversized: string[] = [];
   for (const f of all) {
-    const size = lstatRegular(osJoin(packageFolder(input), f)) ?? 0;
+    const size = regularSize(input.snapshotDir, packageRel(input, f)) ?? 0;
     if (size > eslintMaxFileBytes) {
       oversized.push(f);
       continue;
@@ -276,23 +284,32 @@ export function typedLintTsconfig(input: Input): string {
 }
 
 /**
- * typedLintCommand is the ESLint command line. File names come from the
- * project: they follow `--` and carry a prefix, so that no name reads as an
- * option.
+ * typedLintCommand is the ESLint command line. The names of the files are not
+ * on it: they come from typedLintFilesPath, appended after the `--` (see
+ * file_list_tool.ts), so the command is as long for 25,000 files as for one.
  */
-export function typedLintCommand(files: readonly string[]): string[] {
-  return [
-    "node",
+export function typedLintCommand(): string[] {
+  return fileListCommand(
+    typedLintFilesPath,
     ToolBin + "/eslint/bin/eslint.js",
-    "--no-config-lookup",
-    "--no-inline-config",
-    "--config",
-    typedLintConfigPath,
-    "--format",
-    "json",
-    "--",
-    ...files.map((f) => "./" + f),
-  ];
+    [
+      "--no-config-lookup",
+      "--no-inline-config",
+      "--config",
+      typedLintConfigPath,
+      "--format",
+      "json",
+      "--",
+    ],
+  );
+}
+
+/**
+ * typedLintFileNames are the arguments that follow the `--`. File names come
+ * from the project and carry a prefix, so that no name reads as an option.
+ */
+export function typedLintFileNames(files: readonly string[]): string[] {
+  return files.map((f) => "./" + f);
 }
 
 /**
@@ -511,14 +528,24 @@ export function interpretTypedLint(input: Input, run: TypedLintRun): Result {
     return res;
   }
   if (run.unreadable !== null) {
-    return unreadableResult(
-      res,
-      lintTypedID,
-      input.context.id,
-      "ESLint",
-      "typedlint",
-      run.unreadable.raw,
-      run.unreadable.summary,
+    return (
+      tooLargeResult(
+        res,
+        lintTypedID,
+        input.context.id,
+        "ESLint",
+        "typedlint",
+        run.unreadable.raw,
+      ) ??
+      unreadableResult(
+        res,
+        lintTypedID,
+        input.context.id,
+        "ESLint",
+        "typedlint",
+        run.unreadable.raw,
+        run.unreadable.summary,
+      )
     );
   }
   res.artifacts = [
@@ -561,7 +588,7 @@ export function interpretTypedLint(input: Input, run: TypedLintRun): Result {
     });
     // What the tool says about the project's code is evidence; the words of
     // the Finding are ours.
-    f.title = cutTitle(m.rule_id + ": " + what);
+    f.title = redactedTitle(input.redactor, m.rule_id + ": " + what);
     f.message = `typescript-eslint reports warning ${m.rule_id}: ${what}`;
     if (tests.has(m.path)) {
       f.in_test_code = true;
@@ -704,13 +731,9 @@ async function runLintTyped(
   input: Input,
 ): Promise<Result> {
   const pkg = input.pkg();
-  const u = pkg.installUnsupported;
-  if (u != null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
-  }
-  const [code, reason] = typesUnsupported(pkg);
-  if (reason !== "") {
-    return { status: StatusUnsupported, reasonCode: code, reason };
+  const u = typesUnsupportedIn(input.context);
+  if (u !== null) {
+    return unsupportedResult(u);
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(
@@ -739,6 +762,7 @@ async function runLintTyped(
   const start = async (
     name: string,
     cmd: string[],
+    extra: readonly File[] = [],
   ): Promise<ContainerResult | Result> => {
     try {
       return await docker.runContainer(signal, {
@@ -751,15 +775,19 @@ async function runLintTyped(
           { volume: input.workVolume, path: workMount, readOnly: true },
           { volume: input.toolsetVolume, path: MountPath, readOnly: true },
         ],
-        files: configs,
+        files: [...configs, ...extra],
       });
     } catch (err) {
       return failedToRun({ status: StatusInfrastructureError }, err);
     }
   };
 
-  const command = typedLintCommand(lint);
-  const container = await start("typedlint", command);
+  const command = typedLintCommand();
+  const container = await start(
+    "typedlint",
+    command,
+    fileListFiles(typedLintFilesPath, typedLintFileNames(lint)),
+  );
   if (!("exitCode" in container)) {
     container.command = command;
     return container;
@@ -770,9 +798,13 @@ async function runLintTyped(
   });
   if (container.oomKilled) {
     run.failed =
-      "ESLint ran out of memory: " + tail(goString(container.stderr), 400);
+      "ESLint ran out of memory: " +
+      redactedOneLineTail(input.redactor, goString(container.stderr), 400);
   } else if (container.exitCode < 0 || container.exitCode > 1) {
-    run.failed = `ESLint exited with ${String(container.exitCode)}: ${tail(goString(container.stderr), 800)}`;
+    run.failed = `ESLint exited with ${String(container.exitCode)}: ${redactedOneLineTail(input.redactor, goString(container.stderr), 800)}`;
+  } else if (outputCut(container)) {
+    // What ESLint printed beyond the limit is not all there.
+    run.unreadable = { summary: tooLargeSummary, raw: container };
   } else {
     try {
       run.messages = parseTypedLintOutput(container.stdout, workPath(pkg));
@@ -802,7 +834,9 @@ async function runLintTyped(
       "false",
     ];
     const tsc = await start("typedlint-tsc", tscCmd);
-    if ("exitCode" in tsc && !tsc.oomKilled) {
+    // A cut list of diagnostics would leave resolution errors out, which
+    // says nothing about the lint: the run is left out like a failed one.
+    if ("exitCode" in tsc && !tsc.oomKilled && !outputCut(tsc)) {
       const { diags, global } = parseTSC(goString(tsc.stdout));
       const r: TscRun = { diagnostics: diags, global, exit: tsc.exitCode };
       if (tscProblem(r)[0] === "") {
@@ -812,11 +846,8 @@ async function runLintTyped(
   }
 
   const out = interpretTypedLint(input, run);
-  // The file list can be long, so the Report keeps the command up to the files.
-  out.command = [
-    ...command.slice(0, command.length - lint.length),
-    `(${String(lint.length)} files)`,
-  ];
+  // The file list can be long, so the Report names its length and not the files.
+  out.command = [...command, `(${String(lint.length)} files)`];
   out.artifacts = [
     ...(out.artifacts ?? []),
     newArtifact({

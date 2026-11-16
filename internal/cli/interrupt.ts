@@ -2,7 +2,10 @@
 // stops its Checks, cleans up and still writes a Report marked as cancelled.
 // The second is the hard stop: the Run skips the Report, cleans up at once
 // and exits. Both ways end in exit code 130. Later interrupts are ignored.
+import type { Writable } from "node:stream";
+
 import { withCancel } from "../gocompat/context.ts";
+import { ExitInterrupted } from "../resultset/exitcode.ts";
 
 /** Interrupts turns interrupt signals into cancellation. */
 export interface Interrupts {
@@ -55,4 +58,31 @@ export function withInterrupts(parent?: AbortSignal): Interrupts {
  */
 export function hardStop(signal: AbortSignal): AbortSignal | null {
   return hardStops.get(signal) ?? null;
+}
+
+/**
+ * interruptedBeforeTheRun is the one end of every interrupt that comes before
+ * the Snapshot exists: during the Docker check, the sweep, Discovery or the
+ * Snapshot copy. It says that no Report was written and gives the exit code
+ * 130. The caller returns it from the Run; the report folder the Run created
+ * is removed by the claim's release, which every end of the Run passes.
+ */
+export function interruptedBeforeTheRun(stderr: Writable): number {
+  stderr.write(
+    "js-prueffactory: interrupted before the Run started, no Report was written\n",
+  );
+  return ExitInterrupted;
+}
+
+/**
+ * interruptedDuringRedaction is the end of an interrupt that came while the
+ * Report was being redacted: the Checks were over, but nothing of the Report
+ * was written, because an artifact that is half redacted must never reach the
+ * report folder. The folder is removed by the claim's release.
+ */
+export function interruptedDuringRedaction(stderr: Writable): number {
+  stderr.write(
+    "js-prueffactory: interrupted while redacting, no Report was written\n",
+  );
+  return ExitInterrupted;
 }

@@ -2,6 +2,7 @@
 // gitlab_ci_includes.go). Only entries of type local are followed,
 // recursively. The others need the network or GitLab's own files, so each is
 // a Limitation.
+import { ruleGitlabYAML } from "./names.ts";
 import { type FileClass, Source, TestData } from "../discovery/discovery.ts";
 import { GoError } from "../gocompat/os.ts";
 import { clean } from "../gocompat/path.ts";
@@ -17,13 +18,17 @@ import {
   gitlabCIFile,
   gitlabCIID,
   gitlabFinding,
-  ruleGitlabYAML,
+  headerFindings,
   schemaFindings,
 } from "./repository_gitlab_ci.ts";
+import { hasInput, reasonInputsNotResolved } from "./gitlab_ci_inputs.ts";
 import { shownGlob, shownPath, shownURL } from "./shown_text.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 const ruleGitlabIncludeMissing = "gitlab-ci.include-missing";
 export const reasonIncludeNotResolved = "include_not_resolved";
+// The Limitation of a file with documents the Check does not read.
+export const reasonDocumentsIgnored = "gitlab_ci_documents_ignored";
 // maxCIFiles is GitLab's limit of includes in one pipeline, so a glob
 // cannot make the Check read without bound.
 const maxCIFiles = 150;
@@ -119,7 +124,33 @@ class Resolver {
     }
     const file: CIFile = { path: rel, class: cls, doc };
     this.res.files.push(file);
-    this.res.findings.push(...schemaFindings(this.input, rel, cls, doc));
+    // The header is no schema's business: the editor schema is wrong for
+    // inputs without a type. Its inputs are not resolved either, so a file
+    // with a header and a `$[[` in a value says so once.
+    if (doc.header !== null) {
+      appendAll(
+        this.res.findings,
+        headerFindings(this.input, rel, cls, doc.header),
+      );
+    }
+    appendAll(this.res.findings, schemaFindings(this.input, rel, cls, doc));
+    if (doc.header !== null && hasInput(doc.value)) {
+      this.res.limitations.push({
+        reason_code: reasonInputsNotResolved,
+        message: `Inputs of ${shownPath(rel)} are not resolved: a value that holds $[[ is not checked against the schema`,
+        check_id: gitlabCIID,
+        path: rel,
+      });
+    }
+    if (doc.ignoredDocuments > 0) {
+      const n = doc.ignoredDocuments;
+      this.res.limitations.push({
+        reason_code: reasonDocumentsIgnored,
+        message: `${String(n)} YAML document${n === 1 ? "" : "s"} of ${shownPath(rel)} ${n === 1 ? "was" : "were"} not read: the Check reads an optional spec header and one pipeline configuration`,
+        check_id: gitlabCIID,
+        path: rel,
+      });
+    }
     await this.followIncludes(file);
   }
 

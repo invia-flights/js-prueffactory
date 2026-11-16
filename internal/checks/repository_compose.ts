@@ -1,6 +1,10 @@
-// repository.compose validates every compose set of the project root with
-// `docker compose config -q`, the way compose merges the files of a set (Go:
-// repository_compose.go). The project's .env file is read, because the
+// repository.compose validates the compose files of the project root with
+// `docker compose config -q`, in sets the way compose merges them (Go:
+// repository_compose.go): the base file with its override file is one set,
+// and every other root compose file is a set with the base file below it, or
+// alone when the project has no base file (compose_sets.ts). A Finding of a
+// later set that repeats one of an earlier set, such as an error in the base
+// file, is kept once. The project's .env file is read, because the
 // Snapshot is the working directory, and no environment variable of the host
 // is passed. A set that compose rejects is an error, never a Gate, unless the
 // only trouble is a variable without a value: that is a warning, since a CI
@@ -14,6 +18,7 @@ import type { ContainerResult } from "../docker/driver.ts";
 import { goString } from "../gocompat/utf8.ts";
 import {
   Applicable,
+  type Finding,
   type Limitation,
   NotApplicable,
   StatusCompleted,
@@ -28,7 +33,7 @@ import {
 } from "./compose_includes.ts";
 import { composeSetFindings, composeSetLabel } from "./compose_results.ts";
 import { type ComposeSet, composeSets } from "./compose_sets.ts";
-import { tail } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { reasonIncludeNotResolved } from "./gitlab_ci_includes.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
@@ -42,6 +47,7 @@ import {
 } from "./repo_tools.ts";
 import { shownURL } from "./shown_text.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const composeID = "repository.compose";
 
@@ -99,6 +105,10 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
   const outputs = new ToolOutputs(composeID, input.context.id);
   let notRun = 0;
   let worst = 0;
+  // reported holds what the sets so far reported, so that a problem of the
+  // base file, which every set with the base file below it reports again, is
+  // one Finding.
+  const reported = new Set<string>();
   for (const [n, set] of sets.entries()) {
     const remote = composeRemoteIncludes(input, set);
     if (remote.length > 0) {
@@ -134,7 +144,7 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
     if (c.exitCode > 1) {
       res.status = StatusToolError;
       res.reasonCode = "tool_failed";
-      res.reason = `docker compose exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), 400)}`;
+      res.reason = `docker compose exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 400)}`;
       return res;
     }
     const found = outputs.read(
@@ -143,9 +153,13 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
       c,
       () => composeSetFindings(input, set, c.exitCode, goString(c.stderr)),
       composeSetLabel(set),
+      "stderr",
     );
     if (found !== undefined) {
-      findings.push(...found);
+      appendAll(
+        findings,
+        found.filter((f) => firstReport(reported, f)),
+      );
     }
   }
 
@@ -158,6 +172,23 @@ async function runCompose(signal: AbortSignal, input: Input): Promise<Result> {
   }
   outputs.apply(res);
   return res;
+}
+
+/**
+ * firstReport says whether a Finding is new among the sets so far: an error
+ * is the same when compose's message and its file are, a missing variable when
+ * its title and its file are (the same variable used in two files is two
+ * Findings, one at each).
+ */
+function firstReport(reported: Set<string>, f: Finding): boolean {
+  const same =
+    f.rule_id === "compose.invalid" ? (f.evidence[0]?.text ?? "") : f.title;
+  const key = `${f.rule_id ?? ""}\n${f.locations[0]?.path ?? ""}\n${same}`;
+  if (reported.has(key)) {
+    return false;
+  }
+  reported.add(key);
+  return true;
 }
 
 export function composeIncludeLimitation(

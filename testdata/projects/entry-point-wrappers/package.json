@@ -1,0 +1,9 @@
+{
+  "name": "entry-point-wrappers",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: the only start command is the Dockerfile's CMD, which runs node behind tini, and server.js loads the devDependency mocha.",
+  "devDependencies": {
+    "mocha": "^10.8.2"
+  }
+}

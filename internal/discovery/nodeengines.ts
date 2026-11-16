@@ -17,6 +17,24 @@ export class NodeRange {
     };
     return this.alternatives.some((alt) => !empty(intersect(alt, m)));
   }
+
+  // lowest is the lowest version the range allows, as "major.minor.patch":
+  // the smallest lower bound of the alternatives that allow any version. It
+  // is null when the range has no lower bound (`*`, `<25`: it allows 0.0.0)
+  // or allows no version at all, because then it names no version to judge
+  // against.
+  lowest(): string | null {
+    let best: bigint | null = null;
+    for (const alt of this.alternatives) {
+      if (empty(alt)) continue;
+      if (best === null || alt.lo < best) best = alt.lo;
+    }
+    if (best === null || best === 0n) return null;
+    const major = best / E12;
+    const minor = (best % E12) / E6;
+    const patch = best % E6;
+    return `${String(major)}.${String(minor)}.${String(patch)}`;
+  }
 }
 
 // Interval is a closed range of encoded versions. It is empty when lo > hi.

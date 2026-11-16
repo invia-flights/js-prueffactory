@@ -1,15 +1,26 @@
 import type { Context } from "../discovery/discovery.ts";
 import { formatRFC3339 } from "../gocompat/json.ts";
 import { join } from "../gocompat/path.ts";
-import { compareBytes, toLower } from "../gocompat/strings.ts";
+import { compareBytes, sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
-import { type Lock, parseLock } from "../lockfile/lockfile.ts";
+import { localFolders } from "../lockfile/classify.ts";
+import { type Entry, type Lock, parseLock } from "../lockfile/lockfile.ts";
+import { lockfileTooLarge } from "../lockfile/load.ts";
+import { maxProjectFileBytes } from "./readcap.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
+  AdvisorySeverityCritical,
+  AdvisorySeverityHigh,
+  AdvisorySeverityLow,
+  AdvisorySeverityModerate,
   Applicable,
   ConfidenceLikely,
+  DependencyScopeDev,
+  DependencyScopeProd,
   type Evidence,
+  type EvidenceKind,
   type ExecStatus,
+  FieldUnknown,
   type Finding,
   KindDefect,
   type Location,
@@ -31,8 +42,9 @@ import {
   AdvisoryCacheDir,
   AdvisoryMountPath,
 } from "../toolvolume/advisorydb.ts";
-import { type Check, register } from "./check.ts";
-import { cutList, tail } from "./cut_text.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { cutList } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -44,12 +56,11 @@ import {
 import {
   loadPackageLockfile,
   type PackageLockfile,
+  readNpmrc,
+  lockedOrInstalledUnsupported,
 } from "./lockfile_support.ts";
-import {
-  packageInstallID,
-  producedLockfileKey,
-  unsupportedInstallReason,
-} from "./install_support.ts";
+import { scopeRegistries } from "./public_registry.ts";
+import { packageInstallID, producedLockfileKey } from "./install_support.ts";
 import {
   type Advisory,
   firstID,
@@ -69,13 +80,23 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
+import {
+  evidenceAdvisorySeverity,
+  evidenceDependencyScope,
+  metricLocalPackages,
+} from "./names.ts";
+import { Turns } from "./turns.ts";
 
 export const depsSecurityID = "security.dependencies";
 
 /** scannable says whether the Check has a lockfile to scan in a Context, or can get one by installing. */
 function scannable(c: Context): boolean {
   if (c.package === null) {
+    return false;
+  }
+  if (c.package.lockfileUnsupported !== null) {
     return false;
   }
   return c.package.npmLockfile !== "" || c.package.installUnsupported === null;
@@ -105,11 +126,10 @@ export const securityDependencies: Check = {
           " examines the lockfile of a package, and this is the project Context",
       ];
     }
-    if (c.package.npmLockfile === "") {
-      return [Applicable, unsupportedInstallReason(c)];
-    }
     return [Applicable, ""];
   },
+
+  unsupported: lockedOrInstalledUnsupported,
 
   // Prerequisites asks for the install only when the package has no lockfile.
   prerequisites(c) {
@@ -186,7 +206,10 @@ async function runDependencies(
   }
   if (input.advisoryError !== "" || input.advisoryVolume === "") {
     res.status = StatusInfrastructureError;
-    res.reasonCode = "advisory_database_unavailable";
+    res.reasonCode =
+      input.advisoryError !== ""
+        ? input.advisoryErrorCode
+        : "advisory_database_unavailable";
     res.reason =
       input.advisoryError !== ""
         ? input.advisoryError
@@ -237,6 +260,10 @@ async function runDependencies(
   } catch (err) {
     return failedToRun(res, err);
   }
+  // The report and the lockfile are read and put into Findings below, which
+  // is work of a time that depends on how many advisories there are.
+  const turns = new Turns(signal);
+  turns.stop();
   const exit = c.exitCode;
   res.tool = {
     name: OSVScanner.name,
@@ -250,10 +277,21 @@ async function runDependencies(
   ) {
     res.status = StatusToolError;
     res.reasonCode = "tool_failed";
-    res.reason = `osv-scanner exited with ${String(exit)}: ${tail(goString(c.stderr), 400)}`;
+    res.reason = `osv-scanner exited with ${String(exit)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 400)}`;
     return res;
   }
 
+  const tooLarge = tooLargeResult(
+    res,
+    depsSecurityID,
+    input.context.id,
+    "osv-scanner",
+    "osv",
+    c,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
+  }
   // A report that is not the JSON osv-scanner documents says nothing about
   // the lockfile: a tool problem, with the raw output kept.
   const unreadable = osvUnreadable(exit, c.stdout);
@@ -288,18 +326,41 @@ async function runDependencies(
     return res;
   }
 
-  res.findings = verdict.advisories.map((a) =>
-    dependencyFinding(input, a, src, date),
+  await src.located?.prepareLocations(signal);
+  res.findings = [];
+  for (const a of verdict.advisories) {
+    await turns.next();
+    res.findings.push(dependencyFinding(input, a, src, date));
+  }
+  // An entry without `resolved` is public unless the project's .npmrc maps
+  // its scope to another registry.
+  const scopes = scopeRegistries(
+    readNpmrc(
+      input,
+      pkg === null || pkg.path === "."
+        ? input.snapshotDir
+        : join(input.snapshotDir, pkg.path),
+    ),
   );
   res.metrics = [
     newMetric({
       name: "not_covered_by_advisory_data",
-      value: notCoveredPackages(src.lock).length,
+      value: notCoveredPackages(src.lock, scopes).length,
       unit: "packages",
     }),
   ];
   res.limitations = [];
-  const l = notCoveringLimitation(src.lock, src.path, depsSecurityID);
+  if (src.localFolders > 0) {
+    // What the scan leaves out is named, never dropped silently.
+    res.metrics.push(
+      newMetric({
+        name: metricLocalPackages,
+        value: src.localFolders,
+        unit: "packages",
+      }),
+    );
+  }
+  const l = notCoveringLimitation(src.lock, src.path, depsSecurityID, scopes);
   if (l !== null) {
     res.limitations.push(l);
   }
@@ -530,18 +591,31 @@ export interface DependencySource {
    */
   scanRaw: Uint8Array;
   scanLock: Lock;
+  /**
+   * localFolders is how many folders of local packages the scan copy leaves
+   * out; the Report counts them (Metric local_packages).
+   */
+  localFolders: number;
   /** located finds the entry's line in a lockfile of the project. */
   located: PackageLockfile | null;
 }
 
 /** newDependencySource prepares the copy of the lockfile that is scanned. */
 function newDependencySource(
-  src: Omit<DependencySource, "scanRaw" | "scanLock">,
+  src: Omit<DependencySource, "scanRaw" | "scanLock" | "localFolders">,
 ): [DependencySource, null] | [null, Result] {
   try {
-    const [raw] = scannableLockfile(src.raw);
-    const lock = parseLock(raw);
-    return [{ ...src, scanRaw: raw, scanLock: lock }, null];
+    const local = localFolders(src.lock);
+    const [raw, dropped] = scannableLockfile(src.raw, local);
+    return [
+      {
+        ...src,
+        scanRaw: raw,
+        scanLock: withoutEntries(src.lock, dropped),
+        localFolders: dropped.filter((k) => local.has(k)).length,
+      },
+      null,
+    ];
   } catch (err) {
     return [
       null,
@@ -554,6 +628,33 @@ function newDependencySource(
       },
     ];
   }
+}
+
+/**
+ * withoutEntries is the lock without the entries of the given keys, with the
+ * keys in byte order as the filtered copy of scannableLockfile writes them,
+ * so that the Check reads the lockfile it already parsed and not a second
+ * copy of it.
+ */
+export function withoutEntries(lock: Lock, dropped: readonly string[]): Lock {
+  if (dropped.length === 0) {
+    return lock;
+  }
+  const out = new Set(dropped);
+  const packages = new Map<string, Entry>();
+  for (const key of sortStrings([...lock.packages.keys()])) {
+    const e = lock.packages.get(key);
+    if (!out.has(key) && e !== undefined) {
+      packages.set(key, e);
+    }
+  }
+  return { version: lock.version, packages };
+}
+
+/** ParsedLockfile is a lockfile that the Run parsed, with the bytes it parsed. */
+interface ParsedLockfile {
+  raw: Uint8Array;
+  lock: Lock;
 }
 
 /**
@@ -589,10 +690,7 @@ export function dependencyLockfile(
   }
   const u = pkg.installUnsupported;
   if (u !== null) {
-    return [
-      null,
-      { status: StatusUnsupported, reasonCode: u.code, reason: u.reason },
-    ];
+    return [null, unsupportedResult(u)];
   }
   let raw: Uint8Array = new Uint8Array();
   if (input.shared !== null) {
@@ -612,20 +710,38 @@ export function dependencyLockfile(
       },
     ];
   }
-  let lock: Lock;
-  try {
-    lock = parseLock(raw);
-  } catch (err) {
+  if (raw.length > maxProjectFileBytes) {
     return [
       null,
       {
         status: StatusUnsupported,
-        reasonCode: "lockfile_unreadable",
-        reason:
-          "the lockfile that npm install produced cannot be used: " +
-          errorMessage(err),
+        reasonCode: lockfileTooLarge.code,
+        reason: lockfileTooLarge.reason,
       },
     ];
+  }
+  // The Checks that read the produced lockfile share one parse of it.
+  const parsedKey = "parsed-produced-lockfile:" + input.context.id;
+  const [known, haveKnown] = input.shared?.get(parsedKey) ?? [undefined, false];
+  let lock: Lock;
+  if (haveKnown && (known as ParsedLockfile).raw === raw) {
+    lock = (known as ParsedLockfile).lock;
+  } else {
+    try {
+      lock = parseLock(raw);
+    } catch (err) {
+      return [
+        null,
+        {
+          status: StatusUnsupported,
+          reasonCode: "lockfile_unreadable",
+          reason:
+            "the lockfile that npm install produced cannot be used: " +
+            errorMessage(err),
+        },
+      ];
+    }
+    input.shared?.put(parsedKey, { raw, lock } satisfies ParsedLockfile);
   }
   return newDependencySource({
     raw,
@@ -658,6 +774,30 @@ function advisorySeverity(level: string): Severity {
       return SeverityWarning;
   }
   return SeverityNote;
+}
+
+/**
+ * advisorySeverityField is the closed value of a Finding's advisory_severity:
+ * the advisory severity when it is one of the four words, and "unknown" for
+ * anything else, so that a word the advisory data adds or renames never
+ * reaches the Report and never counts as another severity by chance.
+ */
+export function advisorySeverityField(level: string): string {
+  switch (level) {
+    case AdvisorySeverityCritical:
+    case AdvisorySeverityHigh:
+    case AdvisorySeverityModerate:
+    case AdvisorySeverityLow:
+      return level;
+  }
+  return FieldUnknown;
+}
+
+/** dependencyScopeField is the closed value of a Finding's dependency_scope. */
+export function dependencyScopeField(scope: string): string {
+  return scope === DependencyScopeProd || scope === DependencyScopeDev
+    ? scope
+    : FieldUnknown;
 }
 
 /** dependencyFinding is the Finding of one advisory. */
@@ -693,15 +833,15 @@ export function dependencyFinding(
     ? "the lockfile that npm install produced, because the package has none"
     : "the lockfile";
   const evidence: Evidence[] = [];
-  const add = (kind: string, text: string): void => {
+  const add = (kind: EvidenceKind, text: string): void => {
     evidence.push(untrusted(kind, text, "osv-scanner"));
   };
   add("advisory_ids", a.ids.join(", "));
-  add("advisory_severity", a.severity);
+  add(evidenceAdvisorySeverity, a.severity);
   if (a.severityNote !== "") {
     add("advisory_severity_note", a.severityNote);
   }
-  add("dependency_scope", a.scope);
+  add(evidenceDependencyScope, a.scope);
   if (a.fixed !== "") {
     add("fixed_version", a.fixed);
   }
@@ -724,6 +864,11 @@ export function dependencyFinding(
     ),
     kind: KindDefect,
     severity: advisorySeverity(a.severity),
+    // An advisory that states no severity (severityNote says so) is a guess:
+    // the field says unknown, and the scorer counts it as moderate.
+    advisory_severity:
+      a.severityNote === "" ? advisorySeverityField(a.severity) : FieldUnknown,
+    dependency_scope: dependencyScopeField(a.scope),
     confidence: ConfidenceLikely,
     title: `Known vulnerability ${shownRule} in ${pkg} ${ver}`,
     message: `\`${pkg}\` ${ver}, a ${a.scope} dependency in ${locked}, is affected by ${ids} (advisory severity ${a.severity}); ${fixed}. Advisory database of ${date}.`,

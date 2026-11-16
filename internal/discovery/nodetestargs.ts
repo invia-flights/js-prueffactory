@@ -1,36 +1,5 @@
+import { nodeOptionTakesValue } from "./node_options.ts";
 import type { MochaArg } from "./testfiles.ts";
-
-// nodeOptionsWithValue are the Node options that can take their value as the
-// next word, so that the word is not taken for a test file.
-const nodeOptionsWithValue = new Set([
-  "require",
-  "r",
-  "import",
-  "loader",
-  "experimental-loader",
-  "conditions",
-  "C",
-  "env-file",
-  "disable-warning",
-  "watch-path",
-  "test-reporter",
-  "test-reporter-destination",
-  "test-name-pattern",
-  "test-skip-pattern",
-  "test-concurrency",
-  "test-timeout",
-  "test-shard",
-  "test-isolation",
-  "test-coverage-include",
-  "test-coverage-exclude",
-  "test-coverage-branches",
-  "test-coverage-functions",
-  "test-coverage-lines",
-  "max-old-space-size",
-  "stack-size",
-  "title",
-  "input-type",
-]);
 
 // parseNodeTestArgs splits the arguments of `node … --test …` into options
 // and test file arguments. It knows which options take their value as the
@@ -53,7 +22,7 @@ export function parseNodeTestArgs(args: readonly string[]): MochaArg[] {
     }
     const [name, value, hasValue] = cut(a.replace(/^-+/, ""), "=");
     const item: MochaArg = { words: [a], name, value, file: false };
-    if (!hasValue && nodeOptionsWithValue.has(name) && i + 1 < args.length) {
+    if (!hasValue && nodeOptionTakesValue(a) && i + 1 < args.length) {
       i++;
       const next = args[i] ?? "";
       item.words = [...item.words, next];

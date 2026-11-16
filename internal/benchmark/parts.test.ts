@@ -18,7 +18,8 @@ import {
   score,
   wantScore,
 } from "./benchmark.testutil.ts";
-import { helmChartInMessage } from "./parts.ts";
+import { helmChartInMessage, weightOf } from "./parts.ts";
+import { scopeWeightOf, severityWeightOf } from "./profile_constants.ts";
 
 // Every expected score below was worked out by hand from the spec's formula
 // S = 100 * 2^(-x / x50), not by calling the scorer's own code.
@@ -150,6 +151,38 @@ describe("count-based parts score from their own x50", () => {
       raw: 1,
       nEff: 0,
       want: 50,
+    },
+    {
+      // Spec 18, P2: a commented config file of an unknown tool is a doubt.
+      name: "structured files: a json-with-comments warning does not count",
+      part: "structured_files",
+      build: (p) => {
+        p.add(
+          "artifacts.structured",
+          "json-with-comments",
+          false,
+          atPath(".toolrc.json"),
+        );
+      },
+      raw: 0,
+      nEff: 0,
+      want: 100,
+    },
+    {
+      // Spec 19, P16: a YAML file that fails at a template marker is a doubt.
+      name: "structured files: a templated-yaml warning does not count",
+      part: "structured_files",
+      build: (p) => {
+        p.add(
+          "artifacts.structured",
+          "templated-yaml",
+          false,
+          atPath("deploy/app.yaml"),
+        );
+      },
+      raw: 0,
+      nEff: 0,
+      want: 100,
     },
     {
       name: "openapi: two structural errors of one rule, style hits ignored",
@@ -323,6 +356,34 @@ test("suppressions count comments in Source and Test code", () => {
   wantScore("score", got.score, 50);
 });
 
+// Spec 20, finding Q1: the type-coverage ignore comments lose points like any
+// other kind (the same count of any other kind costs the same).
+test("suppressions count the two type-coverage ignore kinds like the others", () => {
+  const p = scoredProject();
+  p.set.inventory.suppressions = [
+    { kind: "type-coverage:ignore-line", file_class: "source", count: 6 },
+    {
+      kind: "type-coverage:ignore-next-line",
+      file_class: "test_code",
+      count: 4,
+    },
+    { kind: "type-coverage:ignore-line", file_class: "test_data", count: 50 },
+  ];
+  const got = part(score(p).benchmark, "suppressions");
+  wantScore("raw value", got.raw_value, 10);
+  const same = scoredProject();
+  same.set.inventory.suppressions = [
+    { kind: "eslint-disable", file_class: "source", count: 6 },
+    { kind: "@ts-ignore", file_class: "test_code", count: 4 },
+  ];
+  wantScore(
+    "score",
+    got.score,
+    part(score(same).benchmark, "suppressions").score ?? Number.NaN,
+  );
+  assert.ok((got.score ?? 100) < 100, "ten comments cost points");
+});
+
 // Go: TestNotCountBasedPartsFollowTheirOwnRules.
 describe("not count-based parts follow their own rules", () => {
   const cases: [string, string, (p: Project) => void, number][] = [
@@ -477,6 +538,15 @@ test("a focused test that passed still counts as not passed", () => {
   wantScore("pass rate", part(score(p).benchmark, "pass_rate").score, 75);
 });
 
+// Spec 22, finding S12: the README says a test that passed under a committed
+// `.only` counts as not passed.
+test("every test passed but one is under a committed .only: the pass rate is below 100", () => {
+  const p = scoredProject();
+  p.testFiles(fileCount("test/a.test.js", 4, 4, 1));
+  const got = part(score(p).benchmark, "pass_rate").score;
+  assert.ok(got !== null && got < 100, `pass rate ${String(got)}`);
+});
+
 // Go: TestAFileThatFailedToLoadCountsAsOneFileWithRateZero.
 test("a file that failed to load counts as one file with rate 0", () => {
   const p = scoredProject();
@@ -601,4 +671,15 @@ describe("the chart name is read from the Helm message as Go's pattern reads it"
       assert.equal(helmChartInMessage(message), want);
     });
   }
+});
+
+test("a word without a weight counts as the profile's fallback, and a fallback without a weight is an internal error", () => {
+  assert.equal(weightOf(severityWeightOf, "critical", "moderate"), 10);
+  assert.equal(weightOf(severityWeightOf, null, "moderate"), 2);
+  assert.equal(weightOf(scopeWeightOf, "unknown", "prod"), 1);
+  assert.equal(weightOf(severityWeightOf, "bogus", "moderate"), 2);
+  assert.throws(
+    () => weightOf(severityWeightOf, "critical", "bogus"),
+    /internal error: the profile counts an unknown word as bogus/,
+  );
 });

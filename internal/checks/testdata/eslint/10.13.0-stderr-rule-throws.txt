@@ -1,0 +1,18 @@
+
+Oops! Something went wrong! :(
+
+ESLint: 10.13.0
+
+Error: boom in rule
+Occurred while linting /work/src/index.js:1
+Rule: "acme/no-boom"
+    at Program (file:///work/eslint.config.js:8:21)
+    at SourceCodeVisitor.callSync (/work/node_modules/eslint/lib/linter/source-code-visitor.js:158:6)
+    at applyStep (/work/node_modules/eslint/lib/linter/source-code-traverser.js:332:17)
+    at SourceCodeTraverser.traverseSync (/work/node_modules/eslint/lib/linter/source-code-traverser.js:368:5)
+    at runRules (/work/node_modules/eslint/lib/linter/linter.js:719:12)
+    at #flatVerifyWithoutProcessors (/work/node_modules/eslint/lib/linter/linter.js:1297:4)
+    at Linter._verifyWithFlatConfigArrayAndWithoutProcessors (/work/node_modules/eslint/lib/linter/linter.js:1382:43)
+    at Linter._verifyWithFlatConfigArray (/work/node_modules/eslint/lib/linter/linter.js:1449:15)
+    at Linter.verify (/work/node_modules/eslint/lib/linter/linter.js:894:9)
+    at Linter.verifyAndFix (/work/node_modules/eslint/lib/linter/linter.js:1569:20)

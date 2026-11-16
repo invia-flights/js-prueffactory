@@ -27,7 +27,9 @@ test("repository files are linted with their standard tools and errors are no Ga
     "repository.dockerfile,repository.shell",
   ]);
 
-  assert.equal(r.code, 0, r.stderr);
+  // repository-files has no package.json: the Run examined no package, so its exit
+  // code is 2 (spec 20, finding C13), and no Gate fired.
+  assert.equal(r.code, 2, r.stderr);
   const s = fullReport(r);
   for (const id of ["repository.dockerfile", "repository.shell"]) {
     const e = executionOf(s, id);
@@ -51,6 +53,14 @@ test("repository files are linted with their standard tools and errors are no Ga
     warned ||= !f.gate && f.severity === "warning";
   }
   assert.ok(warned, "hadolint warnings are non-Gate warnings");
+  // Spec 19, ticket 23: `Containerfile` is a Dockerfile (hadolint warns about
+  // its unpinned apk package), `Dockerfile.md` is not (its WORKDIR error is
+  // never reported) and a Dockerfile of Build output is not examined.
+  const dockerPaths = new Set(
+    findingsOf(s, "repository.dockerfile").map((f) => f.locations[0]?.path),
+  );
+  assert.ok(dockerPaths.has("Containerfile"), [...dockerPaths].join(", "));
+  assert.ok(!dockerPaths.has("Dockerfile.md"), [...dockerPaths].join(", "));
 
   // ShellCheck: the parse error is an error without a Gate. The script in the folder with glob
   // characters is checked and only has warnings.
@@ -66,6 +76,14 @@ test("repository files are linted with their standard tools and errors are no Ga
     }
   }
   assert.ok(globFolderChecked, "the script in `tools [x]` was not checked");
+  // Spec 19, ticket 23: a file without extension with a ksh shebang is
+  // checked; a `.sh` file with a zsh shebang is not (its parse error, which
+  // the keys above would show, is never reported).
+  const shellPaths = new Set(
+    findingsOf(s, "repository.shell").map((f) => f.locations[0]?.path),
+  );
+  assert.ok(shellPaths.has("bin/start"), [...shellPaths].join(", "));
+  assert.ok(!shellPaths.has("scripts/zsh-only.sh"), [...shellPaths].join(", "));
 
   // The project Context records the tools with their image digests.
   const tools = projectTools(s);
@@ -87,7 +105,8 @@ test("a chart that fails to render with one values file is an error without a Ga
   const e = executionOf(s, "repository.helm");
   assert.deepEqual(
     [r.code, e.status, e.outcome, e.gate, e.context_id],
-    [0, "completed", "observations_only", 0, "C-0001"],
+    // Exit code 2: repository-files has no package.json (spec 20, finding C13).
+    [2, "completed", "observations_only", 0, "C-0001"],
     e.reason ?? r.stderr,
   );
   assert.equal(e.tool?.name, "helm");

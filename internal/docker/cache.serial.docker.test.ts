@@ -102,7 +102,8 @@ test("a cache volume the Go build created is found and reused, not replaced", as
   assert.equal(await d.removeVolumeIfUnused(never, toolsetName), false);
   await d.removeRunResources();
   assert.equal(await d.removeVolumeIfUnused(never, toolsetName), true);
-  // Go treats only "No such volume" as already gone; Docker 29 says "no such
-  // volume", so a second removal fails in both builds (noted for a later spec,
-  // the Go code is frozen).
+  // A volume that is gone counts as removed, whichever case the daemon says
+  // "no such volume" in (spec 16, ticket 18; the Go build looked for the
+  // capitalised words only).
+  assert.equal(await d.removeVolumeIfUnused(never, toolsetName), true);
 });

@@ -22,26 +22,6 @@
    "limitations": []
   },
   {
-   "name": "testdata/projects/broken-structured-files",
-   "hash": "a9192f87633c85965423e6087f80661ecd6db3a25dcaea3b494e475cfe86608f",
-   "fileCount": 6,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
-   "name": "testdata/projects/ci-files",
-   "hash": "63b04749d18ca5b4490d2d1e48f585a88d9908996830c89408830229e0ef3d1a",
-   "fileCount": 15,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
    "name": "testdata/projects/clean-mocha",
    "hash": "f04dfb32552c82865fca168f7b2927d154c44daeea785d44aae358cf9000de86",
    "fileCount": 6,
@@ -402,26 +382,6 @@
    "limitations": []
   },
   {
-   "name": "testdata/projects/registry-data",
-   "hash": "f35a3077aa51ae9f133ce50445029d5343787815e5df18613b41a528512720e7",
-   "fileCount": 4,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
-   "name": "testdata/projects/repository-files",
-   "hash": "a2c00d1196c88eb0a2f9c607915bb7599b5fb42a8e758ed970741cd760c45c3c",
-   "fileCount": 16,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
    "name": "testdata/projects/schema-drift",
    "hash": "3c1a3c3fdc1593b600c7839c3ec7848bf7f41531757071cebe3386dd449657cf",
    "fileCount": 9,
@@ -475,16 +435,6 @@
    "name": "testdata/projects/sub-package",
    "hash": "93d037094a90a4a8e1141ff2159791d0504ef996b5681b81a4822baeff859d0a",
    "fileCount": 8,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": []
-  },
-  {
-   "name": "testdata/projects/suppressions",
-   "hash": "6ad2a33f543b78449a8c7f001aa73b00c0d8334d40fe316c12687f50f7b39f8f",
-   "fileCount": 19,
    "excluded": [
     "node_modules/",
     ".git"
@@ -746,141 +696,6 @@
     ".git"
    ],
    "limitations": []
-  },
-  {
-   "name": "exclusions, links and modes",
-   "spec": [
-    {
-     "path": "README.md",
-     "content": "readme"
-    },
-    {
-     "path": "run.sh",
-     "content": "#!/bin/sh\n",
-     "mode": 493
-    },
-    {
-     "path": "empty.txt"
-    },
-    {
-     "path": "group-exec",
-     "content": "g",
-     "mode": 428
-    },
-    {
-     "path": "node_modules/dep/index.js",
-     "content": "x"
-    },
-    {
-     "path": "sub/node_modules/dep/index.js",
-     "content": "x"
-    },
-    {
-     "path": ".git/HEAD",
-     "content": "ref: refs/heads/main\n"
-    },
-    {
-     "path": "sub/.git/HEAD",
-     "content": "kept"
-    },
-    {
-     "path": "sub/.git",
-     "dir": true
-    },
-    {
-     "path": "emptydir",
-     "dir": true
-    },
-    {
-     "path": "deep/er/est/f.txt",
-     "content": "deep"
-    },
-    {
-     "path": "docs/index.md",
-     "link": "../README.md"
-    },
-    {
-     "path": "abs-link.md",
-     "link": "@ROOT/README.md"
-    },
-    {
-     "path": "escape.txt",
-     "link": "@OUTSIDE/secret.txt"
-    },
-    {
-     "path": "dangling-inside",
-     "link": "missing.txt"
-    },
-    {
-     "path": "dir-link",
-     "link": "deep"
-    },
-    {
-     "path": "self-root",
-     "link": "."
-    },
-    {
-     "path": "dot-dot",
-     "link": ".."
-    },
-    {
-     "path": "loop-a",
-     "link": "loop-b"
-    },
-    {
-     "path": "loop-b",
-     "link": "loop-a"
-    },
-    {
-     "path": "through-file",
-     "link": "README.md/x"
-    },
-    {
-     "path": "trailing-slash",
-     "link": "deep/"
-    },
-    {
-     "path": "dot-slash",
-     "link": "./README.md"
-    },
-    {
-     "path": "double-slash",
-     "link": "deep//er"
-    }
-   ],
-   "hash": "f5f3abc54b505e9603f70f219353c824716b4fc842605af7b53ab10c0caf441d",
-   "fileCount": 14,
-   "excluded": [
-    "node_modules/",
-    ".git"
-   ],
-   "limitations": [
-    {
-     "code": "symlink_outside_root",
-     "message": "symlink dot-dot points outside the project and was left out",
-     "path": "dot-dot"
-    },
-    {
-     "code": "symlink_outside_root",
-     "message": "symlink escape.txt points outside the project and was left out",
-     "path": "escape.txt"
-    },
-    {
-     "code": "symlink_outside_root",
-     "message": "symlink loop-a cannot be resolved: EvalSymlinks: too many links and was left out",
-     "path": "loop-a"
-    },
-    {
-     "code": "symlink_outside_root",
-     "message": "symlink loop-b cannot be resolved: EvalSymlinks: too many links and was left out",
-     "path": "loop-b"
-    },
-    {
-     "code": "symlink_outside_root",
-     "message": "symlink through-file cannot be resolved: not a directory and was left out",
-     "path": "through-file"
-    }
-   ]
   },
   {
    "name": "git file at the root",

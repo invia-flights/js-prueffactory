@@ -2,7 +2,7 @@
 // suites run once more with --unhandled-rejections=strict, and the tests that
 // only fail there are reported.
 import { newFingerprint } from "../resultset/fingerprint.ts";
-import { quote, withoutControls } from "../resultset/quote.ts";
+import { quote } from "../resultset/quote.ts";
 import {
   ConfidenceLikely,
   type Evidence,
@@ -12,24 +12,24 @@ import {
   SeverityWarning,
   StatusCompleted,
   StatusPartial,
-  StatusUnsupported,
+  StatusTimedOut,
   TestFailed,
   TestNeverRun,
 } from "../resultset/types.ts";
 import { newFinding, newMetric } from "../resultset/zero.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
-import { type Check, register } from "./check.ts";
-import { shorten, tail } from "./cut_text.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { redactedQuotedTitle, redactedTail } from "./cut_redacted.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { selected } from "./selection.ts";
 import { errText, type SuiteEvents, type TestErr } from "./test_events.ts";
 import {
+  configFilterOf,
   errorEvidence,
   firstErrorLine,
   locate,
-  nativeTestCommand,
-  oneLine,
+  nativeTestRerun,
   projectFrames,
   relativeStack,
   runnerName,
@@ -41,18 +41,24 @@ import {
   capitalize,
   runnable,
   testRunApplicability,
+  testsUnsupported,
   testsExisting,
-  unsupportedTests,
+  shownUnsupportedTests,
 } from "./tests_existing.ts";
 import {
+  adoptFirstRun,
+  adoptRepeatRun,
   flakyRepeats,
+  keepCommandOf,
   nativeBaseOfSuite,
   repeatProblem,
   type RepeatCut,
   testsFlaky,
   testsFlakyID,
+  withNotRepeated,
 } from "./tests_flaky.ts";
 import {
+  repeatRunLimit,
   flakyTestsSharedKey,
   type FlakyTests,
   type Observation,
@@ -65,6 +71,7 @@ import {
   SuiteRuns,
   testKeyInSuite,
 } from "./tests_repeat.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const runtimeUnhandledRejectionsID = "runtime.unhandled-rejections";
 
@@ -114,6 +121,8 @@ export const runtimeUnhandledRejections: Check = {
     return testRunApplicability(c.package);
   },
 
+  unsupported: testsUnsupported,
+
   /**
    * The Check needs what the test run needs, and starts after the first run,
    * which it performs itself when nothing else has.
@@ -149,13 +158,9 @@ export const runtimeUnhandledRejections: Check = {
 
   async run(signal, input) {
     const pkg = input.context.package;
-    const u = pkg === null ? null : unsupportedTests(pkg);
+    const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
     if (u !== null) {
-      return {
-        status: StatusUnsupported,
-        reasonCode: u.code,
-        reason: u.reason,
-      };
+      return unsupportedResult(u);
     }
     const first = await sharedSuite(signal, input);
     const out: Result = { status: StatusCompleted };
@@ -175,14 +180,24 @@ export const runtimeUnhandledRejections: Check = {
     const suites: SuiteRuns[] = [];
     let ran = 0;
     let left = 0;
+    const notRepeated: string[] = [];
     for (const [i, p] of perSuite(first).entries()) {
+      const bound = input.forSuite(i);
+      if (p.status === StatusTimedOut) {
+        // A Suite that ran into its time limit once would again, and the run
+        // takes as long as the limit.
+        notRepeated.push(bound.suite()?.origin ?? "");
+        continue;
+      }
       const firstEvents = p.suite?.events;
       if (!firstEvents?.started) {
         continue; // the suite never got going, so there is nothing to compare
       }
-      const bound = input.forSuite(i);
       const sr = new SuiteRuns(bound, bound.suite()?.origin ?? "");
-      sr.add(1, p, firstEvents, true);
+      const limit = repeatRunLimit(bound);
+      // The first run counts by the same rule as the strict run. When it
+      // does not, it is left out of the comparison and the Check says so.
+      cut = adoptFirstRun(sr, p, firstEvents, limit, cut);
       ran++;
 
       const n = strictRunNumber(input);
@@ -193,15 +208,8 @@ export const runtimeUnhandledRejections: Check = {
       });
       sr.readServices(runtimeUnhandledRejectionsID, p, [res]);
       suites.push(sr);
-      (out.artifacts ??= []).push(...(res.artifacts ?? []));
-      if (out.command === undefined) {
-        if (res.command !== undefined) {
-          out.command = res.command;
-        }
-        if (res.tool !== undefined) {
-          out.tool = res.tool;
-        }
-      }
+      appendAll((out.artifacts ??= []), res.artifacts ?? []);
+      keepCommandOf(out, res);
       const ev = res.suite?.events ?? null;
 
       // An uncaught exception outside any test ends the run early: the
@@ -213,22 +221,16 @@ export const runtimeUnhandledRejections: Check = {
       if (crash?.byFlag === true) {
         (out.findings ??= []).push(crashFinding(sr, crash, several));
       }
-      if (ev?.started === true) {
-        sr.add(n, res, ev, end === RepeatDone);
-      }
-      if (crash === null) {
-        const c = repeatProblem(sr.name, n, res, ev, end);
-        if (c !== null && cut === null) {
-          cut = c;
-        }
-      }
+      const c =
+        crash === null ? repeatProblem(sr.name, n, res, ev, end, limit) : null;
+      cut = adoptRepeatRun(sr, n, res, ev, end, c, cut);
       const [fs, skipped] = rejectionFindings(
         sr,
         crash !== null,
         explained,
         several,
       );
-      (out.findings ??= []).push(...fs);
+      appendAll((out.findings ??= []), fs);
       left += skipped;
       if (end === RepeatBudget || end === RepeatCancelled) {
         break;
@@ -256,7 +258,7 @@ export const runtimeUnhandledRejections: Check = {
       return out;
     }
 
-    (out.limitations ??= []).push(...serviceLimitations(suites));
+    appendAll((out.limitations ??= []), serviceLimitations(suites));
     if (!flakyKnown) {
       let why = "tests.flaky is not selected";
       if (input.selection === null || selected(input.selection, testsFlakyID)) {
@@ -272,6 +274,7 @@ export const runtimeUnhandledRejections: Check = {
     out.metrics = [
       newMetric({ name: "explained_by_flakiness", value: left, unit: "tests" }),
     ];
+    cut = withNotRepeated(cut, notRepeated);
     if (cut !== null) {
       out.status = StatusPartial;
       out.reasonCode = cut.code;
@@ -310,8 +313,8 @@ export function rejectionFindings(
 ): [Finding[], number] {
   const out: Finding[] = [];
   let left = 0;
-  const first = s.runs[0];
-  const strict = s.runs[1];
+  const first = s.runs.find((r) => r.number === 1);
+  const strict = s.runs.find((r) => r.number > 1);
   if (first === undefined || strict === undefined) {
     return [out, 0]; // the strict run produced no events
   }
@@ -384,8 +387,8 @@ function rejectionFinding(
     confidence: ConfidenceLikely,
     title:
       "Test fails with strict unhandled rejections: " +
-      oneLine(withoutControls(title), 200),
-    message: `The test ${quote(shorten(title, 200))} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. Await the promise, return it or give it a catch handler, then run the test again.`,
+      redactedQuotedTitle(input.redactor, title),
+    message: `The test ${redactedQuotedTitle(input.redactor, title)} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. The strict run is a run of this Check with that flag of its own: it has no c8 wrapper and none of the warning flags of runtime.warnings. Await the promise, return it or give it a catch handler, then run the test again.`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(runtimeUnhandledRejectionsID),
     limitations: [],
@@ -399,13 +402,19 @@ function rejectionFinding(
   } else if (rec.err !== null) {
     f.evidence = errorEvidence(rec.err, runnerName(input));
   }
+  const rerun = nativeTestRerun(
+    input,
+    nativeBaseOfSuite(input),
+    file,
+    rec,
+    configFilterOf(s.runs[0]?.events ?? null),
+  );
   f.reproduction.test = {
     runner: runnerName(input),
     file,
     full_title: title,
-    native_command: strictNativeCommand(
-      nativeTestCommand(input, nativeBaseOfSuite(input), file, title),
-    ),
+    native_command: strictNativeCommand(rerun.command),
+    native_command_scope: rerun.scope,
   };
   s.attachSuite(f, qualify);
   return f;
@@ -544,7 +553,7 @@ export function crashFinding(
     evidence = [
       untrusted(
         "tool_output",
-        relativeStack(tail(trimSpace(c.text), 6000)),
+        relativeStack(redactedTail(input.redactor, trimSpace(c.text), 6000)),
         runnerName(input),
       ),
     ];

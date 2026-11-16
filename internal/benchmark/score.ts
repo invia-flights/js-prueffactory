@@ -1,4 +1,10 @@
+import {
+  compareExecutions,
+  compareFindings,
+  compareMetrics,
+} from "../resultset/finalize.ts";
 import { normalize } from "../resultset/normalize.ts";
+import { hasLimitation, noPackageFound } from "../resultset/run_limitations.ts";
 import {
   type Benchmark,
   type BenchmarkArea,
@@ -38,26 +44,67 @@ import {
   parts,
   type Profile,
   ProfileID,
-  v0,
+  benchmarkV2Profile,
+  profileConstants,
+  scoreMax,
+  scoreMin,
 } from "./profile.ts";
+
+/**
+ * Measured is what the Checks measured, read from a result set: how every
+ * part ended. It holds numbers, state words and the tool's own fixed
+ * vocabulary (labels, units, reason codes), and no text of the project or of
+ * a tool. The side indicators are not in it: they quote Metric names, units
+ * and reasons, so compute builds them from the finished, redacted set, and
+ * they never change the score.
+ */
+export interface Measured {
+  readonly areas: readonly AreaResult[];
+}
+
+/**
+ * measure reads the parts of the Benchmark from a result set. The engine
+ * calls it on the assembled set before redaction runs, so that no value
+ * registered as a secret can change a part. The set need not be finalized:
+ * measure reads it in report order and changes nothing in it.
+ */
+export function measure(s: Set): Measured {
+  return measureWith(s, benchmarkV2Profile);
+}
 
 /**
  * compute scores a finished result set. The set must be finalized, so that
  * Finding IDs and Gate counts are final. compute reads the set and changes
- * nothing; apply puts the result into it.
+ * nothing; apply puts the result into it. The parts come from `measured`
+ * when the caller measured the set earlier (before redaction), and from the
+ * set itself when it did not.
  */
-export function compute(s: Set): Benchmark {
-  return computeWith(s, v0);
+export function compute(s: Set, measured: Measured = measure(s)): Benchmark {
+  return computeWith(s, benchmarkV2Profile, measured);
 }
 
 /**
  * apply computes the benchmark section and stores it in the set, together
  * with the profile ID in the set's profiles.
  */
-export function apply(s: Set): void {
-  s.benchmark = compute(s);
+export function apply(s: Set, measured: Measured = measure(s)): void {
+  s.benchmark = compute(s, measured);
   s.profiles.benchmark_profile = ProfileID;
   normalize(s);
+}
+
+/**
+ * inReportOrder is a view of the set whose executions, Findings and Metrics
+ * are in the order finalize gives them, so that a part reads the same
+ * sequence before and after finalize.
+ */
+function inReportOrder(s: Set): Set {
+  return {
+    ...s,
+    checks: [...s.checks].sort(compareExecutions),
+    findings: [...s.findings].sort(compareFindings),
+    metrics: [...s.metrics].sort(compareMetrics),
+  };
 }
 
 /** PartResult is how one part ended. */
@@ -83,10 +130,21 @@ interface AreaResult {
   high: number;
 }
 
+/** measureWith is measure with another profile, for tests at its boundaries. */
+export function measureWith(s: Set, p: Profile): Measured {
+  const idx = indexSet(inReportOrder(s));
+  return {
+    areas: areaOrder.map((id) => scoreArea(idx, id, p.weights[id] ?? 0)),
+  };
+}
+
 /** computeWith is compute with another profile, for tests at its boundaries. */
-export function computeWith(s: Set, p: Profile): Benchmark {
-  const idx = indexSet(s);
-  const areas = areaOrder.map((id) => scoreArea(idx, id, p.weights[id] ?? 0));
+export function computeWith(
+  s: Set,
+  p: Profile,
+  measured: Measured = measureWith(s, p),
+): Benchmark {
+  const areas = measured.areas;
 
   let existing = 0;
   let fullWeight = 0;
@@ -98,12 +156,18 @@ export function computeWith(s: Set, p: Profile): Benchmark {
       }
     }
   }
-  let single =
-    existing > 0 && fullWeight * 100 >= p.minMeasuredPercent * existing;
+  // A single score needs every core area that exists fully measured: no area
+  // drops out of the mean, so measuring less can never raise the score.
+  let single = fullWeight > 0;
   for (const a of areas) {
     if (a.exists && !a.full && p.required.includes(a.id)) {
       single = false;
     }
+  }
+  // A folder without package.json has no package to score: the two areas
+  // that the three Checks of a folder measure would stand for the whole.
+  if (hasLimitation(s, noPackageFound)) {
+    single = false;
   }
 
   let scoreVal: number | null = null;
@@ -133,7 +197,7 @@ export function computeWith(s: Set, p: Profile): Benchmark {
     }
     rng = { low: round1(low), high: round1(high) };
   } else {
-    rng = { low: 0, high: 100 };
+    rng = { low: scoreMin, high: scoreMax };
   }
 
   const gateFindingIDs = s.findings.filter((f) => f.gate).map((f) => f.id);
@@ -153,8 +217,10 @@ export function computeWith(s: Set, p: Profile): Benchmark {
     verdict,
     areas: areas.map((a) => reportArea(a, contributions)),
     gate_finding_ids: gateFindingIDs,
-    side_indicators: sideIndicators(idx),
+    // From the finished set: its texts are redacted and repaired already.
+    side_indicators: sideIndicators(indexSet(inReportOrder(s))),
     fingerprint: fingerprint(s, p.id),
+    profile_constants: profileConstants(p),
   };
 }
 
@@ -166,8 +232,8 @@ function scoreArea(idx: Index, id: string, weight: number): AreaResult {
     parts: [],
     exists: false,
     full: true,
-    low: 100,
-    high: 100,
+    low: scoreMax,
+    high: scoreMax,
   };
   for (const d of parts) {
     if (d.area !== id) {
@@ -180,7 +246,7 @@ function scoreArea(idx: Index, id: string, weight: number): AreaResult {
     }
     if (pr.state === PartUnknown) {
       a.full = false;
-      a.low = Math.min(a.low, 0);
+      a.low = Math.min(a.low, scoreMin);
     } else {
       a.low = Math.min(a.low, pr.score);
       a.high = Math.min(a.high, pr.score);
@@ -195,8 +261,14 @@ function scoreArea(idx: Index, id: string, weight: number): AreaResult {
 
 /** scorePart finds out how a part ended and scores it. */
 function scorePart(idx: Index, d: PartDef): PartResult {
-  const pr: PartResult = { def: d, state: "", reason: "", m: null, score: 0 };
-  const measured: Execution[] = [];
+  const pr: PartResult = {
+    def: d,
+    state: "",
+    reason: "",
+    m: null,
+    score: scoreMin,
+  };
+  const measuredExecs: Execution[] = [];
   const unknown: Execution[] = [];
   let faultCount = 0;
   let applicable = 0;
@@ -208,7 +280,7 @@ function scorePart(idx: Index, d: PartDef): PartResult {
       applicable++;
       const c = classify(e);
       if (c === classMeasured) {
-        measured.push(e);
+        measuredExecs.push(e);
       } else if (c === classFault) {
         faultCount++;
       } else {
@@ -238,9 +310,9 @@ function scorePart(idx: Index, d: PartDef): PartResult {
 
   const m = d.measure({
     set: idx.set,
-    findings: measured.flatMap((e) => findingsOf(idx, e.id)),
-    contexts: new globalThis.Set(measured.map((e) => e.context_id)),
-    metrics: metricsOf(idx, measured),
+    findings: measuredExecs.flatMap((e) => findingsOf(idx, e.id)),
+    contexts: new globalThis.Set(measuredExecs.map((e) => e.context_id)),
+    metrics: metricsOf(idx, measuredExecs),
   });
   pr.m = m;
   if (m.fault !== "") {

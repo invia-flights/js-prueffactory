@@ -3,7 +3,6 @@ import type { Writable } from "node:stream";
 import { dir, join } from "../gocompat/path.ts";
 import { type Finding } from "../resultset/types.ts";
 import { TarWriter } from "../tarwriter/tarwriter.ts";
-import { packageFolder } from "./eslint_run.ts";
 import { type Input } from "./input.ts";
 import {
   errNotRegular,
@@ -11,7 +10,11 @@ import {
   readCapped,
   readProjectFile,
 } from "./readcap.ts";
-import { spotOf } from "./security_patterns_reports.ts";
+import {
+  hitSpot,
+  type ScannedHit,
+  spotOf,
+} from "./security_patterns_reports.ts";
 import {
   latin1,
   patternsFiles,
@@ -148,11 +151,41 @@ export function addFindingsOf(
   again: readonly Finding[],
   files: ReadonlySet<string>,
 ): Finding[] {
-  const at = (f: Finding): string => `${f.rule_id ?? ""}\x00${spotOf(f)}`;
+  return addUnseen(
+    first,
+    again,
+    files,
+    (f) => f.locations[0]?.path ?? "",
+    (f) => `${f.rule_id ?? ""}\x00${spotOf(f)}`,
+  );
+}
+
+/** addHitsOf is addFindingsOf over the hits of the two scans. */
+export function addHitsOf(
+  first: readonly ScannedHit[],
+  again: readonly ScannedHit[],
+  files: ReadonlySet<string>,
+): ScannedHit[] {
+  return addUnseen(
+    first,
+    again,
+    files,
+    (h) => h.path,
+    (h) => `${h.rule}\x00${hitSpot(h)}`,
+  );
+}
+
+function addUnseen<T>(
+  first: readonly T[],
+  again: readonly T[],
+  files: ReadonlySet<string>,
+  pathOf: (t: T) => string,
+  at: (t: T) => string,
+): T[] {
   const seen = new Set(first.map(at));
   const out = [...first];
   for (const f of again) {
-    if (files.has(f.locations[0]?.path ?? "") && !seen.has(at(f))) {
+    if (files.has(pathOf(f)) && !seen.has(at(f))) {
       out.push(f);
     }
   }
@@ -180,7 +213,7 @@ export async function writePatternsTar(
     const project = join(pkgPath, rel);
     let data: Uint8Array;
     try {
-      data = readCapped(join(packageFolder(input), rel), patternsMaxFileBytes);
+      data = readCapped(input.snapshotDir, project, patternsMaxFileBytes);
     } catch (err) {
       if (err === errNotRegular) {
         continue;

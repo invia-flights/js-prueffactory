@@ -4,6 +4,7 @@
 // numbers were counted with wc, grep and shasum, not with the code under test
 // (Go: inventory_checks_test.go).
 import assert from "node:assert/strict";
+import { symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -84,8 +85,8 @@ test("size counts lines per File class and extension", async () => {
     await runNativeCheck("quality.size", suppressionsProject),
   );
   const want: Record<string, number> = {
-    "lines.file_class:source": 44,
-    "non_blank_lines.file_class:source": 43,
+    "lines.file_class:source": 59,
+    "non_blank_lines.file_class:source": 58,
     "lines.file_class:test_code": 9,
     "non_blank_lines.file_class:test_code": 9,
     "lines.file_class:test_data": 5,
@@ -97,8 +98,8 @@ test("size counts lines per File class and extension", async () => {
     "non_blank_lines.file_class:documentation": 2,
     "lines.extension:.json": 20,
     "non_blank_lines.extension:.json": 20,
-    "lines.extension:.js": 33,
-    "non_blank_lines.extension:.js": 32,
+    "lines.extension:.js": 48,
+    "non_blank_lines.extension:.js": 47,
     "lines.extension:.md": 3,
     "non_blank_lines.extension:.md": 2,
     "lines.extension:.sh": 3,
@@ -238,8 +239,8 @@ test("the size Inventory mirrors the metrics", async () => {
   const js = inv.size.find((s) => s.group === "extension" && s.name === ".js");
   assert.deepEqual(
     [src?.lines, src?.non_blank_lines],
-    [44, 43],
-    "source: 44 lines, 43 non-blank",
+    [59, 58],
+    "source: 59 lines, 58 non-blank",
   );
   const docs = inv.size.find(
     (s) => s.group === "file_class" && s.name === "documentation",
@@ -251,8 +252,8 @@ test("the size Inventory mirrors the metrics", async () => {
   );
   assert.deepEqual(
     [js?.lines, js?.non_blank_lines],
-    [33, 32],
-    ".js: 33 lines, 32 non-blank",
+    [48, 47],
+    ".js: 48 lines, 47 non-blank",
   );
 });
 
@@ -274,6 +275,43 @@ test("size ignores binary files", async (t) => {
   );
 });
 
+// Spec report-contract, ticket 20, finding Q15: the files that quality.size
+// leaves out are counted, so the line counts can be checked by hand.
+test("size reports the number of files it left out: a binary file and a link each count one", async (t) => {
+  const root = project(t, {
+    "src/a.js": "one\ntwo\n",
+    "src/logo.png": "\x89PNG\x00\x00\n\n\n\n",
+  });
+  const outside = project(t, { "secret.js": "x\ny\nz\n" });
+  symlinkSync(join(outside, "secret.js"), join(root, "src/linked.js"));
+  const res = await runNativeCheck("quality.size", root);
+  const metric = (res.metrics ?? []).find((m) => m.name === "files_left_out");
+  assert.ok(metric, "the metric is reported");
+  assert.equal(metric.value, 2);
+  assert.equal(metric.unit, "files");
+  assert.equal(
+    metricsByName(res).get("lines.file_class:source"),
+    2,
+    "neither of the two is counted",
+  );
+});
+
+test("size reports zero files left out when it counted every file", async (t) => {
+  const root = project(t, { "src/a.js": "one\n", "README.md": "text\n" });
+  const got = metricsByName(await runNativeCheck("quality.size", root));
+  assert.equal(got.get("files_left_out"), 0);
+});
+
+test("a NUL byte after the first 8,000 bytes does not make a file binary", async (t) => {
+  const root = project(t, {
+    "src/early.js": "a\x00b\n",
+    "src/late.js": "x".repeat(8000) + "\x00\n",
+  });
+  const got = metricsByName(await runNativeCheck("quality.size", root));
+  assert.equal(got.get("files_left_out"), 1, "only the file with an early NUL");
+  assert.equal(got.get("lines.file_class:source"), 1);
+});
+
 function suppressionCounts(inv: Inventory): Map<string, number> {
   const m = new Map<string, number>();
   for (const s of inv.suppressions) {
@@ -286,7 +324,7 @@ function suppressionCounts(inv: Inventory): Map<string, number> {
 test("suppressions are counted by kind and File class in Source and Test code only", async () => {
   const res = await runNativeCheck("quality.suppressions", suppressionsProject);
   const want = new Map<string, number>([
-    ["eslint-disable in source", 4], // block, next-line, line, and packages/lib
+    ["eslint-disable in source", 5], // block, next-line, line, packages/lib and the block comment of src/multiline-block.js
     ["biome-ignore in source", 1],
     ["@ts-ignore in source", 1],
     ["@ts-expect-error in source", 1],
@@ -299,6 +337,10 @@ test("suppressions are counted by kind and File class in Source and Test code on
     ["shellcheck disable in source", 1],
     ["jscpd:ignore-start in source", 1],
     ["stryker disable in source", 1],
+    ["eslint rule off in source", 1], // src/eslint-config-comment.js; its "error" comment is none
+    ["v8 ignore in source", 1], // src/v8-ignore.js
+    // src/literals.js holds directives in a string, a template, a regular
+    // expression and a biome-ignore-end comment: none of them counts.
     ["eslint-disable in test_code", 1],
     ["@ts-ignore in test_code", 2],
     ["c8 ignore in test_code", 1],
@@ -458,6 +500,35 @@ test("njsscan-ignore and nosemgrep comments are suppressions", async (t) => {
       ["njsscan-ignore in source", 1],
       ["nosemgrep in source", 2],
       ["nosemgrep in test_code", 1],
+    ]),
+  );
+});
+
+test("type-coverage ignore comments are Suppressions of their own two kinds", async (t) => {
+  const root = project(t, {
+    "package.json": '{"name":"p"}',
+    "src/app.ts":
+      "// type-coverage:ignore-next-line\n" +
+      "const a: any = 1;\n" +
+      "const b: any = 2; // type-coverage:ignore-line\n" +
+      "/* type-coverage:ignore-line */\n" +
+      "// type-coverage:ignore-lines\n" +
+      "// type-coverage:ignore-next-lines\n" +
+      "const s = 'a type-coverage:ignore-line in a string is not a comment';\n",
+    "test/app.test.ts":
+      "// type-coverage:ignore-next-line\nconst c: any = 3;\n",
+  });
+
+  const got = suppressionCounts(
+    inventoryOf(await runNativeCheck("quality.suppressions", root)),
+  );
+
+  assert.deepEqual(
+    got,
+    new Map([
+      ["type-coverage:ignore-line in source", 2],
+      ["type-coverage:ignore-next-line in source", 1],
+      ["type-coverage:ignore-next-line in test_code", 1],
     ]),
   );
 });

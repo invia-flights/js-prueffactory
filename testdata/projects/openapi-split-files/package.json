@@ -1,0 +1,6 @@
+{
+  "name": "openapi-split-files",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: an OpenAPI description split over files, with a problem in a path file that the entry file points at with $ref."
+}

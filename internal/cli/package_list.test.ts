@@ -219,7 +219,7 @@ describe("schema.drift", () => {
     const dir = project(t);
     writeFileSync(
       join(dir, "package.json"),
-      '{"name":"demo","scripts":{"swagger2schema":"API_HOST=localhost node ./tools/swagger2schema.js --out schemas"}}',
+      '{"name":"demo","scripts":{"swagger:update":"API_HOST=localhost node ./tools/swagger2schema.js --out schemas"}}',
     );
     const l = await listChecksJSON(t, dir, "--format", "json");
     assert.equal(
@@ -295,7 +295,7 @@ describe("package.install and deps.tree", () => {
         const a = rowOf(l, id).applicability;
         assert.equal(a.length, 1, id);
         assert.equal(a[0]?.applicability, "applicable", id);
-        assert.ok(a[0].reason.includes("unsupported"), a[0].reason);
+        assert.equal(a[0].status, "unsupported", id);
         assert.ok(a[0].reason.includes(want), a[0].reason);
       }
     });

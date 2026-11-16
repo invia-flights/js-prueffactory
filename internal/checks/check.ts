@@ -16,8 +16,13 @@
 // methods of the same object: the engine asks for a method and treats a
 // missing one as Go treated a Check that does not implement the interface.
 import type { Context, Project } from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
 import { quote } from "../gocompat/fmt.ts";
-import type { Applicability, Finding } from "../resultset/types.ts";
+import {
+  type Applicability,
+  type Finding,
+  StatusUnsupported,
+} from "../resultset/types.ts";
 import { type CheckId, lookup } from "./catalog.ts";
 import type { Input, Result } from "./input.ts";
 import { registry } from "./registry.ts";
@@ -32,6 +37,20 @@ export interface Check {
    * reason explains a not_applicable or unknown answer.
    */
   applicability(p: Project, c: Context): [Applicability, string];
+
+  /**
+   * unsupported is the status that Discovery alone decides: the Check ends
+   * `unsupported` in this Context, whatever else the Run does, and this is its
+   * reason code and reason. It returns null when Discovery has no objection.
+   * `list-checks` shows its answer and the Run reports the same words, so a
+   * Check never decides this status in `run` alone. It works on discovery
+   * data only, like applicability, and is asked for Contexts where the Check
+   * applies. A Check decides other statuses in `run`, after what the Run
+   * produced (an install that left no lockfile, a runner that is not
+   * installed): they are not known before a container starts and are not
+   * listed.
+   */
+  unsupported?(p: Project, c: Context): Unsupported | null;
 
   /**
    * run performs the Check in one Context. It returns what it found and how
@@ -103,6 +122,19 @@ export interface Check {
    * engine sets in_test_code when it assembles the Report and appends it.
    */
   testCodeNote?(f: Finding): string;
+}
+
+/**
+ * unsupportedResult is the Result of a Check that ends `unsupported` for the
+ * reason Discovery gave (see Check.unsupported): its code and its reason, as
+ * `list-checks` shows them.
+ */
+export function unsupportedResult(u: Unsupported): Result {
+  return {
+    status: StatusUnsupported,
+    reasonCode: u.code,
+    reason: u.reason,
+  };
 }
 
 /**

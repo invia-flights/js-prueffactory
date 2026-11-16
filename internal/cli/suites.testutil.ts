@@ -50,6 +50,7 @@ export interface Finding {
   execution_id: string;
   context_id: string;
   rule_id: string | null;
+  fingerprint: { algorithm: string; value: string };
   gate: boolean;
   severity: string;
   confidence: string;
@@ -65,7 +66,7 @@ export interface Finding {
     file_sha256: string;
     start: { line: number; column: number | null } | null;
   }[];
-  evidence: { kind: string; text: string; trust: string }[];
+  evidence: { kind: string; text: string; origin: string; trust: string }[];
   reproduction: {
     rerun_command: string[];
     test: {
@@ -73,6 +74,7 @@ export interface Finding {
       file: string;
       full_title: string;
       native_command: string[];
+      native_command_scope: string;
     } | null;
   };
 }
@@ -108,6 +110,8 @@ export interface ServiceRow {
   image: string | null;
   image_digest: string | null;
   declared_image: string;
+  compose_file: string;
+  other_compose_files: string[];
   context_ids: string[];
   status: string;
   reason: string | null;

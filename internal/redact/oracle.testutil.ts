@@ -13,8 +13,6 @@ export const goOracle = JSON.parse(
     Sources: Record<string, string>;
     Left: string[] | null;
   }[];
-  forms: string[];
-  formsEverywhere: string[];
   strings: { Text: string; Out: string; N: number }[];
   bytes: { In: string; Out: string; N: number }[];
   npmrc: { In: string; Values: string[] | null }[];

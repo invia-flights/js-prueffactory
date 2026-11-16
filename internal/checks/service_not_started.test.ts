@@ -1,7 +1,9 @@
 // A suite whose tests need a compose Service the Run did not start is
 // marked, not blamed on the project (Go: service_not_started_test.go): its
 // failures are not Gates, they carry a note, the Gaps say why, and the Pass
-// rate is not measured (tests.existing is partial). A suite is marked by a
+// rate is not measured (tests.existing is partial). A marked suite in which
+// no test and no hook failed is completed instead (spec honest-test-results,
+// ticket 16). A suite is marked by a
 // static reference in env files or Test code, or by a failing test whose
 // Evidence shows a lookup or connection error for the Service's name. The
 // Findings of the Checks that read a marked suite's runs (tests.flaky,
@@ -30,7 +32,7 @@ import { Input, type Result } from "./input.ts";
 import { runtimeUnhandledRejectionsID } from "./runtime_unhandled_rejections.ts";
 import { runtimeWarningsID } from "./runtime_warnings.ts";
 import {
-  namesHost,
+  hostErrorFor,
   noteServicesNotStarted,
   serviceNotStarted,
 } from "./service_not_started.ts";
@@ -120,10 +122,16 @@ const minio: ComposeService = {
   unresolved: [],
   versionDiffers: false,
   definedIn: "docker-compose.yml",
+  decidedBy: "docker-compose.yml",
+  alsoDefinedIn: [],
   build: false,
+  buildContext: null,
+  commandFile: "",
+  entrypointFile: "",
   command: null,
   entrypoint: null,
   dependsOn: [],
+  waitsForCompletion: [],
 };
 
 test("a failure in a suite that refers to a Service that is not started is no Gate", async (t) => {
@@ -164,7 +172,10 @@ test("a failure in a suite that refers to a Service that is not started is no Ga
   }
 });
 
-test("a suite that refers to a Service that is not started is marked even when all its tests pass", async (t) => {
+// Spec honest-test-results, ticket 16 (finding T6): a mark excuses failures,
+// and with no failure there is nothing to excuse. The suite stays completed,
+// has its Pass rate, and the Limitation says that nothing failed.
+test("a suite that refers to a Service that is not started and in which all tests pass is completed, and its Limitation says that nothing failed", async (t) => {
   const input = serviceInput(t, {
     "test/add.test.js": "x",
     "test/.test.env": "HOST=http://minio:9000/x\n",
@@ -173,9 +184,36 @@ test("a suite that refers to a Service that is not started is marked even when a
 
   const res = await runTestsExisting(input);
 
+  assert.equal(res.status, StatusCompleted);
+  assert.ok(!res.reasonCode, "no reason code");
+  const marks = limitationsOfCode(res, "service_not_started");
+  assert.equal(marks.length, 1);
+  assert.ok(
+    marks[0]?.message.includes("No test or hook of the suite failed"),
+    marks[0]?.message,
+  );
+  assert.ok(!marks[0]?.message.includes("is partial"), marks[0]?.message);
+});
+
+test("a suite that refers to a Service that is not started and in which a test fails stays partial", async (t) => {
+  const input = serviceInput(t, {
+    "test/add.test.js": "x",
+    "test/.test.env": "HOST=http://minio:9000/x\n",
+  });
+  stubSuite(
+    t,
+    suiteRunOf(input, foundAdd, foundSub, passedAdd, failedOther, endOfSuite),
+  );
+
+  const res = await runTestsExisting(input);
+
   assert.equal(res.status, StatusPartial);
   assert.equal(res.reasonCode, "service_not_started");
-  assert.equal(limitationsOfCode(res, "service_not_started").length, 1);
+  assert.ok(
+    limitationsOfCode(res, "service_not_started")[0]?.message.includes(
+      "tests.existing is partial",
+    ),
+  );
 });
 
 test("a failed hook of an affected suite is no Gate either", async (t) => {
@@ -307,6 +345,81 @@ test("a static reference marks every suite of the package with a Limitation each
   assert.ok(got[1]?.message.includes("test:api"));
 });
 
+test("of two marked suites only the one with a failure makes the package partial, and the reason names only that suite", async (t) => {
+  const input = twoSuiteInput(t);
+  input.project.services = [minio];
+  const pkg = input.context.package;
+  assert.ok(pkg);
+  pkg.serviceRefs = [{ service: "minio", file: "test/.test.env", line: 3 }];
+  stubSuites(t, (i, ran) =>
+    ran === 0
+      ? suiteRunOf(i, foundAdd, passedAdd, endOfSuite)
+      : suiteRunOf(i, foundAdd, foundSub, passedAdd, failedOther, endOfSuite),
+  );
+
+  const res = await runTestsExisting(input);
+
+  assert.equal(res.status, StatusPartial);
+  assert.equal(res.reasonCode, "service_not_started");
+  assert.ok(res.reason?.includes("test:api"), res.reason);
+  assert.ok(!(res.reason ?? "").includes("test:unit"), res.reason);
+  const got = limitationsOfCode(res, "service_not_started");
+  assert.equal(got.length, 2, "a Limitation per marked suite");
+  assert.ok(got[0]?.message.includes("No test or hook of the suite failed"));
+  assert.ok(got[1]?.message.includes("tests.existing is partial"));
+});
+
+test("two marked suites in which every test passes leave the package completed", async (t) => {
+  const input = twoSuiteInput(t);
+  input.project.services = [minio];
+  const pkg = input.context.package;
+  assert.ok(pkg);
+  pkg.serviceRefs = [{ service: "minio", file: "test/.test.env", line: 3 }];
+  stubSuites(t, (i) => suiteRunOf(i, foundAdd, passedAdd, endOfSuite));
+
+  const res = await runTestsExisting(input);
+
+  assert.equal(res.status, StatusCompleted);
+  assert.ok(!res.reasonCode, "no reason code");
+  assert.equal(limitationsOfCode(res, "service_not_started").length, 2);
+});
+
+test("a failed test that the Inventory counts keeps a marked suite partial even when its Finding is not there", async (t) => {
+  const input = serviceInput(t, {
+    "test/add.test.js": "x",
+    "test/.test.env": "HOST=http://minio:9000/x\n",
+  });
+  const run = suiteRunOf(
+    input,
+    foundAdd,
+    foundSub,
+    passedAdd,
+    failedOther,
+    endOfSuite,
+  );
+  run.findings = [];
+  stubSuite(t, run);
+
+  const res = await runTestsExisting(input);
+
+  assert.equal(res.status, StatusPartial);
+  assert.equal(res.reasonCode, "service_not_started");
+});
+
+test("a failed hook keeps a marked suite partial", async (t) => {
+  const input = serviceInput(t, {
+    "test/add.test.js": "x",
+    "test/.test.env": "HOST=http://minio:9000/x\n",
+  });
+  const hook = `{"ev":"hook_fail","title":"\\"before all\\" hook in \\"add\\"","hookType":"before all","scope":"add","scopePath":["add"],"file":"/work/test/add.test.js","err":{"name":"Error","message":"boom","stack":"Error: boom"}}`;
+  stubSuite(t, suiteRunOf(input, foundAdd, hook, endOfSuite));
+
+  const res = await runTestsExisting(input);
+
+  assert.equal(res.status, StatusPartial);
+  assert.equal(res.reasonCode, "service_not_started");
+});
+
 test("a load failure with a lookup error in an affected suite is no Gate, but other load failures are", async (t) => {
   const input = serviceInput(t, {
     "test/add.test.js": "x",
@@ -381,21 +494,36 @@ test("the note of a Finding that reads a marked suite is worded for a warning or
   assert.equal(untouched.message, "m.");
 });
 
-test("a host is named only as a whole host name", () => {
+test("a lookup or connection error names the host only as the looked-up host or the address", () => {
   for (const [text, want] of [
-    ["getaddrinfo EAI_AGAIN minio", true],
-    ["connect ECONNREFUSED minio:9000", true],
-    ["http://minio/x", true],
-    ["(minio)", true],
-    ["at minio. Next", true],
-    ["minio.example.com", false],
-    ["my-minio", false],
-    ["minio2", false],
-    ["minio.", true],
-    ["minio.x", false],
+    ["getaddrinfo ENOTFOUND minio", "ENOTFOUND"],
+    ["getaddrinfo EAI_AGAIN minio", "EAI_AGAIN"],
+    ["connect ECONNREFUSED minio:9000", "ECONNREFUSED"],
+    ["connect EHOSTUNREACH minio", "EHOSTUNREACH"],
+    ["connect ETIMEDOUT minio:9000", "ETIMEDOUT"],
+    ["Error: connect ECONNREFUSED minio:9000\n    at x", "ECONNREFUSED"],
+    ["getaddrinfo ENOTFOUND minio.", "ENOTFOUND"],
+    ["(connect ECONNREFUSED minio:9000)", "ECONNREFUSED"],
+    // not the host
+    ["getaddrinfo ENOTFOUND minio.example.com", undefined],
+    ["getaddrinfo ENOTFOUND my-minio", undefined],
+    ["getaddrinfo ENOTFOUND minio2", undefined],
+    ["connect ECONNREFUSED minio:port", undefined],
+    ["connect ECONNREFUSED 127.0.0.1:9000", undefined],
+    // a lookup is for a host without a port
+    ["getaddrinfo ENOTFOUND minio:9000", undefined],
+    // the host is named, but not as what the error is for
+    [
+      "at /work/minio/test/add.test.js:1:1\nconnect ECONNREFUSED 10.0.0.2:1",
+      undefined,
+    ],
+    ["minio ENOTFOUND", undefined],
+    ["http://minio/x", undefined],
+    ["connect ECONNRESET minio:9000", undefined],
   ] as const) {
-    assert.equal(namesHost(text, "minio"), want, text);
+    assert.equal(hostErrorFor(text, "minio"), want, text);
   }
+  assert.equal(hostErrorFor("getaddrinfo ENOTFOUND ", ""), undefined);
 });
 
 // --- the Checks that read a marked suite's runs ---
@@ -709,7 +837,10 @@ test("a marked suite makes only tests.existing partial and not runtime.warnings"
     "test/add.test.js": "x",
     "test/.test.env": "HOST=http://minio:9000/x\n",
   });
-  stubSuite(t, readableRun(input, foundAdd, passedAdd, endOfSuite));
+  stubSuite(
+    t,
+    readableRun(input, foundAdd, foundSub, passedAdd, failedOther, endOfSuite),
+  );
 
   const tests = await runTestsExisting(input);
   const warnings = await runCheck(runtimeWarningsID, input);
@@ -766,6 +897,7 @@ const migrateInit: InitService = {
   command: "npm run migrate",
   prepares: ["postgres"],
   criteria: ["build_section"],
+  evidence: ["script_name"],
   package: "",
 };
 
@@ -823,7 +955,7 @@ test("a failure in a suite that refers to the Service an Init service prepares i
   }
 });
 
-test("a suite that may use the prepared Service is marked even when all its tests pass", async (t) => {
+test("a suite that may use the prepared Service and in which all tests pass is completed, and its Limitation says that nothing failed", async (t) => {
   const input = initInput(t, {
     "test/add.test.js": "x",
     "test/.test.env": "DB=postgres://postgres:5432/db\n",
@@ -832,9 +964,30 @@ test("a suite that may use the prepared Service is marked even when all its test
 
   const res = await runTestsExisting(input);
 
+  assert.equal(res.status, StatusCompleted);
+  assert.ok(!res.reasonCode, "no reason code");
+  const marks = limitationsOfCode(res, initServiceCode);
+  assert.equal(marks.length, 1);
+  assert.ok(
+    marks[0]?.message.includes("No test or hook of the suite failed"),
+    marks[0]?.message,
+  );
+});
+
+test("a suite that may use the prepared Service and in which a test fails stays partial", async (t) => {
+  const input = initInput(t, {
+    "test/add.test.js": "x",
+    "test/.test.env": "DB=postgres://postgres:5432/db\n",
+  });
+  stubSuite(
+    t,
+    suiteRunOf(input, foundAdd, foundSub, passedAdd, failedOther, endOfSuite),
+  );
+
+  const res = await runTestsExisting(input);
+
   assert.equal(res.status, StatusPartial);
   assert.equal(res.reasonCode, initServiceCode);
-  assert.equal(limitationsOfCode(res, initServiceCode).length, 1);
 });
 
 test("a failed hook of a suite that may use the prepared Service is no Gate either", async (t) => {
@@ -1013,7 +1166,10 @@ test("open resources of a suite that may use a prepared Service carry the note",
     "test/add.test.js": "x",
     "test/.test.env": "DB=postgres://postgres:5432/db\n",
   });
-  stubSuite(t, openSocketRun(input, foundAdd, passedAdd));
+  stubSuite(
+    t,
+    openSocketRun(input, foundAdd, foundSub, passedAdd, failedMissingTable),
+  );
 
   await runTestsExisting(input);
   const res = await runCheck(runtimeWarningsID, input);

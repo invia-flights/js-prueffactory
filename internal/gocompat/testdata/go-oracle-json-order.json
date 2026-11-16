@@ -1,0 +1,142 @@
+{
+ "recordedFrom": "encoding/json of Go 1.27.1, from the standalone program go-oracle-json-order.go.txt",
+ "cases": [
+  {
+   "name": "a type error before a bad time",
+   "text": "{\"a\":\"x\",\"t\":\"bad\"}",
+   "error": "json: cannot unmarshal string into Go struct field doc.a of type int",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a bad time before a type error",
+   "text": "{\"t\":\"bad\",\"a\":\"x\"}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a type error before a bad time and a second type error",
+   "text": "{\"a\":\"x\",\"t\":\"bad\",\"b\":\"y\"}",
+   "error": "json: cannot unmarshal string into Go struct field doc.a of type int",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a bad time before a type error in a later field",
+   "text": "{\"t\":\"bad\",\"b\":\"y\"}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a time that is a number before a type error",
+   "text": "{\"t\":5,\"a\":\"x\"}",
+   "error": "json: cannot unmarshal number into Go struct field doc.t of type time.Time",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a type error before a time that is a number",
+   "text": "{\"a\":\"x\",\"t\":5}",
+   "error": "json: cannot unmarshal string into Go struct field doc.a of type int",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a type error in an earlier element, a bad time in a later one",
+   "text": "{\"l\":[{\"a\":\"x\"},{\"t\":\"bad\"}]}",
+   "error": "json: cannot unmarshal string into Go struct field doc.l.0.a of type int",
+   "a": 0,
+   "b": false,
+   "items": [
+    0,
+    0
+   ]
+  },
+  {
+   "name": "a bad time in an earlier element, a type error in a later one",
+   "text": "{\"l\":[{\"t\":\"bad\"},{\"a\":\"x\"}]}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 0,
+   "b": false,
+   "items": [
+    0,
+    0
+   ]
+  },
+  {
+   "name": "a type error before a bad time of a pointer",
+   "text": "{\"b\":\"y\",\"p\":\"bad\"}",
+   "error": "json: cannot unmarshal string into Go struct field doc.b of type bool",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a bad time of a pointer before a type error",
+   "text": "{\"p\":\"bad\",\"b\":\"y\"}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a bad time and the fields after it",
+   "text": "{\"t\":\"bad\",\"a\":5,\"b\":true}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 5,
+   "b": true,
+   "items": []
+  },
+  {
+   "name": "a bad time between two good fields",
+   "text": "{\"a\":5,\"t\":\"bad\",\"b\":true}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 5,
+   "b": true,
+   "items": []
+  },
+  {
+   "name": "a bad time in an element and the fields after it",
+   "text": "{\"l\":[{\"t\":\"bad\",\"a\":1},{\"a\":2}],\"a\":3}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 3,
+   "b": false,
+   "items": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "two bad times: the first is named",
+   "text": "{\"t\":\"bad\",\"p\":\"worse\"}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a good time and a type error",
+   "text": "{\"t\":\"2020-01-01T00:00:00Z\",\"a\":\"x\"}",
+   "error": "json: cannot unmarshal string into Go struct field doc.a of type int",
+   "a": 0,
+   "b": false,
+   "items": []
+  },
+  {
+   "name": "a bad time alone",
+   "text": "{\"t\":\"bad\"}",
+   "error": "parsing time \"bad\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"bad\" as \"2006\"",
+   "a": 0,
+   "b": false,
+   "items": []
+  }
+ ]
+}

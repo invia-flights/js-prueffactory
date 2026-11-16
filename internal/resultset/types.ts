@@ -18,11 +18,12 @@ import {
   string,
   time,
 } from "../gocompat/json.ts";
+import type { ReasonCode } from "./reason_codes.ts";
 
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.5.0";
+export const SchemaVersion = "0.13.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
@@ -85,6 +86,18 @@ export const SeverityNote = "note";
 export type Severity =
   typeof SeverityError | typeof SeverityWarning | typeof SeverityNote;
 
+// The closed vocabularies of the two fields a Finding of security.dependencies
+// carries for readers who recompute the Vulnerabilities part (spec 20, finding
+// S2). The schema's enums list the same words.
+export const AdvisorySeverityCritical = "critical";
+export const AdvisorySeverityHigh = "high";
+export const AdvisorySeverityModerate = "moderate";
+export const AdvisorySeverityLow = "low";
+export const DependencyScopeProd = "prod";
+export const DependencyScopeDev = "dev";
+/** Unknown is the value of either field when the data names no known word. */
+export const FieldUnknown = "unknown";
+
 // Confidence of a Finding.
 export const ConfidenceConfirmed = "confirmed";
 export const ConfidenceLikely = "likely";
@@ -107,6 +120,17 @@ export const TestFailed = "failed";
 export const TestSkipped = "skipped";
 export const TestTodo = "todo";
 export const TestNeverRun = "never_run";
+
+/**
+ * NativeCommandScope says what the native command of a test Finding runs.
+ * `test` is the one test. When one test cannot be addressed, `parent_test`
+ * is the test around a subtest, with all its subtests, and `file` is the
+ * whole test file.
+ */
+export type NativeCommandScope = "test" | "parent_test" | "file";
+export const NativeScopeTest: NativeCommandScope = "test";
+export const NativeScopeParentTest: NativeCommandScope = "parent_test";
+export const NativeScopeFile: NativeCommandScope = "file";
 export type TestOutcome =
   | typeof TestPassed
   | typeof TestFailed
@@ -123,6 +147,19 @@ export type RunStatus =
 
 /** MaxEvidenceBytes is the cap of one evidence text, in UTF-8 bytes. */
 export const MaxEvidenceBytes = 4096;
+/** MaxTrustedTitleBytes is the cap of a Finding's title, in UTF-8 bytes. */
+export const MaxTrustedTitleBytes = 300;
+/**
+ * MaxTrustedTextBytes is the cap of the other trusted fields: a Finding's
+ * message, a reason of an execution or a Service, a Limitation's message.
+ */
+export const MaxTrustedTextBytes = 2000;
+/**
+ * MaxProjectTextBytes is the cap of the fields that are project text by
+ * definition: expected, actual, a snippet's text, a test case's full title
+ * and an attempt's error.
+ */
+export const MaxProjectTextBytes = 4096;
 /** MaxStackFrames is how many frames of a stack trace the Report keeps. */
 export const MaxStackFrames = 30;
 
@@ -138,6 +175,69 @@ export const ServiceNotStarted = "not_started";
 export const ServiceBlocked = "blocked";
 /** ServiceInfrastructureError: it did not come up in a suite. */
 export const ServiceInfrastructureError = "infrastructure_error";
+
+// The closed vocabularies of four fields of report.json (spec 22, finding
+// M11). Each is one list: the TypeScript union is derived from it, and a test
+// compares it with the enum of the same name in report.schema.json, so a value
+// added to one side alone fails. A consumer can write a complete switch over
+// each field.
+
+/** FileClasses are the File classes: the `file_class` of a Suppression count. */
+export const FileClasses = [
+  "source",
+  "test_code",
+  "test_data",
+  "build_output",
+  "documentation",
+] as const;
+export type FileClass = (typeof FileClasses)[number];
+
+/** ServiceStatuses are the values of a Service's `status`. */
+export const ServiceStatuses = [
+  ServiceStarted,
+  ServiceNotStarted,
+  ServiceBlocked,
+  ServiceInfrastructureError,
+] as const;
+export type ServiceStatus = (typeof ServiceStatuses)[number];
+
+/** LocationRoles are the values of a Finding location's `role`. */
+export const LocationRoles = ["primary", "related"] as const;
+export type LocationRole = (typeof LocationRoles)[number];
+
+/** EvidenceKinds are the values of an Evidence item's `kind`. */
+export const EvidenceKinds = [
+  "advisory_database_date",
+  "advisory_ids",
+  "advisory_severity",
+  "advisory_severity_note",
+  "advisory_summary",
+  "assertion",
+  "created_file",
+  "deprecation_text",
+  "dependency_kind",
+  "dependency_name",
+  "dependency_range",
+  "dependency_scope",
+  "diff",
+  "fixed_version",
+  "latest_deprecation_text",
+  "latest_version",
+  "libyears",
+  "locked_package",
+  "locked_version",
+  "lockfile_entry",
+  "lockfile_range",
+  "package_version",
+  "parser_message",
+  "registry_data_date",
+  "script",
+  "script_output",
+  "stack_trace",
+  "test_run",
+  "tool_output",
+] as const;
+export type EvidenceKind = (typeof EvidenceKinds)[number];
 
 // NetworkIsolation values.
 export const IsolationNotProbed = "not_probed";
@@ -195,6 +295,12 @@ export interface Producer {
   name: string;
   version: string;
   vcs_revision: string | null;
+  /**
+   * True when the tarball was packed with --allow-dirty from a tree that
+   * differed from vcs_revision, so the commit does not describe the code that
+   * wrote the Report. False for a clean build and for a run from the sources.
+   */
+  vcs_dirty: boolean;
 }
 
 /** Run describes the invocation. */
@@ -230,6 +336,12 @@ export interface DockerInfo {
   api_version: string;
   cpus: number;
   memory_bytes: number;
+  /**
+   * parallel_checks is how many Checks ran at once: the smallest of half the
+   * CPUs, the memory divided by 4 GiB and 4, at least 1. 0 when the Run read
+   * no facts of a daemon.
+   */
+  parallel_checks: number;
 }
 
 /** Source describes the Original and its Snapshot. */
@@ -274,10 +386,14 @@ export interface Selection {
   fast: boolean;
 }
 
+/** ContextProject and ContextPackage are the two kinds of a Context. */
+export const ContextProject = "project";
+export const ContextPackage = "package";
+
 /** Context is one concrete combination of runtime, tools and configuration. */
 export interface Context {
   id: string;
-  /** kind is "project" or "package". */
+  /** kind is ContextProject or ContextPackage. */
   kind: string;
   path: string;
   node: NodeRuntime | null;
@@ -316,8 +432,20 @@ export interface Service {
   image: string | null;
   image_digest: string | null;
   declared_image: string;
+  /**
+   * compose_file is the compose file whose definition the Run uses for the
+   * Service, below the project root: the file that names its image, else the
+   * file that defines it.
+   */
+  compose_file: string;
+  /**
+   * other_compose_files lists the other compose files of the project root that
+   * also name the Service, sorted. Only the base file and its override file
+   * decide; the others change nothing about it.
+   */
+  other_compose_files: string[];
   context_ids: string[];
-  status: string;
+  status: ServiceStatus;
   reason: string | null;
 }
 
@@ -335,6 +463,12 @@ export interface Summary {
   test_cases: TestCounts;
   scope_completeness: Completeness;
   standard_completeness: Completeness;
+  /**
+   * planned_catalog_entries is the number of Catalog entries that are planned
+   * and not implemented. They have no execution, so Standard completeness
+   * does not count them.
+   */
+  planned_catalog_entries: number;
   network_isolation: string;
 }
 
@@ -371,6 +505,62 @@ export interface Benchmark {
   /** side_indicators are shown next to the score with weight 0. */
   side_indicators: SideIndicator[];
   fingerprint: BenchmarkFingerprint | null;
+  /**
+   * profile_constants holds every number the scorer uses besides the parts'
+   * x50, which each part shows itself. It is null in test mode.
+   */
+  profile_constants: ProfileConstants | null;
+}
+
+/** ProfileConstants are the constants of the Benchmark profile, as the scorer used them. */
+export interface ProfileConstants {
+  /** areas are the areas in report order, with the weight each has in the single score. */
+  areas: ProfileArea[];
+  severity_weights: SeverityWeightsField;
+  scope_weights: ScopeWeightsField;
+  /** unknown_severity_counts_as is the severity an advisory of severity "unknown" weighs as. */
+  unknown_severity_counts_as: string;
+  /** unknown_scope_counts_as is the scope a dependency of scope "unknown" weighs as. */
+  unknown_scope_counts_as: string;
+  manifest_scores: ManifestScores;
+  /** damping_rule says how repeated hits of one rule are damped, in fixed words. */
+  damping_rule: string;
+  /** part_score_rule says how x and x50 become a score, in fixed words. */
+  part_score_rule: string;
+}
+
+/** ProfileArea is one area of the profile. */
+export interface ProfileArea {
+  id: string;
+  /** label is the name of the area in report.md. */
+  label: string;
+  weight: number;
+  /** required says the area, when it exists, must be fully measured for a single score. */
+  required: boolean;
+}
+
+/** SeverityWeightsField are the weights of the advisory severities in the value V of the Vulnerabilities part. */
+export interface SeverityWeightsField {
+  critical: number;
+  high: number;
+  moderate: number;
+  low: number;
+}
+
+/** ScopeWeightsField are the weights of the dependency scopes in V. */
+export interface ScopeWeightsField {
+  prod: number;
+  dev: number;
+}
+
+/** ManifestScores are the scores of the Manifest part. */
+export interface ManifestScores {
+  /** broken is the score of a broken or inconsistent package. */
+  broken: number;
+  /** missing_lockfile is the score of a package without a lockfile. */
+  missing_lockfile: number;
+  /** clean is the score of every other project. */
+  clean: number;
 }
 
 /** BenchmarkArea is one of the four areas of the Benchmark. */
@@ -426,6 +616,13 @@ export interface FingerprintFields {
   profile_id: string;
   catalog_version: string;
   toolset_version: string;
+  /** execution_profile_id is the Execution profile whose Gate rules the Run used. */
+  execution_profile_id: string;
+  /**
+   * deselected_checks are the IDs of the implemented Checks the Selection left
+   * out by --only, --exclude or --fast, sorted. Empty for a default Run.
+   */
+  deselected_checks: string[];
   image_digests: string[];
   eslint_config_hashes: string[];
   security_rule_hashes: string[];
@@ -466,7 +663,7 @@ export interface Execution {
   applicability: Applicability;
   status: ExecStatus;
   outcome: Outcome;
-  reason_code: string | null;
+  reason_code: ReasonCode | null;
   reason: string | null;
   gate: number;
   finding_ids: string[];
@@ -525,6 +722,20 @@ export interface Finding {
    * engine sets it with in_test_code, for every Check, and never clears it.
    */
   in_documentation: boolean;
+  /**
+   * advisory_severity is the severity of the advisory of a Finding of
+   * security.dependencies: "critical", "high", "moderate", "low" or "unknown" when the
+   * advisory data names a word the Check does not know. It is null on every
+   * other Finding. The schema fixes the values, so redaction never rewrites
+   * it, and the Benchmark scorer reads it instead of the Evidence text.
+   */
+  advisory_severity: string | null;
+  /**
+   * dependency_scope is "prod", "dev" or "unknown" for a Finding of
+   * security.dependencies and null on every other Finding. Like
+   * advisory_severity it is closed by the schema and read by the scorer.
+   */
+  dependency_scope: string | null;
   title: string;
   message: string;
   locations: Location[];
@@ -545,13 +756,19 @@ export interface Fingerprint {
 
 /** Location says where in the project a Finding points. */
 export interface Location {
-  role: string;
+  role: LocationRole;
   /** path_base is always "project_root" in milestone 1. */
   path_base: string;
   path: string;
   start: Position | null;
   end: Position | null;
-  file_sha256: string;
+  /**
+   * file_sha256 is the SHA-256 of the file in the Snapshot. It is null when
+   * the path is not a regular file of the Snapshot (a symbolic link, a file
+   * made in the Working copy, a file that vanished): there is no Snapshot
+   * content to compare. It is never an empty string.
+   */
+  file_sha256: string | null;
   snippet: Snippet | null;
 }
 
@@ -569,7 +786,7 @@ export interface Snippet {
 
 /** Evidence is the concrete material behind a Finding. */
 export interface Evidence {
-  kind: string;
+  kind: EvidenceKind;
   text: string;
   origin: string;
   trust: string;
@@ -591,6 +808,7 @@ export interface TestRepro {
   file: string;
   full_title: string;
   native_command: string[];
+  native_command_scope: NativeCommandScope;
 }
 
 /** Metric is a measurement. */
@@ -668,7 +886,7 @@ export interface TestFileCount {
 /** SuppressionCount counts Suppressions of one kind in one File class. */
 export interface SuppressionCount {
   kind: string;
-  file_class: string;
+  file_class: FileClass;
   count: number;
 }
 
@@ -690,7 +908,7 @@ export interface SizeCount {
 
 /** Limitation is an explicitly reported gap. */
 export interface Limitation {
-  reason_code: string;
+  reason_code: ReasonCode;
   message: string;
   check_id: string | null;
   path: string | null;
@@ -718,14 +936,28 @@ export interface Artifact {
    * saves a tool's raw output sets it. It never appears in report.json.
    */
   maxBytes?: number;
+  /**
+   * uncutBytes is how many bytes the content had before redaction cut it to
+   * maxBytes plus the longest registered spelling (see Redactor.applyArtifact).
+   * capArtifacts then says the tool wrote that many. It never appears in
+   * report.json.
+   */
+  uncutBytes?: number;
 }
 
 /** ReportCompleteness says whether the Report holds everything it should. */
 export interface ReportCompleteness {
   all_findings_included: boolean;
   truncated_evidence_items: number;
-  missing_artifacts: string[];
   redaction: Redaction;
+  /**
+   * trusted_text_repaired counts the trusted fields (title, message, reason,
+   * a Limitation's message) the engine had to change when it assembled the
+   * Report: control and format characters dropped, line breaks made spaces,
+   * the text cut to its cap. A Check that writes project text into one of
+   * them makes it count. 0 when every trusted field was fine.
+   */
+  trusted_text_repaired: number;
 }
 
 /** Redaction records whether secrets were redacted. */
@@ -733,6 +965,18 @@ export interface Redaction {
   applied: boolean;
   count: number;
   reason: string | null;
+  /**
+   * unread_values counts the values the secret scan flagged and the tool
+   * could not read, so it did not redact them. Above 0, the Report may
+   * still hold them.
+   */
+  unread_values: number;
+  /**
+   * env_names_left_readable are the names of the variables of env files and
+   * Service environments whose values the env rule left readable, sorted. The
+   * Limitation env_values_left_readable names ten of them; this is the list.
+   */
+  env_names_left_readable: string[];
 }
 
 // Shapes: the JSON fields of each type in Go's declaration order, with the
@@ -744,6 +988,7 @@ export const ProducerShape = object<Producer>([
   ["name", string, "vocabulary"],
   ["version", string],
   ["vcs_revision", nullable(string)],
+  ["vcs_dirty", bool],
 ]);
 
 export const HostShape = object<Host>([
@@ -756,6 +1001,7 @@ export const DockerInfoShape = object<DockerInfo>([
   ["api_version", string],
   ["cpus", number],
   ["memory_bytes", number],
+  ["parallel_checks", number],
 ]);
 
 export const RunShape = object<Run>([
@@ -842,6 +1088,8 @@ export const ServiceShape = object<Service>([
   ["image", nullable(string), "identifier"],
   ["image_digest", nullable(string), "identifier"],
   ["declared_image", string, "identifier"],
+  ["compose_file", string, "identifier"],
+  ["other_compose_files", strings, "identifier"],
   ["context_ids", strings, "identifier"],
   ["status", string, "vocabulary"],
   ["reason", nullable(string)],
@@ -873,6 +1121,7 @@ export const SummaryShape = object<Summary>([
   ["test_cases", TestCountsShape],
   ["scope_completeness", CompletenessShape],
   ["standard_completeness", CompletenessShape],
+  ["planned_catalog_entries", number],
   ["network_isolation", string],
 ]);
 
@@ -924,6 +1173,8 @@ export const FingerprintFieldsShape = object<FingerprintFields>([
   ["profile_id", string, "vocabulary"],
   ["catalog_version", string, "vocabulary"],
   ["toolset_version", string, "vocabulary"],
+  ["execution_profile_id", string, "vocabulary"],
+  ["deselected_checks", strings, "vocabulary"],
   ["image_digests", strings, "identifier"],
   ["eslint_config_hashes", strings, "identifier"],
   ["security_rule_hashes", strings, "identifier"],
@@ -946,6 +1197,42 @@ const benchmarkModeOnly = {
   omit: (b: Benchmark) => b.status === BenchmarkNotRequested,
 };
 
+export const ProfileAreaShape = object<ProfileArea>([
+  ["id", string, "vocabulary"],
+  ["label", string, "vocabulary"],
+  ["weight", number],
+  ["required", bool],
+]);
+
+export const SeverityWeightsShape = object<SeverityWeightsField>([
+  ["critical", number],
+  ["high", number],
+  ["moderate", number],
+  ["low", number],
+]);
+
+export const ScopeWeightsShape = object<ScopeWeightsField>([
+  ["prod", number],
+  ["dev", number],
+]);
+
+export const ManifestScoresShape = object<ManifestScores>([
+  ["broken", number],
+  ["missing_lockfile", number],
+  ["clean", number],
+]);
+
+export const ProfileConstantsShape = object<ProfileConstants>([
+  ["areas", array(ProfileAreaShape)],
+  ["severity_weights", SeverityWeightsShape],
+  ["scope_weights", ScopeWeightsShape],
+  ["unknown_severity_counts_as", string, "vocabulary"],
+  ["unknown_scope_counts_as", string, "vocabulary"],
+  ["manifest_scores", ManifestScoresShape],
+  ["damping_rule", string, "vocabulary"],
+  ["part_score_rule", string, "vocabulary"],
+]);
+
 export const BenchmarkShape = object<Benchmark>([
   ["status", string],
   ["profile_id", nullable(string), "vocabulary"],
@@ -956,6 +1243,7 @@ export const BenchmarkShape = object<Benchmark>([
   ["gate_finding_ids", strings, benchmarkModeOnly],
   ["side_indicators", array(SideIndicatorShape), benchmarkModeOnly],
   ["fingerprint", nullable(BenchmarkFingerprintShape), benchmarkModeOnly],
+  ["profile_constants", nullable(ProfileConstantsShape), benchmarkModeOnly],
 ]);
 
 export const ToolShape = object<Tool>([
@@ -1025,7 +1313,7 @@ export const LocationShape = object<Location>([
   ["path", string, "identifier"],
   ["start", nullable(PositionShape)],
   ["end", nullable(PositionShape)],
-  ["file_sha256", string, "identifier"],
+  ["file_sha256", nullable(string), "identifier"],
   ["snippet", nullable(SnippetShape)],
 ]);
 
@@ -1043,6 +1331,7 @@ export const TestReproShape = object<TestRepro>([
   ["file", string, "identifier"],
   ["full_title", string],
   ["native_command", strings],
+  ["native_command_scope", string, "vocabulary"],
 ]);
 
 export const ReproductionShape = object<Reproduction>([
@@ -1065,6 +1354,8 @@ export const FindingShape = object<Finding>([
   ["in_test_data", bool],
   ["in_test_code", bool],
   ["in_documentation", bool],
+  ["advisory_severity", nullable(string)],
+  ["dependency_scope", nullable(string)],
   ["title", string],
   ["message", string],
   ["locations", array(LocationShape)],
@@ -1122,7 +1413,7 @@ export const TestFileCountShape = object<TestFileCount>([
 
 export const SuppressionCountShape = object<SuppressionCount>([
   ["kind", string, "vocabulary"],
-  ["file_class", string],
+  ["file_class", string, "vocabulary"],
   ["count", number],
 ]);
 
@@ -1179,13 +1470,15 @@ export const RedactionShape = object<Redaction>([
   ["applied", bool],
   ["count", number],
   ["reason", nullable(string)],
+  ["unread_values", number],
+  ["env_names_left_readable", strings, "identifier"],
 ]);
 
 export const ReportCompletenessShape = object<ReportCompleteness>([
   ["all_findings_included", bool],
   ["truncated_evidence_items", number],
-  ["missing_artifacts", strings, "identifier"],
   ["redaction", RedactionShape],
+  ["trusted_text_repaired", number],
 ]);
 
 /** ReportShape is the whole of report.json. */

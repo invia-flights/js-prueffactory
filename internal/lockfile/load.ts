@@ -1,4 +1,10 @@
-import { GoError, readFile } from "../gocompat/os.ts";
+import {
+  errNotRegular,
+  errTooLarge,
+  maxProjectFileBytes,
+  readCapped,
+} from "../checks/readcap.ts";
+import { GoError } from "../gocompat/os.ts";
 import { join } from "../gocompat/path.ts";
 import { Detection, detect, NPM } from "./detect.ts";
 import type { Lock } from "./lockfile.ts";
@@ -24,6 +30,9 @@ export class Loaded extends Detection {
   lockfileName = "";
   // lock is set only when the lockfile is usable.
   lock: Lock | null = null;
+  // lockRaw is the lockfile as read, or null when it was not read or not
+  // readable. It is set also when the lockfile is broken or unsupported.
+  lockRaw: Uint8Array | null = null;
   // lockErr is set when the lockfile exists but is broken. A lockfile of an
   // unsupported version is not broken.
   lockErr: Error | null = null;
@@ -34,18 +43,60 @@ export class Loaded extends Detection {
   unsupported: Unsupported | null = null;
 }
 
-// load reads the package.json and the npm lockfile in dir, a package folder
-// of the Snapshot.
-export function load(dir: string): Loaded {
+// lockfileTooLarge and manifestTooLarge are what a Check says about a
+// lockfile or a package.json over maxProjectFileBytes (16 MiB), which no
+// reader loads. Discovery and the Checks use the same words.
+export const lockfileTooLarge: Unsupported = {
+  code: "lockfile_too_large",
+  reason: `the lockfile is larger than ${String(maxProjectFileBytes >> 20)} MiB`,
+};
+export const manifestTooLarge: Unsupported = {
+  code: "manifest_too_large",
+  reason: `package.json is larger than ${String(maxProjectFileBytes >> 20)} MiB`,
+};
+
+// lockfileNotRegular is what a Check says about a lockfile that is a
+// symbolic link or another file that is not a regular one: the capped reader
+// does not follow it.
+export function lockfileNotRegular(name: string): Unsupported {
+  return {
+    code: "lockfile_unreadable",
+    reason: `${name} is a symbolic link or not a regular file, which the Checks do not follow`,
+  };
+}
+
+// lockfileVersionUnsupported is what a Check says about a lockfile of a
+// version other than 2 or 3. Discovery and the Checks use the same words, so
+// list-checks shows what the Run gives.
+export function lockfileVersionUnsupported(
+  name: string,
+  err: UnsupportedVersionError,
+): Unsupported {
+  return {
+    code: "lockfile_version_unsupported",
+    reason: `${name}: ${err.message}`,
+  };
+}
+
+// load reads the package.json and the npm lockfile of the package at
+// packagePath (relative to root, the Snapshot; the root itself by default).
+// Both reads go through the guarded reader of root.
+export function load(root: string, packagePath = "."): Loaded {
+  const dir = join(root, packagePath);
   const l = new Loaded();
   try {
-    l.manifest = parseManifest(readFile(join(dir, "package.json")));
+    l.manifest = parseManifest(
+      readCapped(root, join(packagePath, "package.json"), maxProjectFileBytes),
+    );
   } catch (err) {
     l.manifestErr = asError(err);
   }
   Object.assign(l, detect(dir, l.manifest));
 
-  l.unsupported = managerSupport(l, l.manifest);
+  l.unsupported =
+    l.manifestErr === errTooLarge
+      ? manifestTooLarge
+      : managerSupport(l, l.manifest);
 
   if (l.npmLockfile === "") {
     l.unsupported ??= {
@@ -56,13 +107,19 @@ export function load(dir: string): Loaded {
   }
   l.lockfileName = l.npmLockfile;
   try {
-    l.lock = parseLock(readFile(join(dir, l.npmLockfile)));
+    l.lockRaw = readCapped(
+      root,
+      join(packagePath, l.npmLockfile),
+      maxProjectFileBytes,
+    );
+    l.lock = parseLock(l.lockRaw);
   } catch (err) {
-    if (err instanceof UnsupportedVersionError) {
-      l.unsupported ??= {
-        code: "lockfile_version_unsupported",
-        reason: `${l.npmLockfile}: ${err.message}`,
-      };
+    if (err === errTooLarge) {
+      l.unsupported ??= lockfileTooLarge;
+    } else if (err === errNotRegular) {
+      l.unsupported ??= lockfileNotRegular(l.npmLockfile);
+    } else if (err instanceof UnsupportedVersionError) {
+      l.unsupported ??= lockfileVersionUnsupported(l.npmLockfile, err);
     } else {
       l.lockErr = asError(err);
       l.unsupported ??= {
@@ -100,8 +157,11 @@ export function managerSupport(
 }
 
 // asError keeps the errors Go returns here (a failed read, a broken
-// document) and rethrows anything else.
+// document) and the capped reader's two refusals, and rethrows anything else.
 function asError(err: unknown): Error {
-  if (err instanceof GoError || err instanceof SyntaxError) return err;
+  if (err instanceof Error) {
+    if (err === errTooLarge || err === errNotRegular) return err;
+    if (err instanceof GoError || err instanceof SyntaxError) return err;
+  }
   throw err;
 }

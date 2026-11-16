@@ -9,6 +9,7 @@ import {
   type Suite,
 } from "../discovery/testcommand.ts";
 import { background } from "../gocompat/context.ts";
+import { newRedactor } from "../redact/redact.ts";
 import { type Limitation, StatusCompleted } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { writeTree } from "./checks.testutil.ts";
@@ -66,7 +67,7 @@ test("the Mocha probe answer becomes project paths of the loaded files", (t) => 
       "\n",
   );
 
-  const got = parseMochaProbe(out).testFiles(pkg, "test:unit");
+  const got = parseMochaProbe(newRedactor(), out).testFiles(pkg, "test:unit");
 
   const id = pkg.contextID;
   assert.deepEqual(got, [
@@ -85,7 +86,7 @@ test("the Mocha probe answer becomes project paths of the loaded files", (t) => 
 test("a package below the root gets project paths with its folder", (t) => {
   const proj = suiteInput(t, {
     "package.json": `{}`,
-    "svc/package.json": `{}`,
+    "svc/package.json": `{"name":"svc"}`,
     "svc/src/a.spec.js": "x",
   }).project;
   const pkg = proj.packages.find((p) => p.path === "svc");
@@ -95,7 +96,10 @@ test("a package below the root gets project paths with its folder", (t) => {
       `{"ok":true,"spec":["/work/svc/src/a.spec.js","/work/other/b.spec.js"],"file":[],"require":[],"import":[]}`,
   );
 
-  const got = parseMochaProbe(out).testFiles(pkg, "scripts.test");
+  const got = parseMochaProbe(newRedactor(), out).testFiles(
+    pkg,
+    "scripts.test",
+  );
 
   assert.deepEqual(
     got.map((f) => f.path),
@@ -104,26 +108,17 @@ test("a package below the root gets project paths with its folder", (t) => {
   );
 });
 
-test("a Mocha probe that could not answer says why", () => {
+// What the probe itself writes when it cannot answer (no loader files, a config
+// that throws) is read back in test_files_probe_mocha.test.ts. These are the
+// outputs it cannot write: nothing, and a line that was cut off.
+test("a Mocha probe that gave no readable answer says so", () => {
   const cases: [string, string, string][] = [
-    [
-      "no loader files",
-      probeMarker +
-        `{"ok":false,"code":"no_loader","error":"Mocha has no lib/cli/options.js"}`,
-      "none of the loader files",
-    ],
-    [
-      "a config that throws",
-      probeMarker +
-        `{"ok":false,"code":"load_failed","error":"Unable to read/parse .mocharc.js: boom"}`,
-      "boom",
-    ],
     ["no answer at all", "some output\n", "no answer"],
     ["an answer that is not JSON", probeMarker + "{nope", "not readable"],
   ];
   for (const [name, out, wantErr] of cases) {
     assert.throws(
-      () => parseMochaProbe(enc(out)),
+      () => parseMochaProbe(newRedactor(), enc(out)),
       (err: Error) => err.message.includes(wantErr),
       name,
     );

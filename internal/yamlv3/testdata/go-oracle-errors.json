@@ -1,0 +1,1706 @@
+{
+ "recordedFrom": "gopkg.in/yaml.v3 v3.0.1 with Go 1.27.1, from the standalone program go-oracle-errors.go.txt",
+ "cases": [
+  {
+   "name": "yaml: !!binary value contains invalid base64 data",
+   "text": "!!binary =",
+   "unmarshalError": "yaml: !!binary value contains invalid base64 data",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: anchor '…' value contains itself",
+   "text": "&s\n  a: *s\n",
+   "unmarshalError": "yaml: anchor 's' value contains itself",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: block sequence entries are not allowed in this context",
+   "text": "}-",
+   "unmarshalError": "yaml: block sequence entries are not allowed in this context",
+   "documentsError": "yaml: block sequence entries are not allowed in this context",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!bool `…` as a !!float",
+   "text": "!!float false",
+   "unmarshalError": "yaml: cannot decode !!bool `false` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!bool `…` as a !!int",
+   "text": " !!int true",
+   "unmarshalError": "yaml: cannot decode !!bool `true` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!bool `…` as a !!null",
+   "text": "!!null false",
+   "unmarshalError": "yaml: cannot decode !!bool `false` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!bool `…` as a !!timestamp",
+   "text": "!!timestamp true",
+   "unmarshalError": "yaml: cannot decode !!bool `true` as a !!timestamp",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!float `…` as a !!bool",
+   "text": "!!bool .5",
+   "unmarshalError": "yaml: cannot decode !!float `.5` as a !!bool",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!float `…` as a !!int",
+   "text": "!!int 1.",
+   "unmarshalError": "yaml: cannot decode !!float `1.` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!float `…` as a !!null",
+   "text": "!!null 0.1",
+   "unmarshalError": "yaml: cannot decode !!float `0.1` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!float `…` as a !!timestamp",
+   "text": "!!timestamp 0.1",
+   "unmarshalError": "yaml: cannot decode !!float `0.1` as a !!timestamp",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!int `…` as a !!bool",
+   "text": "!!bool -0:",
+   "unmarshalError": "yaml: cannot decode !!int `-0` as a !!bool",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!int `…` as a !!float",
+   "text": "- !!float 0x8000000000000000\n",
+   "unmarshalError": "yaml: cannot decode !!int `0x8000000000000000` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!int `…` as a !!null",
+   "text": "!!null 1",
+   "unmarshalError": "yaml: cannot decode !!int `1` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!int `…` as a !!timestamp",
+   "text": "!!timestamp 2\n\r",
+   "unmarshalError": "yaml: cannot decode !!int `2` as a !!timestamp",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!null `…` as a !!bool",
+   "text": "!!bool ",
+   "unmarshalError": "yaml: cannot decode !!null `` as a !!bool",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!null `…` as a !!float",
+   "text": "!!float ",
+   "unmarshalError": "yaml: cannot decode !!null `` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!null `…` as a !!int",
+   "text": "!!int",
+   "unmarshalError": "yaml: cannot decode !!null `` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!null `…` as a !!timestamp",
+   "text": "!!timestamp",
+   "unmarshalError": "yaml: cannot decode !!null `` as a !!timestamp",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…` !!seq n` as a !!int",
+   "text": "!!int 18446744073709551616-9223372036854775809%YAML 1.2\n`!!seq n",
+   "unmarshalError": "yaml: cannot decode !!str `18446744073709551616-9223372036854775809%YAML 1.2 ` !!seq n` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…` as a !!bool",
+   "text": "!!bool n",
+   "unmarshalError": "yaml: cannot decode !!str `n` as a !!bool",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…` as a !!float",
+   "text": "!!float a",
+   "unmarshalError": "yaml: cannot decode !!str `a` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…` as a !!int",
+   "text": "!!int b",
+   "unmarshalError": "yaml: cannot decode !!str `b` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…` as a !!null",
+   "text": "!!null a",
+   "unmarshalError": "yaml: cannot decode !!str `a` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…` as a !!timestamp",
+   "text": "!!timestamp n",
+   "unmarshalError": "yaml: cannot decode !!str `n` as a !!timestamp",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`!!bool - a` as a !!null",
+   "text": "!!null 1:20`!!bool - a\n",
+   "unmarshalError": "yaml: cannot decode !!str `1:20`!!bool - a` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`!!int` as a !!timestamp",
+   "text": "!!timestamp ---\n.5`!!int ",
+   "unmarshalError": "yaml: cannot decode !!str `--- .5`!!int` as a !!timestamp",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`# c` as a !!int",
+   "text": "!!int \\\n1_000----\n`# c\n",
+   "unmarshalError": "yaml: cannot decode !!str `\\ 1_000---- `# c` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`%TAG ! tag:x,1` as a !!int",
+   "text": "!<tag:yaml.org,2002:int> .inf`%TAG ! tag:x,1:\n",
+   "unmarshalError": "yaml: cannot decode !!str `.inf`%TAG ! tag:x,1` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`%YAML 1.1 null` as a !!float",
+   "text": "!!float \r\nnull'...\n`%YAML 1.1\nnull",
+   "unmarshalError": "yaml: cannot decode !!str `null'... `%YAML 1.1 null` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`*` as a !!float",
+   "text": "!!float ---! `*",
+   "unmarshalError": "yaml: cannot decode !!str `---! `*` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`+1=%YAML 1.1` as a !!null",
+   "text": "!!null ...`+1=%YAML 1.1\n",
+   "unmarshalError": "yaml: cannot decode !!str `...`+1=%YAML 1.1` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`-!x` as a !!bool",
+   "text": "!!bool 9223372036854775808`-!x ",
+   "unmarshalError": "yaml: cannot decode !!str `9223372036854775808`-!x` as a !!bool",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`-.inf!!int '…'` as a !!timestamp",
+   "text": "!!timestamp off|+!x `-.inf!!int ''",
+   "unmarshalError": "yaml: cannot decode !!str `off|+!x `-.inf!!int ''` as a !!timestamp",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`-.inf]#0x1F` as a !!null",
+   "text": "!!null 190:20:30.15\t`-.inf]#0x1F",
+   "unmarshalError": "yaml: cannot decode !!str `190:20:30.15\t`-.inf]#0x1F` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`0b11>2` as a !!int",
+   "text": "!!int yes!!null `0b11>2",
+   "unmarshalError": "yaml: cannot decode !!str `yes!!null `0b11>2` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`1e9990171e3` as a !!null",
+   "text": "---\n!!null 1_000!x `1e9990171e3",
+   "unmarshalError": "yaml: cannot decode !!str `1_000!x `1e9990171e3` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`2001-12-14T21:59:43.10-05:00-9223372036854775809.NaN` as a !!null",
+   "text": "!!null .5---n`2001-12-14T21:59:43.10-05:00-9223372036854775809.NaN",
+   "unmarshalError": "yaml: cannot decode !!str `.5---n`2001-12-14T21:59:43.10-05:00-9223372036854775809.NaN` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`9223372036854775808` as a !!null",
+   "text": "!!null 190:20:30.15`9223372036854775808",
+   "unmarshalError": "yaml: cannot decode !!str `190:20:30.15`9223372036854775808` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`=` as a !!bool",
+   "text": "!!bool 2001-02-30`=",
+   "unmarshalError": "yaml: cannot decode !!str `2001-02-30`=` as a !!bool",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`\\U0001F600` as a !!null",
+   "text": "!!null y`\\U0001F600",
+   "unmarshalError": "yaml: cannot decode !!str `y`\\U0001F600` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`\\u00e9` as a !!int",
+   "text": "!!int 1:20`\\u00e9",
+   "unmarshalError": "yaml: cannot decode !!str `1:20`\\u00e9` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`\\x41'…'` as a !!float",
+   "text": "!!float # c\n-0!!null `\\x41''",
+   "unmarshalError": "yaml: cannot decode !!str `-0!!null `\\x41''` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`` as a !!bool",
+   "text": "!!bool -0=`",
+   "unmarshalError": "yaml: cannot decode !!str `-0=`` as a !!bool",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`` as a !!float",
+   "text": "!!float 0.1? 0x1F`",
+   "unmarshalError": "yaml: cannot decode !!str `0.1? 0x1F`` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`` as a !!int",
+   "text": "!!int ~`",
+   "unmarshalError": "yaml: cannot decode !!str `~`` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`` as a !!null",
+   "text": "!!null y|\n`",
+   "unmarshalError": "yaml: cannot decode !!str `y| `` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`` as a !!timestamp",
+   "text": "!!timestamp key|+\r\n~`\t",
+   "unmarshalError": "yaml: cannot decode !!str `key|+ ~`` as a !!timestamp",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`a` as a !!bool",
+   "text": "!!bool 190:20:30.151.\\U0001F600`a: &a {x: 1}\n#",
+   "unmarshalError": "yaml: cannot decode !!str `190:20:30.151.\\U0001F600`a` as a !!bool",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`a` as a !!int",
+   "text": "!!int null`a: 1\n",
+   "unmarshalError": "yaml: cannot decode !!str `null`a` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`b`…` as a !!null",
+   "text": "a: !!null 0x1F`b`\n",
+   "unmarshalError": "yaml: cannot decode !!str `0x1F`b`` as a !!null",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`no0x|+---` as a !!float",
+   "text": "!!float \\u00e9`no0x|+---\n",
+   "unmarshalError": "yaml: cannot decode !!str `\\u00e9`no0x|+---` as a !!float",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`no18446744073709551616` as a !!int",
+   "text": "!<tag:yaml.org,2002:int> y...\n!!timestamp `no18446744073709551616",
+   "unmarshalError": "yaml: cannot decode !!str `y... !!timestamp `no18446744073709551616` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: cannot decode !!str `…`o` as a !!int",
+   "text": "a: !!int hell...`o\n",
+   "unmarshalError": "yaml: cannot decode !!str `hell...`o` as a !!int",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: control characters are not allowed",
+   "text": "\u0000",
+   "unmarshalError": "yaml: control characters are not allowed",
+   "documentsError": "yaml: control characters are not allowed",
+   "line": 0
+  },
+  {
+   "name": "yaml: could not find expected directive name",
+   "text": "%",
+   "unmarshalError": "yaml: could not find expected directive name",
+   "documentsError": "yaml: could not find expected directive name",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find URI escaped octet",
+   "text": "!%",
+   "unmarshalError": "yaml: did not find URI escaped octet",
+   "documentsError": "yaml: did not find URI escaped octet",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected '…'",
+   "text": "%TAG",
+   "unmarshalError": "yaml: did not find expected '!'",
+   "documentsError": "yaml: did not find expected '!'",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected '…' indicator",
+   "text": "- \"\"a",
+   "unmarshalError": "yaml: did not find expected '-' indicator",
+   "documentsError": "yaml: did not find expected '-' indicator",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected '…' or '…'",
+   "text": "{a[",
+   "unmarshalError": "yaml: did not find expected ',' or '}'",
+   "documentsError": "yaml: did not find expected ',' or '}'",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected <document start>",
+   "text": "'',",
+   "unmarshalError": "",
+   "documentsError": "yaml: did not find expected <document start>",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected alphabetic or numeric character",
+   "text": "*",
+   "unmarshalError": "yaml: did not find expected alphabetic or numeric character",
+   "documentsError": "yaml: did not find expected alphabetic or numeric character",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected comment or line break",
+   "text": ">\"",
+   "unmarshalError": "yaml: did not find expected comment or line break",
+   "documentsError": "yaml: did not find expected comment or line break",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected digit or '…' character",
+   "text": "%YAML 1",
+   "unmarshalError": "yaml: did not find expected digit or '.' character",
+   "documentsError": "yaml: did not find expected digit or '.' character",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected hexdecimal number",
+   "text": " \"\\u0",
+   "unmarshalError": "yaml: did not find expected hexdecimal number",
+   "documentsError": "yaml: did not find expected hexdecimal number",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected key",
+   "text": ":",
+   "unmarshalError": "yaml: did not find expected key",
+   "documentsError": "yaml: did not find expected key",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected node content",
+   "text": "]",
+   "unmarshalError": "yaml: did not find expected node content",
+   "documentsError": "yaml: did not find expected node content",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected tag URI",
+   "text": "!!",
+   "unmarshalError": "yaml: did not find expected tag URI",
+   "documentsError": "yaml: did not find expected tag URI",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected version number",
+   "text": "%YAML",
+   "unmarshalError": "yaml: did not find expected version number",
+   "documentsError": "yaml: did not find expected version number",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected whitespace",
+   "text": "%TAG !",
+   "unmarshalError": "yaml: did not find expected whitespace",
+   "documentsError": "yaml: did not find expected whitespace",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find expected whitespace or line break",
+   "text": "!\\",
+   "unmarshalError": "yaml: did not find expected whitespace or line break",
+   "documentsError": "yaml: did not find expected whitespace or line break",
+   "line": 0
+  },
+  {
+   "name": "yaml: did not find the expected '…'",
+   "text": "!<t",
+   "unmarshalError": "yaml: did not find the expected '>'",
+   "documentsError": "yaml: did not find the expected '>'",
+   "line": 0
+  },
+  {
+   "name": "yaml: document contains excessive aliasing",
+   "text": "a0: &a0 [x,x,x,x,x,x,x,x,x]\na1: &a1 [*a0,*a0,*a0,*a0,*a0,*a0,*a0,*a0,*a0]\na2: &a2 [*a1,*a1,*a1,*a1,*a1,*a1,*a1,*a1,*a1]\na3: &a3 [*a2,*a2,*a2,*a2,*a2,*a2,*a2,*a2,*a2]\n",
+   "unmarshalError": "yaml: document contains excessive aliasing",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: exceeded max depth of 10000",
+   "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[\n",
+   "unmarshalError": "yaml: exceeded max depth of 10000",
+   "documentsError": "yaml: exceeded max depth of 10000",
+   "line": 0
+  },
+  {
+   "name": "yaml: expected low surrogate area",
+   "base64": "//5h2CF4IA==",
+   "unmarshalError": "yaml: expected low surrogate area",
+   "documentsError": "yaml: expected low surrogate area",
+   "line": 0
+  },
+  {
+   "name": "yaml: found an incorrect leading UTF-8 octet",
+   "text": "a: !!%b0x1Fy '%%-0\n",
+   "unmarshalError": "yaml: found an incorrect leading UTF-8 octet",
+   "documentsError": "yaml: found an incorrect leading UTF-8 octet",
+   "line": 0
+  },
+  {
+   "name": "yaml: found an indentation indicator equal to 0",
+   "text": "|0x",
+   "unmarshalError": "yaml: found an indentation indicator equal to 0",
+   "documentsError": "yaml: found an indentation indicator equal to 0",
+   "line": 0
+  },
+  {
+   "name": "yaml: found character that cannot start any token",
+   "text": "@",
+   "unmarshalError": "yaml: found character that cannot start any token",
+   "documentsError": "yaml: found character that cannot start any token",
+   "line": 0
+  },
+  {
+   "name": "yaml: found extremely long version number",
+   "text": "%YAML 2.0190:20",
+   "unmarshalError": "yaml: found extremely long version number",
+   "documentsError": "yaml: found extremely long version number",
+   "line": 0
+  },
+  {
+   "name": "yaml: found invalid Unicode character escape code",
+   "text": "a: \"\\t\\n\\x41\\u00e9\\U0091F600",
+   "unmarshalError": "yaml: found invalid Unicode character escape code",
+   "documentsError": "yaml: found invalid Unicode character escape code",
+   "line": 0
+  },
+  {
+   "name": "yaml: found undefined tag handle",
+   "text": "!x!!",
+   "unmarshalError": "yaml: found undefined tag handle",
+   "documentsError": "yaml: found undefined tag handle",
+   "line": 0
+  },
+  {
+   "name": "yaml: found unexpected end of stream",
+   "text": "'",
+   "unmarshalError": "yaml: found unexpected end of stream",
+   "documentsError": "yaml: found unexpected end of stream",
+   "line": 0
+  },
+  {
+   "name": "yaml: found unexpected non-alphabetical character",
+   "text": "%a%",
+   "unmarshalError": "yaml: found unexpected non-alphabetical character",
+   "documentsError": "yaml: found unexpected non-alphabetical character",
+   "line": 0
+  },
+  {
+   "name": "yaml: found unknown directive name",
+   "text": "%T",
+   "unmarshalError": "yaml: found unknown directive name",
+   "documentsError": "yaml: found unknown directive name",
+   "line": 0
+  },
+  {
+   "name": "yaml: found unknown escape character",
+   "text": "\"\\",
+   "unmarshalError": "yaml: found unknown escape character",
+   "documentsError": "yaml: found unknown escape character",
+   "line": 0
+  },
+  {
+   "name": "yaml: incomplete UTF-16 character",
+   "base64": "/v8A",
+   "unmarshalError": "yaml: incomplete UTF-16 character",
+   "documentsError": "yaml: incomplete UTF-16 character",
+   "line": 0
+  },
+  {
+   "name": "yaml: incomplete UTF-16 surrogate pair",
+   "base64": "//46ACAAPdg=",
+   "unmarshalError": "yaml: incomplete UTF-16 surrogate pair",
+   "documentsError": "yaml: incomplete UTF-16 surrogate pair",
+   "line": 0
+  },
+  {
+   "name": "yaml: incomplete UTF-8 octet sequence",
+   "base64": "7w==",
+   "unmarshalError": "yaml: incomplete UTF-8 octet sequence",
+   "documentsError": "yaml: incomplete UTF-8 octet sequence",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid Unicode character",
+   "base64": "7aCA",
+   "unmarshalError": "yaml: invalid Unicode character",
+   "documentsError": "yaml: invalid Unicode character",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid leading UTF-8 octet",
+   "base64": "iQ==",
+   "unmarshalError": "yaml: invalid leading UTF-8 octet",
+   "documentsError": "yaml: invalid leading UTF-8 octet",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid length of a UTF-8 sequence",
+   "base64": "8ICfgJiA",
+   "unmarshalError": "yaml: invalid length of a UTF-8 sequence",
+   "documentsError": "yaml: invalid length of a UTF-8 sequence",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\" !!timestamp b\"}",
+   "text": "? [a\" !!timestamp b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a\\\" !!timestamp b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\"\"}",
+   "text": "services:\n  a:\n    env>ronment:\n      ? [k\"]\n      : v\n      1: one\n      1.5: f\n      true: t\n      ~: n\n      2001-12-14: d\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"k\\\"\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\"\"…\"b\"}",
+   "text": "? [a\", b]\n: 1: 1\n\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a\\\"\", \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\", \"…\", \"…\"}",
+   "text": "? [a!<tag:yaml.org,2002:int> , b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a!<tag:yaml.org\", \"2002:int>\", \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\", \"…\", map[string]interface {}{\"…\":\"…\"}}",
+   "text": "- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]: b, c\n\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n- [a, b, {c: d}]\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a\", \"b\", map[string]interface {}{\"c\":\"d\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\", \"…\"}",
+   "text": "[a, b]:",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a\", \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\", 507}",
+   "text": "? [a>2, 0x1Fb]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a>2\", 507}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\", map[interface {}]interface {}{2:\"…\"}, \"…\"}",
+   "text": "? [2001-12-14T2%TAG !e! tag:e,2:\n1:59:43.10-5:00a, b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"2001-12-14T2%TAG !e! tag:e\", map[interface {}]interface {}{2:\"1:59:43.10-5:00a\"}, \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\", map[string]interface {}{\"…\":\"…\"}}",
+   "text": "? [a, a: 1\nb]",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a\", map[string]interface {}{\"a\":\"1 b\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\", map[string]interface {}{\"…\":1}}",
+   "text": "? [a, b: 1\n]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a\", map[string]interface {}{\"b\":1}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\", map[string]interface {}{\"…\":interface {}(nil)}}",
+   "text": "? [a,? b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a\", map[string]interface {}{\"b\":interface {}(nil)}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{\"…\"}",
+   "text": "? - a\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{\"a\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{10, \"…\"}",
+   "text": "? [0xa, b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{10, \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{2}",
+   "text": "? \n- 2\n# no\n: 1\n? \n: 2\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{2}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{3}",
+   "text": "a:\n  - b: 1\n    c:\n      - 2\n    ?  - 3\n  - d\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{3}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{7, \"…\"}",
+   "text": "? [7, b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{7, \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{NaN}",
+   "text": "? [.nan]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{NaN}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{[]interface {}{\"…\", \"…\"}}",
+   "text": "?\n      - [a, b]\n...: ﻿[a, b]1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{[]interface {}{\"a\", \"b\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}",
+   "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[?[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\r]]]]]]]]]]]]]]]]]]\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}",
+   "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[?[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{[]interface {}{}}}}}}",
+   "documentsError": "yaml: did not find expected <document start>",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{interface {}(nil), \"…\"}",
+   "text": "? [~, b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{interface {}(nil), \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{interface {}(nil)}",
+   "text": "? -",
+   "unmarshalError": "yaml: invalid map key: []interface {}{interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{map[interface {}]interface {}{1:\"…\"b* a\"…\"b\"}",
+   "text": "? [1: a\n\"b*\na, b]\n:",
+   "unmarshalError": "yaml: invalid map key: []interface {}{map[interface {}]interface {}{1:\"a \\\"b* a\"}, \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{map[string]interface {}{\"…\":\"…\"}}",
+   "text": "? [0x: 2\n b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{map[string]interface {}{\"0x\":\"2 b\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{map[string]interface {}{\"…\":1}, \"…\"}",
+   "text": "? [aa: 1\n, b]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{map[string]interface {}{\"aa\":1}, \"b\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{map[string]interface {}{\"…\":1}}",
+   "text": "? [af b: 1\n]\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{map[string]interface {}{\"af b\":1}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{map[string]interface {}{\"…\":interface {}(nil)}}",
+   "text": "a:\n?   - b: ",
+   "unmarshalError": "yaml: invalid map key: []interface {}{map[string]interface {}{\"b\":interface {}(nil)}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: []interface {}{}",
+   "text": "? []\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: []interface {}{}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{\"…\":1}",
+   "text": "? {!false a: 1}",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{\"a\":1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{\"…\":interface {}(nil)}",
+   "text": "- {!: 1}: 1}\n- [b]\n\n- [b]\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{\"1\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{\"…\":map[string]interface {}{\"…\":\"…\"}}",
+   "text": "services:\n  ? !!seq : {image: x}\n  1: {image: y}\n  true: {image: z}\n  ~: {image: n}\n  2001-01-01: {image: t}\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{\"\":map[string]interface {}{\"image\":\"x\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{\"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":\"…\"}}}",
+   "text": "service{x: 1}\nbs:\n? !!map web:\n    image: {name: x}\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{\"web\":map[string]interface {}{\"image\":map[string]interface {}{\"name\":\"x\"}}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{+Inf:interface {}(nil)}",
+   "text": "? {.inf}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{+Inf:interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{0:\"…\"}",
+   "text": "? -0: 1}9223372036854775808",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{0:\"1}9223372036854775808\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{1.5:[]interface {}{\"…\"}}",
+   "text": "services:\n  ?  1.5: [a]\n  : {image: x}\n  1:&k mage: y}\n  true: {image: z}\n  ~: {image: buildn}\n  2001-01-01: {image: t}\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{1.5:[]interface {}{\"a\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{1:\"…\"}",
+   "text": "? 1: a\n\"1\": b\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{1:\"a\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{1:1}",
+   "text": "? 1: 1\n? \n: 2\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{1:1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{1:interface {}(nil)}",
+   "text": "? {1}\n: 1",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{1:interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{506:1}",
+   "text": "? {0x1Fa: 1}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{506:1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{6:1}",
+   "text": "? 6: 1\n? \n: 2\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{6:1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{interface {}(nil):2}",
+   "text": "? \n: 1\n? ~: 2\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{interface {}(nil):2}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{interface {}(nil):interface {}(nil)}",
+   "text": "? ? ",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{interface {}(nil):interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC):interface {}(nil)}",
+   "text": "? ? 0001-01-01",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC):interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[interface {}]interface {}{time.Date(2001, time.December, 14, 21, 59, 43, 0, time.UTC):\"…\"}",
+   "text": "? 2001-12-14 21:59:43: 18446744073709551616\\'1:20:30",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{time.Date(2001, time.December, 14, 21, 59, 43, 0, time.UTC):\"18446744073709551616\\\\'1:20:30\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\" 1\":interface {}(nil)}",
+   "text": "? {a:\" 1}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a:\\\" 1\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\"%YAML 1.2\\n1\":interface {}(nil)}",
+   "text": "? {a:y\"%YAML 1.2\n\n 1}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a:y\\\"%YAML 1.2\\n1\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":\"…\"\"}",
+   "text": "? {\u2028a: 1\"}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":\"1\\\"\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":\"…\", \"…\":\"…\"}",
+   "text": "services:\n  <<: {a: {image: m}}\n  a: {image: own}\n  ? \n    <<: {image: i, build: b}\n<<: {image: j}\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"build\":\"b\", \"image\":\"i\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":\"…\", \"…\":[]interface {}{\"…\"}, \"…\":5}",
+   "text": "services:\n? a: text\n  b: [x]\n  c: 5\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":\"text\", \"b\":[]interface {}{\"x\"}, \"c\":5}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":\"…\", \"…\":interface {}(nil)}",
+   "text": "? services:\n  a:\n    <<>:~ [1]\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":\"<<>:~ [1]\", \"services\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":\"…\"|+nx:1.27-alpine\"}",
+   "text": "services:\n  web:\n    ? image: ngi  -0:80\"|+nx:1.27-alpine\n    ports:\n      -0:80\"|+",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"image\":\"ngi  -0:80\\\"|+nx:1.27-alpine\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":\"…\"}",
+   "text": "? a: !x",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":\"\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":-250}",
+   "text": "a: 1.5\nb: .5\nc: 1.\nd: 1e3\ne: 1E-3\n? f: -2.5e+2\ng: .inf\nh: -.Inf\ni: +.INF\nj: .nan\nk: 1_000.5\nl: 1.5e\nm: 0.1\nn: 1e400\no: .5.\np: 6.8523015e+5\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"f\":-250}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":0.11}",
+   "text": "? {a: 0.11}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":0.11}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":1, \"…\":1}",
+   "text": "? lüss: 1\n  el{a: 1",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"el{a\":1, \"lüss\":1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":1, \"…\":interface {}(nil)}",
+   "text": "? {a: 1, c\n}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":1, \"c\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":1.1}",
+   "text": "? {a: 1.1}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":1.1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":1.5}",
+   "text": "services: {a: {image: x, build: {context: ., args: [A=1]}}, b: {image: 5}, c: {im: [x]}, d: {image: {n: 1}}, e: {image: true}, {image: 1.5}, g: {image: ~}, h: {image: 2001-12-14}}\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"image\":1.5}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":1000}",
+   "text": "a: 1---\rb: 2\r? a: 1_000\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":1000}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":11}",
+   "text": "? {a: 11\n}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":11}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":121}",
+   "text": "? {a: 0171}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":121}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":15}",
+   "text": "? {a: 15\n}\n: 1 1\n\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":15}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":1}",
+   "text": "? a: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":2, \"…\":interface {}(nil)}",
+   "text": "? {a:(1 1, a: 2}\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":2, \"a:(1 1\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":2}",
+   "text": "? 1o\n\n? L: 2\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"L\":2}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":497}",
+   "text": "? {a: 0x1F1}\n: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":497}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":5}",
+   "text": "? <: 5\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"<\":5}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":8080, \"…\":interface {}(nil)}",
+   "text": "ser:\n? vice:\n  port: 8080\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"port\":8080, \"vice\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":8080}",
+   "text": "vice?:\n? port: 8080\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"port\":8080}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":80}",
+   "text": "service:\n?   port: 080\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"port\":80}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":8}",
+   "text": "service:\n  ? 2001-12-14 21:59:43port: 8",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"2001-12-14 21:59:43port\":8}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":[]interface {}{\"…\", \"…\"}}",
+   "text": "? rvices: [a, b]\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"rvices\":[]interface {}{\"a\", \"b\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":[]interface {}{\"…\"}}",
+   "text": "stages:\n  - test\n\n.setup:\n ? script:\n    - echo setup...\nst:",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"script\":[]interface {}{\"echo setup...\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":[]interface {}{2}}",
+   "text": "a:\n  - b: 1\n?    c:\n      - 2\n ",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"c\":[]interface {}{2}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":[]interface {}{[]interface {}{\"…\", \"…\"}, \"…\"}}",
+   "text": "test:\n ?  script:\n    - !reference [.s😀etup,false script]\n    - echo done\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"script\":[]interface {}{[]interface {}{\".s😀etup\", \"false script\"}, \"echo done\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":[]interface {}{map[string]interface {}{\"…\":false, \"…\":\"…\"}}, \"…\":[]interface {}{\"…\"}}",
+   "text": "deploy:\n  stage: deploy\n? needs:\n    - job: test\n      artifacts: false\n  script:\n    - make deploy\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"needs\":[]interface {}{map[string]interface {}{\"artifacts\":false, \"job\":\"test\"}}, \"script\":[]interface {}{\"make deploy\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":interface {}(nil), \"…\":\"…\", \"…\":\"…\", \"…\":\"…\"}",
+   "text": "b: &b {image: bi, command: c}\nservices:\n  a:\n    image: ai\n    <<: *b\n?   c:\n    <<: [*b, {image: ci, entryint: e}]\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"c\":interface {}(nil), \"command\":\"c\", \"entryint\":\"e\", \"image\":\"bi\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":interface {}(nil), \"…\":\"…\", \"…\":\"…\"}",
+   "text": "services:\n ?  a:\n    image: x\n    image  a:: y\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":interface {}(nil), \"image\":\"x\", \"image  a:\":\"y\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":interface {}(nil), \"…\":\"…\"}",
+   "text": "? aa:\n  b: X\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"aa\":interface {}(nil), \"b\":\"X\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":interface {}(nil), \"…\":1}",
+   "text": "? a:\n  b: 1\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":interface {}(nil), \"b\":1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":interface {}(nil), \"…\":interface {}(nil)}",
+   "text": "{a, b: }:",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":interface {}(nil), \"b\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":interface {}(nil)}",
+   "text": "? a:",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[interface {}]interface {}{1:\"…\"}, \"…\":\"…\"}",
+   "text": "services:\n  db:\n?   image: postgres:16\n    environment:\n      1: a\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"environment\":map[interface {}]interface {}{1:\"a\"}, \"image\":\"postgres:16\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":\"…\", \"…\":\"…\"}}",
+   "text": "? b: &b {image: bi, command: c}\nservices:\n  a:\n    image: ai\n    <<: *b\n  c:\n    <<: [*b, {image: ci, entrypoint: e}]\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"b\":map[string]interface {}{\"command\":\"c\", \"image\":\"bi\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":\"…\"}, \"…\":interface {}(nil)}",
+   "text": "? services:\n  he]llo-store:\n    1e---3image: valkey/valkey:8.1-alpine\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"he]llo-store\":map[string]interface {}{\"1e---3image\":\"valkey/valkey:8.1-alpine\"}, \"services\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":\"…\"}}",
+   "text": "? nodejs:\n    image: regi\n: 1\n?",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"nodejs\":map[string]interface {}{\"image\":\"regi\"}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":1, \"…\":2}}",
+   "text": "base: &b\n  x: 1\n  y: 2\nderived:\n  ? <&<: *b\n  y: 3\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"<&<\":map[string]interface {}{\"x\":1, \"y\":2}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":1}}",
+   "text": "? a: &a {x: 1}\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\":map[string]interface {}{\"x\":1}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":5}}",
+   "text": "__proto__services:\n ? eb:\n    image: 5\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"eb\":map[string]interface {}{\"image\":5}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":[]interface {}{\"…\", 5, \"…\"}, \"…\":\"…\"}, \"…\":interface {}(nil)}",
+   "text": "? services:\n  db:\n    image: p@ostgres:16\n    environment:\n      - A=1\n      - 5\n      - B\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"db\":map[string]interface {}{\"environment\":[]interface {}{\"A=1\", 5, \"B\"}, \"image\":\"p@ostgres:16\"}, \"services\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":[]interface {}{\"…\"}, \"…\":\"…\"}, \"…\":\"…\"}",
+   "text": "services: {{image: x, build: {context: ., args: [A=1]}}, b: {image: 5}, c: {image: [x]}, d: {image: {n: 1}}, e: {image: true}, f: {image: 1.5}, g: {image: ~}, h: {image: 2001-12-14}}\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"build\":map[string]interface {}{\"args\":[]interface {}{\"A=1\"}, \"context\":\".\"}, \"image\":\"x\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":interface {}(nil)}}",
+   "text": "services: [a, b]\n?   d: {ima *x}",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"d\":map[string]interface {}{\"ima *x\":interface {}(nil)}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":\"…\"}, \"…\":\"…\"}, \"…\":interface {}(nil)}",
+   "text": "? services:\n  db:\n    image: postgres:16\n    environment:\n      1ment: a\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"db\":map[string]interface {}{\"environment\":map[string]interface {}{\"1ment\":\"a\"}, \"image\":\"postgres:16\"}, \"services\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":\"…\"}}}",
+   "text": "services:\n? the whole serviceock,    web:\n    im: {name: x}\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"the whole serviceock,    web\":map[string]interface {}{\"im\":map[string]interface {}{\"name\":\"x\"}}}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":map[string]interface {}{\"…\":map[string]interface {}{\"…\":1}}, \"…\":true}",
+   "text": "services: {a: {image: x, build: {context: ., args: [A=1]}}, b: {image: 5}, c: {image: [x]},{ d: {image: {n: 1}}, eage: true}, f: {image: 1.5}, g: {image: ~}, h: {image:!x  2001-12-14}}\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"d\":map[string]interface {}{\"image\":map[string]interface {}{\"n\":1}}, \"eage\":true}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":time.Date(2001, time.December, 14, 0, 0, 0, 0, time.UTC)}",
+   "text": "services: {a: {image: x, build: {context: .,image: [A=1]}}, b: {image: 5}, c: {image: [x]}, d: {image: {n: 1}}, e: {image: true}, f: {image: 1.5}, g: {image: ~},{image: 2001-12-14}}\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"image\":time.Date(2001, time.December, 14, 0, 0, 0, 0, time.UTC)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\":true}",
+   "text": "? a\n: 1\n? bsive: true\n\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"bsive\":true}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\"[b\":1}",
+   "text": "? a:\"[b: 1\n---\na \"[a, b]",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a:\\\"[b\":1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\"\\\"…\":interface {}(nil)}",
+   "text": "? {s \"\"1}\n: ",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"s \\\"\\\"1\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\"a\\\"…\":interface {}(nil)}",
+   "text": "? {a\"a\"\\x41:null 1}\n: 1",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"a\\\"a\\\"\\\\x41:null 1\":interface {}(nil)}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{\"…\"rt\":8080}",
+   "text": "? a\n: 1\n? b  po\"rt: 8080\n\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"b  po\\\"rt\":8080}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid map key: map[string]interface {}{}",
+   "text": "? {}",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: invalid trailing UTF-8 octet",
+   "base64": "wxs=",
+   "unmarshalError": "yaml: invalid trailing UTF-8 octet",
+   "documentsError": "yaml: invalid trailing UTF-8 octet",
+   "line": 0
+  },
+  {
+   "name": "yaml: line N: block sequence entries are not allowed in this context",
+   "text": "\n&a -",
+   "unmarshalError": "yaml: line 2: block sequence entries are not allowed in this context",
+   "documentsError": "yaml: line 2: block sequence entries are not allowed in this context",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: could not find expected '…'",
+   "text": "-\na",
+   "unmarshalError": "yaml: line 2: could not find expected ':'",
+   "documentsError": "yaml: line 2: could not find expected ':'",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: could not find expected directive name",
+   "text": "\n%",
+   "unmarshalError": "yaml: line 2: could not find expected directive name",
+   "documentsError": "yaml: line 2: could not find expected directive name",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find URI escaped octet",
+   "text": "---\n!y%&0x1F",
+   "unmarshalError": "yaml: line 2: did not find URI escaped octet",
+   "documentsError": "yaml: line 2: did not find URI escaped octet",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected '…'",
+   "text": "a: 1\n%TAG -! tag:x,1:\n",
+   "unmarshalError": "yaml: line 2: did not find expected '!'",
+   "documentsError": "yaml: line 2: did not find expected '!'",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected '…' indicator",
+   "text": "- a\n]",
+   "unmarshalError": "yaml: line 1: did not find expected '-' indicator",
+   "documentsError": "yaml: line 1: did not find expected '-' indicator",
+   "line": 1
+  },
+  {
+   "name": "yaml: line N: did not find expected '…' or '…'",
+   "text": "[a",
+   "unmarshalError": "yaml: line 1: did not find expected ',' or ']'",
+   "documentsError": "yaml: line 1: did not find expected ',' or ']'",
+   "line": 1
+  },
+  {
+   "name": "yaml: line N: did not find expected <document start>",
+   "text": "a\r:",
+   "unmarshalError": "",
+   "documentsError": "yaml: line 1: did not find expected <document start>",
+   "line": 1
+  },
+  {
+   "name": "yaml: line N: did not find expected alphabetic or numeric character",
+   "text": "\r&",
+   "unmarshalError": "yaml: line 2: did not find expected alphabetic or numeric character",
+   "documentsError": "yaml: line 2: did not find expected alphabetic or numeric character",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected comment or line break",
+   "text": "\n|@",
+   "unmarshalError": "yaml: line 2: did not find expected comment or line break",
+   "documentsError": "yaml: line 2: did not find expected comment or line break",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected digit or '…' character",
+   "text": "\r\n%YAML 1",
+   "unmarshalError": "yaml: line 2: did not find expected digit or '.' character",
+   "documentsError": "yaml: line 2: did not find expected digit or '.' character",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected hexdecimal number",
+   "text": "a: n1\n\"a\\u9",
+   "unmarshalError": "yaml: line 2: did not find expected hexdecimal number",
+   "documentsError": "yaml: line 2: did not find expected hexdecimal number",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected key",
+   "text": "\n:",
+   "unmarshalError": "yaml: line 1: did not find expected key",
+   "documentsError": "yaml: line 1: did not find expected key",
+   "line": 1
+  },
+  {
+   "name": "yaml: line N: did not find expected node content",
+   "text": "[",
+   "unmarshalError": "yaml: line 1: did not find expected node content",
+   "documentsError": "yaml: line 1: did not find expected node content",
+   "line": 1
+  },
+  {
+   "name": "yaml: line N: did not find expected tag URI",
+   "text": "|\n: !<",
+   "unmarshalError": "yaml: line 2: did not find expected tag URI",
+   "documentsError": "yaml: line 2: did not find expected tag URI",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected version number",
+   "text": "\u2028%YAML ",
+   "unmarshalError": "yaml: line 2: did not find expected version number",
+   "documentsError": "yaml: line 2: did not find expected version number",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected whitespace",
+   "text": "a: :,\r%TAG !",
+   "unmarshalError": "yaml: line 2: did not find expected whitespace",
+   "documentsError": "yaml: line 2: did not find expected whitespace",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find expected whitespace or line break",
+   "text": "\r\n!\"",
+   "unmarshalError": "yaml: line 2: did not find expected whitespace or line break",
+   "documentsError": "yaml: line 2: did not find expected whitespace or line break",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: did not find the expected '…'",
+   "text": "a: b---\n!<ta",
+   "unmarshalError": "yaml: line 2: did not find the expected '>'",
+   "documentsError": "yaml: line 2: did not find the expected '>'",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: exceeded max depth of 10000",
+   "text": "[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n",
+   "unmarshalError": "yaml: line 10001: exceeded max depth of 10000",
+   "documentsError": "yaml: line 10001: exceeded max depth of 10000",
+   "line": 10001
+  },
+  {
+   "name": "yaml: line N: found a tab character that violates indentation",
+   "text": "- a\n\t",
+   "unmarshalError": "yaml: line 2: found a tab character that violates indentation",
+   "documentsError": "yaml: line 2: found a tab character that violates indentation",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found a tab character where an indentation space is expected",
+   "text": ">\n\t",
+   "unmarshalError": "yaml: line 2: found a tab character where an indentation space is expected",
+   "documentsError": "yaml: line 2: found a tab character where an indentation space is expected",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found an indentation indicator equal to 0",
+   "text": "\n|-0- ",
+   "unmarshalError": "yaml: line 2: found an indentation indicator equal to 0",
+   "documentsError": "yaml: line 2: found an indentation indicator equal to 0",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found character that cannot start any token",
+   "text": "\r\t",
+   "unmarshalError": "yaml: line 2: found character that cannot start any token",
+   "documentsError": "yaml: line 2: found character that cannot start any token",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found duplicate %TAG directive",
+   "text": "%TAG ! tag:x,1:\n%TAG ! tag:x,1:\n~>2",
+   "unmarshalError": "yaml: line 1: found duplicate %TAG directive",
+   "documentsError": "yaml: line 1: found duplicate %TAG directive",
+   "line": 1
+  },
+  {
+   "name": "yaml: line N: found duplicate %YAML directive",
+   "text": "%YAML 1.1\n%YAML 1.2\n",
+   "unmarshalError": "yaml: line 1: found duplicate %YAML directive",
+   "documentsError": "yaml: line 1: found duplicate %YAML directive",
+   "line": 1
+  },
+  {
+   "name": "yaml: line N: found extremely long version number",
+   "text": "a: 1>2\r\n%YAML 10001-01-01",
+   "unmarshalError": "yaml: line 2: found extremely long version number",
+   "documentsError": "yaml: line 2: found extremely long version number",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found undefined tag handle",
+   "text": "\na: !x!y z\n",
+   "unmarshalError": "yaml: line 1: found undefined tag handle",
+   "documentsError": "yaml: line 1: found undefined tag handle",
+   "line": 1
+  },
+  {
+   "name": "yaml: line N: found unexpected document indicator",
+   "text": "\"\n...\n",
+   "unmarshalError": "yaml: line 2: found unexpected document indicator",
+   "documentsError": "yaml: line 2: found unexpected document indicator",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found unexpected end of stream",
+   "text": "\n\"",
+   "unmarshalError": "yaml: line 2: found unexpected end of stream",
+   "documentsError": "yaml: line 2: found unexpected end of stream",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found unexpected non-alphabetical character",
+   "text": "\n%b<<",
+   "unmarshalError": "yaml: line 2: found unexpected non-alphabetical character",
+   "documentsError": "yaml: line 2: found unexpected non-alphabetical character",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found unknown directive name",
+   "text": "\n%on",
+   "unmarshalError": "yaml: line 2: found unknown directive name",
+   "documentsError": "yaml: line 2: found unknown directive name",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: found unknown escape character",
+   "text": "\"\n\\",
+   "unmarshalError": "yaml: line 2: found unknown escape character",
+   "documentsError": "yaml: line 2: found unknown escape character",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: mapping keys are not allowed in this context",
+   "text": ">\n! ?",
+   "unmarshalError": "yaml: line 2: mapping keys are not allowed in this context",
+   "documentsError": "yaml: line 2: mapping keys are not allowed in this context",
+   "line": 2
+  },
+  {
+   "name": "yaml: line N: mapping values are not allowed in this context",
+   "text": "c\n1:",
+   "unmarshalError": "yaml: line 2: mapping values are not allowed in this context",
+   "documentsError": "yaml: line 2: mapping values are not allowed in this context",
+   "line": 2
+  },
+  {
+   "name": "yaml: map merge requires map or sequence of maps as the value",
+   "text": "<<:",
+   "unmarshalError": "yaml: map merge requires map or sequence of maps as the value",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "yaml: mapping keys are not allowed in this context",
+   "text": "]?",
+   "unmarshalError": "yaml: mapping keys are not allowed in this context",
+   "documentsError": "yaml: mapping keys are not allowed in this context",
+   "line": 0
+  },
+  {
+   "name": "yaml: mapping values are not allowed in this context",
+   "text": "}:",
+   "unmarshalError": "yaml: mapping values are not allowed in this context",
+   "documentsError": "yaml: mapping values are not allowed in this context",
+   "line": 0
+  },
+  {
+   "name": "yaml: unexpected low surrogate area",
+   "base64": "/v/cAA==",
+   "unmarshalError": "yaml: unexpected low surrogate area",
+   "documentsError": "yaml: unexpected low surrogate area",
+   "line": 0
+  },
+  {
+   "name": "yaml: unknown anchor '…' referenced",
+   "text": "*b",
+   "unmarshalError": "yaml: unknown anchor 'b' referenced",
+   "documentsError": "yaml: unknown anchor 'b' referenced",
+   "line": 0
+  },
+  {
+   "name": "yaml: unmarshal errors:\n  line N: cannot unmarshal !!map into string",
+   "text": "a: &a {x: 1}\nb: &b {y: 2}\nc:\n  <<: [*a, ? *b]\n  z: 3\n",
+   "unmarshalError": "yaml: unmarshal errors:\n  line 2: cannot unmarshal !!map into string",
+   "documentsError": "",
+   "line": 2
+  },
+  {
+   "name": "yaml: unmarshal errors:\n  line N: mapping key \"…\" already defined at line N",
+   "text": "?\n? ",
+   "unmarshalError": "yaml: unmarshal errors:\n  line 2: mapping key \"\" already defined at line 1",
+   "documentsError": "",
+   "line": 2
+  },
+  {
+   "name": "yaml: unmarshal errors:\n  line N: mapping key \"…\" already defined at line N\n  line N: cannot unmarshal !!map into string",
+   "text": "\n  <<: {&k {image: m}}\n  a:\" {image: own}\n  b:\n    <<: {image: i, build: b}\n    <<: {image: j}\n",
+   "unmarshalError": "yaml: unmarshal errors:\n  line 6: mapping key \"<<\" already defined at line 5\n  line 2: cannot unmarshal !!map into string",
+   "documentsError": "",
+   "line": 6
+  },
+  {
+   "name": "yaml: unmarshal errors:\n  line N: mapping key \"…\"\" already defined at line N",
+   "text": "a:a\": 2\na:a\": 2\n -  - b\n",
+   "unmarshalError": "yaml: unmarshal errors:\n  line 2: mapping key \"a:a\\\"\" already defined at line 1",
+   "documentsError": "",
+   "line": 2
+  },
+  {
+   "name": "added by hand: an invalid map key whose integer keys sort by value",
+   "text": "? {10: a, 9: b, 1: c, -3: d}\n: x\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{-3:\"d\", 1:\"c\", 9:\"b\", 10:\"a\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "added by hand: an invalid map key whose string keys sort by bytes",
+   "text": "? {b: 1, a: 2, \"a \": 3, \"\": 4, \"a  b\": 5}\n: x\n",
+   "unmarshalError": "yaml: invalid map key: map[string]interface {}{\"\":4, \"a\":2, \"a \":3, \"a  b\":5, \"b\":1}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "added by hand: an invalid map key whose float keys sort by value",
+   "text": "? {1.5: a, 0.5: b, -1.5: c, .nan: d, .inf: e, -.inf: f, 10.5: g}\n: x\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{NaN:\"d\", -Inf:\"f\", -1.5:\"c\", 0.5:\"b\", 1.5:\"a\", 10.5:\"g\", +Inf:\"e\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "added by hand: an invalid map key whose bool keys sort false first",
+   "text": "? {true: a, false: b}\n: x\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{false:\"b\", true:\"a\"}",
+   "documentsError": "",
+   "line": 0
+  },
+  {
+   "name": "added by hand: an invalid map key with a null key",
+   "text": "? {~: a, 1: b}\n: x\n",
+   "unmarshalError": "yaml: invalid map key: map[interface {}]interface {}{interface {}(nil):\"a\", 1:\"b\"}",
+   "documentsError": "",
+   "line": 0
+  }
+ ]
+}

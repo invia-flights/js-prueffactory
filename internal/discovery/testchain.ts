@@ -1,38 +1,54 @@
 import { base } from "../gocompat/path.ts";
-import { trimSpace } from "../gocompat/strings.ts";
-import { quote } from "../resultset/quote.ts";
-import { cut } from "./nodetestargs.ts";
+import { fields, trimSpace, utf8Length } from "../gocompat/strings.ts";
+import { quote as codeSpan, withoutControls } from "../resultset/quote.ts";
+import { shownCommand } from "../checks/shown_text.ts";
 import {
-  assignment,
   CodeTestCommandUnsupported,
   CodeTestRunnerUnsupported,
+  harmlessStep,
+  isMochaStart,
   isMochaWord,
-  isRunnerWord,
+  isNodeTest,
   isWrapper,
+  launchedProgram,
+  type LeftOutKind,
   namedRunners,
   newSuite,
   RunnerMocha,
   RunnerNodeTest,
+  skipEnvWords,
+  skipWrapperOptions,
   type Suite,
   type TestSetup,
 } from "./testcommand.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { appendAll } from "../gocompat/append.ts";
+import { parseNpmRun } from "./npm_run.ts";
 
 // MaxScriptDepth is how many levels of `npm run` references a script may
 // nest, for a test script and for the script of a deployment file. The
 // script itself is level 0.
 export const MaxScriptDepth = 5;
 
+// MaxScriptSteps is how many steps a script may have between `&&`. A script
+// with more makes the tests unsupported.
+export const MaxScriptSteps = 200;
+
+// tooManyStepsReason is the fixed reason of such a script.
+const tooManyStepsReason = `the test script has more than ${String(MaxScriptSteps)} steps`;
+
 // onlyRunners ends every reason a test command is refused.
 const onlyRunners =
   "js-prueffactory runs only `mocha …` and `node … --test …`, and chains of them and of npm scripts that hold them joined with `&&`";
 
 // LeftOutStep is a step of a test script chain that the tool does not run
-// because another Check covers it: a linter. step is the text of the step,
-// and script the npm script it is in.
+// because another Check covers it or because it only checks: a linter, a
+// type check, a format check. step is the text of the step, script the npm
+// script it is in and kind what it is.
 export interface LeftOutStep {
   readonly step: string;
   readonly script: string;
+  readonly kind: LeftOutKind;
 }
 
 // Scripts are the string-valued scripts of a package.json, by name.
@@ -45,8 +61,8 @@ export type Scripts = ReadonlyMap<string, string>;
 // The script is split on top-level `&&` only. A step is a runner command
 // (`mocha …`, `node … --test …`, with the usual wrappers), a reference to
 // another script of the package (`npm run <name>`, `npm run-script <name>`,
-// `npm test`, `npm t`, followed recursively), or a lint step that is left
-// out. Everything else makes the tests unsupported, and the reason names the
+// `npm test`, `npm t`, followed recursively), or a lint, type check or format
+// check step that is left out. Everything else makes the tests unsupported, and the reason names the
 // step and the script it is in.
 export function resolveTestScript(scripts: Scripts): TestSetup {
   const text = scripts.get("test") ?? "";
@@ -93,10 +109,44 @@ function unsupportedStep(reason: string): { problem: StepProblem } {
   return { problem: { code: CodeTestCommandUnsupported, reason } };
 }
 
+// maxQuotedSourceBytes is the most of a text from the project that a reason
+// quotes, its delimiters not counted. Discovery keeps such a text whole and
+// never cuts it: it has no Redactor yet, and a cut of a text that holds a
+// secret with a space in it would leave half of the secret where the Report's
+// redaction can no longer find it. A text over the cap is not shown at all, so
+// that no part of it is shown, and the reason says so. The consumers that
+// print a reason shorten each quoted span after the redaction
+// (redactedShortQuotes of checks/cut_redacted.ts; list-checks uses an empty
+// Redactor).
+export const maxQuotedSourceBytes = 65536;
+
+// quote shows a text from the project in a reason as one Markdown code span
+// (see resultset.quote). The text is kept whole up to maxQuotedSourceBytes; a
+// longer one gives a fixed phrase without any of it.
+function quote(text: string): string {
+  const line = fields(withoutControls(text)).join(" ");
+  if (utf8Length(line) > maxQuotedSourceBytes) {
+    return `(not shown: longer than ${String(maxQuotedSourceBytes)} bytes)`;
+  }
+  return codeSpan(line);
+}
+
 // scriptSubject names a script in a reason.
 function scriptSubject(name: string, text: string): string {
   if (name === "test") return "the test script " + quote(text);
   return `the npm script ${quote(name)} (${quote(text)})`;
+}
+
+// stepSubject names the step of a script that a reason is about. A script
+// that is only that step is named as scriptSubject names it; a longer script
+// is not quoted, and the step is named with the script it stands in.
+function stepSubject(name: string, step: string, script: string): string {
+  if (fields(step).join(" ") === fields(script).join(" ")) {
+    return scriptSubject(name, script);
+  }
+  const of =
+    name === "test" ? "the test script" : `the npm script ${quote(name)}`;
+  return `the step ${quote(step)} of ${of}`;
 }
 
 // maxChainWork caps the references followed and the suites produced for one
@@ -146,13 +196,13 @@ class ChainResolver {
         );
       }
     }
-    const { steps, problem } = splitSteps(text);
+    const { steps, problem, failedStep } = splitSteps(text);
     switch (problem) {
       case "":
         break;
       case "quote":
         return unsupportedStep(
-          `${scriptSubject(name, text)} has an unterminated quote`,
+          `${stepSubject(name, failedStep, text)} has an unterminated quote`,
         );
       case "empty":
         return unsupportedStep(
@@ -160,8 +210,11 @@ class ChainResolver {
         );
       default:
         return unsupportedStep(
-          `${scriptSubject(name, text)} uses shell syntax (${problem}) and is not run through a shell; ${onlyRunners}`,
+          `${stepSubject(name, failedStep, text)} uses shell syntax (${problem === "`" ? quote(problem) : problem}) and is not run through a shell; ${onlyRunners}`,
         );
+    }
+    if (steps.length > MaxScriptSteps) {
+      return unsupportedStep(tooManyStepsReason);
     }
     if (steps.length === 0) {
       return unsupportedStep(
@@ -177,14 +230,16 @@ class ChainResolver {
 
     const suites: Suite[] = [];
     for (const st of steps) {
-      let subject = scriptSubject(name, text);
-      if (steps.length > 1)
-        subject = `the step ${quote(st.text)} of ${subject}`;
+      const subject = stepSubject(name, st.text, text);
       const parsed = parseStep(st.words, env, subject);
       if ("problem" in parsed) return parsed;
       switch (parsed.kind) {
-        case "lint":
-          this.leftOut.push({ step: st.text, script: name });
+        case "left-out":
+          this.leftOut.push({
+            step: st.text,
+            script: name,
+            kind: parsed.leftOut,
+          });
           break;
         case "runner": {
           const s = parsed.suite;
@@ -223,7 +278,13 @@ class ChainResolver {
             subject,
           );
           if ("problem" in inner) return inner;
-          suites.push(...inner.suites);
+          // A wrapper in front of the reference wraps the script's runner.
+          for (const s of inner.suites) {
+            s.dropped = [parsed.dropped, s.dropped]
+              .filter((d) => d !== "")
+              .join(" ");
+          }
+          appendAll(suites, inner.suites);
           break;
         }
       }
@@ -254,8 +315,13 @@ function nameRepeatedOrigins(suites: Suite[]): void {
 // front of it, with the inherited ones.
 type ParsedStep =
   | { kind: "runner"; suite: Suite; env: Map<string, string> }
-  | { kind: "lint" }
-  | { kind: "npm"; npm: string[]; env: Map<string, string> };
+  | { kind: "left-out"; leftOut: LeftOutKind }
+  | {
+      kind: "npm";
+      npm: string[];
+      env: Map<string, string>;
+      dropped: string;
+    };
 
 const lintPrograms = new Set(["eslint", "biome"]);
 
@@ -273,57 +339,98 @@ function parseStep(
   const cmd = newSuite();
   const env = new Map(inherited);
   let i = 0;
-  const take = () => {
-    for (; i < words.length && assignment.test(words[i] ?? ""); i++) {
-      const [k, v] = cut(words[i] ?? "", "=");
-      env.set(k, v);
-    }
-  };
-  take();
-  if (i < words.length && words[i] === "cross-env-shell") {
-    return unsupported(
-      CodeTestCommandUnsupported,
-      "uses cross-env-shell, which needs a shell",
-    );
-  }
-  if (i < words.length && words[i] === "cross-env") {
-    i++;
-    take();
-  }
-  if (i >= words.length) {
-    return unsupported(CodeTestCommandUnsupported, "holds no command");
-  }
-  if (words[i] === "npm") {
-    return { kind: "npm", npm: words.slice(i + 1), env };
-  }
-  if (lintPrograms.has(base(words[i] ?? ""))) return { kind: "lint" };
-  if (isWrapper(words[i] ?? "")) {
-    let j = i + 1;
-    while (j < words.length && !isRunnerWord(words[j] ?? "")) j++;
-    if (j === words.length) {
+  // wrappers are the wrapper words and options that the tool does not run,
+  // in the order they stand.
+  const wrappers: string[] = [];
+  let wrapper = "";
+  // launcher is the `npx` or `npm` in front of the program, or "".
+  let launcher = "";
+  // The rules of the start of a step hold again after every wrapper and its
+  // options: assignments, `cross-env`, `npm run`, a linter, another wrapper.
+  for (;;) {
+    i = skipEnvWords(words, i, env);
+    if (words[i] === "cross-env-shell") {
       return unsupported(
         CodeTestCommandUnsupported,
-        "wraps something other than mocha or node --test",
+        "uses cross-env-shell, which needs a shell",
       );
     }
-    cmd.dropped = words.slice(i, j).join(" ");
-    i = j;
+    if (i >= words.length) {
+      return unsupported(
+        CodeTestCommandUnsupported,
+        wrapper === ""
+          ? "holds no command"
+          : `ends after ${wrapper}, with no test runner for it to wrap`,
+      );
+    }
+    // `npx` and `npm exec` start the program that follows them. A reason
+    // still names the launcher as the word the step starts with.
+    const launched = launchedProgram(words, i);
+    if (launched !== null) {
+      launcher = words[i] ?? "";
+      i = launched;
+    }
+    if (words[i] === "npm") {
+      return {
+        kind: "npm",
+        npm: words.slice(i + 1),
+        env,
+        dropped: wrappers.join(" "),
+      };
+    }
+    if (lintPrograms.has(base(words[i] ?? ""))) {
+      return { kind: "left-out", leftOut: "lint" };
+    }
+    const harmless = harmlessStep(words[i] ?? "", words.slice(i + 1));
+    if (harmless !== null) return { kind: "left-out", leftOut: harmless };
+    if (!isWrapper(words[i] ?? "")) break;
+    launcher = "";
+    wrapper = base(words[i] ?? "");
+    const skipped = skipWrapperOptions(wrapper, words, i + 1);
+    if ("unknown" in skipped) {
+      return unsupported(
+        CodeTestCommandUnsupported,
+        `has the option ${quote(shownCommand(skipped.unknown))} after ${wrapper}, which is not one of the options of ${wrapper} that js-prueffactory skips`,
+      );
+    }
+    wrappers.push(words.slice(i, skipped.next).join(" "));
+    i = skipped.next;
   }
+  cmd.dropped = wrappers.join(" ");
 
   const word = words[i] ?? "";
+  // startWord is the word a reason says the step starts with.
+  const startWord = launcher !== "" ? launcher : word;
   if (isMochaWord(word)) {
     cmd.runner = RunnerMocha;
     cmd.args = words.slice(i + 1);
+  } else if (word === "node" && isMochaStart(words.slice(i + 1))) {
+    cmd.runner = RunnerMocha;
+    cmd.args = words.slice(i + 2);
   } else if (word === "node") {
     const rest = words.slice(i + 1);
-    if (!rest.includes("--test")) {
+    if (!isNodeTest(rest)) {
       return unsupported(
         CodeTestCommandUnsupported,
-        "runs node without --test, so it is a script of the project and not a test runner",
+        rest.includes("--test")
+          ? `runs a script of the project (node ${quote(shownCommand(rest.find((w) => !w.startsWith("-")) ?? ""))}), and the --test after it is an argument of that script, not of node`
+          : "runs node without --test, so it is a script of the project and not a test runner",
       );
     }
     cmd.runner = RunnerNodeTest;
     cmd.args = rest;
+  } else if (wrapper !== "") {
+    const name = namedRunners.get(base(word));
+    if (name !== undefined) {
+      return unsupported(
+        CodeTestRunnerUnsupported,
+        `runs ${name}, which is not supported`,
+      );
+    }
+    return unsupported(
+      CodeTestCommandUnsupported,
+      `has the word ${quote(shownCommand(startWord))} after ${wrapper}, which is no option of ${wrapper}, no assignment, no \`cross-env\`, no \`npm run\` and not the test runner`,
+    );
   } else {
     for (const w of words.slice(i)) {
       const name = namedRunners.get(base(w));
@@ -336,7 +443,7 @@ function parseStep(
     }
     return unsupported(
       CodeTestCommandUnsupported,
-      `is not a test runner command (it starts with ${quote(word)})`,
+      `is not a test runner command (it starts with ${quote(startWord)})`,
     );
   }
   cmd.env = new Map(env);
@@ -352,31 +459,11 @@ interface ScriptReference {
   extra: string[];
 }
 
-// workspaceOptions select another package than the one the script is in.
-const workspaceOptions = new Set([
-  "-w",
-  "--workspace",
-  "-ws",
-  "--workspaces",
-  "--include-workspace-root",
-  "--iwr",
-  "--prefix",
-  "-C",
-]);
-
-// valueOptions are npm options that take their value as the next word when
-// it is not joined with `=`.
-const valueOptions = new Set([
-  "--loglevel",
-  "--registry",
-  "--cache",
-  "--userconfig",
-  "--logs-dir",
-]);
-
-// parseNPMReference reads what follows `npm` in a step: options (ignored,
-// except workspace options), the command (`run`, `run-script`, `test`, `t`),
-// the script name and the arguments after `--`.
+// parseNPMReference reads what follows `npm` in a step (parseNpmRun): the
+// command is `run`, `run-script`, `test`, `t` or `tst`, and the arguments after
+// `--` go to the script it names. A workspace option, a command that runs no
+// script of the package, `npm start` and a word after the script that is not
+// behind `--` make the tests unsupported.
 function parseNPMReference(
   words: readonly string[],
   subject: string,
@@ -387,64 +474,31 @@ function parseNPMReference(
       reason: `${subject} ${msg}; ${onlyRunners}`,
     },
   });
-  let i = 0;
-  // options skips npm options and reports a workspace option.
-  const options = (): string => {
-    while (
-      i < words.length &&
-      (words[i] ?? "").startsWith("-") &&
-      words[i] !== "--"
-    ) {
-      const w = words[i] ?? "";
-      const [opt, , joined] = cut(w, "=");
-      i++;
-      if (workspaceOptions.has(opt)) return w;
-      if (valueOptions.has(opt) && !joined && i < words.length) i++;
-    }
-    return "";
-  };
-  const workspaceFail = (bad: string) =>
+  const onlyFollowed = (command: string) =>
     fail(
-      `uses the npm option ${quote(bad)}, which selects another package (workspace options are not supported)`,
+      `runs ${quote("npm " + command)}, and only \`npm run\`, \`npm run-script\` and \`npm test\` are followed`,
     );
-  let bad = options();
-  if (bad !== "") return workspaceFail(bad);
-  if (i >= words.length) return fail("runs npm without a command");
-  const cmd = words[i] ?? "";
-  i++;
-  const ref: ScriptReference = { name: "", extra: [] };
-  switch (cmd) {
-    case "test":
-    case "t":
-    case "tst":
-      ref.name = "test";
-      break;
-    case "run":
-    case "run-script":
-      bad = options();
-      if (bad !== "") return workspaceFail(bad);
-      if (i >= words.length || words[i] === "--") {
-        return fail(`runs npm ${cmd} and names no script`);
+  const run = parseNpmRun(words);
+  switch (run.kind) {
+    case "workspace":
+      return fail(
+        `uses the npm option ${quote(run.option)}, which selects another package (workspace options are not supported)`,
+      );
+    case "no-command":
+      return fail("runs npm without a command");
+    case "no-script":
+      return fail(`runs npm ${run.command} and names no script`);
+    case "other":
+      return onlyFollowed(run.command);
+    case "script":
+      if (run.command === "start") return onlyFollowed(run.command);
+      if (run.stray !== null) {
+        return fail(
+          `passes the argument ${quote(run.stray)} to npm without \`--\``,
+        );
       }
-      ref.name = words[i] ?? "";
-      i++;
-      break;
-    default:
-      return fail(
-        `runs ${quote("npm " + cmd)}, and only \`npm run\`, \`npm run-script\` and \`npm test\` are followed`,
-      );
+      return { name: run.script, extra: run.extra };
   }
-  bad = options();
-  if (bad !== "") return workspaceFail(bad);
-  if (i < words.length) {
-    if (words[i] !== "--") {
-      return fail(
-        `passes the argument ${quote(words[i] ?? "")} to npm without \`--\``,
-      );
-    }
-    ref.extra = words.slice(i + 1);
-  }
-  return ref;
 }
 
 // --- splitting ---
@@ -472,7 +526,11 @@ export interface ChainStep {
 // "quote" for an unterminated quote, "empty" for an empty command next to
 // `&&`, and empty when the script is plain. A script without any command has
 // no steps. It walks the script by code point, as Go walks []rune.
-export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
+export function splitSteps(s: string): {
+  steps: ChainStep[];
+  problem: string;
+  failedStep: string;
+} {
   const steps: ChainStep[] = [];
   let cur = "";
   let words: string[] = [];
@@ -494,23 +552,37 @@ export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
     words = [];
     return true;
   };
-  const fail = (problem: string) => ({ steps: [], problem });
+  // fail ends the split with the problem. failedStep is the text of the step
+  // the problem is in: from where the step began to the next `&&` after the
+  // problem, or "" when there is no step to name.
+  const fail = (problem: string, at: number) => {
+    let end = rs.length;
+    for (let j = at; j + 1 < rs.length; j++) {
+      if (rs[j] === "&" && rs[j + 1] === "&") {
+        end = j;
+        break;
+      }
+    }
+    const failedStep =
+      problem === "empty" ? "" : trimSpace(rs.slice(start, end).join(""));
+    return { steps: [], problem, failedStep };
+  };
   for (let i = 0; i < rs.length; i++) {
     const r = rs[i] ?? "";
     if (r === " " || r === "\t") {
       flush();
     } else if (r === "\n" || r === "\r") {
-      return fail("a line break");
+      return fail("a line break", i);
     } else if (r === "&" && rs[i + 1] === "&") {
-      if (!endStep(i)) return fail("empty");
+      if (!endStep(i)) return fail("empty", i);
       i++;
       start = i + 1;
     } else if ("&|;<>()".includes(r)) {
       let op = r;
       if (rs[i + 1] === r && (r === "|" || r === ">" || r === "<")) op += r;
-      return fail(op);
+      return fail(op, i);
     } else if (r === "`" || r === "$") {
-      return fail(r);
+      return fail(r, i);
     } else if (r === "\\") {
       if (i + 1 < rs.length) {
         i++;
@@ -519,7 +591,7 @@ export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
       inWord = true;
     } else if (r === "'") {
       const end = rs.indexOf("'", i + 1);
-      if (end < 0) return fail("quote");
+      if (end < 0) return fail("quote", i);
       cur += rs.slice(i + 1, end).join("");
       i = end;
       inWord = true;
@@ -532,7 +604,7 @@ export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
           closed = true;
           break;
         }
-        if (c === "`" || c === "$") return fail(c);
+        if (c === "`" || c === "$") return fail(c, i);
         if (
           c === "\\" &&
           i + 1 < rs.length &&
@@ -543,13 +615,13 @@ export function splitSteps(s: string): { steps: ChainStep[]; problem: string } {
         }
         cur += c;
       }
-      if (!closed) return fail("quote");
+      if (!closed) return fail("quote", i);
       inWord = true;
     } else {
       cur += r;
       inWord = true;
     }
   }
-  if (!endStep(rs.length) && steps.length > 0) return fail("empty");
-  return { steps, problem: "" };
+  if (!endStep(rs.length) && steps.length > 0) return fail("empty", rs.length);
+  return { steps, problem: "", failedStep: "" };
 }

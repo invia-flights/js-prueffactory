@@ -115,13 +115,12 @@ test("a package that needs a build step for its TypeScript stays unsupported wit
       const c = packageContext(proj, ".");
       const check = impl("types.javascript");
 
-      const [got, reason] = check.applicability(proj, c);
+      const [got] = check.applicability(proj, c);
 
       assert.equal(got, Applicable);
-      assert.ok(
-        reason.startsWith("unsupported: ") && reason.includes("build step"),
-        reason,
-      );
+      const u = check.unsupported?.(proj, c);
+      assert.equal(u?.code, "build_step_required");
+      assert.ok(u.reason.includes("build step"), u.reason);
       assert.equal(check.images?.(c).length, 0);
       assert.equal(check.usesToolset?.(c), false);
       assert.deepEqual(check.prerequisites?.(c), []);
@@ -412,6 +411,58 @@ test("every diagnostic in Source code becomes a warning with its TS code", (t) =
   );
 });
 
+// Spec 21, ticket 15: the message of a Finding is one line of text, whatever
+// the tool printed. The Go build kept the line breaks of a diagnostic and the
+// characters of the Unicode white space in it, so the recorded cases
+// "diagnostics in source" and "html and unicode in messages" are dropped from
+// types-quality-oracle.json and their results are stated here.
+test("a diagnostic with a continuation line is one line in the message of its Finding, and the tool's own text is the Evidence", (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/other.js": "1;\n",
+  });
+  const { diags } = parseTSC(
+    "src/other.js(10,1): error TS2322: Type 'string' is not assignable to type 'number'.\n  Type 'string' is not assignable to type 'number'.\n",
+  );
+
+  const res = interpretTypes(input, diags, [], 1);
+
+  const f = res.findings?.[0];
+  assert.ok(f, JSON.stringify(res));
+  assert.equal(
+    f.message,
+    "tsc reports warning TS2322: Type 'string' is not assignable to type 'number'. Type 'string' is not assignable to type 'number'.",
+  );
+  assert.equal(
+    f.title,
+    "TS2322: Type 'string' is not assignable to type 'number'. Type 'string' is not assignable to type 'number'.",
+  );
+  assert.equal(
+    f.evidence[0]?.text.split("is not assignable").length,
+    3,
+    "both lines of the diagnostic are in the Evidence",
+  );
+});
+
+test("a diagnostic with a line separator and a bidi control character shows both as plain text in the message", (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/b.js": "1;\n",
+  });
+  const { diags } = parseTSC(
+    "src/b.js(1,1): error TS2322: Type '<a>' & \"b\" \u2028 é \u202e is not 'c'.\n",
+  );
+
+  const res = interpretTypes(input, diags, [], 2);
+
+  const f = res.findings?.[0];
+  assert.ok(f, JSON.stringify(res));
+  assert.equal(
+    f.message,
+    `tsc reports warning TS2322: Type '<a>' & "b" é is not 'c'.`,
+  );
+});
+
 test("paths of a diagnostic in a nested package are relative to the project", (t) => {
   const nested = typesInput(
     t,
@@ -534,7 +585,7 @@ test("a flood of resolution errors gets a Limitation naming the missing project 
   assert.equal(m.unit, "errors");
 });
 
-test("few resolution errors get a metric but no Limitation", async (t) => {
+test("a few resolution errors among many get a metric but no Limitation", async (t) => {
   const input = typesInput(t, {
     "package.json": '{"name":"x"}',
     "src/a.ts": "export {};\n",
@@ -542,9 +593,11 @@ test("few resolution errors get a metric but no Limitation", async (t) => {
   });
   const cases: Record<string, string> = {
     "a small share of many": resolutionDiagnostics(10) + otherError.repeat(90),
-    "too few to say anything": resolutionDiagnostics(4),
-    "exactly a fifth is still few":
-      resolutionDiagnostics(10) + otherError.repeat(40),
+    "10 of 49 is under half": resolutionDiagnostics(10) + otherError.repeat(39),
+    "2 of 2 is too few to say anything": resolutionDiagnostics(2),
+    "3 of 7 is under half": resolutionDiagnostics(3) + otherError.repeat(4),
+    "19 of 100 is under 20 and under half":
+      resolutionDiagnostics(19) + otherError.repeat(81),
   };
   for (const [name, out] of Object.entries(cases)) {
     await t.test(name, () => {
@@ -552,6 +605,35 @@ test("few resolution errors get a metric but no Limitation", async (t) => {
       const res = interpretTypes(input, diags, [], 2);
       assert.deepEqual(res.limitations, []);
       assert.notEqual(metricOf(res, "resolution_errors")?.value, undefined);
+    });
+  }
+});
+
+test("a small project whose errors are mostly unresolved modules gets the Limitation", async (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/a.ts": "export {};\n",
+    "src/b.js": "1;\n",
+  });
+  const cases: Record<string, [string, string]> = {
+    "4 of 4": [resolutionDiagnostics(4), "4 of 4"],
+    "3 of 6 is exactly half": [
+      resolutionDiagnostics(3) + otherError.repeat(3),
+      "3 of 6",
+    ],
+    "20 of 1000 is enough whatever the share": [
+      resolutionDiagnostics(20) + otherError.repeat(980),
+      "20 of 1000",
+    ],
+  };
+  for (const [name, [out, said]] of Object.entries(cases)) {
+    await t.test(name, () => {
+      const { diags } = parseTSC(out);
+      const res = interpretTypes(input, diags, [], 2);
+      assert.equal(res.limitations?.length, 1);
+      const l = res.limitations[0];
+      assert.equal(l?.reason_code, "project_tsconfig_not_used");
+      assert.ok(l.message.includes(said), l.message);
     });
   }
 });
@@ -659,6 +741,11 @@ test("a require of a JSON file that Node resolves is not a missing module", (t) 
   const dropped = metricOf(res, "json_modules_dropped");
   assert.equal(dropped?.value, 3);
   assert.equal(dropped.unit, "errors");
+  // Spec 20 (Q11): all 4 remaining errors are unresolved modules, so the hint
+  // for the project's tsconfig appears (the Go build gave none for 4 of 4).
+  assert.equal(res.limitations?.length, 1);
+  assert.equal(res.limitations[0]?.reason_code, "project_tsconfig_not_used");
+  assert.ok(res.limitations[0].message.includes("4 of 4"));
   const doc = droppedJSONList(res);
   assert.equal(doc.dropped, 3);
   assert.equal(doc.omitted, 0);
@@ -738,3 +825,51 @@ test("without dropped JSON errors the metric is zero and there is no list", (t) 
   assert.equal(metricOf(res, "json_modules_dropped")?.value, 0);
   assert.deepEqual(res.artifacts ?? [], []);
 });
+
+// Which lines of tsc's output are diagnostics (spec checks-find-what-they-say,
+// ticket 15, finding Q9): the position and code form decides, wherever the
+// path starts; every other line continues the message before it.
+for (const [what, text, want] of [
+  [
+    "a path that starts with a space",
+    "a.js(1,1): error TS1: first\n lib/a.js(2,3): error TS2: second\n",
+    [
+      ["a.js", "first"],
+      [" lib/a.js", "second"],
+    ],
+  ],
+  [
+    "a path that starts with two spaces and a tab",
+    "a.js(1,1): error TS1: first\n  lib/a.js(2,3): error TS2: second\n\tb.js(4,5): error TS3: third\n",
+    [
+      ["a.js", "first"],
+      ["  lib/a.js", "second"],
+      ["\tb.js", "third"],
+    ],
+  ],
+  [
+    "a continuation line that starts with spaces",
+    "a.js(1,1): error TS1: first\n  Type 'a' is not assignable.\n    Type 'b' is not.\nb.js(2,2): error TS2: second\n",
+    [
+      ["a.js", "first\nType 'a' is not assignable.\nType 'b' is not."],
+      ["b.js", "second"],
+    ],
+  ],
+  [
+    "a continuation line that holds a colon and a number",
+    "a.js(1,1): error TS1: first\n  see lib.d.ts:12:3\n  note: line 4: error 5\nb.js(2,2): error TS2: second\n",
+    [
+      ["a.js", "first\nsee lib.d.ts:12:3\nnote: line 4: error 5"],
+      ["b.js", "second"],
+    ],
+  ],
+] as const) {
+  test(`parseTSC reads ${what}`, () => {
+    const { diags, global } = parseTSC(text);
+    assert.deepEqual(
+      diags.map((d) => [d.path, d.message]),
+      want,
+    );
+    assert.deepEqual(global, []);
+  });
+}

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { newRedactor } from "../redact/redact.ts";
+
 import { TrustUntrusted } from "../resultset/types.ts";
 import { newLocation } from "../resultset/zero.ts";
 import {
@@ -252,7 +254,7 @@ test("the artifact table holds every direct dependency, unknown ones included", 
 test("unknown direct dependencies are counted with their names and transitive ones are not", () => {
   const vs = versions();
   const a = answers(outdatedAnswer);
-  const d = new RegistryData();
+  const d = new RegistryData(newRedactor());
   d.versions = vs;
   d.asked = registryRequestPackages(vs);
   d.answers = a;

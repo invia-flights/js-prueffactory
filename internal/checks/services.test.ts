@@ -12,6 +12,7 @@ import {
   ServiceNotStarted,
   StatusBlocked,
 } from "../resultset/types.ts";
+import { newRedactor, type Redactor } from "../redact/redact.ts";
 import { newContext } from "../resultset/zero.ts";
 import { Input } from "./input.ts";
 import {
@@ -32,10 +33,16 @@ function service(fields: Partial<ComposeService>): ComposeService {
     unresolved: [],
     versionDiffers: false,
     definedIn: "",
+    decidedBy: "",
+    alsoDefinedIn: [],
     build: false,
+    buildContext: null,
+    commandFile: "",
+    entrypointFile: "",
     command: null,
     entrypoint: null,
     dependsOn: [],
+    waitsForCompletion: [],
     ...fields,
   };
 }
@@ -47,11 +54,10 @@ function inputWithServices(...services: ComposeService[]): Input {
   return new Input({ project, context });
 }
 
-function redactWith(...secrets: string[]): (s: string) => string {
-  return (s) => {
-    for (const v of secrets) s = s.replaceAll(v, "[REDACTED]");
-    return s;
-  };
+function redactWith(...secrets: string[]): Redactor {
+  const r = newRedactor();
+  r.add(...secrets);
+  return r;
 }
 
 // The log is redacted whole, before it is cut and its whitespace is
@@ -109,7 +115,7 @@ test("a long last line is still shortened after redaction", () => {
 test("a cut inside a character keeps Go's bytes, one U+FFFD per byte cut off", () => {
   // Go: text[len(text)-max:] of "ä" + 399 x's starts with the second byte of ä.
   assert.equal(
-    redactedLogTail("ä" + "x".repeat(399), null, 400),
+    redactedLogTail("ä" + "x".repeat(399), redactWith(), 400),
     "�" + "x".repeat(399),
   );
 });
@@ -154,6 +160,43 @@ test("a suite with an unresolved variable is blocked without Docker", () => {
   assert.equal(byName.get("db")?.status, ServiceBlocked);
   assert.equal(byName.get("redis")?.status, ServiceNotStarted);
   assert.deepEqual(byName.get("db")?.context_ids, ["C-0002"]);
+});
+
+test("a value nested deeper than 32 levels blocks the suite and says so", () => {
+  const input = inputWithServices(
+    service({
+      name: "db",
+      family: "postgres",
+      declared: "postgres:17",
+      unresolved: ["a value nested deeper than 32 levels", "DB_PASSWORD"],
+    }),
+  );
+
+  const res = unresolvedServices(input);
+
+  assert.ok(res);
+  assert.equal(res.status, StatusBlocked);
+  assert.ok(res.reason?.includes("a value nested deeper than 32 levels"));
+  assert.ok(res.reason?.includes("DB_PASSWORD"));
+  const why = res.services?.[0]?.reason ?? "";
+  assert.ok(why.includes("a value nested deeper than 32 levels"), why);
+});
+
+test("a variable name with unusual characters is still replaced by a placeholder", () => {
+  const input = inputWithServices(
+    service({
+      name: "db",
+      family: "postgres",
+      declared: "postgres:17",
+      unresolved: ["a value nested `deeper` than 32 levels"],
+    }),
+  );
+
+  const res = unresolvedServices(input);
+
+  assert.ok(res);
+  assert.ok(!res.reason?.includes("`"), res.reason);
+  assert.ok(res.reason?.includes("(variable name with unusual characters)"));
 });
 
 test("a suite with resolved Services is not blocked", () => {

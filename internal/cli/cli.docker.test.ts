@@ -3,7 +3,7 @@
 // cli_docker_test.go). Every test copies its project, so the checked-in files
 // stay untouched.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -183,15 +183,53 @@ test("a syntax error is a Gate in Source code and a note in Test data", async (t
   assertNothingLeft(r);
 });
 
+test("a syntax error behind a symbolic link gives a valid Report with a null file hash", async (t) => {
+  // Spec 15, finding M1: the location of a link has no Snapshot content to
+  // hash. The Report used to fail its own validation (exit code 3).
+  const original = copyProject(t, "linked-syntax-error");
+
+  const r = await realRun(t, ["test", original, "--exclude", "tests.existing"]);
+
+  assert.equal(r.code, 1, r.stderr);
+  assert.ok(!existsSync(join(r.reportDir, "report.invalid.json")));
+  const s = whole(r);
+  const byPath = new Map(
+    wholeFindingsOf(s, "syntax.parse").map((f) => [f.locations[0]?.path, f]),
+  );
+  const real = byPath.get("src/broken.js")?.locations[0];
+  const link = byPath.get("main-link.js")?.locations[0];
+  assert.ok(real, `no Finding for src/broken.js: ${[...byPath.keys()].join()}`);
+  assert.ok(link, `no Finding for main-link.js: ${[...byPath.keys()].join()}`);
+  assert.equal(
+    real.file_sha256,
+    createHash("sha256")
+      .update(readFileSync(join(original, "src", "broken.js")))
+      .digest("hex"),
+  );
+  assert.equal(link.file_sha256, null);
+  assert.ok(s.summary.gates >= 1, "the exit code comes from the Gates");
+
+  const check = spawnSync(
+    process.execPath,
+    [
+      join(import.meta.dirname, "..", "..", "dev", "reportcheck", "main.ts"),
+      r.reportDir,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  assertNothingLeft(r);
+});
+
 test("--format writes only what was asked", async (t) => {
   // Go: TestFormatSelectionWritesOnlyWhatWasAsked. The artifacts folder holds
   // files the Report links to, such as the rule list of lint.correctness, in
   // every format.
-  const wants: [string, string[]][] = [
-    ["json", ["artifacts", "report.json", "report.schema.json"]],
-    ["markdown", ["artifacts", "report.md"]],
+  const wants: [string, string[], string][] = [
+    ["json", ["artifacts", "report.json", "report.schema.json"], "-json-only"],
+    ["markdown", ["artifacts", "report.md"], "-markdown-only"],
   ];
-  for (const [format, want] of wants) {
+  for (const [format, want, mode] of wants) {
     const original = copyProject(t, "clean-mocha");
     const out = join(tempDir(t), "out");
 
@@ -207,6 +245,18 @@ test("--format writes only what was asked", async (t) => {
     assert.equal(r.code, 0, `${format}: ${r.stderr}`);
     assert.equal(r.stdout.trim(), out, format);
     assert.deepEqual(readdirSync(out).sort(compareBytes), want, format);
+    // Spec 22 (finding M9): every --format choice has a mode of reportcheck,
+    // and the sizes and hashes of the real artifacts are compared.
+    const checked = spawnSync(
+      process.execPath,
+      [
+        join(import.meta.dirname, "..", "..", "dev", "reportcheck", "main.ts"),
+        mode,
+        out,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(checked.status, 0, `${format}: ${checked.stderr}`);
   }
 });
 
@@ -324,6 +374,7 @@ test("resources of a Run are labelled, named and isolated while the Run is in pr
             "js-prueffactory.run-id",
             "js-prueffactory.host",
             "js-prueffactory.pid",
+            "js-prueffactory.pid-start",
             "js-prueffactory.deadline",
           ]) {
             assert.ok(

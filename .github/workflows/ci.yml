@@ -1,19 +1,41 @@
 # Checks every pull request and every push to main: the pre-commit hooks (file
 # hygiene, actionlint, zizmor, ESLint, Prettier, the type check and the
-# lockfile check), the fast tests on every supported Node major, the Docker
-# tests and a vulnerability scan of the package lockfile.
+# lockfile check); the fast tests on Linux amd64 with Node 24 (with the
+# coverage thresholds), Node 26 and the oldest Node that `engines` accepts
+# (24.0.0, which also runs the three development commands once each), and on
+# macOS on Apple silicon with Node 24; the toolset tests (helpers that need the
+# pinned toolset packages, no Docker); the Docker tests on Linux amd64 and
+# Linux arm64 (the hosted macOS runners have no Docker daemon, so no Docker
+# test runs there); a vulnerability scan of both package lockfiles: the
+# tool's own and the toolset's; and the pack job: it packs the tarball, installs
+# it globally from the file, runs the installed program (version, help,
+# list-checks) and keeps the tarball and SHA256SUMS as a workflow artifact; and
+# the readiness job: it installs that tarball in a Node container next to a
+# docker:dind service, runs the tool on a test project and fails on an invalid
+# Report or a leftover container, network or volume (dev/ci-readiness.sh).
+# On a push to main, and only there, the publish job runs last: it needs every
+# other job, so the prerelease main-latest gets the tarball of `pack` (the same
+# bytes, checked against SHA256SUMS) only for a commit that passed all of them.
+# A pushed tag v<version> starts the same jobs, and then the release job in
+# place of publish: it needs every other job and creates the release of that
+# version with js-prueffactory-<version>.tgz and SHA256SUMS, once and never
+# replaced. This is the only workflow of the repository.
 name: ci
 
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels the older run of a pull request, never a run on main:
+  # that run ends in a publish, and an older commit is either published or
+  # superseded by the publish job's own check of the head of main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pre-commit:
@@ -35,15 +57,22 @@ jobs:
         run: pipx run pre-commit==4.7.0 run --all-files --show-diff-on-failure
 
   test:
-    name: npm test (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    name: npm test (Node ${{ matrix.node }}, ${{ matrix.label }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
       contents: read # check out the repository
     strategy:
       fail-fast: false
       matrix:
-        node: [24, 26]
+        include:
+          - { label: Linux amd64, runner: ubuntu-latest, node: "24", coverage: true }
+          - { label: Linux amd64, runner: ubuntu-latest, node: "26" }
+          # The exact oldest version that "engines" in package.json accepts.
+          # Keep both in step (dev/ci_workflow.test.ts fails otherwise).
+          - { label: Linux amd64, runner: ubuntu-latest, node: "24.0.0", oldest: true }
+          # Apple silicon. The runner has no Docker daemon: no Docker test runs here.
+          - { label: macOS arm64, runner: macos-latest, node: "24" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,14 +81,77 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts
-      - run: npm test
+      # The three development commands start with a guard that must work on
+      # Node 24.0 (import.meta.main does not exist before 24.2). Each runs once
+      # and must do what it does on a newer Node. This runs before the tests
+      # because pack refuses a work tree with uncommitted changes.
+      - name: Run the three development commands
+        if: matrix.oldest
+        env:
+          REPORTCHECK_FOLDER: ${{ runner.temp }}/no-report
+          PACK_OUTPUT: ${{ runner.temp }}/js-prueffactory.tgz
+        run: |
+          mkdir "$REPORTCHECK_FOLDER"
+          # A folder without report.json is invalid: exit code 1 and a
+          # "reportcheck:" line prove that the command started and checked it.
+          code=0
+          node dev/reportcheck/main.ts "$REPORTCHECK_FOLDER" 2> "$RUNNER_TEMP/reportcheck.err" || code=$?
+          cat "$RUNNER_TEMP/reportcheck.err"
+          test "$code" -eq 1
+          grep -q '^reportcheck: ' "$RUNNER_TEMP/reportcheck.err"
+          node dev/toolsetupdate/main.ts -dry-run
+          node dev/pack/main.ts -o "$PACK_OUTPUT"
+          test -s "$PACK_OUTPUT"
+      # Node 24 on Linux measures coverage and fails below the thresholds in
+      # the script; the other jobs only run the tests.
+      - name: Run the fast tests with coverage
+        if: matrix.coverage
+        run: npm run test:coverage
+      - name: Run the fast tests
+        if: ${{ !matrix.coverage }}
+        run: npm test
+      - name: Keep the coverage report
+        if: ${{ !cancelled() && matrix.coverage }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 14
+
+  toolset-test:
+    name: npm run test:toolset
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # check out the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      # Installs the toolset's lockfile (internal/toolset/npm) with npm ci
+      # --ignore-scripts into toolset-install/ and runs the *.toolset.test.ts
+      # files against it: the helpers that need ESLint, Ajv,
+      # dependency-cruiser and jscpd at the pinned versions, without Docker.
+      - run: npm run test:toolset
 
   docker-test:
-    name: npm run test:docker
-    runs-on: ubuntu-latest
+    name: npm run test:docker (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     permissions:
       contents: read # check out the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          # GitHub's hosted Linux arm64 runner: the pinned images run natively.
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,10 +173,235 @@ jobs:
         with:
           persist-credentials: false
       # The image the tool itself pins (internal/toolset/osvscanner.ts), by
-      # digest. Exit code 1 means the lockfile has a known vulnerability.
-      - name: Scan the lockfile
+      # digest. Exit code 1 means one of the two lockfiles has a known
+      # vulnerability that osv-scanner.toml does not accept: the tool's own
+      # and the one of the toolset (internal/toolset/npm), which holds the
+      # tools that parse the projects inside the containers.
+      - name: Scan both lockfiles
         env:
           OSV_SCANNER_IMAGE: ghcr.io/google/osv-scanner@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0 # v2.7.0
         run: |
           docker run --rm --volume "$GITHUB_WORKSPACE:/work:ro" "$OSV_SCANNER_IMAGE" \
-            scan --lockfile /work/package-lock.json
+            scan --config /work/osv-scanner.toml \
+            --lockfile /work/package-lock.json \
+            --lockfile /work/internal/toolset/npm/package-lock.json
+
+  # Packs the tarball, installs it globally from the file the way the README
+  # tells a user to and runs the installed program, so a packing mistake (a file
+  # the package lacks) fails here and not on a user's machine. The tarball and
+  # SHA256SUMS stay as the workflow artifact "package-tarball"; whatever
+  # publishes a build publishes exactly those bytes.
+  pack:
+    name: pack, install and run the tarball
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the repository
+    env:
+      # On a pull request the stamp must name the head commit of the pull
+      # request, not the merge commit GitHub would check out by default.
+      EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Check that the checkout is the commit under test and the tree is clean
+        run: |
+          head="$(git rev-parse HEAD)"
+          if [ "$head" != "$EXPECTED_COMMIT" ]; then
+            echo "the checkout is at $head, not at $EXPECTED_COMMIT" >&2
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short >&2
+            echo "the work tree has changes, so the stamp would not describe the tarball" >&2
+            exit 1
+          fi
+      # The pack script stamps the commit into the package and refuses
+      # uncommitted changes. The tarball goes outside the work tree.
+      - name: Pack
+        run: |
+          mkdir "$RUNNER_TEMP/dist"
+          node dev/pack/main.ts -o "$RUNNER_TEMP/dist/js-prueffactory.tgz"
+      - name: Write and print the checksum
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          sha256sum js-prueffactory.tgz > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum --check SHA256SUMS
+      # From the file, from outside the work tree, as `npm install --global
+      # ./js-prueffactory.tgz` in the README.
+      - name: Install the tarball globally
+        run: |
+          cd "$RUNNER_TEMP"
+          npm install --global "$RUNNER_TEMP/dist/js-prueffactory.tgz"
+          installed="$(realpath "$(command -v js-prueffactory)")"
+          echo "installed at $installed"
+          case "$installed" in
+            "$GITHUB_WORKSPACE"/*)
+              echo "js-prueffactory resolves into the work tree, not into an install" >&2
+              exit 1
+              ;;
+          esac
+      # version must print the commit under test, help and list-checks must
+      # exit 0, and list-checks must show Checks for the test project.
+      - name: Run the installed program
+        run: |
+          version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/dev/ci-installed-check.sh" "$version" "$EXPECTED_COMMIT" "$GITHUB_WORKSPACE/testdata/projects/clean-mocha"
+      - name: Keep the tarball and its checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-tarball
+          path: |
+            ${{ runner.temp }}/dist/js-prueffactory.tgz
+            ${{ runner.temp }}/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  # The documented way to run the tool in a CI job with a docker:dind service,
+  # tested with the tarball that `pack` built (no second pack): the script
+  # installs it in a Node container next to the dind service, runs the tool on
+  # a test project without a TTY, validates the Report and fails on a leftover
+  # container, network or volume, on a tarball packed from a dirty tree and on
+  # a package that lacks a file the Run needs (the schema, for one, is read only
+  # when a Run writes a Report, so `pack` cannot see it missing).
+  readiness:
+    name: readiness (tarball next to docker:dind)
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the repository
+    env:
+      # The same commit as in `pack`: the tarball's stamp must name it.
+      EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # The script validates the Report with dev/reportcheck of the checkout.
+      - run: npm ci --ignore-scripts
+      - name: Download the tarball of the pack job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-tarball
+          path: ${{ runner.temp }}/package
+      - name: Check the tarball against SHA256SUMS
+        run: |
+          cd "$RUNNER_TEMP/package"
+          sha256sum --check SHA256SUMS
+      - name: Check that the tarball names the commit under test
+        run: |
+          stamped="$(tar -xzOf "$RUNNER_TEMP/package/js-prueffactory.tgz" package/package.json | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).vcsRevision))')"
+          if [ "$stamped" != "$EXPECTED_COMMIT" ]; then
+            echo "the tarball is stamped $stamped, not $EXPECTED_COMMIT" >&2
+            exit 1
+          fi
+      - name: Run the readiness script with the tarball
+        run: dev/ci-readiness.sh --tarball "$RUNNER_TEMP/package/js-prueffactory.tgz"
+
+  # Replaces the tarball of the prerelease main-latest with the bytes that
+  # `pack` built, for a push to main only, and only when every other job of
+  # this workflow passed (a job that fails, is cancelled or is skipped skips
+  # this one). `needs` lists every other job; dev/ci_publish_job.test.ts fails
+  # when a job is missing there. The order inside dev/ci-publish.sh: stop
+  # without an error when a newer commit is the head of main, check the
+  # tarball (SHA256SUMS, the commit stamp, no dirty flag), upload it, move the
+  # tag, edit the notes. Two pushes publish one after the other, never
+  # together.
+  publish:
+    name: publish (replace main-latest)
+    needs:
+      - pre-commit
+      - test
+      - toolset-test
+      - docker-test
+      - osv-scanner
+      - pack
+      - readiness
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: publish-main-latest
+      cancel-in-progress: false
+    permissions:
+      contents: write # check out the repository, move the tag and replace the release assets
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EXPECTED_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download the tarball of the pack job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-tarball
+          path: ${{ runner.temp }}/package
+      # Checks SHA256SUMS, the commit stamp and the dirty flag again, then
+      # uploads, moves the tag and edits the notes (see the script's header).
+      - name: Publish
+        run: dev/ci-publish.sh "$RUNNER_TEMP/package"
+
+  # Creates the release of a versioned build for a pushed tag v<version>, and
+  # only when every other job of this workflow passed. `needs` lists every job
+  # that runs for a tag (all but publish); dev/ci_release_job.test.ts fails when
+  # one is missing. dev/ci-release.sh checks before it creates anything: the tag
+  # is v plus the version in package.json (and the version has no -dev suffix),
+  # the commit is on main, the tarball is the one `pack` built from this commit
+  # with a clean tree, and no release of the tag exists. The release holds
+  # js-prueffactory-<version>.tgz and SHA256SUMS and is a prerelease while the
+  # Benchmark profile is uncalibrated. No step replaces or deletes an asset. The
+  # first release of a tag is created by this job and never changed.
+  release:
+    name: release (create a versioned build)
+    needs:
+      - pre-commit
+      - test
+      - toolset-test
+      - docker-test
+      - osv-scanner
+      - pack
+      - readiness
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write # check out the repository and create the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EXPECTED_COMMIT: ${{ github.sha }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download the tarball of the pack job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-tarball
+          path: ${{ runner.temp }}/package
+      # Refuses a tag that is not v plus the version, a commit that is not on
+      # main, a dirty or foreign tarball and an existing release; then creates
+      # the release (see the script's header).
+      - name: Release
+        run: dev/ci-release.sh "$RUNNER_TEMP/package"

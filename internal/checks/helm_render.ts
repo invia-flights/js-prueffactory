@@ -28,6 +28,9 @@ export interface HelmRender {
   /** stdout is kept as bytes: the rendered manifests are copied on as they are. */
   stdout: Uint8Array;
   stderr: string;
+  /** stdoutTruncated and stderrTruncated: the Docker wrapper cut the stream. */
+  stdoutTruncated?: boolean;
+  stderrTruncated?: boolean;
 }
 
 /** HelmRendering is the result of rendering every chart of the project. */
@@ -118,7 +121,9 @@ async function doHelmRender(
     err: null,
   };
   for (const chart of helmCharts(input.project)) {
-    if (chart.missing.length > 0) {
+    // A library chart cannot be installed, and a subchart is rendered by its
+    // parent.
+    if (chart.missing.length > 0 || chart.library || chart.subchart) {
       continue;
     }
     for (const values of ["", ...chart.values]) {
@@ -135,6 +140,8 @@ async function doHelmRender(
         exitCode: c.exitCode,
         stdout: c.stdout,
         stderr: goString(c.stderr),
+        stdoutTruncated: c.stdoutTruncated === true,
+        stderrTruncated: c.stderrTruncated === true,
       };
       out.worst = Math.max(out.worst, c.exitCode);
       if (c.exitCode > 1) {

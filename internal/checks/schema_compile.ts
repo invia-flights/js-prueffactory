@@ -8,11 +8,10 @@
 import { readFileSync } from "node:fs";
 
 import type { FileClass, Project } from "../discovery/discovery.ts";
-import { TestData } from "../discovery/discovery.ts";
+import { BuildOutput, TestData } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
-import { formatNumber, quoteJSONString } from "../gocompat/json.ts";
+import { quoteJSONString } from "../gocompat/json.ts";
 import { ext } from "../gocompat/path.ts";
-import { compareBytes, trimSpace } from "../gocompat/strings.ts";
 import { type GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -36,16 +35,20 @@ import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
-import * as yaml from "../yamlv3/yaml.ts";
 import { type Check, register } from "./check.ts";
+import { tooDeepLimitation } from "./document_depth.ts";
 import {
   failedToRun,
   helperFailed,
   toolsetUnavailable,
 } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { inNodeModules, readRegular } from "./repo_targets.ts";
+import { tooLargeLimitation } from "./readcap.ts";
+import { inNodeModules } from "./repo_targets.ts";
+import { draftOf, type SchemaNotExamined } from "./schema_drafts.ts";
+import { schemaReferences, type ReferenceSet } from "./schema_references.ts";
 import { shownPath, shownURL, shownWord } from "./shown_text.ts";
+import { targetIndex } from "./target_index.ts";
 import {
   requireShape,
   shape,
@@ -53,6 +56,9 @@ import {
   UnreadableOutput,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { compareBytes } from "../gocompat/strings.ts";
+import { cutList } from "./cut_text.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const schemaCompileID = "schema.compile";
 
@@ -68,8 +74,8 @@ export const schemaCompile: Check = {
         "schema.compile examines the whole project, not one package",
       ];
     }
-    const [targets] = schemaTargets(p);
-    if (targets.length === 0) {
+    const [targets, , tooDeep, , unexamined] = schemaTargets(p);
+    if (targets.length + tooDeep.length + unexamined.length === 0) {
       return [
         NotApplicable,
         "the project has no JSON or YAML file whose top-level $schema names a known JSON Schema draft",
@@ -92,23 +98,11 @@ export const schemaCompile: Check = {
 
 register(schemaCompileID, schemaCompile);
 
-/** maxSchemaBytes is the size above which a file is not read. */
-const maxSchemaBytes = 4 << 20;
 // maxSchemaFiles and maxSchemaTotalBytes bound what one container gets.
 const maxSchemaFiles = 1000;
 const maxSchemaTotalBytes = 32 << 20;
 
-/**
- * schemaDrafts maps the `$schema` URIs of the drafts Ajv compiles, without
- * scheme and fragment, to the draft names the helper uses.
- */
-const schemaDrafts = new Map([
-  ["json-schema.org/draft-04/schema", "draft-04"],
-  ["json-schema.org/draft-06/schema", "draft-06"],
-  ["json-schema.org/draft-07/schema", "draft-07"],
-  ["json-schema.org/draft/2019-09/schema", "2019-09"],
-  ["json-schema.org/draft/2020-12/schema", "2020-12"],
-]);
+export { draftOf };
 
 /** SchemaTarget is a JSON Schema file with the draft it names. */
 export interface SchemaTarget {
@@ -119,203 +113,81 @@ export interface SchemaTarget {
   schema: Uint8Array;
 }
 
-/** draftOf returns the draft a `$schema` value names, or "". */
-export function draftOf(uri: string): string {
-  uri = trimSpace(uri);
-  if (uri.endsWith("#")) {
-    uri = uri.slice(0, -1);
-  }
-  if (uri.startsWith("http://")) {
-    uri = uri.slice("http://".length);
-  } else if (uri.startsWith("https://")) {
-    uri = uri.slice("https://".length);
-  } else {
-    return "";
-  }
-  return schemaDrafts.get(uri) ?? "";
-}
-
 /**
  * schemaTargets returns the YAML and JSON files outside node_modules whose
- * top-level `$schema` names a known draft, in path order, and the paths of
- * those that are left out because the budget of one container is used up.
- * Files that are not regular, are too large or do not parse are not targets:
- * the other Checks report them.
+ * top-level `$schema` names a known draft, in path order, the paths of those
+ * that are left out because the budget of one container is used up, the
+ * paths of the files that nest deeper than the depth guard allows, which are
+ * not examined, and the paths of the files over the read cap, which are not
+ * read, and the files that look like schemas and are no targets, each with
+ * its cause (spec 19, ticket 19). Files that are not regular or do not parse
+ * are not targets: the other Checks report them. The answers come from the
+ * target index.
  */
 export function schemaTargets(
   p: Project,
-): [targets: SchemaTarget[], over: string[]] {
+): [
+  targets: SchemaTarget[],
+  over: string[],
+  tooDeep: string[],
+  tooLarge: string[],
+  unexamined: UnexaminedSchema[],
+] {
+  const index = targetIndex(p);
   const targets: SchemaTarget[] = [];
   const over: string[] = [];
+  const tooDeep: string[] = [];
+  const tooLarge: string[] = [];
+  const unexamined: UnexaminedSchema[] = [];
   let total = 0;
   for (const f of p.files) {
     const e = ext(f.path);
     if (
       (e !== ".json" && e !== ".yaml" && e !== ".yml") ||
+      f.class === BuildOutput ||
       inNodeModules(f.path)
     ) {
       continue;
     }
-    const data = readRegular(p.root, f.path, maxSchemaBytes + 1);
-    if (data === undefined || data.length > maxSchemaBytes) {
+    const facts = index.file(f.path);
+    if (facts.kind === "too_large") {
+      tooLarge.push(f.path);
       continue;
     }
-    const doc = schemaDocument(e, data);
-    if (doc === undefined) {
+    if (facts.kind === "read" && facts.unexamined !== null) {
+      unexamined.push({ path: f.path, cause: facts.unexamined });
       continue;
     }
-    const draft = draftOf(doc.uri);
-    if (draft === "") {
+    if (facts.kind !== "read" || facts.schema === null) {
       continue;
     }
-    if (
-      targets.length >= maxSchemaFiles ||
-      total + doc.json.length > maxSchemaTotalBytes
-    ) {
+    const { draft, tooDeep: deep, convertible } = facts.schema;
+    if (deep) {
+      tooDeep.push(f.path);
+      continue;
+    }
+    if (!convertible) {
+      continue;
+    }
+    if (targets.length >= maxSchemaFiles) {
       over.push(f.path);
       continue;
     }
-    total += doc.json.length;
-    targets.push({ path: f.path, draft, class: f.class, schema: doc.json });
+    const json = index.schemaJson(f.path);
+    if (total + json.length > maxSchemaTotalBytes) {
+      over.push(f.path);
+      continue;
+    }
+    total += json.length;
+    targets.push({ path: f.path, draft, class: f.class, schema: json });
   }
-  return [targets, over];
+  return [targets, over, tooDeep, tooLarge, unexamined];
 }
 
-interface SchemaDoc {
-  /** uri is the top-level $schema. */
-  uri: string;
-  json: Uint8Array;
-}
-
-const rawMap: Schema = {
-  kind: "map",
-  type: "map[string]json.RawMessage",
-  elem: { kind: "raw" },
-};
-
-/**
- * schemaDocument reads a JSON or YAML file whose top level is an object with
- * a string `$schema`.
- */
-function schemaDocument(e: string, data: Uint8Array): SchemaDoc | undefined {
-  if (e === ".json") {
-    try {
-      const top = unmarshal(data, rawMap) as Map<string, Uint8Array> | null;
-      // Go unmarshals a missing key's nil RawMessage, which is an error.
-      const raw = top?.get("$schema") ?? new Uint8Array();
-      const uri = unmarshal(raw, { kind: "string" }) as string;
-      return { uri, json: data };
-    } catch {
-      return undefined;
-    }
-  }
-  let v: unknown;
-  try {
-    v = yaml.unmarshal(data, { kind: "any" });
-  } catch {
-    return undefined;
-  }
-  const top = jsonValue(v);
-  if (!(top instanceof Map)) {
-    return undefined;
-  }
-  const uri: unknown = top.get("$schema");
-  if (typeof uri !== "string") {
-    return undefined;
-  }
-  const json = marshalValue(top);
-  if (json === undefined) {
-    return undefined;
-  }
-  return { uri, json: Buffer.from(json, "utf8") };
-}
-
-/**
- * jsonValue turns what yaml.v3 decodes into something encoding/json can
- * write: mappings with non-string keys get their keys formatted, and values
- * JSON has no type for (timestamps) become strings.
- */
-function jsonValue(v: unknown): unknown {
-  if (v instanceof yaml.AnyMap) {
-    const out = new Map<string, unknown>();
-    for (const [k, e] of v) {
-      out.set(yaml.sprint(k), jsonValue(e));
-    }
-    return out;
-  }
-  if (v instanceof Map) {
-    const out = new Map<string, unknown>();
-    for (const [k, e] of v as Map<string, unknown>) {
-      out.set(k, jsonValue(e));
-    }
-    return out;
-  }
-  if (Array.isArray(v)) {
-    return v.map(jsonValue);
-  }
-  if (
-    v === null ||
-    typeof v === "boolean" ||
-    typeof v === "string" ||
-    typeof v === "bigint" ||
-    typeof v === "number" ||
-    v instanceof yaml.GoUint64
-  ) {
-    return v;
-  }
-  return yaml.sprint(v);
-}
-
-/**
- * marshalValue is json.Marshal of what jsonValue returns: keys sorted
- * byte-wise, <, > and & escaped. It returns undefined where Go's Marshal
- * fails: for NaN and the infinities.
- */
-function marshalValue(v: unknown): string | undefined {
-  if (v === null) {
-    return "null";
-  }
-  if (typeof v === "boolean") {
-    return v ? "true" : "false";
-  }
-  if (typeof v === "string") {
-    return quoteJSONString(v, true);
-  }
-  if (typeof v === "bigint") {
-    return v.toString();
-  }
-  if (v instanceof yaml.GoUint64) {
-    return v.value.toString();
-  }
-  if (typeof v === "number") {
-    return Number.isFinite(v) ? formatNumber(v) : undefined;
-  }
-  if (Array.isArray(v)) {
-    const parts: string[] = [];
-    for (const e of v) {
-      const s = marshalValue(e);
-      if (s === undefined) {
-        return undefined;
-      }
-      parts.push(s);
-    }
-    return "[" + parts.join(",") + "]";
-  }
-  if (v instanceof Map) {
-    const entries = [...(v as Map<string, unknown>)].sort(([a], [b]) =>
-      compareBytes(a, b),
-    );
-    const parts: string[] = [];
-    for (const [k, e] of entries) {
-      const s = marshalValue(e);
-      if (s === undefined) {
-        return undefined;
-      }
-      parts.push(quoteJSONString(k, true) + ":" + s);
-    }
-    return "{" + parts.join(",") + "}";
-  }
-  return undefined;
+/** UnexaminedSchema is a file that looks like a JSON Schema and is not compiled. */
+export interface UnexaminedSchema {
+  path: string;
+  cause: SchemaNotExamined;
 }
 
 function schemaCompileImage(): string {
@@ -407,10 +279,11 @@ const helperOutputShape = shape.object({
 });
 
 /**
- * parseOutput decodes the helper's answer, which has to answer for every
- * schema file it was given; it throws UnreadableOutput for anything else.
+ * parseSchemaCompileOutput decodes the helper's answer, which has to answer
+ * for every schema file it was given; it throws UnreadableOutput for anything
+ * else.
  */
-function parseOutput(
+export function parseSchemaCompileOutput(
   stdout: Uint8Array,
   expected: number,
 ): SchemaCompileOutput {
@@ -495,13 +368,29 @@ export function compactJSON(data: Uint8Array): Buffer {
 }
 
 /** schemaHelperInput builds the helper's input document. */
-export function schemaHelperInput(targets: readonly SchemaTarget[]): Buffer {
+export function schemaHelperInput(
+  targets: readonly SchemaTarget[],
+  refs?: ReferenceSet,
+): Buffer {
   const q = (s: string) => Buffer.from(quoteJSONString(s, true));
-  const parts: Buffer[] = [
-    Buffer.from(`{"modules":`),
-    q(ToolBin),
-    Buffer.from(`,"schemas":[`),
-  ];
+  const list = (paths: readonly string[]): Buffer =>
+    Buffer.from(`[${paths.map((p) => q(p).toString()).join(",")}]`);
+  const parts: Buffer[] = [Buffer.from(`{"modules":`), q(ToolBin)];
+  if (refs !== undefined && refs.files.size > 0) {
+    parts.push(Buffer.from(`,"files":{`));
+    let first = true;
+    for (const [path, json] of refs.files) {
+      parts.push(
+        Buffer.from(first ? "" : ","),
+        q(path),
+        Buffer.from(":"),
+        compactJSON(json),
+      );
+      first = false;
+    }
+    parts.push(Buffer.from("}"));
+  }
+  parts.push(Buffer.from(`,"schemas":[`));
   targets.forEach((t, i) => {
     parts.push(
       Buffer.from(i === 0 ? `{"path":` : `,{"path":`),
@@ -510,8 +399,15 @@ export function schemaHelperInput(targets: readonly SchemaTarget[]): Buffer {
       q(t.draft),
       Buffer.from(`,"schema":`),
       compactJSON(t.schema),
-      Buffer.from("}"),
     );
+    const mine = refs?.targets.get(t.path);
+    if (mine !== undefined && mine.loaded.length > 0) {
+      parts.push(Buffer.from(`,"references":`), list(mine.loaded));
+    }
+    if (mine !== undefined && mine.unloaded.length > 0) {
+      parts.push(Buffer.from(`,"unloaded":`), list(mine.unloaded));
+    }
+    parts.push(Buffer.from("}"));
   });
   parts.push(Buffer.from("]}"));
   return Buffer.concat(parts);
@@ -526,8 +422,22 @@ async function runSchemaCompile(
     return toolsetUnavailable(input, "Ajv");
   }
 
-  const [targets, over] = schemaTargets(input.project);
+  const [targets, over, tooDeep, tooLarge, unexamined] = schemaTargets(
+    input.project,
+  );
+  const left: Left = { over, tooDeep, tooLarge, unexamined };
   res.command = ["node", "/jspf/schema-compile.js", "/jspf/input.json"];
+  if (targets.length === 0) {
+    // No schema file can be compiled: there is nothing to run, and the Report
+    // says what was left out in the Limitations.
+    return interpretSchemaCompileTargets(
+      input,
+      { version: npmTool("ajv")?.version ?? "", schemas: [] },
+      [],
+      left,
+    );
+  }
+  left.refs = await schemaReferences(input.project, targets, signal);
   const docker = input.docker;
   if (docker === null) {
     // Go dereferenced the nil driver here and panicked.
@@ -553,7 +463,7 @@ async function runSchemaCompile(
         {
           path: "/jspf/input.json",
           mode: 0o644,
-          content: schemaHelperInput(targets),
+          content: schemaHelperInput(targets, left.refs),
         },
       ],
     });
@@ -564,19 +474,19 @@ async function runSchemaCompile(
   res.tool = { name: "ajv", version: null, exit_code: exit };
 
   if (exit !== 0) {
-    return helperFailed(res, "Ajv", container, 800);
+    return helperFailed(res, "Ajv", container, 800, input.redactor);
   }
   // A helper that exits cleanly but prints something else than its answer is
   // a tool problem: nothing is said about the schema files.
   const outputs = new ToolOutputs(schemaCompileID, input.context.id);
   const out = outputs.read("ajv", "schema-compile", container, () =>
-    parseOutput(container.stdout, targets.length),
+    parseSchemaCompileOutput(container.stdout, targets.length),
   );
   if (out === undefined) {
     outputs.apply(res);
     return res;
   }
-  const interpreted = interpretSchemaCompileTargets(input, out, targets, over);
+  const interpreted = interpretSchemaCompileTargets(input, out, targets, left);
   interpreted.command = res.command;
   if (interpreted.tool) {
     interpreted.tool.exit_code = exit;
@@ -588,17 +498,93 @@ async function runSchemaCompile(
 export function interpretSchemaCompile(
   input: Input,
   out: SchemaCompileOutput,
+  refs?: ReferenceSet,
 ): Result {
-  const [targets] = schemaTargets(input.project);
-  return interpretSchemaCompileTargets(input, out, targets, []);
+  const [targets, , tooDeep, tooLarge, unexamined] = schemaTargets(
+    input.project,
+  );
+  return interpretSchemaCompileTargets(input, out, targets, {
+    over: [],
+    tooDeep,
+    tooLarge,
+    unexamined,
+    refs,
+  });
+}
+
+/** Left is what the Check did not examine, by cause. */
+interface Left {
+  over: readonly string[];
+  tooDeep: readonly string[];
+  tooLarge: readonly string[];
+  unexamined: readonly UnexaminedSchema[];
+  refs?: ReferenceSet | undefined;
+}
+
+/**
+ * maxNamedSchemas is how many files the Limitation of the schemas that were
+ * not examined names, as many as the other Limitations of this Check; the
+ * rest is counted.
+ */
+const maxNamedSchemas = 20;
+
+/**
+ * notExaminedLimitation names, each with its cause, the files that look like
+ * schemas and are not compiled, the files a target reached that are too large
+ * to load, and the targets that have more references than a target follows.
+ */
+function notExaminedLimitation(left: Left): Limitation[] {
+  const entries = new Map<string, UnexaminedSchema>();
+  const add = (path: string, cause: SchemaNotExamined): void => {
+    entries.set(`${path}\0${cause}`, { path, cause });
+  };
+  // A file that a target loads through `$ref` was compiled as part of it.
+  const loaded = new Set<string>();
+  for (const refs of left.refs?.targets.values() ?? []) {
+    for (const path of refs.loaded) {
+      loaded.add(path);
+    }
+  }
+  for (const u of left.unexamined) {
+    if (!loaded.has(u.path)) {
+      add(u.path, u.cause);
+    }
+  }
+  for (const [target, refs] of left.refs?.targets ?? []) {
+    for (const path of refs.tooLarge) {
+      add(path, "too_large");
+    }
+    if (refs.capped) {
+      add(target, "too_many_references");
+    }
+  }
+  if (entries.size === 0) {
+    return [];
+  }
+  const sorted = [...entries.values()].sort(
+    (a, b) => compareBytes(a.path, b.path) || compareBytes(a.cause, b.cause),
+  );
+  const named = cutList(
+    sorted.map((e) => `${shownPath(e.path)} (${e.cause})`),
+    maxNamedSchemas,
+  );
+  return [
+    {
+      reason_code: "schema_files_not_examined",
+      message: `${String(sorted.length)} JSON Schema file(s) were not examined or not fully loaded: ${named.join(", ")}`,
+      check_id: schemaCompileID,
+      path: null,
+    },
+  ];
 }
 
 function interpretSchemaCompileTargets(
   input: Input,
   out: SchemaCompileOutput,
   targets: readonly SchemaTarget[],
-  over: readonly string[],
+  left: Left,
 ): Result {
+  const { over, tooDeep, tooLarge } = left;
   const findings: Finding[] = [];
   const limitations: Limitation[] = [];
   const contextTools: ToolRef[] = [];
@@ -652,13 +638,23 @@ function interpretSchemaCompileTargets(
       path: p,
     });
   }
+  appendAll(limitations, tooDeepLimitation(schemaCompileID, tooDeep));
+  appendAll(limitations, tooLargeLimitation(schemaCompileID, tooLarge));
+  appendAll(limitations, notExaminedLimitation(left));
   if (findings.length > 0) res.findings = findings;
   if (limitations.length > 0) res.limitations = limitations;
 
+  const notLoaded = [...(left.refs?.targets.values() ?? [])].filter(
+    (r) => r.capped || r.tooLarge.length > 0,
+  ).length;
   if (over.length > 0) {
     res.status = StatusPartial;
     res.reasonCode = "schema_files_not_examined";
     res.reason = `${String(over.length)} JSON Schema file(s) were left out because the project has more than a Run examines`;
+  } else if (notLoaded > 0) {
+    res.status = StatusPartial;
+    res.reasonCode = "schema_files_not_examined";
+    res.reason = `${String(notLoaded)} schema(s) refer to files that were not loaded, so what they point to was not compiled`;
   } else if (remote.length > 0) {
     res.status = StatusPartial;
     res.reasonCode = "remote_ref_not_fetched";

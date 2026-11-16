@@ -23,10 +23,11 @@ import {
   nativeEnvPrefix,
   overrideLimitations,
 } from "./tests_existing_suite.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
- * nodeTestReporterScript is js/node-test-reporter.js, byte for byte as Go
- * embeds it.
+ * nodeTestReporterScript is js/node-test-reporter.js, as it is in the
+ * repository.
  */
 export const nodeTestReporterScript = readFileSync(
   new URL("js/node-test-reporter.js", import.meta.url),
@@ -73,7 +74,7 @@ export function planNodeTestArgs(
   let inserted = false;
   const insert = (): void => {
     if (!inserted) {
-      p.args.push(...ours);
+      appendAll(p.args, ours);
       inserted = true;
     }
   };
@@ -87,16 +88,21 @@ export function planNodeTestArgs(
     if (a.file || a.name === "--") {
       insert();
     }
-    p.args.push(...a.words);
+    appendAll(p.args, a.words);
     if (a.file || a.name === "--") {
       continue;
     }
     if (a.name !== "test-name-pattern" && a.name !== "test-skip-pattern") {
-      p.nativeOptions.push(...a.words);
+      appendAll(p.nativeOptions, a.words);
     }
   }
   insert();
   return p;
+}
+
+/** nodeTestCommand is the command of a `node --test` suite's container. */
+export function nodeTestCommand(plan: NodeTestPlan): string[] {
+  return ["node", ...plan.args];
 }
 
 /**
@@ -121,7 +127,7 @@ export async function runNodeTest(
   }
   const plan = planNodeTestArgs(tc.args, nodeTestReporterPath);
   const launched = await launchSuite(signal, input, res, {
-    cmd: ["node", ...plan.args],
+    cmd: nodeTestCommand(plan),
     native: nodeTestNativeBase(tc, plan),
     overrides: nodeTestOverrides(input, tc, plan),
     reporterPath: nodeTestReporterPath,

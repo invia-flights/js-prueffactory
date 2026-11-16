@@ -11,17 +11,26 @@ import { goString, text, trimSpaceBytes } from "../gocompat/utf8.ts";
 // SyntaxError says that a document is not what it should be: not valid JSON,
 // or valid JSON of the wrong shape. line and column are 1-based and zero
 // when the position is unknown. message is the text Go's Error() prints,
-// detail the text without the position (Go's Message field).
+// detail the text without the position (Go's Message field). detailHoldsProjectText
+// says that detail names a key of the document, which the project wrote: a
+// trusted field of the Report must not show it.
 export class SyntaxError extends Error {
   readonly line: number;
   readonly column: number;
   readonly detail: string;
-  constructor(detail: string, line = 0, column = 0) {
+  readonly detailHoldsProjectText: boolean;
+  constructor(
+    detail: string,
+    line = 0,
+    column = 0,
+    detailHoldsProjectText = false,
+  ) {
     super(line > 0 ? `${String(line)}:${String(column)}: ${detail}` : detail);
     this.name = "SyntaxError";
     this.line = line;
     this.column = column;
     this.detail = detail;
+    this.detailHoldsProjectText = detailHoldsProjectText;
   }
 }
 
@@ -142,9 +151,36 @@ const bodySchema: json.Schema = {
   ],
 };
 
+// parseCount counts the lockfiles this process has parsed. A test reads it
+// before and after a Run to show that a Run parses the lockfile of a package
+// once, however many Checks read it.
+export const parseCount = { lockfiles: 0 };
+
+// unsupportedLockfileVersion is the error parseLock throws for a readable
+// lockfile whose version is not 2 or 3, or null for any other lockfile: of a
+// supported version, or one whose version cannot be read (parseLock then
+// fails with the text of the problem). It reads the version alone, not the
+// packages, and counts no parse.
+export function unsupportedLockfileVersion(
+  data: Uint8Array,
+): UnsupportedVersionError | null {
+  try {
+    const head = decode(trimBOM(data), headSchema) as {
+      lockfileVersion: bigint | null;
+    };
+    const version = head.lockfileVersion;
+    return version === null || version === 2n || version === 3n
+      ? null
+      : new UnsupportedVersionError(version);
+  } catch {
+    return null;
+  }
+}
+
 // parseLock reads an npm lockfile. It throws a SyntaxError for a broken
 // document and an UnsupportedVersionError for any version other than 2 or 3.
 export function parseLock(data: Uint8Array): Lock {
+  parseCount.lockfiles++;
   data = trimBOM(data);
   const head = decode(data, headSchema) as { lockfileVersion: bigint | null };
   const version = head.lockfileVersion;
@@ -220,6 +256,7 @@ export function decode(data: Uint8Array, schema: json.Schema): unknown {
         `${what} must be a ${err.type}, found a ${err.value}`,
         line,
         col,
+        err.field !== "",
       );
     }
     throw err;

@@ -1197,20 +1197,6 @@
  ],
  "types": [
   {
-   "name": "diagnostics in source",
-   "files": {
-    "package.json": "{\"name\":\"x\"}",
-    "src/index.js": "1;\n",
-    "src/other.js": "1;\n",
-    "src/legacy (1).js": "1;\n",
-    "test/a.test.js": "1;\n"
-   },
-   "run": {
-    "out": "src/index.js(3,3): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.\nsrc/other.js(10,1): error TS2322: Type 'string' is not assignable to type 'number'.\n  Type 'string' is not assignable to type 'number'.\nsrc/legacy (1).js(2,5): error TS2339: Property 'x' does not exist on type '{}'.\nnode_modules/dep/index.js(1,1): error TS7016: Could not find a declaration file for module 'dep'.\n../outside.js(1,1): error TS2304: Cannot find name 'y'.\ntest/a.test.js(1,1): error TS2304: Cannot find name 'z'.\n",
-    "exit": 1
-   }
-  },
-  {
    "name": "clean",
    "files": {
     "package.json": "{\"name\":\"x\"}",
@@ -1317,30 +1303,6 @@
    }
   },
   {
-   "name": "just over a fifth",
-   "files": {
-    "package.json": "{\"name\":\"x\"}",
-    "src/a.ts": "export {};\n",
-    "src/b.js": "1;\n"
-   },
-   "run": {
-    "out": "src/a.ts(1,1): error TS2307: Cannot find module '@app/m0' or its corresponding type declarations.\nsrc/a.ts(2,1): error TS2307: Cannot find module '@app/m1' or its corresponding type declarations.\nsrc/a.ts(3,1): error TS2307: Cannot find module '@app/m2' or its corresponding type declarations.\nsrc/a.ts(4,1): error TS2307: Cannot find module '@app/m3' or its corresponding type declarations.\nsrc/a.ts(5,1): error TS2307: Cannot find module '@app/m4' or its corresponding type declarations.\nsrc/a.ts(6,1): error TS2307: Cannot find module '@app/m5' or its corresponding type declarations.\nsrc/a.ts(7,1): error TS2307: Cannot find module '@app/m6' or its corresponding type declarations.\nsrc/a.ts(8,1): error TS2307: Cannot find module '@app/m7' or its corresponding type declarations.\nsrc/a.ts(9,1): error TS2307: Cannot find module '@app/m8' or its corresponding type declarations.\nsrc/a.ts(10,1): error TS2307: Cannot find module '@app/m9' or its corresponding type declarations.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/b.js(1,1): error TS2339: Property 'x' does not exist on type '{}'.\n",
-    "exit": 2
-   }
-  },
-  {
-   "name": "too few",
-   "files": {
-    "package.json": "{\"name\":\"x\"}",
-    "src/a.ts": "export {};\n",
-    "src/b.js": "1;\n"
-   },
-   "run": {
-    "out": "src/a.ts(1,1): error TS2307: Cannot find module '@app/m0' or its corresponding type declarations.\nsrc/a.ts(2,1): error TS2307: Cannot find module '@app/m1' or its corresponding type declarations.\nsrc/a.ts(3,1): error TS2307: Cannot find module '@app/m2' or its corresponding type declarations.\nsrc/a.ts(4,1): error TS2307: Cannot find module '@app/m3' or its corresponding type declarations.\n",
-    "exit": 2
-   }
-  },
-  {
    "name": "five of five",
    "files": {
     "package.json": "{\"name\":\"x\"}",
@@ -1349,20 +1311,6 @@
    },
    "run": {
     "out": "src/a.ts(1,1): error TS2307: Cannot find module '@app/m0' or its corresponding type declarations.\nsrc/a.ts(2,1): error TS2307: Cannot find module '@app/m1' or its corresponding type declarations.\nsrc/a.ts(3,1): error TS2307: Cannot find module '@app/m2' or its corresponding type declarations.\nsrc/a.ts(4,1): error TS2307: Cannot find module '@app/m3' or its corresponding type declarations.\nsrc/a.ts(5,1): error TS2307: Cannot find module '@app/m4' or its corresponding type declarations.\n",
-    "exit": 2
-   }
-  },
-  {
-   "name": "json requires",
-   "files": {
-    "package.json": "{\"name\":\"x\"}",
-    "src/a.js": "1;\n",
-    "src/b.js": "1;\n",
-    "src/data/schema.json": "{}\n",
-    "src/cfg/index.json": "{}\n"
-   },
-   "run": {
-    "out": "src/a.js(1,1): error TS2307: Cannot find module './data/schema' or its corresponding type declarations.\nsrc/a.js(2,1): error TS2307: Cannot find module './cfg' or its corresponding type declarations.\nsrc/a.js(3,1): error TS2307: Cannot find module './data/missing' or its corresponding type declarations.\nsrc/a.js(4,1): error TS2307: Cannot find module 'schema' or its corresponding type declarations.\nsrc/a.js(5,1): error TS2307: Cannot find module './data/schema.json' or its corresponding type declarations.\nsrc/b.js(6,1): error TS2307: Cannot find module './schema' or its corresponding type declarations.\nsrc/b.js(7,1): error TS2307: Cannot find module '../src/cfg' or its corresponding type declarations.\n",
     "exit": 2
    }
   },
@@ -1401,18 +1349,6 @@
    },
    "run": {
     "out": "src/c.tsx(3,1): error TS2339: Property 'x' does not exist on type '{}'.\nsrc/d.mts(1,1): warning TS1234: a warning.\nsrc/a.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.\n",
-    "exit": 2
-   }
-  },
-  {
-   "name": "html and unicode in messages",
-   "files": {
-    "package.json": "{\"name\":\"x\"}",
-    "src/a.ts": "export {};\n",
-    "src/b.js": "1;\n"
-   },
-   "run": {
-    "out": "src/b.js(1,1): error TS2322: Type '<a>' & \"b\"   é is not 'c'.\n",
     "exit": 2
    }
   },

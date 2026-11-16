@@ -1,12 +1,11 @@
-import { lstatSync, readFileSync } from "node:fs";
-import { join as joinPath } from "node:path";
-
+import { readGuarded } from "../checks/readcap.ts";
 import { base } from "../gocompat/path.ts";
 import { sortStrings, trimSpace } from "../gocompat/strings.ts";
 import { TestCode } from "./classify.ts";
 import { dotEnvValue } from "./compose_env.ts";
 import type { File, Package, Project } from "./discovery.ts";
 import { cut } from "./nodetestargs.ts";
+import type { Steps } from "./steps.ts";
 import { quoteMeta } from "../gocompat/quotemeta.ts";
 
 // ServiceRef says that a package's test environment refers to a compose
@@ -43,16 +42,17 @@ const maxServiceRefFileBytes = 512 << 10;
 
 // readServiceRefs marks every package whose env files or Test code refer to
 // a compose Service that is not started: a URL host (`://name:`, `://name/`
-// or the name at the end of the URL) or, in an env file, an exact value. It
-// reads files as text only. It is a heuristic: a name found in a comment or
-// an unrelated string counts too, and a reference built in code is missed.
+// or the name at the end of the URL) or, in an env file, a value that names a
+// host (see lineRefersTo). It reads files as text only. It is a heuristic: a
+// name found in a comment or an unrelated string counts too, and a reference
+// built in code is missed.
 //
 // Env files are `.env*` and `*.env` at any depth of the package outside
 // node_modules, Test code folders included. Test code is searched for URL
 // hosts only. The Services considered are the ones the Run does not start for
 // a reason of the compose file; the project's own startable Services never
 // are.
-export function readServiceRefs(root: string, proj: Project): void {
+export function* readServiceRefs(root: string, proj: Project): Steps<void> {
   const names = proj.services
     .filter(
       (s) =>
@@ -63,6 +63,7 @@ export function readServiceRefs(root: string, proj: Project): void {
   sortStrings(names);
   for (const pkg of proj.packages) {
     pkg.serviceRefs = serviceRefsOf(root, pkg, names);
+    yield;
   }
 }
 
@@ -70,7 +71,7 @@ export function readServiceRefs(root: string, proj: Project): void {
 // an Init service prepares: the packages whose env files or Test code refer to
 // the prepared Service, found with the search of readServiceRefs, or, when no
 // package does, every package. It needs Project.initServices.
-export function readInitServiceRefs(root: string, proj: Project): void {
+export function* readInitServiceRefs(root: string, proj: Project): Steps<void> {
   if (proj.initServices.length === 0) return;
   // One search per package over the Services of all Init services; the
   // references of one Init service are the ones to its own Services, in the
@@ -78,7 +79,11 @@ export function readInitServiceRefs(root: string, proj: Project): void {
   const names = sortStrings([
     ...new Set(proj.initServices.flatMap((i) => i.prepares)),
   ]);
-  const refs = proj.packages.map((pkg) => serviceRefsOf(root, pkg, names));
+  const refs: ServiceRef[][] = [];
+  for (const pkg of proj.packages) {
+    refs.push(serviceRefsOf(root, pkg, names));
+    yield;
+  }
   for (const init of proj.initServices) {
     const prepares = sortStrings([...init.prepares]);
     const found = refs.map((r) =>
@@ -118,7 +123,7 @@ function serviceRefsOf(
   const scan = (files: readonly File[], env: boolean) => {
     for (const f of files) {
       if (found.size === names.length) return;
-      const data = readSearchable(joinPath(root, f.path));
+      const data = readSearchable(root, f.path);
       if (data === null) continue;
       const lines = data.split("\n");
       for (let i = 0; i < lines.length; i++) {
@@ -147,24 +152,38 @@ function isEnvFile(p: string): boolean {
   return b.startsWith(".env") || b.endsWith(".env");
 }
 
-// readSearchable reads a regular text file of a sensible size: valid UTF-8
-// without NUL bytes.
-function readSearchable(p: string): string | null {
+// readSearchable reads a regular text file of a sensible size through the
+// guarded reader (rel is the path below root): valid UTF-8 without NUL bytes.
+export function readSearchable(root: string, rel: string): string | null {
+  const out = readGuarded(root, rel, {
+    limit: maxServiceRefFileBytes,
+    over: "refuse",
+  });
+  if (out.kind !== "ok" || out.data.includes(0)) return null;
   try {
-    const info = lstatSync(p);
-    if (!info.isFile() || info.size > maxServiceRefFileBytes) return null;
-    const data = readFileSync(p);
-    if (data.includes(0)) return null;
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      data,
+      out.data,
     );
   } catch {
     return null;
   }
 }
 
-// lineRefersTo says whether a line names the Service as a URL host, or, in
-// an env file, as the whole value of a variable.
+// hostVariable matches the names of the variables that hold a host: the name
+// ends in HOST, HOSTNAME, ADDR, ADDRESS, SERVER, ENDPOINT, URL or URI, in any
+// letter case.
+const hostVariable = /(?:HOST|HOSTNAME|ADDR|ADDRESS|SERVER|ENDPOINT|URL|URI)$/i;
+
+// portSuffix matches `:<port>`, what follows the name in a value name:<port>.
+const portSuffix = /^:[0-9]{1,5}$/;
+
+// lineRefersTo says whether a line names the Service as a host, which is one
+// of these evidence kinds and nothing else (spec honest-test-results,
+// "Service marks"): a URL host; in an env file the value `name` or
+// `name:<port>` of a variable whose name ends in a host word (HOST, HOSTNAME,
+// ADDR, ADDRESS, SERVER, ENDPOINT, URL, URI); in an env file the value
+// `name:<port>` of any variable. A value that only equals the name under
+// another variable (POSTGRES_USER=app, NODE_ENV=test) is no evidence.
 function lineRefersTo(
   line0: string,
   name: string,
@@ -176,9 +195,11 @@ function lineRefersTo(
   const line = trimSpace(line0);
   if (line === "" || line.startsWith("#")) return false;
   const stripped = trimSpace(line.startsWith("export ") ? line.slice(7) : line);
-  const [, value, ok] = cut(stripped, "=");
+  const [key, value, ok] = cut(stripped, "=");
   if (!ok) return false;
-  return dotEnvValue(trimSpace(value), new Map()) === name;
+  const v = dotEnvValue(trimSpace(value), new Map());
+  if (v === name) return hostVariable.test(trimSpace(key));
+  return v.startsWith(name) && portSuffix.test(v.slice(name.length));
 }
 
 // urlHost matches `://name` or `://user:password@name` followed by the end of

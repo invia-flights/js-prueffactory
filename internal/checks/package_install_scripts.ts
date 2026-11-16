@@ -1,8 +1,8 @@
 import { join } from "node:path";
 
-import { readFile } from "../gocompat/os.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
+import { dependencyEntries } from "../lockfile/classify.ts";
 import { trimBOM } from "../lockfile/lockfile.ts";
 import { type Metric, StatusCompleted } from "../resultset/types.ts";
 import { newMetric } from "../resultset/zero.ts";
@@ -10,10 +10,14 @@ import { type Check, register } from "./check.ts";
 import type { Input } from "./input.ts";
 import {
   lockfileApplicability,
+  lockfileUnsupported,
   loadPackageLockfile,
   lowerByteString,
   readNpmrc,
 } from "./lockfile_support.ts";
+import { metricInstallScripts } from "./names.ts";
+import { Turns } from "./turns.ts";
+import { maxProjectFileBytes, readCapped, relIn } from "./readcap.ts";
 
 export const packageInstallScriptsID = "package.install-scripts";
 
@@ -35,16 +39,20 @@ export const packageInstallScripts: Check = {
     return lockfileApplicability(packageInstallScriptsID, c);
   },
 
-  run(_signal, input) {
+  unsupported: lockfileUnsupported,
+
+  async run(signal, input) {
     const [lock, unsupported] = loadPackageLockfile(input);
     if (unsupported !== null) {
-      return Promise.resolve(unsupported);
+      return unsupported;
     }
+    const turns = new Turns(signal);
+    turns.stop();
     const policy = declaresAllowScripts(input, lock.dir);
     const scripts: Metric[] = [];
-    for (const key of lock.keys()) {
-      const e = lock.packages.get(key);
-      if (e === undefined || !e.hasInstallScript || e.link) {
+    for (const { key, entry: e } of dependencyEntries(lock.lock)) {
+      await turns.next();
+      if (!e.hasInstallScript) {
         continue;
       }
       scripts.push(
@@ -55,11 +63,11 @@ export const packageInstallScripts: Check = {
         }),
       );
     }
-    return Promise.resolve({
+    return {
       status: StatusCompleted,
       metrics: [
         newMetric({
-          name: "install_scripts",
+          name: metricInstallScripts,
           value: scripts.length,
           unit: "packages",
         }),
@@ -73,7 +81,7 @@ export const packageInstallScripts: Check = {
         }),
         ...scripts,
       ],
-    });
+    };
   },
 };
 
@@ -93,7 +101,11 @@ const allowScriptsDoc: Schema = {
 export function declaresAllowScripts(input: Input, pkgDir: string): boolean {
   let data: Uint8Array | null;
   try {
-    data = readFile(join(pkgDir, "package.json"));
+    data = readCapped(
+      input.snapshotDir,
+      relIn(input.snapshotDir, join(pkgDir, "package.json")),
+      maxProjectFileBytes,
+    );
   } catch {
     data = null;
   }

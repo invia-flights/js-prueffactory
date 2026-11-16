@@ -28,7 +28,7 @@ import { impl, packageContext, tree, writeTree } from "./checks.testutil.ts";
 import { eslintMaxFindings } from "./eslint_hits.ts";
 import { Input } from "./input.ts";
 import {
-  biomeFindings,
+  biomeReport,
   biomeLineAndColumn,
   projectESLintFindings,
 } from "./lint_existing_parse.ts";
@@ -108,7 +108,7 @@ function lintInput(t: TestContext): Input {
 test("Biome errors are Gates and warnings are warnings with their positions", (t) => {
   const input = lintInput(t);
 
-  const findings = biomeFindings(input, Buffer.from(projectBiomeJSON));
+  const findings = biomeReport(input, Buffer.from(projectBiomeJSON)).findings;
 
   assert.equal(findings.length, 3);
   const byRule = new Map<string, Finding>();
@@ -167,7 +167,7 @@ test("Biome's byte offsets give lines and characters", () => {
 
 test("Biome output that is not JSON is an error", (t) => {
   assert.throws(
-    () => biomeFindings(lintInput(t), Buffer.from("")),
+    () => biomeReport(lintInput(t), Buffer.from("")).findings,
     /Biome printed no JSON report/,
     "no output at all is no statement that the code is clean",
   );
@@ -255,6 +255,8 @@ test("ESLint that prints JSON of another shape ends the Check as a tool problem,
 });
 
 const eslint9 = '{"devDependencies":{"eslint":"^9"}}';
+// What ESLint prints before the message of a failure.
+const eslintBanner = "\nOops! Something went wrong! :(\n\nESLint: 9.39.0\n\n";
 
 test("ESLint runs from node_modules with the project's config and its inline directives", async (t) => {
   const input = lintTree(t, {
@@ -283,8 +285,8 @@ test("ESLint runs from node_modules with the project's config and its inline dir
   const cmd = (fake.commands.at(-1) ?? []).join(" ");
   assert.equal(
     cmd,
-    "node node_modules/eslint/bin/eslint.js --format json .",
-    "the project's own ESLint from node_modules with JSON output",
+    "node node_modules/eslint/bin/eslint.js --format json --output-file /jspf-lint/eslint.json --no-error-on-unmatched-pattern .",
+    "the project's own ESLint from node_modules with JSON output in the tool's own folder, and no error for a pattern without a file",
   );
   for (const flag of [
     "--no-inline-config",
@@ -318,6 +320,36 @@ test("a clean ESLint run completes without findings", async (t) => {
 
   assert.equal(res.status, StatusCompleted);
   assert.equal(res.findings?.length, 0);
+  // Nothing was printed besides the result, so there is no command log.
+  assert.deepEqual(
+    (res.artifacts ?? []).map((a) => a.path.split("/").at(-1)),
+    ["linters.json"],
+  );
+});
+
+test("a line that the ESLint configuration prints is kept in the command log of the run, with the command and the exit code", async (t) => {
+  const input = lintTree(t, {
+    "package.json": eslint9,
+    "eslint.config.js": "export default [];\n",
+  });
+  withFakeLinters(t, (cmd) =>
+    isVersionQuery(cmd)
+      ? ok("9.39.0\n")
+      : cr({
+          stdout: Buffer.from("loading config\n"),
+          resultFile: { bytes: Buffer.from("[]"), cut: false },
+        }),
+  );
+
+  const res = await lint(input);
+
+  assert.equal(res.status, StatusCompleted);
+  const log = res.artifacts?.find((a) => a.path.endsWith("/eslint.log"));
+  assert.ok(log, JSON.stringify(res.artifacts?.map((a) => a.path)));
+  const text = Buffer.from(log.content ?? []).toString();
+  assert.ok(text.startsWith("$ node node_modules/eslint/bin/eslint.js"), text);
+  assert.ok(text.includes("exit code: 0"), text);
+  assert.ok(text.includes("loading config"), text);
 });
 
 test("a legacy ESLint config with an ESLint that no longer reads it is a project error", async (t) => {
@@ -346,6 +378,28 @@ test("a legacy ESLint config with an ESLint that no longer reads it is a project
   for (const want of ["10.13.0", ".eslintrc", "eslint.config"]) {
     assert.ok(f.message.includes(want), `${want}: ${f.message}`);
   }
+});
+
+test("a flat config that prints ESLint's no-config sentence before it throws does not make the leftover legacy config the cause", async (t) => {
+  const input = lintTree(t, {
+    "package.json": '{"devDependencies":{"eslint":"^10"}}',
+    ".eslintrc.json": "{}\n",
+  });
+  withFakeLinters(t, (cmd) =>
+    isVersionQuery(cmd)
+      ? ok("10.13.0\n")
+      : cr({
+          exitCode: 2,
+          stderr: Buffer.from(
+            "ESLint couldn't find an eslint.config.* file.\n\nOops! Something went wrong! :(\n\nESLint: 10.13.0\n\nError: config says no\n    at file:///work/eslint.config.js:1:7\n",
+          ),
+        }),
+  );
+
+  const res = await lint(input);
+
+  assert.equal(res.findings?.length, 1);
+  assert.equal(res.findings[0]?.rule_id, "eslint-failed");
 });
 
 test("ESLint without any configuration is never started and makes no finding", async (t) => {
@@ -398,7 +452,7 @@ test("an ESLint exit of 2 for another reason than a missing configuration stays 
       ? ok("9.39.0\n")
       : cr({
           exitCode: 2,
-          stderr: Buffer.from("Error: Cannot read config file"),
+          stderr: Buffer.from(`${eslintBanner}Error: Cannot read config file`),
         }),
   );
 
@@ -419,7 +473,9 @@ test("an ESLint config that fails to load is a project error with the error as e
       ? ok("9.39.0\n")
       : cr({
           exitCode: 2,
-          stderr: Buffer.from("Error: Cannot find module 'eslint-plugin-x'"),
+          stderr: Buffer.from(
+            `${eslintBanner}Error: Cannot find module 'eslint-plugin-x'`,
+          ),
         }),
   );
 
@@ -661,7 +717,9 @@ test("a linter's own documented error is an answer: when the other linter's outp
       // ESLint's own code for a configuration it cannot load.
       return cr({
         exitCode: 2,
-        stderr: Buffer.from("Error: Cannot find module 'eslint-plugin-x'"),
+        stderr: Buffer.from(
+          `${eslintBanner}Error: Cannot find module 'eslint-plugin-x'`,
+        ),
       });
     }
     return cr({ exitCode: 0, stdout: Buffer.from("not Biome's report") });
@@ -689,7 +747,7 @@ test("when one of two linters cannot run the other one's findings are kept and t
   });
   withFakeLinters(t, (cmd) => {
     if (isVersionQuery(cmd)) {
-      return ok("1.0.0\n");
+      return ok("2.1.2\n");
     }
     if (cmd.join(" ").includes("eslint.js")) {
       return cr({ exitCode: 137, oomKilled: true });
@@ -702,6 +760,106 @@ test("when one of two linters cannot run the other one's findings are kept and t
   assert.equal(res.status, StatusPartial);
   assert.equal(res.findings?.length, 3);
   assert.equal(res.reasonCode, "linter_could_not_run");
+});
+
+test("a Biome that crashed next to an ESLint that read cleanly is a partial result with linter_crashed and Biome's raw output, and no Finding", async (t) => {
+  const input = lintTree(t, {
+    "package.json":
+      '{"devDependencies":{"eslint":"^9","@biomejs/biome":"2.1.2"}}',
+    "eslint.config.js": "export default [];\n",
+  });
+  const crash =
+    '{"diagnostics":[{"severity":"error","category":"internalError/panic","description":"x"}]}';
+  withFakeLinters(t, (cmd) => {
+    if (isVersionQuery(cmd)) {
+      return ok("2.1.2\n");
+    }
+    if (cmd.join(" ").includes("eslint.js")) {
+      return ok("[]");
+    }
+    return cr({ exitCode: 1, stdout: Buffer.from(crash) });
+  });
+
+  const res = await lint(input);
+
+  assert.deepEqual(
+    [res.status, res.reasonCode, res.findings ?? []],
+    [StatusPartial, "linter_crashed", []],
+    res.reason ?? "",
+  );
+  assert.deepEqual(
+    (res.artifacts ?? []).map((a) => a.path.split("/").at(-1)),
+    ["linters.json", "lint-biome.stdout.txt", "lint-biome.stderr.txt"],
+  );
+});
+
+/** versionsOf answers the version query of each linter with its own version. */
+const versionsOf =
+  (versions: { eslint: string; biome: string }) =>
+  (cmd: string[]): string =>
+    (cmd[2] ?? "").includes("biome") ? versions.biome : versions.eslint;
+
+test("Biome 1.x is unsupported, whatever the installed version says, and never runs", async (t) => {
+  const input = lintTree(t, {
+    "package.json": '{"devDependencies":{"@biomejs/biome":"^1.9.0"}}',
+    "biome.json": "{}\n",
+  });
+  const linters = withFakeLinters(t, (cmd) =>
+    isVersionQuery(cmd)
+      ? ok(versionsOf({ eslint: "9.0.0", biome: "1.9.4" })(cmd) + "\n")
+      : null,
+  );
+
+  const res = await lint(input);
+
+  assert.deepEqual(
+    [res.status, res.reasonCode, res.findings ?? []],
+    [StatusUnsupported, "biome_version_unsupported", []],
+  );
+  assert.match(res.reason ?? "", /Biome 1\.9\.4/);
+  assert.equal(linters.count("--reporter=json"), 0);
+});
+
+test("Biome 1.x next to ESLint leaves the Findings of ESLint and ends partial with biome_version_unsupported", async (t) => {
+  const input = lintTree(t, {
+    "package.json":
+      '{"devDependencies":{"eslint":"^9","@biomejs/biome":"^1.9.0"}}',
+    "eslint.config.js": "export default [];\n",
+  });
+  const linters = withFakeLinters(t, (cmd) => {
+    if (isVersionQuery(cmd)) {
+      return ok(versionsOf({ eslint: "9.0.0", biome: "1.9.4" })(cmd) + "\n");
+    }
+    return ok(
+      '[{"filePath":"/work/a.js","messages":[{"ruleId":"eqeqeq","severity":1,"message":"w","line":1,"column":1}]}]',
+    );
+  });
+
+  const res = await lint(input);
+
+  assert.deepEqual(
+    [res.status, res.reasonCode, res.findings?.length],
+    [StatusPartial, "biome_version_unsupported", 1],
+    res.reason ?? "",
+  );
+  assert.equal(linters.count("--reporter=json"), 0);
+});
+
+test("a version of Biome that is no plain version is never shown and never taken for 1.x", async (t) => {
+  const input = lintTree(t, {
+    "package.json": '{"devDependencies":{"@biomejs/biome":"2.6.4"}}',
+    "biome.json": "{}\n",
+  });
+  withFakeLinters(t, (cmd) =>
+    isVersionQuery(cmd)
+      ? ok("1.0.0 sk_prod_0123456789abcdef\n")
+      : cr({ exitCode: 0, stdout: Buffer.from('{"diagnostics":[]}') }),
+  );
+
+  const res = await lint(input);
+
+  assert.notEqual(res.status, StatusUnsupported);
+  assert.doesNotMatch(res.reason ?? "", /sk_prod_/);
 });
 
 test("a package whose install is unsupported is unsupported", async (t) => {
@@ -976,7 +1134,7 @@ test("a linter version with unusual characters is not quoted in a trusted messag
       : cr({
           exitCode: 2,
           stderr: Buffer.from(
-            "ESLint couldn't find an eslint.config.* file.\n",
+            `${eslintBanner}ESLint couldn't find an eslint.config.* file.\n`,
           ),
         }),
   );

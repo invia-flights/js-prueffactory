@@ -11,20 +11,24 @@ import { readFileSync } from "node:fs";
 
 import type { ContainerResult, ContainerSpec, File } from "../docker/driver.ts";
 import { NetworkNone } from "../docker/driver.ts";
+import type { GeneratorScript } from "../discovery/generators.ts";
+import { isDeadline, withTimeout } from "../gocompat/context.ts";
 import { toLower } from "../gocompat/strings.ts";
+import { millisecond } from "../gocompat/time.ts";
 import { type GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import {
   Applicable,
   NotApplicable,
   StatusUnsupported,
 } from "../resultset/types.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
+import { Turns } from "./turns.ts";
 import {
   nodeImages,
   packageInstallID,
-  unsupportedInstallReason,
   workMount,
   workPath,
 } from "./install_support.ts";
@@ -40,6 +44,7 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
 
 export { schemaDriftID } from "./schema_drift_results.ts";
@@ -55,11 +60,13 @@ export const schemaDrift: Check = {
     if (c.package.generatorScripts.length === 0) {
       return [
         NotApplicable,
-        "no_generator_script: the package has no script with a generator-like name that is a plain `node <file>` call",
+        "no_generator_script: the package has no generator script (see Generator scripts in the README)",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   /** prerequisites asks for the install: the generators run on its result. */
   prerequisites() {
@@ -158,6 +165,17 @@ const compareSchema: Schema = {
   fields: [
     { name: "changed", schema: driftFileSchema },
     { name: "created", schema: driftFileSchema },
+    {
+      name: "limits",
+      schema: {
+        kind: "struct",
+        type: "checks.driftLimits",
+        fields: [
+          { name: "max_file", schema: { kind: "int" } },
+          { name: "max_total", schema: { kind: "int" } },
+        ],
+      },
+    },
   ],
 };
 
@@ -173,6 +191,8 @@ const driftFileShape = shape.object(
 const compareShape = shape.object({
   changed: shape.nullable(shape.array(driftFileShape)),
   created: shape.nullable(shape.array(driftFileShape)),
+  // The two limits the helper applied: the Check words its Limitation with them.
+  limits: shape.object({ max_file: shape.number, max_total: shape.number }),
 });
 
 /**
@@ -184,10 +204,12 @@ function parseCompare(stdout: Uint8Array): DriftCompareOutput {
   const out = unmarshal(stdout, compareSchema) as {
     changed: GoSlice | null;
     created: GoSlice | null;
+    limits: { max_file: bigint; max_total: bigint };
   };
   return {
     changed: (out.changed?.items() ?? []) as DriftFile[],
     created: (out.created?.items() ?? []) as DriftFile[],
+    limits: { maxFile: out.limits.max_file, maxTotal: out.limits.max_total },
   };
 }
 
@@ -197,9 +219,11 @@ function parseCompare(stdout: Uint8Array): DriftCompareOutput {
  * what they left with the Snapshot. The generators are project code, so they
  * get what every container of the Execution phase gets and nothing more: no
  * network beyond the Run's own, the container limits of every container,
- * and a volume that belongs to this Check only. The Check's time limit bounds
- * all of them together, and a script that outlives it ends the execution as
- * timed out.
+ * and a volume that belongs to this Check only. Each generator has the limit
+ * generatorMs; one that is still running is stopped and named in the
+ * Limitation generator_not_finished, the Check ends partial and the other
+ * generators are still compared. The Check's time limit bounds all of them
+ * together, and what outlives it ends the execution as timed out.
  */
 async function runSchemaDrift(
   signal: AbortSignal,
@@ -209,9 +233,9 @@ async function runSchemaDrift(
   if (pkg === null) {
     throw new Error("schema.drift runs in a package Context");
   }
-  const u = pkg.installUnsupported;
+  const u = installUnsupported(input.project, input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
+    return unsupportedResult(u);
   }
   const scripts = pkg.generatorScripts;
   const first = scripts[0];
@@ -241,8 +265,10 @@ async function runSchemaDrift(
     return failedToRun(res, err);
   }
 
-  const run = async (spec: ContainerSpec): Promise<ContainerResult> =>
-    driftDocker.runContainer(signal, input, spec);
+  const run = async (
+    spec: ContainerSpec,
+    within: AbortSignal = signal,
+  ): Promise<ContainerResult> => driftDocker.runContainer(within, input, spec);
 
   let c: ContainerResult;
   try {
@@ -261,7 +287,7 @@ async function runSchemaDrift(
     return failedToRun(res, err);
   }
   if (c.exitCode !== 0) {
-    return helperFailed(res, "working copy", c, 400);
+    return helperFailed(res, "working copy", c, 400, input.redactor);
   }
 
   // What the copy holds before the generators run, so that a file the
@@ -281,7 +307,18 @@ async function runSchemaDrift(
     return failedToRun(res, err);
   }
   if (before.exitCode !== 0) {
-    return helperFailed(res, "schema drift", before, 400);
+    return helperFailed(res, "schema drift", before, 400, input.redactor);
+  }
+  const manifestCut = tooLargeResult(
+    res,
+    schemaDriftID,
+    input.context.id,
+    "the schema-drift helper",
+    "manifest",
+    before,
+  );
+  if (manifestCut !== undefined) {
+    return manifestCut;
   }
   // A manifest that is not the helper's document would make every file look
   // as if the generators had created or changed it: a tool problem, with the
@@ -303,23 +340,41 @@ async function runSchemaDrift(
   }
 
   const failures: DriftFailure[] = [];
+  const unfinished: GeneratorScript[] = [];
   for (const [i, s] of scripts.entries()) {
     let g: ContainerResult;
+    // Each generator has its own time inside the Check's: one that does not
+    // end is stopped and named, and the others still run and are compared.
+    const own = withTimeout(
+      signal,
+      BigInt(input.limits.generatorMs) * millisecond,
+    );
     try {
-      g = await run({
-        name: `drift-${suffix}-${String(i + 1)}`,
-        image,
-        cmd: ["node", s.file, ...s.args],
-        ...(s.env.size > 0 ? { env: Object.fromEntries(s.env) } : {}),
-        workDir: workPath(pkg),
-        // The Run's internal network, like every container of the Execution
-        // phase: a generator that needs the internet fails and is
-        // reported, and never reaches it.
-        network: input.network,
-        mounts: [{ volume: copyVolume, path: driftCopyMount }],
-      });
+      g = await run(
+        {
+          name: `drift-${suffix}-${String(i + 1)}`,
+          image,
+          cmd: ["node", s.file, ...s.args],
+          ...(s.env.size > 0 ? { env: Object.fromEntries(s.env) } : {}),
+          workDir: workPath(pkg),
+          // The Run's internal network, like every container of the Execution
+          // phase: a generator that needs the internet fails and is
+          // reported, and never reaches it.
+          network: input.network,
+          mounts: [{ volume: copyVolume, path: driftCopyMount }],
+        },
+        own.signal,
+      );
     } catch (err) {
+      // The driver removes the container before it throws, so the copy is not
+      // written to any longer when the comparison starts.
+      if (!signal.aborted && isDeadline(own.signal)) {
+        unfinished.push(s);
+        continue;
+      }
       return failedToRun(res, err);
+    } finally {
+      own.cancel();
     }
     if (g.exitCode !== 0 || g.oomKilled) {
       failures.push({
@@ -359,7 +414,18 @@ async function runSchemaDrift(
     return failedToRun(res, err);
   }
   if (after.exitCode !== 0) {
-    return helperFailed(res, "schema drift", after, 400);
+    return helperFailed(res, "schema drift", after, 400, input.redactor);
+  }
+  const compareCut = tooLargeResult(
+    res,
+    schemaDriftID,
+    input.context.id,
+    "the schema-drift helper",
+    "compare",
+    after,
+  );
+  if (compareCut !== undefined) {
+    return compareCut;
   }
   let out: DriftCompareOutput;
   try {
@@ -378,7 +444,14 @@ async function runSchemaDrift(
     );
   }
 
-  const done = driftResult(input, scripts, failures, out);
+  const done = await driftResult(
+    new Turns(signal),
+    input,
+    scripts,
+    failures,
+    out,
+    unfinished,
+  );
   if (res.command) done.command = res.command;
   return done;
 }

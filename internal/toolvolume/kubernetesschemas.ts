@@ -1,14 +1,13 @@
 // The Kubernetes schemas are the JSON Schemas kubeconform validates built-in
 // kinds with (Go: kubernetesschemas.go). They live in a cache volume of their
 // own, keyed by the Kubernetes version, and are fetched in the Preparation
-// phase under a host-side lock. Every file is checked against the checksum of
+// phase under a lock container of the Docker daemon. Every file is checked against the checksum of
 // the toolset table before it enters the schema folder and again each time a
 // Run reuses the volume, so a damaged or tampered volume is fetched anew and
 // never read. The volume's name, label and layout are the Go build's, so a
 // Run of either build reuses what the other fetched.
-import { join } from "node:path";
-
 import { type Driver, type File, NetworkNone } from "../docker/driver.ts";
+import { takeLockFor } from "../docker/lock.ts";
 import { withTimeout, isDeadline } from "../gocompat/context.ts";
 import { quote } from "../gocompat/fmt.ts";
 import { goString } from "../gocompat/utf8.ts";
@@ -20,7 +19,7 @@ import {
   KubernetesVersion,
   schemaFileName,
 } from "../toolset/kubeconform.ts";
-import { acquire } from "./lock.ts";
+import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { lastLines } from "./toolvolume.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -29,6 +28,9 @@ import { errorMessage } from "../gocompat/errors.ts";
  * schemas are in its folder KubernetesSchemaFolder.
  */
 export const KubernetesSchemaMountPath = "/k8s-schemas";
+
+/** kubernetesLockName is the name of the lock container of the Kubernetes schema volume. */
+export const kubernetesLockName = "jspf-lock-kubernetes-schemas";
 
 /**
  * kubernetesStaging is the folder next to the final one that a download is
@@ -52,8 +54,6 @@ const safeWord = /^[A-Za-z0-9:/._-]+$/;
 export interface KubernetesSchemasConfig {
   /** docker is the Run's driver. The containers belong to the Run; the volume does not. */
   docker: Driver;
-  /** cacheDir is the host folder of js-prueffactory's cache. The lock file lives there. */
-  cacheDir: string;
   /** helper is the pinned Alpine image (repository@digest) that downloads and checks the files. */
   helper: string;
   /**
@@ -66,6 +66,8 @@ export interface KubernetesSchemasConfig {
   files?: readonly KubernetesSchemaFile[];
   /** logf receives progress lines. */
   logf?: (message: string) => void;
+  /** limits is the table of time limits; the default is defaultLimits. */
+  limits?: Readonly<Limits>;
 }
 
 /** KubernetesSchemaVolume is the schema volume a Run validates with. */
@@ -87,8 +89,11 @@ export function kubernetesKind(): string {
 /**
  * ensureKubernetesSchemas returns the schema volume, fetching the files
  * first when the volume lacks one or holds one that no longer matches its
- * checksum. It works under a host-side lock, so Runs that start at the same
- * time never fetch twice. An unreachable server or a checksum mismatch is an
+ * checksum. It works under the lock container kubernetesLockName of the
+ * Docker daemon, so Runs on one daemon that start at the same time never
+ * fetch twice. A Run that gives up waiting for the lock throws the
+ * LockBusyError, and any other failure of the lock step is an Error with its
+ * own cause. An unreachable server or a checksum mismatch is an
  * error: unlike the advisory data, a file that cannot be verified is of no
  * use.
  */
@@ -100,15 +105,18 @@ export async function ensureKubernetesSchemas(
   const kind = cfg.kind ?? kubernetesKind();
   const [sums, fetch] = kubernetesScripts(cfg.files ?? pinnedSchemas);
 
-  logf(`waiting for the Kubernetes schema lock in ${cfg.cacheDir}`);
-  let lock;
-  try {
-    lock = await acquire(signal, join(cfg.cacheDir, "kubernetes-schemas.lock"));
-  } catch (err) {
-    throw new Error(`Kubernetes schema lock: ${errorMessage(err)}`, {
-      cause: err,
-    });
-  }
+  const limits = cfg.limits ?? defaultLimits;
+
+  logf(`waiting for the Kubernetes schema lock ${kubernetesLockName}`);
+  // The lock container is never started, so any image that exists locally
+  // will do; the helper is the one this step uses.
+  const lock = await takeLockFor("Kubernetes schema lock", cfg.docker, signal, {
+    name: kubernetesLockName,
+    image: cfg.helper,
+    stepMs: limits.cacheStepMs,
+    pollMs: limits.daemonLockPollMs,
+    warn: logf,
+  });
   try {
     const d = cfg.docker;
     const name = await d.cacheVolume(signal, kind);
@@ -190,7 +198,7 @@ export async function ensureKubernetesSchemas(
     logf(`fetched the Kubernetes ${KubernetesVersion} schemas`);
     return { name, fetched: true };
   } finally {
-    lock.release();
+    await lock.release();
   }
 }
 

@@ -1,16 +1,21 @@
 // The test Services in the Preparation phase and in the Report (Go:
 // services.go).
+import { composeLimitations } from "../checks/compose_limitations.ts";
+import type { Redactor } from "../redact/redact.ts";
 import {
   initServiceNotStarted,
   shownService,
 } from "../checks/service_not_started.ts";
-import { shownCommand } from "../checks/shown_text.ts";
+import { shownCommand, shownImage } from "../checks/shown_text.ts";
 import {
   type InitService,
   type Project,
+  serviceEnvironmentInvalid,
   startable,
 } from "../discovery/discovery.ts";
 import { sortStrings } from "../gocompat/strings.ts";
+import { possibleInitService } from "../resultset/reason_codes.ts";
+import { composeFiles } from "../checks/services.ts";
 import type { Limitation, Service } from "../resultset/types.ts";
 import {
   ServiceBlocked,
@@ -22,6 +27,7 @@ import { serviceFamilyNamed } from "../toolset/services.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import type { ExecResult } from "./execution.ts";
 import { type Planned, runnable } from "./plan.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
  * serviceImages returns the pinned images of the test Services, when any
@@ -68,6 +74,7 @@ const serviceRank = new Map<string, number>([
 export function reportServices(
   results: readonly ExecResult[],
   proj: Project,
+  redactor: Redactor,
 ): [Service[], Limitation[]] {
   const merged = new Map<string, Service>();
   for (const res of results) {
@@ -80,7 +87,7 @@ export function reportServices(
         });
         continue;
       }
-      cur.context_ids.push(...sv.context_ids);
+      appendAll(cur.context_ids, sv.context_ids);
       if (
         (serviceRank.get(sv.status) ?? 0) > (serviceRank.get(cur.status) ?? 0)
       ) {
@@ -102,6 +109,14 @@ export function reportServices(
     services.push(sv);
   }
   for (const s of proj.services) {
+    if (s.notStarted?.code === serviceEnvironmentInvalid) {
+      limits.push({
+        reason_code: serviceEnvironmentInvalid,
+        check_id: "tests.existing",
+        path: s.definedIn,
+        message: `The Service ${shownService(s.name)} is not started: ${s.notStarted.reason}.`,
+      });
+    }
     if (merged.has(s.name)) {
       if (s.versionDiffers) {
         const f = serviceFamilyNamed(s.family);
@@ -109,7 +124,7 @@ export function reportServices(
           reason_code: "service_version_differs",
           check_id: "tests.existing",
           path: s.file,
-          message: `The compose file declares ${s.declared} for Service ${s.name}, but the Run starts the pinned ${f === undefined ? "" : `${f.image.repo}:${f.image.tag}`}, so tests that depend on the declared version may behave differently.`,
+          message: `The compose file declares ${shownImage(s.declared)} for Service ${s.name}, but the Run starts the pinned ${f === undefined ? "" : `${f.image.repo}:${f.image.tag}`}, so tests that depend on the declared version may behave differently.`,
         });
       }
       continue;
@@ -119,20 +134,27 @@ export function reportServices(
       compose_service: s.name,
       image: null,
       image_digest: null,
-      declared_image: s.declared,
+      declared_image: shownImage(s.declared),
+      ...composeFiles(s),
       context_ids: [],
       status: ServiceNotStarted,
       reason: notStartedReason(s.notStarted?.reason, inits.get(s.name)),
     });
   }
-  for (const p of proj.composeProblems) {
+  // A service that might prepare a Service while the tool could not tell is
+  // named once; it marks nothing. The service of a class the tool did
+  // classify (an application, a test runner) gets no Limitation.
+  const defined = new Map(proj.services.map((s) => [s.name, s]));
+  for (const c of proj.serviceClasses) {
+    if (c.possiblyPrepares.length === 0) continue;
     limits.push({
-      reason_code: "compose_file_unreadable",
-      check_id: null,
-      path: p.path,
-      message: `The compose file ${p.path} was not read: ${p.reason}. Services it declares are missing from this Run.`,
+      reason_code: possibleInitService,
+      check_id: "tests.existing",
+      path: defined.get(c.name)?.definedIn ?? null,
+      message: `The compose service ${shownService(c.name)} may prepare the Service ${c.possiblyPrepares.map(shownService).join(", ")}, but its command gives no sign that it ends by itself, so it was not treated as an Init service.`,
     });
   }
+  appendAll(limits, composeLimitations(proj, redactor));
   return [services, limits];
 }
 

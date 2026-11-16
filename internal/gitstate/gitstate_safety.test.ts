@@ -141,6 +141,49 @@ test(
   },
 );
 
+// Tools that ordinary clones go through write settings of their own into
+// .git/config. None of them can start a program for `git status`, so the
+// dirty state is read. The settings below are what each tool writes.
+describe(
+  "the settings that clone tools write do not keep the dirty state from being read",
+  { skip: noGit },
+  () => {
+    const cases: Record<string, string> = {
+      // husky 9 runs `git config core.hooksPath .husky/_` on install.
+      husky: "[core]\n\thooksPath = .husky/_\n",
+      // actions/checkout: fetch settings, no automatic gc, the token header.
+      "actions/checkout":
+        "[gc]\n\tauto = 0\n" +
+        '[http "https://github.com/"]\n\textraheader = AUTHORIZATION: basic c2tfcHJvZF9pbnZlbnRlZA==\n' +
+        '[remote "origin"]\n\turl = https://example.invalid/x.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n\ttagopt = --no-tags\n' +
+        '[branch "main"]\n\tremote = origin\n\tmerge = refs/heads/main\n',
+      "VS Code and gh":
+        '[branch "main"]\n\tremote = origin\n\tmerge = refs/heads/main\n\tvscode-merge-base = origin/main\n\tgh-merge-base = main\n' +
+        '[remote "origin"]\n\turl = https://example.invalid/x.git\n\tgh-resolved = base\n',
+      "pull, push and fetch preferences":
+        "[pull]\n\trebase = true\n\tff = only\n" +
+        "[push]\n\tdefault = current\n\tautoSetupRemote = true\n" +
+        "[fetch]\n\tprune = true\n" +
+        "[init]\n\tdefaultBranch = main\n" +
+        "[branch]\n\tautoSetupRebase = always\n\tautoSetupMerge = true\n" +
+        "[remote]\n\tpushDefault = origin\n",
+    };
+    for (const [name, cfg] of Object.entries(cases)) {
+      test(name, async (t) => {
+        const dir = repo(t);
+        appendToConfig(dir, cfg);
+        writeFile(dir, "a.txt", "changed\n");
+
+        const s = await read(withGit(t), dir);
+
+        assert.equal(s?.dirty, Dirty);
+        assert.equal(s.note, "");
+        assert.equal(s.commit, gitIn(dir, "rev-parse", "HEAD"));
+      });
+    }
+  },
+);
+
 // Keys that are not on the list of harmless ones keep git from running, even
 // where this tool knows of no way to make `git status` run a program with
 // them. The notes are the Go build's texts.

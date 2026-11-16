@@ -16,6 +16,7 @@ import {
 } from "../resultset/types.ts";
 import type { Inventory, Metric } from "../resultset/types.ts";
 import { newMetric } from "../resultset/zero.ts";
+import { readFailure } from "../gocompat/os.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
 import { type Check, register } from "./check.ts";
 import type { Input, Result } from "./input.ts";
@@ -26,17 +27,30 @@ import {
   tooLargeLimitation,
 } from "./readcap.ts";
 import { shownPath } from "./shown_text.ts";
-import { errorMessage } from "../gocompat/errors.ts";
+import { sourceCodeLinesMetric } from "./names.ts";
+import { Turns } from "./turns.ts";
 
 export const qualitySizeID = "quality.size";
 
 /** largestFileCount is how many of the biggest files are listed. */
 const largestFileCount = 20;
 
+/**
+ * filesLeftOutMetric is the name of the Metric that counts the files the Check
+ * did not count: a file with a NUL byte in its first 8,000 bytes (binary) and a
+ * file that is not a regular file of the Snapshot (a link to a file outside it,
+ * a link that leads nowhere, a special file). A file over the size limit for
+ * reading and a file that cannot be read are named in a Limitation and in the
+ * reason of the Check, not in this count.
+ */
+export const filesLeftOutMetric = "files_left_out";
+
 // qualitySize counts lines per File class (Documentation is a class of its
 // own) and per file extension, counts the
-// lines of JavaScript and TypeScript in Source code, and lists the largest
-// JavaScript and TypeScript files of Source code and Test code. It is native:
+// lines of JavaScript and TypeScript in Source code, and lists the 20 largest
+// JavaScript and TypeScript files of Source code and Test code. It leaves out
+// the files with a NUL byte in their first 8,000 bytes and the files that are
+// no regular file of the Snapshot, and counts them in files_left_out. It is native:
 // it reads the host-side Snapshot copy and starts no container. The counts are
 // Metrics, and they are also recorded in the Inventory so attempts at the same
 // project can be compared.
@@ -51,8 +65,8 @@ export const qualitySize: Check = {
     return [Applicable, ""];
   },
 
-  run(_signal, input) {
-    return Promise.resolve(runSize(input));
+  run(signal, input) {
+    return runSize(signal, input);
   },
 };
 
@@ -78,22 +92,26 @@ function add(a: LineCount, b: LineCount): void {
   a.nonBlank += b.nonBlank;
 }
 
-function runSize(input: Input): Result {
+async function runSize(signal: AbortSignal, input: Input): Promise<Result> {
   const res: Result = { status: StatusCompleted };
   const byClass = new Map<FileClass, LineCount>();
   const byExt = new Map<string, LineCount>();
   const files: { path: string; lines: number }[] = [];
   let codeLines = 0;
   let unreadable = 0;
+  let leftOut = 0;
   let firstErr = "";
   const tooLarge: string[] = [];
+  const turns = new Turns(signal);
 
   for (const f of input.project.files) {
+    await turns.next();
     let data: Uint8Array;
     try {
       data = readProjectFile(input, f.path);
     } catch (err) {
       if (err === errNotRegular) {
+        leftOut++;
         continue;
       }
       if (err === errTooLarge) {
@@ -101,11 +119,12 @@ function runSize(input: Input): Result {
         continue;
       }
       if (++unreadable === 1) {
-        firstErr = shownPath(f.path) + ": " + errorMessage(err);
+        firstErr = shownPath(f.path) + ": " + readFailure(err);
       }
       continue;
     }
     if (isBinary(data)) {
+      leftOut++;
       continue;
     }
     const n = countLines(data);
@@ -170,6 +189,9 @@ function runSize(input: Input): Result {
   // The side indicator: lines of code in Source code, without the lockfiles,
   // data files and specifications that the class total holds.
   metrics.push(lineMetric(sourceCodeLinesMetric, codeLines));
+  metrics.push(
+    newMetric({ name: filesLeftOutMetric, value: leftOut, unit: "files" }),
+  );
 
   files.sort((a, b) => b.lines - a.lines || compareBytes(a.path, b.path));
   for (const f of files.slice(0, largestFileCount)) {
@@ -186,12 +208,6 @@ function runSize(input: Input): Result {
   }
   return res;
 }
-
-/**
- * sourceCodeLinesMetric is the Metric that the Benchmark's "Lines of
- * JavaScript and TypeScript in Source code" side indicator reads.
- */
-export const sourceCodeLinesMetric = "lines.source_code:javascript_typescript";
 
 /** codeExtensions are the extensions of JavaScript and TypeScript files. */
 const codeExtensions = new Set([

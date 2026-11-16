@@ -1,24 +1,33 @@
 // Running the executions (Go: schedule.go).
 import { Input, type Result } from "../checks/input.ts";
+import { applicabilityFailedReason, classNameOf } from "../checks/placement.ts";
 import { projectWithProbedTestFiles } from "../checks/test_files_probe.ts";
 import { withDeadline, withTimeout } from "../gocompat/context.ts";
-import { type Duration, durationString } from "../gocompat/time.ts";
+import {
+  type Duration,
+  durationString,
+  millisecond,
+} from "../gocompat/time.ts";
 import type { Evidence, ExecStatus } from "../resultset/types.ts";
 import {
   StatusBudgetExhausted,
   StatusCancelled,
   StatusCompleted,
   StatusInfrastructureError,
+  StatusTimedOut,
   StatusToolError,
 } from "../resultset/types.ts";
 import {
+  elapsedMs,
   endReason,
   isTestSuite,
+  containerMemoryBytes,
   parallelism,
   reserveStart,
   timeLimit,
 } from "./budget.ts";
-import { prepare } from "./docker.ts";
+import { type FirstPart, prepareForTheScan, prepareTheRest } from "./docker.ts";
+import { failedImage, imagePullFailed } from "./images.ts";
 import type { RunState } from "./engine.ts";
 import {
   deselectedResult,
@@ -34,14 +43,83 @@ import {
   blockedByPrerequisite,
   reasonPrerequisiteFailedProject,
 } from "./prerequisites.ts";
-import { takeSecretScan } from "./redaction.ts";
+import { appendAll } from "../gocompat/append.ts";
+import { registerSecretScan, takeSecretScan } from "./redaction.ts";
+import { SecretsCheckID } from "../checks/security_secrets.ts";
 import { recordNPM, recordTools } from "./tools.ts";
 import { errorMessage } from "../gocompat/errors.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  type ReasonCode,
+  reasonCodeMeanings,
+} from "../resultset/reason_codes.ts";
+
+/**
+ * executionFailedReason is the reason of an execution that threw: fixed words
+ * and the class name of the error. The message and the stack can carry text of
+ * the project or of a tool, so they go to stderr only.
+ */
+function executionFailedReason(err: unknown): string {
+  return `the execution failed inside the tool: ${classNameOf(err)}`;
+}
+
+/** isTheScan says whether the execution is the secret scan, which runs before every other Check. */
+function isTheScan(p: Planned): boolean {
+  return p.entry.id === SecretsCheckID;
+}
+
+/**
+ * linkTheScanFirst makes every job but the secret scan wait for the scan, so
+ * that the values it finds are registered before another Check writes text.
+ * What became of the scan does not matter: a scan that failed or ran into its
+ * time limit ends too, and the Report says that redaction is incomplete.
+ */
+export function linkTheScanFirst(jobs: Job[]): void {
+  const scans = jobs.flatMap((j, i) => (isTheScan(j.p) ? [i] : []));
+  if (scans.length === 0) {
+    return;
+  }
+  for (const j of jobs) {
+    if (!isTheScan(j.p)) {
+      appendAll(j.after, scans);
+    }
+  }
+}
 
 /** usesDocker says whether an execution starts a container and so needs the Preparation phase. */
 export function usesDocker(p: Planned): boolean {
   return (p.check.images?.(p.context) ?? []).length > 0;
+}
+
+/**
+ * announceParallelism is how many executions run at once on this daemon, with
+ * the lines that explain it on stderr: when the memory lowered the number, and
+ * when the daemon has less memory than one container may use. Without the
+ * daemon's facts it is one.
+ */
+function announceParallelism(r: RunState): number {
+  const info = r.cfg.dockerInfo;
+  if (info === null) {
+    return 1;
+  }
+  const p = parallelism(info.cpus, info.memoryBytes);
+  const memory = `${gib(info.memoryBytes)} GiB`;
+  if (p.memoryLowered) {
+    r.log.print(
+      `the memory of the Docker daemon (${memory}) lowers the Checks in parallel from ${String(p.byCPUs)} to ${String(p.checks)}: a container may use ${gib(containerMemoryBytes)} GiB`,
+    );
+  }
+  if (p.lowMemory) {
+    r.log.print(
+      `warning: the Docker daemon has ${memory} of memory, less than the ${gib(containerMemoryBytes)} GiB of one container; a container may be stopped for lack of memory`,
+    );
+  }
+  return p.checks;
+}
+
+/** gib writes bytes as GiB: whole when they are, else with one decimal. */
+function gib(bytes: number): string {
+  const n = bytes / 1024 ** 3;
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
 /**
@@ -58,11 +136,27 @@ export async function executeAll(
   r: RunState,
   signal: AbortSignal,
 ): Promise<void> {
-  const budget = withDeadline(signal, reserveStart(r.cfg.start, r.cfg.budget));
+  const budget = withDeadline(
+    signal,
+    reserveStart(r.cfg.startMono, r.cfg.budget, r.limits),
+  );
   try {
     const results = new Array<ExecResult>(r.planned.length);
     const jobs: Job[] = [];
     r.planned.forEach((p, i) => {
+      if (p.failure !== null) {
+        // The Check threw while the tool decided whether it applies. It does
+        // not run; a deselected one is reported like any deselected Check.
+        results[i] = p.deselected
+          ? deselectedResult(p)
+          : stopped(
+              p,
+              StatusToolError,
+              "internal_error",
+              applicabilityFailedReason(p.failure),
+            );
+        return;
+      }
       if (!runnable(p)) {
         if (p.deselected) {
           results[i] = deselectedResult(p);
@@ -74,42 +168,129 @@ export async function executeAll(
         results[i] = execResult(p, e);
         return;
       }
-      jobs.push({ index: i, p, needsDocker: usesDocker(p), after: [] });
+      jobs.push({
+        index: i,
+        p,
+        needsDocker: usesDocker(p),
+        early: isTheScan(p),
+        after: [],
+      });
     });
     orderJobs(jobs);
+    linkAfter(jobs);
+    linkTheScanFirst(jobs);
+
+    // The secret scan runs first, alone: every value it finds is registered
+    // before any other Check writes text that is cut or reshaped. Docker
+    // executions wait for the first part of the Preparation phase (the scan's)
+    // and then for the second, which starts when the scan has ended.
+    let scanLeft = jobs.filter((j) => isTheScan(j.p)).length;
+    let scanEnded: () => void = () => undefined;
+    const scanFinished = new Promise<void>((resolve) => {
+      scanEnded = resolve;
+    });
+    if (scanLeft === 0) {
+      scanEnded();
+    }
+    const scanJobEnded = (j: Job): void => {
+      if (isTheScan(j.p)) {
+        scanLeft--;
+        if (scanLeft === 0) {
+          scanEnded();
+        }
+      }
+    };
 
     let ready: Promise<void> | null = null;
+    let earlyReady: Promise<void> | null = null;
     let prepareErr: unknown = null;
     if (jobs.some((j) => j.needsDocker)) {
-      ready = prepare(r, budget.signal).then(
-        () => undefined,
+      let first: FirstPart | null = null;
+      earlyReady = prepareForTheScan(r, budget.signal).then(
+        (done) => {
+          first = done;
+        },
         (err: unknown) => {
           prepareErr = err;
         },
       );
+      ready = earlyReady
+        .then(() => scanFinished)
+        .then(async () => {
+          if (prepareErr !== null || first === null) {
+            return;
+          }
+          try {
+            await prepareTheRest(r, budget.signal, first);
+          } catch (err) {
+            prepareErr = err;
+          }
+        });
     }
 
-    const workers =
-      r.cfg.dockerInfo === null ? 1 : parallelism(r.cfg.dockerInfo.cpus);
-    linkAfter(jobs);
-    const start = async (j: Job): Promise<ExecResult> => {
+    const workers = announceParallelism(r);
+    let executionsStarted = 0;
+    const startJob = async (j: Job): Promise<ExecResult> => {
       let res = blockedByPrerequisite(r, j.p);
+      // The Preparation phase has finished when a Docker execution starts.
+      const lostImage = j.needsDocker ? failedImage(r, j.p) : undefined;
       if (res !== null) {
+        // The reason can hold what the prerequisite's tool printed: the line
+        // names the reason code, the Report holds the text.
         r.log.print(
-          `not running ${j.p.entry.id} in ${j.p.context.id}: ${res.exec.reason ?? ""}`,
+          `not running ${j.p.entry.id} in ${j.p.context.id}: ${res.exec.status}, ${res.exec.reason_code ?? ""}`,
         );
       } else if (j.needsDocker && prepareErr !== null) {
         res = failedPreparation(r, signal, budget.signal, j.p, prepareErr);
+      } else if (lostImage !== undefined) {
+        res = imagePullFailed(r, j.p, lostImage);
       } else {
+        executionsStarted++;
         res = await execute(r, signal, budget.signal, j.p, j.needsDocker);
       }
       r.finish(j.p, res);
       return res;
     };
+    // A job that throws on its own ends only its own execution. It never
+    // reaches the handlers of the process.
+    const failed = (j: Job, err: unknown): ExecResult => {
+      const res = stopped(
+        j.p,
+        StatusToolError,
+        "internal_error",
+        executionFailedReason(err),
+      );
+      r.finish(j.p, res);
+      try {
+        const stack = err instanceof Error ? (err.stack ?? "") : "";
+        r.log.print(
+          `internal error in ${j.p.entry.id}: ${errorMessage(err)}\n${stack}`,
+        );
+      } catch {
+        // a progress line that cannot be written changes nothing here
+      }
+      return res;
+    };
+    // What the secret scan found is registered the moment it ended, whichever
+    // way it ended, and only then does anything else start.
+    const scanSettled = (j: Job, res: ExecResult): ExecResult => {
+      registerSecretScan(r, res);
+      scanJobEnded(j);
+      return res;
+    };
+    const start = async (j: Job): Promise<ExecResult> => {
+      let res: ExecResult;
+      try {
+        res = await startJob(j);
+      } catch (err) {
+        res = failed(j, err);
+      }
+      return scanSettled(j, res);
+    };
     const skip = (j: Job): ExecResult => {
       const res = notStarted(r, signal, j.p);
       r.finish(j.p, res);
-      return res;
+      return scanSettled(j, res);
     };
     const out = await schedule(
       budget.signal,
@@ -118,7 +299,21 @@ export async function executeAll(
       ready,
       start,
       skip,
+      failed,
+      earlyReady,
     );
+    // Whatever became of the scan, the rest of the Preparation phase is not
+    // kept waiting for it.
+    scanEnded();
+    if (
+      jobs.length > 0 &&
+      executionsStarted === 0 &&
+      budget.signal.aborted &&
+      !signal.aborted
+    ) {
+      // The Report is full of budget_exhausted; say why on screen.
+      r.log.print("warning: the Budget ended during Preparation; no Check ran");
+    }
     jobs.forEach((j, i) => {
       const res = out[i];
       if (res !== undefined) {
@@ -236,7 +431,10 @@ function failedPreparation(
   if (endReason(signal, budget, budget) !== null) {
     return notStarted(r, signal, p);
   }
-  r.log.print(`preparation failed: ${errorMessage(err)}`);
+  // The failure's text can hold what a tool printed: the Report holds it.
+  r.log.print(
+    `preparation failed for ${p.entry.id} in ${p.context.id}: ${StatusInfrastructureError}, docker_setup_failed`,
+  );
   return stopped(
     p,
     StatusInfrastructureError,
@@ -258,17 +456,29 @@ export async function execute(
 ): Promise<ExecResult> {
   r.log.print(`running ${p.entry.id} in ${p.context.id} (${p.context.path})`);
   const started = new Date();
-  const limit = timeLimit(p.entry.id);
+  const startedMono = performance.now();
+  const limit = timeLimit(
+    p.entry.id,
+    r.limits,
+    p.context.package?.tests?.suites.length,
+  );
   const own = withTimeout(budget, limit);
   let res: Result;
   try {
-    res = await safeRun(r, own.signal, p, docker);
+    res = await safeRun(r, own.signal, p, docker, signal, budget);
     if (
       res.status !== StatusCompleted &&
       !(res.keepsStatus === true && !signal.aborted)
     ) {
       const status = endReason(signal, budget, own.signal);
-      if (status !== null) {
+      if (
+        status !== null &&
+        !(
+          status === StatusTimedOut &&
+          res.status === StatusTimedOut &&
+          res.timeoutReasonStands === true
+        )
+      ) {
         res.status = status;
         [res.reasonCode, res.reason] = reasonFor(status, limit);
       }
@@ -281,8 +491,17 @@ export async function execute(
   e.status = res.status;
   e.reason_code = strPtr(res.reasonCode);
   e.reason = strPtr(res.reason);
+  if (
+    e.status !== StatusCompleted &&
+    e.reason === null &&
+    e.reason_code !== null
+  ) {
+    // The Check's own words are optional, the Report's reason is not (spec 22,
+    // ticket 03): a code without a sentence gets the sentence of the list.
+    e.reason = reasonCodeMeanings[e.reason_code];
+  }
   e.started_at = started;
-  e.duration_ms = Date.now() - started.getTime();
+  e.duration_ms = elapsedMs(startedMono);
   e.tool = res.tool ?? null;
   e.command = res.command ?? [];
   recordTools(p.context, res.toolRefs ?? []);
@@ -293,6 +512,7 @@ export async function execute(
     inventory: res.inventory ?? null,
     contextTools: res.contextTools ?? [],
     redact: res.redact ?? [],
+    unreadValues: res.unreadValues ?? 0,
     services: res.services ?? [],
     registryDate: res.registryDataDate ?? null,
   });
@@ -352,8 +572,13 @@ export async function execute(
       });
     });
   }
+  const code =
+    res.reasonCode === undefined || res.reasonCode === ""
+      ? "no reason code"
+      : res.reasonCode;
+  const took = durationString(BigInt(e.duration_ms) * millisecond);
   r.log.print(
-    `finished ${p.entry.id} in ${p.context.id}: ${res.status}, ${String(findings.length)} finding(s)`,
+    `finished ${p.entry.id} in ${p.context.id}: ${res.status}, ${code}, ${String(findings.length)} finding(s), ${took}`,
   );
   return out;
 }
@@ -386,6 +611,8 @@ async function safeRun(
   signal: AbortSignal,
   p: Planned,
   docker: boolean,
+  run: AbortSignal,
+  budget: AbortSignal,
 ): Promise<Result> {
   try {
     const proj = r.proj;
@@ -402,7 +629,10 @@ async function safeRun(
       snapshotTar: (out) => snap.writeTar(out),
       selection: r.selection,
       shared: r.shared,
-      redactText: r.redactText,
+      redactor: r.redactor,
+      limits: r.limits,
+      runSignal: run,
+      budgetSignal: budget,
     });
     if (p.check.readsFileClasses?.() === true) {
       // The probes this execution waited for have finished. The Project it
@@ -423,12 +653,16 @@ async function safeRun(
       input.workVolume = r.workVolume;
       input.toolsetVolume = r.toolsetVolume;
       input.toolsetError = r.toolsetErr;
+      input.toolsetErrorCode = r.toolsetErrCode;
       input.advisoryVolume = r.advisory.volume;
       input.advisoryDate = r.advisory.date;
       input.advisoryWarning = r.advisory.warning;
       input.advisoryError = r.advisory.err;
+      input.advisoryErrorCode = r.advisory.errCode;
       input.kubernetesSchemaVolume = r.kubernetesSchemas.volume;
       input.kubernetesSchemaError = r.kubernetesSchemas.err;
+      input.kubernetesSchemaErrorCode = r.kubernetesSchemas.errCode;
+      input.imagePullFailures = r.pullFailures;
     }
     return await p.check.run(signal, input);
   } catch (v) {
@@ -439,7 +673,7 @@ async function safeRun(
     return {
       status: StatusToolError,
       reasonCode: "internal_error",
-      reason: `the Check panicked: ${errorMessage(v)}`,
+      reason: executionFailedReason(v),
     };
   }
 }

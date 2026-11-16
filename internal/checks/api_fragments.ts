@@ -19,9 +19,18 @@ import * as yaml from "../yamlv3/yaml.ts";
  * the rest of that line moves. The copy is read back before it is returned,
  * and a copy that does not have an empty `paths` map and the lines of the
  * file in their places is not used.
+ *
+ * parsed, when given, are the documents of the file that a decoder already
+ * read, all of them and without an error: the file is not parsed again.
  */
-export function fragmentCopy(data: Uint8Array): Uint8Array | null {
-  const top = topMapping(data);
+export function fragmentCopy(
+  data: Uint8Array,
+  parsed?: readonly yaml.Node[],
+): Uint8Array | null {
+  const top =
+    parsed === undefined
+      ? topMapping(data)
+      : topMappingOf(parsed.length === 1 ? parsed[0] : undefined);
   if (top === null || !requiresPaths(top)) {
     return null;
   }
@@ -53,7 +62,11 @@ function topMapping(data: Uint8Array): yaml.Node | null {
   } catch {
     return null;
   }
-  const top = doc.content[0];
+  return topMappingOf(doc);
+}
+
+function topMappingOf(doc: yaml.Node | undefined): yaml.Node | null {
+  const top = doc?.content[0];
   return top?.kind === yaml.MappingNode ? top : null;
 }
 

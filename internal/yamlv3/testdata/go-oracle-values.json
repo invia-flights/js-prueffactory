@@ -1,0 +1,2125 @@
+{
+ "recordedFrom": "gopkg.in/yaml.v3 v3.0.1 with Go 1.27.1, from the standalone program go-oracle-values.go.txt",
+ "cases": [
+  {
+   "name": "timestamp: two spaces between date and time at the root",
+   "text": "2001-12-14  21:59:43",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "sprint": "2001-12-14 21:59:43 +0000 UTC",
+     "time": "2001-12-14T21:59:43Z"
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "kind": 8,
+        "line": 1,
+        "style": 0,
+        "tag": "!!timestamp",
+        "value": "2001-12-14  21:59:43"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: three spaces and a fraction as a map value",
+   "text": "a: 2001-12-14   21:59:43.123",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "a",
+       {
+        "sprint": "2001-12-14 21:59:43.123 +0000 UTC",
+        "time": "2001-12-14T21:59:43.123Z"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 4,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!timestamp",
+          "value": "2001-12-14   21:59:43.123"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: two spaces next to one space in a sequence",
+   "text": "[2001-12-14  21:59:43, 2001-12-14 21:59:43]",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "seq": [
+      {
+       "sprint": "2001-12-14 21:59:43 +0000 UTC",
+       "time": "2001-12-14T21:59:43Z"
+      },
+      {
+       "sprint": "2001-12-14 21:59:43 +0000 UTC",
+       "time": "2001-12-14T21:59:43Z"
+      }
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!timestamp",
+          "value": "2001-12-14  21:59:43"
+         },
+         {
+          "column": 24,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!timestamp",
+          "value": "2001-12-14 21:59:43"
+         }
+        ],
+        "kind": 2,
+        "line": 1,
+        "style": 32,
+        "tag": "!!seq"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: two spaces as a map key",
+   "text": "{2001-12-14  21:59:43: key}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "sprint": "2001-12-14 21:59:43 +0000 UTC",
+        "time": "2001-12-14T21:59:43Z"
+       },
+       {
+        "str": "key"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!timestamp",
+          "value": "2001-12-14  21:59:43"
+         },
+         {
+          "column": 24,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "key"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: two spaces with a short day and hour",
+   "text": "a: 2001-1-4  1:2:3",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "a",
+       {
+        "sprint": "2001-01-04 01:02:03 +0000 UTC",
+        "time": "2001-01-04T01:02:03Z"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 4,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!timestamp",
+          "value": "2001-1-4  1:2:3"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: a tab between date and time stays a string",
+   "text": "a: 2001-12-14 \t21:59:43",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "a",
+       {
+        "str": "2001-12-14 \t21:59:43"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 4,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "2001-12-14 \t21:59:43"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: two spaces in single quotes stay a string",
+   "text": "a: '2001-12-14  21:59:43'",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "a",
+       {
+        "str": "2001-12-14  21:59:43"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 4,
+          "kind": 8,
+          "line": 1,
+          "style": 4,
+          "tag": "!!str",
+          "value": "2001-12-14  21:59:43"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: two spaces under !!str stay a string",
+   "text": "a: !!str 2001-12-14  21:59:43",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "a",
+       {
+        "str": "2001-12-14  21:59:43"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 4,
+          "kind": 8,
+          "line": 1,
+          "style": 1,
+          "tag": "!!str",
+          "value": "2001-12-14  21:59:43"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: two spaces before a zone stay a string",
+   "text": "a: 2001-12-14  21:59:43 Z",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "a",
+       {
+        "str": "2001-12-14  21:59:43 Z"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 4,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "2001-12-14  21:59:43 Z"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "timestamp: two spaces with !!timestamp",
+   "text": "a: !!timestamp 2001-12-14  21:59:43",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "a",
+       {
+        "sprint": "2001-12-14 21:59:43 +0000 UTC",
+        "time": "2001-12-14T21:59:43Z"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 4,
+          "kind": 8,
+          "line": 1,
+          "style": 1,
+          "tag": "!!timestamp",
+          "value": "2001-12-14  21:59:43"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: 0.0 and -0.0",
+   "text": "{0.0: a, -0.0: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "-0"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "0.0"
+         },
+         {
+          "column": 7,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 10,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "-0.0"
+         },
+         {
+          "column": 16,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: -0.0 and 0.0",
+   "text": "{-0.0: a, 0.0: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "0"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "-0.0"
+         },
+         {
+          "column": 8,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 11,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "0.0"
+         },
+         {
+          "column": 16,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: -0.0 alone",
+   "text": "{-0.0: a}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "-0"
+       },
+       {
+        "str": "a"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "-0.0"
+         },
+         {
+          "column": 8,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: 0.0, -0.0 and the integer 0",
+   "text": "{0.0: a, -0.0: b, 0: c}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "-0"
+       },
+       {
+        "str": "b"
+       }
+      ],
+      [
+       {
+        "int": "0"
+       },
+       {
+        "str": "c"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "0.0"
+         },
+         {
+          "column": 7,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 10,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "-0.0"
+         },
+         {
+          "column": 16,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         },
+         {
+          "column": 19,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "0"
+         },
+         {
+          "column": 22,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "c"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: -0.0 in block style",
+   "text": "? 0.0\n: a\n? -0.0\n: b\n",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "-0"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 3,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "0.0"
+         },
+         {
+          "column": 3,
+          "kind": 8,
+          "line": 2,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 3,
+          "kind": 8,
+          "line": 3,
+          "style": 0,
+          "tag": "!!float",
+          "value": "-0.0"
+         },
+         {
+          "column": 3,
+          "kind": 8,
+          "line": 4,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: 1 and 0x1",
+   "text": "{1: a, 0x1: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "int": "1"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "1"
+         },
+         {
+          "column": 5,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 8,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "0x1"
+         },
+         {
+          "column": 13,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: four spellings of one integer",
+   "text": "{1: a, 01: b, 0b1: c, 1.0: d}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "1"
+       },
+       {
+        "str": "d"
+       }
+      ],
+      [
+       {
+        "int": "1"
+       },
+       {
+        "str": "c"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "1"
+         },
+         {
+          "column": 5,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 8,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "01"
+         },
+         {
+          "column": 12,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         },
+         {
+          "column": 15,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "0b1"
+         },
+         {
+          "column": 20,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "c"
+         },
+         {
+          "column": 23,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "1.0"
+         },
+         {
+          "column": 28,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "d"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: 16 and 0x10",
+   "text": "{0x10: a, 16: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "int": "16"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "0x10"
+         },
+         {
+          "column": 8,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 11,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "16"
+         },
+         {
+          "column": 15,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: 0 and -0",
+   "text": "{0: a, -0: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "int": "0"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "0"
+         },
+         {
+          "column": 5,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 8,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "-0"
+         },
+         {
+          "column": 12,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: two spellings of the largest uint64",
+   "text": "{18446744073709551615: a, 0xFFFFFFFFFFFFFFFF: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "uint64": "18446744073709551615"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "18446744073709551615"
+         },
+         {
+          "column": 24,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 27,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "0xFFFFFFFFFFFFFFFF"
+         },
+         {
+          "column": 47,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: two spellings of the smallest uint64 above int64",
+   "text": "{9223372036854775808: a, 0x8000000000000000: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "uint64": "9223372036854775808"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "9223372036854775808"
+         },
+         {
+          "column": 23,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 26,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "0x8000000000000000"
+         },
+         {
+          "column": 46,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: a uint64 and a different uint64",
+   "text": "{18446744073709551615: a, 18446744073709551614: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "uint64": "18446744073709551614"
+       },
+       {
+        "str": "b"
+       }
+      ],
+      [
+       {
+        "uint64": "18446744073709551615"
+       },
+       {
+        "str": "a"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "18446744073709551615"
+         },
+         {
+          "column": 24,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 27,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "18446744073709551614"
+         },
+         {
+          "column": 49,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: 1e3 and 1000.0",
+   "text": "{1e3: a, 1000.0: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "1000"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "1e3"
+         },
+         {
+          "column": 7,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 10,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "1000.0"
+         },
+         {
+          "column": 18,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: .inf and +.inf",
+   "text": "{.inf: a, +.inf: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "+Inf"
+       },
+       {
+        "str": "b"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": ".inf"
+         },
+         {
+          "column": 8,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 11,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "+.inf"
+         },
+         {
+          "column": 18,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: an integer and a float of one value stay two keys",
+   "text": "{1: a, 1.0: b}",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "gmap": [
+      [
+       {
+        "float": "1"
+       },
+       {
+        "str": "b"
+       }
+      ],
+      [
+       {
+        "int": "1"
+       },
+       {
+        "str": "a"
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 2,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!int",
+          "value": "1"
+         },
+         {
+          "column": 5,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "a"
+         },
+         {
+          "column": 8,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!float",
+          "value": "1.0"
+         },
+         {
+          "column": 13,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "b"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 32,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: a merged uint64 key and a spelled one",
+   "text": "base: &b {0xFFFFFFFFFFFFFFFF: x}\nm:\n  <<: *b\n  18446744073709551615: y\n",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "base",
+       {
+        "gmap": [
+         [
+          {
+           "uint64": "18446744073709551615"
+          },
+          {
+           "str": "x"
+          }
+         ]
+        ]
+       }
+      ],
+      [
+       "m",
+       {
+        "gmap": [
+         [
+          {
+           "uint64": "18446744073709551615"
+          },
+          {
+           "str": "y"
+          }
+         ]
+        ]
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "base"
+         },
+         {
+          "anchor": "b",
+          "column": 7,
+          "content": [
+           {
+            "column": 11,
+            "kind": 8,
+            "line": 1,
+            "style": 0,
+            "tag": "!!int",
+            "value": "0xFFFFFFFFFFFFFFFF"
+           },
+           {
+            "column": 31,
+            "kind": 8,
+            "line": 1,
+            "style": 0,
+            "tag": "!!str",
+            "value": "x"
+           }
+          ],
+          "kind": 4,
+          "line": 1,
+          "style": 32,
+          "tag": "!!map"
+         },
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 2,
+          "style": 0,
+          "tag": "!!str",
+          "value": "m"
+         },
+         {
+          "column": 3,
+          "content": [
+           {
+            "column": 3,
+            "kind": 8,
+            "line": 3,
+            "style": 0,
+            "tag": "!!merge",
+            "value": "<<"
+           },
+           {
+            "alias": [
+             1,
+             7
+            ],
+            "column": 7,
+            "kind": 16,
+            "line": 3,
+            "style": 0,
+            "tag": "",
+            "value": "b"
+           },
+           {
+            "column": 3,
+            "kind": 8,
+            "line": 4,
+            "style": 0,
+            "tag": "!!int",
+            "value": "18446744073709551615"
+           },
+           {
+            "column": 25,
+            "kind": 8,
+            "line": 4,
+            "style": 0,
+            "tag": "!!str",
+            "value": "y"
+           }
+          ],
+          "kind": 4,
+          "line": 3,
+          "style": 0,
+          "tag": "!!map"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "keys: a merged integer key and a spelled one",
+   "text": "base: &b {1: x}\nm:\n  <<: *b\n  0x1: y\n",
+   "target": "any",
+   "unmarshal": {
+    "value": {
+     "smap": [
+      [
+       "base",
+       {
+        "gmap": [
+         [
+          {
+           "int": "1"
+          },
+          {
+           "str": "x"
+          }
+         ]
+        ]
+       }
+      ],
+      [
+       "m",
+       {
+        "gmap": [
+         [
+          {
+           "int": "1"
+          },
+          {
+           "str": "y"
+          }
+         ]
+        ]
+       }
+      ]
+     ]
+    }
+   },
+   "documents": {
+    "value": [
+     {
+      "column": 1,
+      "content": [
+       {
+        "column": 1,
+        "content": [
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 1,
+          "style": 0,
+          "tag": "!!str",
+          "value": "base"
+         },
+         {
+          "anchor": "b",
+          "column": 7,
+          "content": [
+           {
+            "column": 11,
+            "kind": 8,
+            "line": 1,
+            "style": 0,
+            "tag": "!!int",
+            "value": "1"
+           },
+           {
+            "column": 14,
+            "kind": 8,
+            "line": 1,
+            "style": 0,
+            "tag": "!!str",
+            "value": "x"
+           }
+          ],
+          "kind": 4,
+          "line": 1,
+          "style": 32,
+          "tag": "!!map"
+         },
+         {
+          "column": 1,
+          "kind": 8,
+          "line": 2,
+          "style": 0,
+          "tag": "!!str",
+          "value": "m"
+         },
+         {
+          "column": 3,
+          "content": [
+           {
+            "column": 3,
+            "kind": 8,
+            "line": 3,
+            "style": 0,
+            "tag": "!!merge",
+            "value": "<<"
+           },
+           {
+            "alias": [
+             1,
+             7
+            ],
+            "column": 7,
+            "kind": 16,
+            "line": 3,
+            "style": 0,
+            "tag": "",
+            "value": "b"
+           },
+           {
+            "column": 3,
+            "kind": 8,
+            "line": 4,
+            "style": 0,
+            "tag": "!!int",
+            "value": "0x1"
+           },
+           {
+            "column": 8,
+            "kind": 8,
+            "line": 4,
+            "style": 0,
+            "tag": "!!str",
+            "value": "y"
+           }
+          ],
+          "kind": 4,
+          "line": 3,
+          "style": 0,
+          "tag": "!!map"
+         }
+        ],
+        "kind": 4,
+        "line": 1,
+        "style": 0,
+        "tag": "!!map"
+       }
+      ],
+      "kind": 1,
+      "line": 1,
+      "style": 0,
+      "tag": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "tagged scalar: !!map foo into a map",
+   "text": "m: !!map foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!mapfoo into map[string]string"
+   }
+  },
+  {
+   "name": "tagged scalar: !!map with a long text into a map",
+   "text": "m: !!map longerthanten123",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!maplongerthanten123 into map[string]string"
+   }
+  },
+  {
+   "name": "tagged scalar: !!seq foo into a slice",
+   "text": "l: !!seq foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seqfoo into []string"
+   }
+  },
+  {
+   "name": "tagged scalar: !!map foo into a slice",
+   "text": "l: !!map foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!mapfoo into []string"
+   }
+  },
+  {
+   "name": "tagged scalar: !!seq with a long text into a slice",
+   "text": "l: !!seq longerthanten123",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seqlongerthanten123 into []string"
+   }
+  },
+  {
+   "name": "tagged scalar: !!map foo into a bool",
+   "text": "b: !!map foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!mapfoo into bool"
+   }
+  },
+  {
+   "name": "tagged scalar: !!seq foo into a bool",
+   "text": "b: !!seq foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seqfoo into bool"
+   }
+  },
+  {
+   "name": "tagged scalar: !!map foo into a pointer to a struct",
+   "text": "p: !!map foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!mapfoo into main.inner"
+   }
+  },
+  {
+   "name": "tagged scalar: !!seq foo into a pointer to a struct",
+   "text": "p: !!seq foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seqfoo into main.inner"
+   }
+  },
+  {
+   "name": "tagged scalar: !!map foo at the root",
+   "text": "!!map foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!mapfoo into main.typed"
+   }
+  },
+  {
+   "name": "tagged scalar: !!map with no text into a map",
+   "text": "m: !!map",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!map into map[string]string"
+   }
+  },
+  {
+   "name": "tagged scalar: !!map foo into a string fits",
+   "text": "s: !!map foo",
+   "target": "typed",
+   "unmarshal": {}
+  },
+  {
+   "name": "tagged scalar: a real sequence into a map keeps no text",
+   "text": "m: [a]",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into map[string]string"
+   }
+  },
+  {
+   "name": "tagged scalar: a real mapping into a slice keeps no text",
+   "text": "l: {a: b}",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!map into []string"
+   }
+  },
+  {
+   "name": "tagged scalar: an untagged scalar into a map has backticks",
+   "text": "m: foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `foo` into map[string]string"
+   }
+  },
+  {
+   "name": "tagged scalar: a custom tag into a map has backticks",
+   "text": "m: !!custom foo",
+   "target": "typed",
+   "unmarshal": {
+    "error": "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!custom `foo` into map[string]string"
+   }
+  }
+ ]
+}

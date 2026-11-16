@@ -7,14 +7,13 @@
 //
 // The file is serial (`*.serial.docker.test.ts`): `npm run test:docker` runs
 // it after the parallel pass. Every Run that starts removes the unused
-// toolset volumes of other versions on the daemon (host-wide, under a lock
-// of its own cache folder, which these tests do not share), so a test volume
+// toolset volumes of other versions on the daemon (host-wide; it takes the
+// lock of the volume's own version, which these tests do not share), so a test volume
 // that no container holds for a moment would vanish under a concurrent Run
 // of internal/cli.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, type TestContext, test } from "node:test";
 
@@ -38,9 +37,8 @@ const getenv = (k: string): string => process.env[k] ?? "";
 // only those.
 const nonce = "t13" + randomBytes(5).toString("hex");
 
-const wrapperDir = realpathSync(
-  mkdtempSync(join(tmpdir(), "jspf-toolvolume-cli-")),
-);
+// The file-level after hook removes the folder when the file ends.
+const wrapperDir = tempDir({ after }, "jspf-toolvolume-cli-");
 const real = locate(getenv);
 writeFileSync(
   join(wrapperDir, "docker"),
@@ -94,7 +92,6 @@ after(() => {
       removeVolume(name.trim());
     }
   }
-  rmSync(wrapperDir, { recursive: true, force: true });
 });
 
 // removeVolume is the test's own cleanup; it does not use the code under test.
@@ -117,16 +114,57 @@ function volumeExists(name: string): boolean {
   return docker("volume", "inspect", name).status === 0;
 }
 
+test("two Runs that prepare at the same time on one daemon install the tools once, and both finish", async (t) => {
+  // Spec 16, ticket 17 (D5): the lock is a container of the daemon, so two
+  // Runs with different cache folders exclude each other. The Preparation
+  // step of each Run is the call under test, with a fresh toolset version.
+  await ready;
+  const version = uniqueVersion();
+  const logs: string[][] = [[], []];
+
+  const both = await Promise.all(
+    [0, 1].map((i) =>
+      ensure(never, {
+        docker: newScope(t),
+        version,
+        image,
+        logf: (s) => logs[i]?.push(s),
+      }),
+    ),
+  );
+
+  assert.deepEqual(
+    both.map((v) => v.name),
+    ["jspf-toolset-" + version, "jspf-toolset-" + version],
+  );
+  assert.equal(
+    both.filter((v) => v.installed).length,
+    1,
+    "the install ran " + JSON.stringify(logs),
+  );
+  assert.equal(
+    logs.filter((l) => l.some((s) => s.startsWith("installing"))).length,
+    1,
+  );
+  // Neither Run left its lock behind.
+  const locks = docker(
+    "ps",
+    "-a",
+    "--filter",
+    "name=jspf-lock-toolset-" + version,
+    "-q",
+  );
+  assert.equal(locks.stdout.trim(), "", "a lock container is left");
+});
+
 test("the tools are installed once and reused by the next Run", async (t) => {
   await ready;
-  const cache = tempDir(t);
   const version = uniqueVersion();
 
   const first = newScope(t);
   let logs: string[] = [];
   const v1 = await ensure(never, {
     docker: first,
-    cacheDir: cache,
     version,
     image,
     logf: (s) => logs.push(s),
@@ -174,7 +212,6 @@ test("the tools are installed once and reused by the next Run", async (t) => {
   logs = [];
   const v2 = await ensure(never, {
     docker: newScope(t),
-    cacheDir: cache,
     version,
     image,
     logf: (s) => logs.push(s),
@@ -197,7 +234,6 @@ test("a volume of the right name without labels is replaced, not trusted", async
 
   const v = await ensure(never, {
     docker: newScope(t),
-    cacheDir: tempDir(t),
     version,
     image,
   });
@@ -211,12 +247,11 @@ test("a volume of the right name without labels is replaced, not trusted", async
 
 test("two Runs starting together fill the volume once", async (t) => {
   await ready;
-  const cache = tempDir(t);
   const version = uniqueVersion();
 
   const results = await Promise.all(
     [newScope(t), newScope(t)].map((d) =>
-      ensure(never, { docker: d, cacheDir: cache, version, image }),
+      ensure(never, { docker: d, version, image }),
     ),
   );
 
@@ -229,7 +264,6 @@ test("two Runs starting together fill the volume once", async (t) => {
 
 test("other toolset versions are removed but volumes in use are left alone", async (t) => {
   await ready;
-  const cache = tempDir(t);
   const version = uniqueVersion();
 
   const stale = "jspf-toolset-t13stale" + version;
@@ -269,7 +303,6 @@ test("other toolset versions are removed but volumes in use are left alone", asy
 
   await ensure(never, {
     docker: newScope(t),
-    cacheDir: cache,
     version,
     image,
   });
@@ -300,20 +333,17 @@ test("the Run keeps its toolset volume in use until its cleanup", async (t) => {
   // Another Run with a newer binary removes unused toolset volumes of other
   // versions. The Run must not lose its volume between install and use.
   await ready;
-  const cache = tempDir(t);
   const version = uniqueVersion();
   const other = uniqueVersion();
   const mine = newScope(t);
 
   const v = await ensure(never, {
     docker: mine,
-    cacheDir: cache,
     version,
     image,
   });
   await ensure(never, {
     docker: newScope(t),
-    cacheDir: cache,
     version: other,
     image,
   });
@@ -355,7 +385,6 @@ test("a Helm checksum mismatch stops the Preparation and leaves no volume", asyn
   await assert.rejects(
     ensure(never, {
       docker: newScope(t),
-      cacheDir: tempDir(t),
       version,
       image,
       helm: { ...Helm, downloads },

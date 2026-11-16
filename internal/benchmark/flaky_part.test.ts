@@ -83,8 +83,8 @@ test("without Flaky test detection the Tests are not fully measured and there is
 // Go: TestARepeatRunThatDidNotFinishLeavesTheFlakyTestsPartUnknown.
 test("a repeat run that did not finish leaves the Flaky tests part unknown", () => {
   const p = scoredProject();
-  p.status("tests.flaky", StatusPartial, "repeat_run_timed_out");
+  p.status("tests.flaky", StatusPartial, "repeat_run_incomplete");
   const got = part(score(p).benchmark, "flaky_tests");
   assert.equal(got.state, PartUnknown);
-  assert.equal(got.reason, "partial: repeat_run_timed_out");
+  assert.equal(got.reason, "partial: repeat_run_incomplete");
 });

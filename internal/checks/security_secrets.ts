@@ -4,11 +4,11 @@
 // the host-side Snapshot copy by file and position and hands them to the
 // engine, which removes them from everything the Run writes. The engine runs
 // this Check even when it is deselected, because redaction needs the values.
-import { readFileSync } from "node:fs";
+import { closeSync, readFileSync, readSync } from "node:fs";
 import { PassThrough, type Writable } from "node:stream";
 
 import { classify, TestData } from "../discovery/discovery.ts";
-import { clean, join } from "../gocompat/path.ts";
+import { clean } from "../gocompat/path.ts";
 import { type Schema, GoSlice, unmarshal } from "../gocompat/unmarshal.ts";
 import { decodeRune, goString, trimSpaceBytes } from "../gocompat/utf8.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
@@ -28,16 +28,18 @@ import { newFinding } from "../resultset/zero.ts";
 import { Gitleaks } from "../toolset/gitleaks.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { openGuarded } from "./readcap.ts";
 import {
   requireShape,
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
+import { Turns } from "./turns.ts";
 
 export const secretsID = "security.secrets";
 
@@ -157,10 +159,26 @@ async function runSecrets(signal: AbortSignal, input: Input): Promise<Result> {
   if (exit !== 0 && exit !== gitleaksLeaksFound) {
     res.status = StatusToolError;
     res.reasonCode = "tool_failed";
-    res.reason = `gitleaks exited with ${String(exit)}: ${tail(goString(container.stderr), 400)}`;
+    res.reason = `gitleaks exited with ${String(exit)}: ${redactedOneLineTail(input.redactor, goString(container.stderr), 400)}`;
     return res;
   }
 
+  // A report that gitleaks printed beyond the limit is not read at all, and
+  // its start is not kept, for the reason below.
+  const tooLarge = tooLargeResult(
+    res,
+    secretsID,
+    input.context.id,
+    "gitleaks",
+    "gitleaks",
+    container,
+    "stdout",
+    "",
+    "it may hold the secrets this scan looks for",
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
+  }
   // A report that is not the JSON gitleaks documents says nothing about the
   // files: a tool problem. gitleaks documents the exit code 2 as "leaks were
   // found", so an empty report with it is no clean scan. Unlike every other
@@ -170,7 +188,7 @@ async function runSecrets(signal: AbortSignal, input: Input): Promise<Result> {
   // The values to redact come from reading the report, so nothing known to
   // redaction covers this output, and the secrets it may hold are the ones
   // this Report must not show.
-  let found: [Finding[], (string | Uint8Array)[]];
+  let found: [Finding[], (string | Uint8Array)[], number];
   try {
     if (
       exit === gitleaksLeaksFound &&
@@ -184,8 +202,12 @@ async function runSecrets(signal: AbortSignal, input: Input): Promise<Result> {
     if (trimSpaceBytes(container.stdout).length > 0) {
       requireShape("gitleaks", container.stdout, gitleaksReportShape);
     }
-    found = interpretGitleaks(container.stdout, input);
+    found = await interpretGitleaks(container.stdout, input, new Turns(signal));
   } catch (err) {
+    // An ended signal is no unreadable report: the engine reads it.
+    if (signal.aborted) {
+      throw err;
+    }
     return unreadableResult(
       res,
       secretsID,
@@ -200,7 +222,7 @@ async function runSecrets(signal: AbortSignal, input: Input): Promise<Result> {
       "it may hold the secrets this scan looks for",
     );
   }
-  [res.findings, res.redact] = found;
+  [res.findings, res.redact, res.unreadValues] = found;
   res.status = StatusCompleted;
   return res;
 }
@@ -437,49 +459,75 @@ const gitleaksMountPrefix = "/snapshot/";
 /**
  * interpretGitleaks turns gitleaks' JSON report into Findings and the secret
  * values it flagged, read from the Snapshot copy at input.snapshotDir. A
- * value is text, or its bytes where it is not UTF-8. It throws Go's decoding
- * error for a report that is not the JSON gitleaks writes.
+ * value is text, or its bytes where it is not UTF-8. The third element counts
+ * the matches whose value the tool could not read (the file is gone or no
+ * regular file of the Snapshot, the position does not map to it, or the match
+ * is over maxMatchBytes): their Findings say so, and no Finding claims a
+ * redaction for them. It throws Go's decoding error for a report that is not
+ * the JSON gitleaks writes, and what turns.next() throws for an ended signal.
  */
-export function interpretGitleaks(
+export async function interpretGitleaks(
   report: Uint8Array,
   input: Pick<Input, "snapshotDir" | "location" | "reproduction">,
-): [Finding[], (string | Uint8Array)[]] {
+  turns: Turns = new Turns(new AbortController().signal),
+): Promise<[Finding[], (string | Uint8Array)[], number]> {
   const trimmed = trimSpaceBytes(report);
   if (trimmed.length === 0) {
-    return [[], []];
+    return [[], [], 0];
   }
   const decoded = unmarshal(trimmed, leaksSchema) as GoSlice | null;
   const leaks = (decoded?.items() ?? []) as GitleaksLeak[];
 
+  // The matches of one file are read together, so a file is opened and
+  // scanned for its line starts once, however many matches it has.
+  const rels = leaks.map((l) => snapshotRel(l.File));
+  const byFile = new Map<string, number[]>();
+  rels.forEach((rel, i) => {
+    if (rel === null) return;
+    const list = byFile.get(rel);
+    if (list === undefined) byFile.set(rel, [i]);
+    else list.push(i);
+  });
+  const reads = new Array<MatchRead | undefined>(leaks.length);
+  for (const [rel, indexes] of byFile) {
+    await turns.next();
+    const got = await readMatches(
+      input.snapshotDir,
+      rel,
+      indexes.flatMap((i) => leaks.slice(i, i + 1)),
+      turns,
+    );
+    indexes.forEach((leak, k) => {
+      reads[leak] = got[k];
+    });
+  }
+
   const findings: Finding[] = [];
   const values: (string | Uint8Array)[] = [];
+  let unread = 0;
   const seen = new Set<string>();
   const ordinal = new Map<string, number>();
-  const files = new Map<string, SourceFile | null>();
 
-  for (const l of leaks) {
-    const rel = snapshotRel(l.File);
-    if (rel === null) {
+  for (const [i, l] of leaks.entries()) {
+    const rel = rels[i];
+    const read = reads[i];
+    if (rel === null || rel === undefined || read === undefined) {
       continue;
-    }
-    let file = files.get(rel);
-    if (file === undefined) {
-      file = readSourceFile(input.snapshotDir, rel);
-      files.set(rel, file);
     }
     const startLine = toInt(l.StartLine);
     let loc = input.location("primary", rel, startLine, 0);
-    if (file !== null) {
-      const sp = file.span(l);
-      if (sp !== null) {
-        loc = input.location("primary", rel, startLine, sp.startCol);
-        loc.end = { line: sp.endLine, column: sp.endCol };
-        for (const v of secretValues(file.data.subarray(sp.start, sp.end))) {
-          const key = v.toString("latin1");
-          if (!seen.has(key)) {
-            seen.add(key);
-            values.push(valueOf(v));
-          }
+    if (read.span !== null) {
+      loc = input.location("primary", rel, startLine, read.span.startCol);
+      loc.end = { line: read.span.endLine, column: read.span.endCol };
+    }
+    if (read.value === null) {
+      unread++;
+    } else {
+      for (const v of secretValues(read.value)) {
+        const key = v.toString("latin1");
+        if (!seen.has(key)) {
+          seen.add(key);
+          values.push(valueOf(v));
         }
       }
     }
@@ -504,7 +552,7 @@ export function interpretGitleaks(
       gate: false,
       in_test_data: inTestData,
       title: "Suspected secret in a project file",
-      message: `gitleaks flags a possible secret here (rule ${rule}). The value is redacted everywhere in this Report.`,
+      message: `gitleaks flags a possible secret here (rule ${rule}). ${read.value === null ? unreadValueSentence : "The value is redacted everywhere in this Report."}`,
       locations: [loc],
       reproduction: input.reproduction(secretsID),
     });
@@ -517,8 +565,15 @@ export function interpretGitleaks(
     }
     findings.push(f);
   }
-  return [findings, values];
+  return [findings, values, unread];
 }
+
+/**
+ * unreadValueSentence is what the Finding of a match says when the tool
+ * could not read the value, and so did not register it for redaction.
+ */
+const unreadValueSentence =
+  "The tool could not read this value, so it is not redacted. Check the Report for it before you share it.";
 
 // toInt is a Go int from the decoded bigint. Positions beyond the safe range
 // are no position any file has.
@@ -560,94 +615,216 @@ export function snapshotRel(file: string): string | null {
   return rel;
 }
 
+/** Span is where a match lies in its file, in the units the Report uses. */
 interface Span {
-  start: number;
-  end: number;
   startCol: number;
   endCol: number;
   endLine: number;
 }
 
-/** SourceFile is a file of the Snapshot copy with its line starts. */
-class SourceFile {
-  readonly data: Buffer;
-  readonly lineStarts: number[]; // byte offset of each line, starting with 0
+/**
+ * MatchRead is what reading one match gave. span is null when the position
+ * does not map to the file; value is null when the tool could not read the
+ * value, whatever the reason.
+ */
+interface MatchRead {
+  span: Span | null;
+  value: Buffer | null;
+}
 
-  constructor(data: Buffer) {
-    this.data = data;
-    this.lineStarts = [0];
-    for (let i = 0; i < data.length; i++) {
-      if (data[i] === 0x0a) {
-        this.lineStarts.push(i + 1);
-      }
-    }
+const unreadMatch: MatchRead = { span: null, value: null };
+
+// The reads of a file are streams: chunkBytes at a time, never the file.
+const chunkBytes = 1 << 20;
+
+/**
+ * maxMatchBytes is the longest match whose value the tool reads. A match of
+ * gitleaks is a token, a key or a PEM block; one over a mebibyte is no value
+ * any rule means, and is counted as unread.
+ */
+export const maxMatchBytes = 1 << 20;
+
+// The column of a match counts code points from the start of its line. It is
+// counted over at most maxColumnBytes of one line and maxColumnWork bytes of
+// one file; beyond that the Report's column is the byte column, so a minified
+// file with thousands of matches in one line costs no quadratic work.
+const maxColumnBytes = 4 << 20;
+const maxColumnWork = 64 << 20;
+
+/** NoRead marks a read error of the file: the matches of it are unread. */
+class NoRead extends Error {}
+
+/**
+ * readMatches reads the position and the value of each match of one file of
+ * the Snapshot by their line spans, without reading the file into memory: one
+ * pass finds the starts of the lines that matches begin and end in, and each
+ * value is then read from its own span. A file the reader refuses, and a
+ * match whose span does not map to the file, give an unread match.
+ */
+async function readMatches(
+  root: string,
+  rel: string,
+  leaks: readonly GitleaksLeak[],
+  turns: Turns,
+): Promise<MatchRead[]> {
+  const opened = openGuarded(root, rel);
+  if (opened.kind !== "opened") {
+    return leaks.map(() => unreadMatch);
   }
-
-  /**
-   * span converts gitleaks' position to byte offsets. gitleaks reports
-   * columns in bytes. On the first line the start column is 1-based and the
-   * end column is the last character; on every later line both are one
-   * larger, because gitleaks counts from the newline before the line.
-   */
-  span(l: GitleaksLeak): Span | null {
-    const startLine = toInt(l.StartLine);
-    const endLine = toInt(l.EndLine);
-    const startColumn = toInt(l.StartColumn);
-    const endColumn = toInt(l.EndColumn);
-    if (
-      startLine < 1 ||
-      endLine < startLine ||
-      endLine > this.lineStarts.length ||
-      startColumn < 1 ||
-      endColumn < 1
-    ) {
-      return null;
+  const { fd, size } = opened;
+  try {
+    const wanted = new Set<number>();
+    for (const l of leaks) {
+      wanted.add(toInt(l.StartLine));
+      wanted.add(toInt(l.EndLine));
     }
-    const shift = (line: number): number => (line > 1 ? 1 : 0);
-    const start =
-      (this.lineStarts[startLine - 1] ?? 0) +
-      startColumn -
-      1 -
-      shift(startLine);
-    const end =
-      (this.lineStarts[endLine - 1] ?? 0) + endColumn - shift(endLine); // exclusive
-    if (start < 0 || end > this.data.length || start >= end) {
-      return null;
+    const starts = await lineStarts(fd, size, wanted, turns);
+    const work = { left: maxColumnWork };
+    return leaks.map((l) => readMatch(fd, size, starts, l, work));
+  } catch (err) {
+    if (err instanceof NoRead) {
+      return leaks.map(() => unreadMatch);
     }
-    return {
-      start,
-      end,
-      endLine,
-      startCol: this.column(startLine, start),
-      endCol: this.column(endLine, end),
-    };
-  }
-
-  /** column returns the 1-based code-point column of a byte offset in a line (Go: utf8.RuneCount + 1). */
-  column(line: number, off: number): number {
-    let n = 0;
-    let i = this.lineStarts[line - 1] ?? 0;
-    while (i < off) {
-      const [, size] = decodeRune(this.data.subarray(0, off), i);
-      i += size;
-      n++;
-    }
-    return n + 1;
+    throw err;
+  } finally {
+    closeSync(fd);
   }
 }
 
-function readSourceFile(dir: string, rel: string): SourceFile | null {
-  // Only regular files up to the size cap: a link in the Snapshot may point
-  // anywhere on the host. A file left unread only costs the finding its
-  // column and the redaction its value; the finding itself stays.
-  try {
-    const data = readCapped(join(dir, rel), maxProjectFileBytes);
-    return new SourceFile(
-      Buffer.from(data.buffer, data.byteOffset, data.byteLength),
-    );
-  } catch {
-    return null;
+/**
+ * lineStarts streams the file once and returns the byte offset of each wanted
+ * line (1-based) that exists.
+ */
+async function lineStarts(
+  fd: number,
+  size: number,
+  wanted: ReadonlySet<number>,
+  turns: Turns,
+): Promise<Map<number, number>> {
+  const found = new Map<number, number>();
+  if (wanted.has(1)) found.set(1, 0);
+  let last = 0;
+  for (const w of wanted) last = Math.max(last, w);
+  const buf = Buffer.allocUnsafe(Math.min(chunkBytes, Math.max(size, 1)));
+  let line = 1;
+  let position = 0;
+  while (line < last && position < size) {
+    await turns.next();
+    let got: number;
+    try {
+      got = readSync(fd, buf, 0, buf.length, position);
+    } catch {
+      throw new NoRead("read error");
+    }
+    if (got === 0) break;
+    let at = buf.indexOf(0x0a);
+    while (at >= 0 && at < got && line < last) {
+      line++;
+      if (wanted.has(line)) found.set(line, position + at + 1);
+      at = buf.indexOf(0x0a, at + 1);
+    }
+    position += got;
   }
+  return found;
+}
+
+// readExactly reads length bytes at position, or returns null.
+function readExactly(
+  fd: number,
+  position: number,
+  length: number,
+): Buffer | null {
+  const buf = Buffer.allocUnsafe(length);
+  let have = 0;
+  while (have < length) {
+    let got: number;
+    try {
+      got = readSync(fd, buf, have, length - have, position + have);
+    } catch {
+      return null;
+    }
+    if (got === 0) {
+      return null;
+    }
+    have += got;
+  }
+  return buf;
+}
+
+/**
+ * readMatch converts gitleaks' position to byte offsets and reads the value.
+ * gitleaks reports columns in bytes. On the first line the start column is
+ * 1-based and the end column is the last character; on every later line both
+ * are one larger, because gitleaks counts from the newline before the line.
+ */
+function readMatch(
+  fd: number,
+  size: number,
+  starts: ReadonlyMap<number, number>,
+  l: GitleaksLeak,
+  work: { left: number },
+): MatchRead {
+  const startLine = toInt(l.StartLine);
+  const endLine = toInt(l.EndLine);
+  const startColumn = toInt(l.StartColumn);
+  const endColumn = toInt(l.EndColumn);
+  const startOfStartLine = starts.get(startLine);
+  const startOfEndLine = starts.get(endLine);
+  if (
+    startLine < 1 ||
+    endLine < startLine ||
+    startColumn < 1 ||
+    endColumn < 1 ||
+    startOfStartLine === undefined ||
+    startOfEndLine === undefined
+  ) {
+    return unreadMatch;
+  }
+  const shift = (line: number): number => (line > 1 ? 1 : 0);
+  const start = startOfStartLine + startColumn - 1 - shift(startLine);
+  const end = startOfEndLine + endColumn - shift(endLine); // exclusive
+  if (start < 0 || end > size || start >= end) {
+    return unreadMatch;
+  }
+  const span: Span = {
+    endLine,
+    startCol: column(fd, startOfStartLine, start, work),
+    endCol: column(fd, startOfEndLine, end, work),
+  };
+  if (end - start > maxMatchBytes) {
+    return { span, value: null };
+  }
+  return { span, value: readExactly(fd, start, end - start) };
+}
+
+/**
+ * column returns the 1-based code-point column of the byte offset off in the
+ * line that starts at lineStart (Go: utf8.RuneCount + 1), within the work
+ * left and maxColumnBytes; a longer stretch gives the byte column.
+ */
+function column(
+  fd: number,
+  lineStart: number,
+  off: number,
+  work: { left: number },
+): number {
+  const length = off - lineStart;
+  if (length > maxColumnBytes || length > work.left) {
+    return length + 1;
+  }
+  work.left -= length;
+  const prefix = readExactly(fd, lineStart, length);
+  if (prefix === null) {
+    return length + 1;
+  }
+  let n = 0;
+  let i = 0;
+  while (i < length) {
+    const [, width] = decodeRune(prefix, i);
+    i += width;
+    n++;
+  }
+  return n + 1;
 }
 
 // The delimiters of the words of a match. All are ASCII, so splitting the
@@ -662,8 +839,12 @@ const trimmed = new Set(Buffer.from("\"'` \t\r\n", "latin1"));
  * a whole `key = "value"` for the generic rules. The whole text goes in,
  * without the quotes around it, and so does every word of it that looks like
  * a value (at least 8 bytes with a digit, or 16 bytes or more), so the value
- * is redacted on its own wherever else it shows up. Words such as `password`
- * are left alone, because redacting them would only blur the Report.
+ * is redacted on its own wherever else it shows up. A word that is the left
+ * side of an assignment, directly followed by `=` or `:` (a closing quote or
+ * white space in between do not count), is the name of the secret and not
+ * the secret: `STRIPE_WEBHOOK_SECRET` in `STRIPE_WEBHOOK_SECRET=whsec_...`
+ * stays readable. Words such as `password` are left alone, because redacting
+ * them would only blur the Report.
  */
 export function secretValues(match: Uint8Array): Buffer[] {
   let start = 0;
@@ -684,7 +865,7 @@ export function secretValues(match: Uint8Array): Buffer[] {
       continue;
     }
     const w = whole.subarray(from, i);
-    if (w.length === whole.length || w.length < 8) {
+    if (w.length === whole.length || w.length < 8 || isAssigned(whole, i)) {
       continue;
     }
     if (w.length >= 16 || w.some((b) => b >= 0x30 && b <= 0x39)) {
@@ -692,4 +873,13 @@ export function secretValues(match: Uint8Array): Buffer[] {
     }
   }
   return out;
+}
+
+// isAssigned says whether the word that ends at index end of text is the left
+// side of an assignment: the next byte that is no quote or white space is `=`
+// or `:`.
+function isAssigned(text: Buffer, end: number): boolean {
+  let j = end;
+  while (j < text.length && trimmed.has(text[j] ?? -1)) j++;
+  return text[j] === 0x3d || text[j] === 0x3a;
 }

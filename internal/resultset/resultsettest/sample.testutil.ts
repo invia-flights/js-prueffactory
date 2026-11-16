@@ -35,7 +35,12 @@ export function minimal(): Set {
   const s = newSet({
     format: FormatID,
     schema_version: SchemaVersion,
-    producer: { name: "js-prueffactory", version: "test", vcs_revision: null },
+    producer: {
+      name: "js-prueffactory",
+      version: "test",
+      vcs_revision: null,
+      vcs_dirty: false,
+    },
     run: newRun({
       id: "20261025T101500Z-demo-aaaa",
       command: "test",
@@ -50,6 +55,7 @@ export function minimal(): Set {
         api_version: "1.56",
         cpus: 4,
         memory_bytes: 2 ** 33,
+        parallel_checks: 2,
       },
     }),
     source: {
@@ -96,12 +102,14 @@ export function minimal(): Set {
     report_completeness: {
       all_findings_included: true,
       truncated_evidence_items: 0,
-      missing_artifacts: [],
       redaction: {
         applied: false,
         count: 0,
         reason: "secrets scan not available",
+        unread_values: 0,
+        env_names_left_readable: [],
       },
+      trusted_text_repaired: 0,
     },
   });
   s.summary.network_isolation = IsolationNotProbed;

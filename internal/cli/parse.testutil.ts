@@ -54,6 +54,7 @@ export interface ParseReport {
     title: string;
     message: string;
     locations: {
+      role: string;
       path: string;
       start: { line: number; column: number | null } | null;
     }[];

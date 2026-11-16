@@ -12,6 +12,12 @@ export interface Job {
   /** needsDocker says whether the execution waits for the Preparation phase. */
   needsDocker: boolean;
   /**
+   * early makes a Docker execution wait for the first part of the
+   * Preparation phase only (the earlyReady of schedule) instead of all of it.
+   * The secret scan is the one that does.
+   */
+  early?: boolean;
+  /**
    * after holds the positions, in the list given to schedule, of the jobs
    * that must have finished before this one starts. They may come later in
    * the list. It is how prerequisites such as the install are ordered.
@@ -19,7 +25,8 @@ export interface Job {
   after: number[];
 }
 
-type Event = { kind: "done"; i: number } | { kind: "ready" | "budget" };
+type Event =
+  { kind: "done"; i: number } | { kind: "ready" | "early" | "budget" };
 
 /**
  * schedule starts the jobs in the given order, at most workers at a time,
@@ -27,11 +34,15 @@ type Event = { kind: "done"; i: number } | { kind: "ready" | "budget" };
  *
  * A job starts when it has a free worker, all the jobs it waits for (after)
  * have finished and, if it needs Docker, ready has resolved; a null ready
- * means there is nothing to wait for. Of the jobs that may start, the first
+ * means there is nothing to wait for; a job with `early` waits for earlyReady
+ * instead. Of the jobs that may start, the first
  * in the list goes first, and a job that has to wait never holds up the
  * others. When budget ends, jobs that have not started are handed to skip
  * instead, and jobs that are running are left to notice the end themselves,
  * because they run under signals derived from budget.
+ *
+ * A job whose start rejects ends in what failed makes of it, and the others
+ * go on: one job never ends the process. failed must not throw.
  */
 export async function schedule<R>(
   budget: AbortSignal,
@@ -40,6 +51,8 @@ export async function schedule<R>(
   ready: Promise<void> | null,
   start: (j: Job) => Promise<R>,
   skip: (j: Job) => R,
+  failed: (j: Job, err: unknown) => R,
+  earlyReady: Promise<void> | null = null,
 ): Promise<R[]> {
   const results = new Array<R>(jobs.length);
   const finished = new Array<boolean>(jobs.length).fill(false);
@@ -69,6 +82,11 @@ export async function schedule<R>(
   void ready?.then(() => {
     push({ kind: "ready" });
   });
+  let isEarly = earlyReady === null;
+  let waitEarly = earlyReady !== null;
+  void earlyReady?.then(() => {
+    push({ kind: "early" });
+  });
   let waitBudget = true;
   const onBudget = (): void => {
     push({ kind: "budget" });
@@ -78,7 +96,7 @@ export async function schedule<R>(
   let running = 0;
   let stopped = false;
   const mayStart = (j: Job): boolean => {
-    if (j.needsDocker && !isReady) {
+    if (j.needsDocker && !(j.early === true ? isEarly : isReady)) {
       return false;
     }
     return j.after.every(
@@ -107,13 +125,16 @@ export async function schedule<R>(
           const i = at(pending, k);
           pending = [...pending.slice(0, k), ...pending.slice(k + 1)];
           running++;
-          void start(at(jobs, i)).then((res) => {
-            results[i] = res;
-            push({ kind: "done", i });
-          });
+          const job = at(jobs, i);
+          void start(job)
+            .catch((err: unknown) => failed(job, err))
+            .then((res) => {
+              results[i] = res;
+              push({ kind: "done", i });
+            });
           continue;
         }
-        if (running === 0 && !waitReady && pending.length > 0) {
+        if (running === 0 && !waitReady && !waitEarly && pending.length > 0) {
           // Nothing runs and nothing can start: the jobs wait for each
           // other. That is a planning error, and it must not hang the Run.
           skipPending();
@@ -131,6 +152,10 @@ export async function schedule<R>(
         case "ready":
           isReady = true;
           waitReady = false;
+          break;
+        case "early":
+          isEarly = true;
+          waitEarly = false;
           break;
         case "budget":
           if (waitBudget) {

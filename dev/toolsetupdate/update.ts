@@ -1,6 +1,13 @@
 // update refreshes the pinned toolset table in the TypeScript sources of a
 // folder (see main.ts for the command).
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import ts from "typescript";
@@ -22,6 +29,73 @@ export interface Sources {
    * for files that no server publishes a checksum for.
    */
   fileChecksum(signal: AbortSignal, fileURL: string): Promise<string>;
+}
+
+/** FileOps is what update does to files; tests pass one that fails on demand. */
+export interface FileOps {
+  writeFile(path: string, data: string): void;
+  rename(from: string, to: string): void;
+  remove(path: string): void;
+}
+
+/** nodeFiles are the file operations of the machine. */
+export const nodeFiles: FileOps = {
+  writeFile: (path, data) => {
+    writeFileSync(path, data);
+  },
+  rename: (from, to) => {
+    renameSync(from, to);
+  },
+  remove: (path) => {
+    rmSync(path, { force: true });
+  },
+};
+
+/** NoToolsetError says the folder is not one that holds a toolset table. */
+export class NoToolsetError extends Error {}
+
+/**
+ * WriteError says a step of writing the files failed. `replaced` are the
+ * files that already hold their new content, `notReplaced` the files that
+ * still hold the old one, `leftover` the temporary files that could not be
+ * removed afterwards. With nothing replaced, nothing changed on disk.
+ */
+export class WriteError extends Error {
+  readonly step: string;
+  readonly replaced: readonly string[];
+  readonly notReplaced: readonly string[];
+  readonly leftover: readonly string[];
+
+  constructor(
+    step: string,
+    cause: unknown,
+    replaced: readonly string[],
+    notReplaced: readonly string[],
+    leftover: readonly string[],
+  ) {
+    super(`${step} failed: ${errorMessage(cause)}`, { cause });
+    this.step = step;
+    this.replaced = replaced;
+    this.notReplaced = notReplaced;
+    this.leftover = leftover;
+  }
+
+  /** report is the text the command prints. */
+  report(): string {
+    const list = (title: string, names: readonly string[]): string =>
+      `${title}\n${names.map((f) => `  ${f}\n`).join("")}`;
+    let out =
+      this.replaced.length === 0
+        ? `toolsetupdate: nothing changed: ${this.message}\n`
+        : `toolsetupdate: THE TABLE IS PARTLY REWRITTEN: ${this.message}\n` +
+          list("already replaced:", this.replaced) +
+          list("not replaced:", this.notReplaced) +
+          "restore the replaced files (git checkout) or run the command again\n";
+    if (this.leftover.length > 0) {
+      out += list("temporary files that could not be removed:", this.leftover);
+    }
+    return out;
+  }
 }
 
 /** Change is one pinned value that differs from what the sources say. */
@@ -93,14 +167,18 @@ export async function update(
   dir: string,
   src: Sources,
   write: boolean,
+  files: FileOps = nodeFiles,
 ): Promise<Change[]> {
-  let names: string[];
+  let isDir: boolean;
   try {
-    names = readdirSync(dir).filter(isTableFile);
+    isDir = statSync(dir).isDirectory();
   } catch {
-    // filepath.Glob of a missing folder finds nothing.
-    names = [];
+    throw new NoToolsetError(`${dir}: the folder does not exist`);
   }
+  if (!isDir) {
+    throw new NoToolsetError(`${dir}: not a folder`);
+  }
+  const names = readdirSync(dir).filter(isTableFile);
   names.sort(compareBytes);
   const all: Parsed[] = [];
   for (const name of names) {
@@ -111,6 +189,12 @@ export async function update(
       throw new Error(errors.join("\n"));
     }
     all.push({ path, src: content, pins: findPins(path, content, name) });
+  }
+
+  if (all.every((p) => p.pins.length === 0)) {
+    throw new NoToolsetError(
+      `${dir}: the folder holds no toolset (no pinned image digest or checksum found)`,
+    );
   }
 
   const changes: Change[] = [];
@@ -165,10 +249,65 @@ export async function update(
     }
     rewritten.set(p.path, out);
   }
-  for (const [path, out] of rewritten) {
-    writeFileSync(path, out);
-  }
+  replaceAll(rewritten, files);
   return changes;
+}
+
+// tempName is where a file is written before it replaces the original. The
+// suffix keeps it out of isTableFile.
+function tempName(path: string): string {
+  return `${path}.toolsetupdate.tmp`;
+}
+
+// replaceAll writes every file under a temporary name first and renames them
+// at the end, so that a failing step leaves the files as they were. A rename
+// that fails after others succeeded cannot be undone; the error names the
+// files on each side.
+function replaceAll(
+  rewritten: ReadonlyMap<string, string>,
+  files: FileOps,
+): void {
+  const paths = [...rewritten.keys()];
+  const removeTemps = (names: readonly string[]): string[] => {
+    const leftover: string[] = [];
+    for (const path of names) {
+      try {
+        files.remove(tempName(path));
+      } catch {
+        leftover.push(tempName(path));
+      }
+    }
+    return leftover;
+  };
+  for (const [i, path] of paths.entries()) {
+    try {
+      files.writeFile(tempName(path), rewritten.get(path) ?? "");
+    } catch (err) {
+      // The temporary file of the failing write may exist in part.
+      const leftover = removeTemps(paths.slice(0, i + 1));
+      throw new WriteError(
+        `writing ${tempName(path)}`,
+        err,
+        [],
+        paths,
+        leftover,
+      );
+    }
+  }
+  for (const [i, path] of paths.entries()) {
+    try {
+      files.rename(tempName(path), path);
+    } catch (err) {
+      const leftover = removeTemps(paths.slice(i));
+      throw new WriteError(
+        `renaming ${tempName(path)} to ${path}`,
+        err,
+        paths.slice(0, i),
+        paths.slice(i),
+        leftover,
+      );
+    }
+  }
 }
 
 type StringLiteral = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral;

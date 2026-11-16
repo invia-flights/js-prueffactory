@@ -2,21 +2,28 @@
 // runtime.unhandled-rejections run a suite again after the shared first run.
 // A repeat run is a new container on the package's Context image with the
 // first run's runner, arguments, environment and overrides and our reporter,
-// but without c8 and without the warning flags of runtime.warnings. It has
-// its own network and fresh Services, exactly like a first run, and it runs
-// in the package's Working copy, one after another.
+// and without the warning flags of runtime.warnings. Like the first run, it
+// has no c8 around the runner (ticket 09). When the first run is measured, it
+// has the same NODE_V8_COVERAGE switch, into a folder inside its container
+// (see addCoverage), and it mounts no coverage volume. A repeat run has its own network and fresh Services,
+// exactly like a first run, and it runs in the package's Working copy, one
+// after another. It counts only when it reached its end (see leftOutCause);
+// any other run is left out of every comparison.
 import { isDeadline, withTimeout } from "../gocompat/context.ts";
 import { join } from "../gocompat/path.ts";
-import { type Duration, minute } from "../gocompat/time.ts";
+import {
+  type Duration,
+  durationString,
+  millisecond,
+} from "../gocompat/time.ts";
+import { ContainerMemoryMB } from "../toolset/toolset.ts";
 import { fingerprintWithSuite } from "../resultset/fingerprint.ts";
 import {
   type Finding,
   type Limitation,
   StatusBudgetExhausted,
   StatusCancelled,
-  StatusInfrastructureError,
   StatusTimedOut,
-  StatusToolError,
   TestNeverRun,
   type TestOutcome,
 } from "../resultset/types.ts";
@@ -30,31 +37,18 @@ import {
 import type { SuiteEvents, TestRecord } from "./test_events.ts";
 import { explainNeverRun } from "./test_report.ts";
 import { testLogName } from "./test_suites.ts";
+import { testResultsIncomplete } from "../resultset/reason_codes.ts";
 import { testsExistingID } from "./tests_existing.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
- * SuiteRunTimeout is the time limit of one run of a suite, a repeat run
- * included. It is bounded by what is left of the Budget.
+ * repeatRunLimit is the time limit of one repeat run of the suite the Input
+ * is bound to: the limit of a Suite run of the Run's table of limits, like
+ * the first run of the suite has. It is bounded by what is left of the
+ * Budget.
  */
-export const SuiteRunTimeout: Duration = 30n * minute;
-
-let repeatRunTimeout: Duration = SuiteRunTimeout;
-
-/**
- * useRepeatRunTimeout shortens the time limit of a repeat run (Go: tests
- * assign repeatRunTimeout) and returns the function that restores it.
- */
-export function useRepeatRunTimeout(d: Duration): () => void {
-  const old = repeatRunTimeout;
-  repeatRunTimeout = d;
-  return () => {
-    repeatRunTimeout = old;
-  };
-}
-
-/** currentRepeatRunTimeout is the time limit a repeat run has now. */
-export function currentRepeatRunTimeout(): Duration {
-  return repeatRunTimeout;
+export function repeatRunLimit(input: Input): Duration {
+  return BigInt(input.limits.suiteRunMs) * millisecond;
 }
 
 /** RepeatRun says what a further run of a suite differs in. */
@@ -137,7 +131,7 @@ export async function runRepeat(
   input: Input,
   r: RepeatRun,
 ): Promise<[Result, RepeatEnd]> {
-  const rctx = withTimeout(signal, repeatRunTimeout);
+  const rctx = withTimeout(signal, repeatRunLimit(input));
   let res: Result;
   let rAborted: boolean;
   try {
@@ -156,25 +150,72 @@ export async function runRepeat(
 }
 
 /**
- * ranToTheEnd says whether a run of a suite went on to the point where a
- * test without a result is a test that never ran, and not one the run had no
- * time for: the reporter wrote its end event, or the process died (a crash,
- * a call to process.exit(), the memory limit) with nothing cutting the run
- * short.
+ * leftOutCause says why a run of a suite does not count, or returns null for
+ * a run that does. A run counts when its events ended and the agreement rule
+ * of tests.existing calls it completed (see test_agreement.ts), or when its
+ * process ended itself with exit code 0 after every announced test had
+ * passed (the Limitation test_process_exited_early). Every other run is left
+ * out: no outcome of it is compared, and a test without a result in it is
+ * never read as failed. The cause is the clause that the reason of the Check
+ * gives.
+ *
+ * A run whose event file could not be read in full is not judged here: the
+ * gap has its own reason (test_events_incomplete), and its tests without a
+ * result are unknown, never failed.
  */
-export function ranToTheEnd(res: Result, ev: SuiteEvents): boolean {
-  if (ev.ended) {
-    return true;
+export function leftOutCause(
+  res: Result,
+  ev: SuiteEvents,
+  end: RepeatEnd,
+  limit: Duration,
+): string | null {
+  if (ev.incomplete) {
+    return null;
   }
-  switch (res.status) {
-    case StatusTimedOut:
-    case StatusBudgetExhausted:
-    case StatusCancelled:
-    case StatusInfrastructureError:
-    case StatusToolError:
-      return false;
+  if (end === RepeatTimedOut || res.status === StatusTimedOut) {
+    return `it ran into its time limit of ${durationString(limit)}`;
   }
-  return true;
+  if (end === RepeatBudget || res.status === StatusBudgetExhausted) {
+    return "the Budget ran out during it";
+  }
+  if (end === RepeatCancelled || res.status === StatusCancelled) {
+    return "the Run was cancelled during it";
+  }
+  const code = res.tool?.exit_code;
+  const exit = typeof code === "number" ? String(code) : "";
+  if (res.reasonCode === testResultsIncomplete) {
+    return `the test process exited with code ${exit} after the run ended, but no failing test was recorded, so the results of the run are incomplete`;
+  }
+  if (ev.ended || exitedEarly(res)) {
+    return null;
+  }
+  if (res.reasonCode === "out_of_memory") {
+    return `the test process ran out of its ${String(ContainerMemoryMB)} MB of memory`;
+  }
+  return `the test process died before the run ended${exit === "" ? "" : ` (exit code ${exit})`}`;
+}
+
+/**
+ * exitedEarly says that the run's process ended itself with exit code 0
+ * before the runner finished, after every announced test had passed.
+ */
+function exitedEarly(res: Result): boolean {
+  return (res.limitations ?? []).some(
+    (l) => l.reason_code === "test_process_exited_early",
+  );
+}
+
+/**
+ * ranToTheEnd says whether a test without a result in the run is a test that
+ * never ran, and not one the run had no time for: the run counts (see
+ * leftOutCause) and its events can be read in full.
+ */
+export function ranToTheEnd(
+  res: Result,
+  ev: SuiteEvents,
+  end: RepeatEnd = RepeatDone,
+): boolean {
+  return !ev.incomplete && leftOutCause(res, ev, end, 0n) === null;
 }
 
 // The runs of one suite, as tests.flaky and runtime.unhandled-rejections
@@ -336,7 +377,7 @@ export function serviceLimitations(suites: readonly SuiteRuns[]): Limitation[] {
   const out: Limitation[] = [];
   for (const s of suites) {
     if (s.noted) {
-      out.push(...s.serviceLimits);
+      appendAll(out, s.serviceLimits);
     }
   }
   return out;

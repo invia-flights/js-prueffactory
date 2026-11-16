@@ -37,7 +37,9 @@ test("list-checks shows the Node version, its source, the variant and the other 
   assert.ok(root.node.image.includes("@sha256:"), root.node.image);
   assert.ok(lib.node);
   assert.equal(lib.node.version, "24");
-  assert.equal(lib.node.source, "default");
+  // The root's .nvmrc is the nearest version file of a package without one; the
+  // root's Dockerfile and engines.node are not.
+  assert.equal(lib.node.source, "nvmrc");
   assert.equal(lib.node.variant, "debian");
   // An empty list, not null.
   assert.deepEqual(lib.node.not_checked_versions, []);
@@ -68,9 +70,8 @@ test("list-checks shows an unsupported Node version and what it blocks", async (
   for (const id of ["package.install", "tests.existing", "syntax.parse"]) {
     const a = rowOf(l, id).applicability;
     assert.equal(a.length, 1, id);
-    const reason = a[0]?.reason ?? "";
-    assert.ok(reason.startsWith("unsupported: "), id);
-    assert.ok(reason.includes("Node 18"), id);
+    assert.equal(a[0]?.status, "unsupported", id);
+    assert.ok(a[0].reason.includes("Node 18"), id);
   }
   const r = await call(noDockerEnv(t), "list-checks", dir);
   assert.ok(r.stdout.includes("unsupported") && r.stdout.includes("Node 18"));

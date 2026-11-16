@@ -26,6 +26,11 @@
 //   4. A word, a name, a package, a version, an integrity value and an
 //      environment variable name have no brackets or braces at all.
 
+//   5. A version range is checked against the grammar of npm as a whole
+//      (resultset/version_range.ts), not by its characters: a sentence made of
+//      letters, spaces and operators is no range.
+import { isDistTag, isVersionRange } from "../resultset/version_range.ts";
+
 // shownWordPattern is what a kind, a name or a stage may look like.
 const shownWordPattern = /^[A-Za-z0-9._][A-Za-z0-9._:/-]{0,62}$/;
 // shownNamePattern is what a job or a stage name may look like: a word
@@ -59,6 +64,8 @@ const shownIdentifierPattern = /^[A-Za-z_$][A-Za-z0-9_$.]{0,199}$/;
 // like: words of path and option characters separated by single spaces.
 const shownCommandPattern =
   /^[A-Za-z0-9_@+.,:=/~%-]+(?: [A-Za-z0-9_@+.,:=/~%-]+){0,40}$/;
+// shownArgumentPattern is what one argument of a script may look like.
+const shownArgumentPattern = /^[A-Za-z0-9_@+.,:=/~%-]{1,200}$/;
 // shownProblemPattern is what a problem line of `npm ls` looks like: a kind,
 // package names, versions, ranges and paths, separated by spaces and commas.
 // No backtick, quote, bracket, hash, control character or line break.
@@ -119,6 +126,26 @@ export function shownPath(s: string): string {
 /** shownURL is s when it looks like an address, otherwise a placeholder. */
 export function shownURL(s: string, what: string): string {
   return shownURLPattern.test(s) ? s : `(${what} with unusual characters)`;
+}
+
+/**
+ * shownImage is the image of a compose service as the project declares it, when
+ * it looks like an image reference (variables such as ${NAME} included),
+ * otherwise a placeholder. An empty text stays empty: no image is declared.
+ */
+export function shownImage(s: string): string {
+  return s === "" ? "" : shownURL(s, "image");
+}
+
+/**
+ * shownArgument is an argument of a command line from a package.json script
+ * when it is a plain word of path and option characters, otherwise a
+ * placeholder.
+ */
+export function shownArgument(s: string): string {
+  return shownArgumentPattern.test(s)
+    ? s
+    : "(argument with unusual characters)";
 }
 
 /** shownEnvName is s when it looks like the name of an environment variable, otherwise a placeholder. */
@@ -193,6 +220,61 @@ export function shownVersion(version: string): string {
   return versionPattern.test(version)
     ? version
     : "(version with unusual characters)";
+}
+
+/**
+ * isDependencyRange says whether s is what package.json may hold as the
+ * version of a dependency and is no address: a version range of the grammar of
+ * npm, a dist-tag (one word), an alias `npm:name@range`, `workspace:` with a
+ * range and `catalog:` with a name.
+ */
+function isDependencyRange(s: string): boolean {
+  if (s.length > 100) {
+    return false;
+  }
+  if (isVersionRange(s) || isDistTag(s)) {
+    return true;
+  }
+  if (s.startsWith("npm:")) {
+    const at = s.lastIndexOf("@");
+    return (
+      at > 4 &&
+      packagePattern.test(s.slice(4, at)) &&
+      isVersionRange(s.slice(at + 1))
+    );
+  }
+  if (s.startsWith("workspace:")) {
+    const rest = s.slice("workspace:".length);
+    return rest === "^" || rest === "~" || isVersionRange(rest);
+  }
+  if (s.startsWith("catalog:")) {
+    const name = s.slice("catalog:".length);
+    return name === "" || isDistTag(name);
+  }
+  return false;
+}
+
+/**
+ * shownRange is a version range of a dependency, as package.json writes it
+ * (`^1.2.0`, `>=1 <2`, `1.x || 2.x`, `npm:name@^1`), when it is one of the
+ * grammar of npm, otherwise a placeholder. A sentence, an instruction or
+ * Markdown made of the same characters is no range; an address, a path and a
+ * link are never shown.
+ */
+export function shownRange(range: string): string {
+  return isDependencyRange(range)
+    ? range
+    : "(version range with unusual characters)";
+}
+
+/**
+ * shownDependencySpecifier is what package.json (or a lockfile's root entry)
+ * holds as the specifier of a dependency, when it is a range, an alias or a
+ * dist-tag of the grammar of npm or looks like an address (a git reference, a
+ * URL or a file path), otherwise a placeholder.
+ */
+export function shownDependencySpecifier(s: string): string {
+  return isDependencyRange(s) ? s : shownURL(s, "specifier");
 }
 
 /** shownPair is a name@version pair, each part shown on its own. */

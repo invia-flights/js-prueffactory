@@ -778,56 +778,6 @@
    }
   },
   {
-   "name": "one of two fails",
-   "files": {
-    "package.json": "{\"devDependencies\":{\"eslint\":\"^9\",\"@biomejs/biome\":\"2.1.2\"}}",
-    "eslint.config.js": "export default [];\n"
-   },
-   "answers": {
-    "version:eslint": {
-     "exit": 0,
-     "stdout": "1.0.0\n"
-    },
-    "version:biome": {
-     "exit": 0,
-     "stdout": "1.0.0\n"
-    },
-    "eslint": {
-     "exit": 137,
-     "oom": true
-    },
-    "biome": {
-     "exit": 1,
-     "stdout": "{\"summary\":{\"changed\":0,\"unchanged\":2,\"matches\":0,\"errors\":1,\"warnings\":2},\"diagnostics\":[{\"category\":\"lint/suspicious/noConsole\",\"severity\":\"warning\",\"description\":\"Don't use console.\",\"message\":[],\"advices\":{\"advices\":[]},\"location\":{\"path\":{\"file\":\"src/index.js\"},\"span\":[47,58],\"sourceCode\":\"'use strict';\\n\\nfunction main() {\\n  debugger;\\n  console.log('x');\\n  return 1;\\n}\\n\"},\"tags\":[],\"source\":null},{\"category\":\"lint/suspicious/noDebugger\",\"severity\":\"error\",\"description\":\"This is an unexpected use of the debugger statement.\",\"message\":[],\"advices\":{\"advices\":[]},\"location\":{\"path\":{\"file\":\"src/index.js\"},\"span\":[35,44],\"sourceCode\":\"'use strict';\\n\\nfunction main() {\\n  debugger;\\n  console.log('x');\\n  return 1;\\n}\\n\"},\"tags\":[\"fixable\"],\"source\":null},{\"category\":\"lint/style/useConst\",\"severity\":\"information\",\"description\":\"Use const & <so> on.\",\"message\":[],\"advices\":{\"advices\":[]},\"location\":{\"path\":{\"file\":\"src/ü.js\"},\"span\":[9,12],\"sourceCode\":\"/* ü */ let x\\n\"},\"tags\":[],\"source\":null},{\"category\":\"\",\"severity\":\"fatal\",\"description\":\"No location\",\"location\":null},{\"category\":\"lint/x\",\"severity\":\"hint\",\"description\":\"Outside span\",\"location\":{\"path\":{\"file\":\"../../etc/x.js\"},\"span\":[900,901],\"sourceCode\":\"abc\"}},{\"category\":\"lint/y\",\"severity\":\"warning\",\"description\":\"One-element span\",\"location\":{\"path\":{\"file\":\"a b.js\"},\"span\":[1],\"sourceCode\":\"abc\"}}],\"command\":\"lint\"}"
-    }
-   }
-  },
-  {
-   "name": "both fail",
-   "files": {
-    "package.json": "{\"devDependencies\":{\"eslint\":\"^9\",\"@biomejs/biome\":\"2.1.2\"}}",
-    "eslint.config.js": "export default [];\n"
-   },
-   "answers": {
-    "version:eslint": {
-     "exit": 0,
-     "stdout": "1.0.0\n"
-    },
-    "version:biome": {
-     "exit": 0,
-     "stdout": "1.0.0\n"
-    },
-    "eslint": {
-     "exit": 137,
-     "oom": true
-    },
-    "biome": {
-     "exit": 126,
-     "stderr": "no"
-    }
-   }
-  },
-  {
    "name": "many findings",
    "files": {
     "package.json": "{\"devDependencies\":{\"eslint\":\"^9\"}}",

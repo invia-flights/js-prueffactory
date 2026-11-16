@@ -12,19 +12,6 @@ export const packageInstallID = "package.install";
 export const workMount = "/work";
 
 /**
- * unsupportedInstallReason explains why a package cannot be installed, for
- * list-checks, or is empty when it can. A package whose install is
- * unsupported is unsupported for everything that needs the installed
- * dependencies.
- */
-export function unsupportedInstallReason(c: Context): string {
-  if (c.package?.installUnsupported == null) {
-    return "";
-  }
-  return "unsupported: " + c.package.installUnsupported.reason;
-}
-
-/**
  * nodeImages is the images answer of Checks that run npm in the package's
  * image: none for a package that cannot be installed.
  */

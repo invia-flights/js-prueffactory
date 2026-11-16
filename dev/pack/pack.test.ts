@@ -3,18 +3,15 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe, test, type TestContext } from "node:test";
 
 import { tempDir } from "../../internal/cli/cli.testutil.ts";
 import { pack } from "./pack.ts";
@@ -47,6 +44,41 @@ async function packIn(
   });
   return { code, stderr: Buffer.concat(chunks).toString("utf8") };
 }
+
+describe("pack usage errors print the message and the usage text and exit with 2", () => {
+  const usage = "usage: node dev/pack/main.ts -o <tarball> [--allow-dirty]\n";
+  const cases: [string, string[], string][] = [
+    ["a missing -o", [], "-o is required"],
+    ["an empty -o", ["-o", ""], "-o is required"],
+    ["--allow-dirty alone", ["--allow-dirty"], "-o is required"],
+    ["an unknown option", ["-o", "x.tgz", "--bogus"], "Unknown option '--bogus'"],
+    ["a positional argument", ["-o", "x.tgz", "extra"], "Unexpected argument 'extra'"],
+  ]; // prettier-ignore
+  for (const [name, args, message] of cases) {
+    test(name, async (t) => {
+      const root = tempDir(t);
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      const out: Buffer[] = [];
+      const err: Buffer[] = [];
+      stdout.on("data", (c: Buffer) => out.push(c));
+      stderr.on("data", (c: Buffer) => err.push(c));
+      const code = await pack(args, {
+        root,
+        env: gitEnv(root),
+        stdout,
+        stderr,
+      });
+      assert.equal(code, 2);
+      assert.equal(Buffer.concat(out).toString("utf8"), "");
+      const text = Buffer.concat(err).toString("utf8");
+      assert.ok(text.startsWith("pack: "), text);
+      assert.ok(text.includes(message), text);
+      assert.ok(text.endsWith(usage), text);
+      assert.equal(existsSync(join(root, "x.tgz")), false);
+    });
+  }
+});
 
 test("pack refuses a source folder outside a git work tree", async (t) => {
   const root = tempDir(t);
@@ -137,6 +169,110 @@ test("--allow-dirty packs anyway, and a clean work tree needs no flag", async (t
   assert.match(b.stderr, /^pack: the TypeScript compiler failed/);
 });
 
+// packableRepo makes a git work tree with one commit that holds everything
+// the pack tool copies, so that a whole pack runs in a few seconds: the two
+// TypeScript configurations of this repository, one source file, the data
+// files, and a link to this repository's node_modules (git ignores it).
+function packableRepo(t: TestContext): string {
+  const root = tempDir(t);
+  const files: Record<string, string> = {
+    ".gitignore": "/node_modules\n",
+    "package.json": JSON.stringify({
+      name: "js-prueffactory",
+      version: "9.9.9-test",
+      type: "module",
+    }),
+    "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: {} }),
+    LICENSE: "license\n",
+    "README.md": "readme\n",
+    "internal/a.ts": "export const a = 1;\n",
+    "internal/checks/config/c.json": "{}\n",
+    "internal/checks/data/d.json": "{}\n",
+    "internal/checks/js/h.js": "\n",
+    "internal/schema/report.schema.json": "{}\n",
+    "internal/toolset/npm/package.json": "{}\n",
+    "internal/toolset/npm/package-lock.json": "{}\n",
+    "internal/yamlv3/LICENSE": "license\n",
+    "tsconfig.json": readFileSync(join(repoRoot, "tsconfig.json"), "utf8"),
+    "tsconfig.build.json": readFileSync(
+      join(repoRoot, "tsconfig.build.json"),
+      "utf8",
+    ),
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  symlinkSync(join(repoRoot, "node_modules"), join(root, "node_modules"));
+  const env = gitEnv(root);
+  const commit = [
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.test",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "commit",
+    "--quiet",
+    "-m",
+    "first",
+  ];
+  for (const args of [["init", "--quiet"], ["add", "."], commit]) {
+    execFileSync("git", args, { cwd: root, env, stdio: "ignore" });
+  }
+  return root;
+}
+
+// stampOf packs root and returns the package.json that the tarball holds.
+async function stampOf(
+  t: TestContext,
+  root: string,
+  ...flags: string[]
+): Promise<Record<string, unknown>> {
+  const out = join(tempDir(t), "x.tgz");
+  const { code, stderr } = await packIn(root, out, ...flags);
+  assert.equal(code, 0, stderr);
+  return JSON.parse(
+    execFileSync("tar", ["-xzOf", out, "package/package.json"], {
+      encoding: "utf8",
+    }),
+  ) as Record<string, unknown>;
+}
+
+describe("the stamp says whether the tarball was packed from a changed tree", () => {
+  const commitOf = (root: string): string =>
+    execFileSync("git", ["-C", root, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+      env: gitEnv(root),
+    }).trim();
+
+  test("a changed tree packed with --allow-dirty carries the dirty flag next to the commit", async (t) => {
+    const root = packableRepo(t);
+    writeFileSync(join(root, "README.md"), "changed\n");
+    const stamp = await stampOf(t, root, "--allow-dirty");
+    assert.equal(stamp.vcsRevision, commitOf(root));
+    assert.equal(stamp.vcsDirty, true);
+  });
+
+  test("an untracked file counts as a change", async (t) => {
+    const root = packableRepo(t);
+    writeFileSync(join(root, "new.txt"), "x\n");
+    const stamp = await stampOf(t, root, "--allow-dirty");
+    assert.equal(stamp.vcsDirty, true);
+  });
+
+  test("a clean tree has no dirty flag, with or without --allow-dirty", async (t) => {
+    const root = packableRepo(t);
+    for (const flags of [[], ["--allow-dirty"]]) {
+      const stamp = await stampOf(t, root, ...flags);
+      assert.equal(stamp.vcsRevision, commitOf(root));
+      assert.equal("vcsDirty" in stamp, false);
+    }
+  });
+});
+
 test("npm pack at the repository root refuses and names the pack command", () => {
   const r = spawnSync("npm", ["pack", "--dry-run", "--json"], {
     cwd: join(import.meta.dirname, "..", ".."),
@@ -179,11 +315,14 @@ describe("a packed tarball", () => {
   const commit = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], {
     encoding: "utf8",
   }).trim();
+  // The whole repository is packed with --allow-dirty: its stamp says dirty
+  // exactly when this work tree has changes (CI runs on a clean checkout).
+  const dirty =
+    execFileSync("git", ["-C", repoRoot, "status", "--porcelain"], {
+      encoding: "utf8",
+    }).trim() !== "";
 
-  const dir = mkdtempSync(join(tmpdir(), "jspf-pack-"));
-  after(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const dir = tempDir({ after }, "jspf-pack-");
 
   before(async () => {
     tarball = join(dir, "js-prueffactory.tgz");
@@ -262,6 +401,7 @@ describe("a packed tarball", () => {
     assert.equal(manifest.name, "js-prueffactory");
     assert.equal(manifest.version, source.version);
     assert.equal(manifest.vcsRevision, commit);
+    assert.equal(manifest.vcsDirty, dirty ? true : undefined);
     assert.deepEqual(manifest.bin, {
       "js-prueffactory": "bin/js-prueffactory.js",
     });
@@ -291,7 +431,60 @@ describe("a packed tarball", () => {
       name: "js-prueffactory",
       version: "0.1.0-dev",
       vcs_revision: commit,
+      vcs_dirty: dirty,
     });
+  });
+
+  test("the emitted command prints the stamped commit as its version line", (t) => {
+    const pkg = linkDependencies();
+    for (const flag of ["version", "--version"]) {
+      const r = spawnSync(
+        process.execPath,
+        [join(pkg, "bin", "js-prueffactory.js"), flag],
+        {
+          cwd: tempDir(t),
+          env: { PATH: tempDir(t), XDG_STATE_HOME: tempDir(t) },
+        },
+      );
+      assert.equal(r.status, 0, r.stderr.toString("utf8"));
+      assert.equal(r.stderr.toString("utf8"), "");
+      assert.equal(
+        r.stdout.toString("utf8"),
+        `js-prueffactory 0.1.0-dev ${commit}${dirty ? " dirty" : ""}\n`,
+      );
+    }
+  });
+
+  test("the emitted command ends the line with dirty only for a stamp that says so", (t) => {
+    const pkg = linkDependencies();
+    const file = join(pkg, "package.json");
+    const original = readFileSync(file, "utf8");
+    const stamp = JSON.parse(original) as Record<string, unknown>;
+    const versionLine = (): string => {
+      const r = spawnSync(
+        process.execPath,
+        [join(pkg, "bin", "js-prueffactory.js"), "version"],
+        {
+          cwd: tempDir(t),
+          env: { PATH: tempDir(t), XDG_STATE_HOME: tempDir(t) },
+        },
+      );
+      assert.equal(r.status, 0, r.stderr.toString("utf8"));
+      return r.stdout.toString("utf8");
+    };
+    try {
+      // The packer's own stamp is tested above; this is the reader of it.
+      writeFileSync(file, JSON.stringify({ ...stamp, vcsDirty: true }));
+      assert.equal(
+        versionLine(),
+        `js-prueffactory 0.1.0-dev ${commit} dirty\n`,
+      );
+      delete stamp.vcsDirty;
+      writeFileSync(file, JSON.stringify(stamp));
+      assert.equal(versionLine(), `js-prueffactory 0.1.0-dev ${commit}\n`);
+    } finally {
+      writeFileSync(file, original);
+    }
   });
 
   test("the emitted command lists the Checks from another folder", (t) => {
@@ -327,6 +520,12 @@ describe("a packed tarball", () => {
       .filter((k) => k !== "" && lock.packages[k]?.dev !== true)
       .sort();
     assert.ok(runtime.includes("node_modules/ajv"));
+    // Mocha is a development dependency of the helper tests (spec 23).
+    assert.equal(runtime.includes("node_modules/mocha"), false);
+    assert.equal(
+      Object.keys(shrinkwrap.packages).includes("node_modules/mocha"),
+      false,
+    );
     assert.deepEqual(
       Object.keys(shrinkwrap.packages)
         .filter((k) => k !== "")

@@ -108,12 +108,17 @@ test("syntax.parse names a hostile file only by placeholder in its reason", asyn
     "package.json": '{"name":"demo"}',
     "src/a.js": "module.exports = 1;\n",
   });
-  const out = JSON.stringify({
-    node_version: "v24.0.0",
-    checked: 1,
-    failures: [],
-    errors: [{ path: `src/${hostile}.js`, message: "spawn failed" }],
-  });
+  const out =
+    JSON.stringify({ node_version: "v24.0.0" }) +
+    "\n" +
+    JSON.stringify({
+      path: `src/${hostile}.js`,
+      state: "error",
+      message: "spawn failed",
+    }) +
+    "\n" +
+    JSON.stringify({ done: true }) +
+    "\n";
   const res = await runCheck(
     "syntax.parse",
     new Input({
@@ -160,11 +165,11 @@ test("artifacts.structured names an unreadable hostile file only by placeholder 
       }),
     );
     assert.equal(res.status, "partial");
-    // The reason starts with the placeholder; the operating system's error
-    // text after it still holds the path, as in Go (traps.md).
+    // The reason names the file by the placeholder and tells the cause
+    // without the operating system's error text, which holds the host's path.
     assert.match(
       res.reason ?? "",
-      /for example \(path with unusual characters\): open /,
+      /for example \(path with unusual characters\): permission denied$/,
     );
   } finally {
     chmodSync(file, 0o644);

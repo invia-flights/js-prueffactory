@@ -4,10 +4,13 @@
 // sure what a test needs, so it marks a suite as "may need Service <name>"
 // in two ways:
 //
-//   - static: the package's env files or Test code refer to the Service (see
-//     discovery ServiceRef). That is a heuristic.
-//   - runtime: a failing test or hook shows a lookup or connection error for
-//     the Service's name.
+//   - static: the package's env files or Test code use the Service's name as
+//     a host (see discovery ServiceRef and lineRefersTo: a URL host, a host
+//     variable, a name:<port> value). A value that only equals the name is
+//     no evidence. That is a heuristic.
+//   - runtime: a failing test or hook shows a lookup or connection error that
+//     names the Service as the host or the address (see hostErrorFor). A path
+//     segment in a stack trace is no evidence.
 //
 // An Init service (see discovery) marks a suite the same way: when the Run
 // does not start a compose service that prepares a Service the Run does start
@@ -18,10 +21,15 @@
 //
 // A marked suite gets a Limitation per Service, its failed tests and hooks
 // are no Gates and carry a note, and tests.existing is partial, so that the
-// Benchmark does not measure the Pass rate (see runSuites). The Findings of
+// Benchmark does not measure the Pass rate (see runSuites). That is so only
+// for a suite in which a test or a hook failed: the mark exists to excuse
+// failures the Run caused, and a suite in which nothing failed has nothing to
+// excuse, so it stays completed, keeps its Limitation (which says that
+// nothing failed) and has its Pass rate (see suiteFailed). The Findings of
 // runtime.warnings, runtime.unhandled-rejections and tests.flaky from a
 // marked suite carry the note too and are suspected (see
 // noteServicesNotStarted).
+import { ruleTestFileLoadFailed } from "./names.ts";
 import {
   type InitService,
   type InitServiceRef,
@@ -39,7 +47,8 @@ import {
 } from "../resultset/types.ts";
 import type { Input, Result } from "./input.ts";
 import { shownName } from "./shown_text.ts";
-import { oneLine } from "./test_report.ts";
+import { redactedOneLine } from "./cut_redacted.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const serviceNotStarted = "service_not_started";
 
@@ -125,60 +134,52 @@ function notStartedServices(input: Input): Map<string, string> {
 }
 
 /**
- * lookupError matches the codes of a failed name lookup or connection
- * (RE2's \b is ASCII, as JavaScript's without the u flag).
+ * lookupError matches the codes of a failed name lookup or connection (RE2's
+ * \b is ASCII, as JavaScript's without the u flag). It decides whether a file
+ * that did not load may come from a Service that was not started; a mark of a
+ * Service needs hostErrorFor.
  */
 const lookupError = /\b(?:EAI_AGAIN|ENOTFOUND|ECONNREFUSED|EHOSTUNREACH)\b/;
 
-/** hostChar: [A-Za-z0-9_.-], what a host name cannot be next to. */
-function hostChar(c: number): boolean {
-  return (
-    (c >= 0x41 && c <= 0x5a) ||
-    (c >= 0x61 && c <= 0x7a) ||
-    (c >= 0x30 && c <= 0x39) ||
-    c === 0x5f ||
-    c === 0x2e ||
-    c === 0x2d
-  );
-}
-
-/** re2Space: RE2's \s, [\t\n\f\r ]. */
-function re2Space(c: number): boolean {
-  return c === 0x09 || c === 0x0a || c === 0x0c || c === 0x0d || c === 0x20;
-}
-
-const afterHost = new Set(":/'\"`)]},;".split("").map((c) => c.charCodeAt(0)));
+/**
+ * hostError matches an error code of a failed lookup or connection and the
+ * word that follows it: `getaddrinfo ENOTFOUND search`, `connect ECONNREFUSED
+ * search:9200`. The word is cut at white space and at the characters that end
+ * a host in running text.
+ */
+const hostError =
+  /\b(EAI_AGAIN|ENOTFOUND|ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT)[\t\f ]+([^\s'"`)\]},;]+)/g;
 
 /**
- * namesHost says whether text names the host, as a whole host name: not a
- * longer name or a sub-domain of it. It is Go's
- * `(?:^|[^A-Za-z0-9_.-])` + QuoteMeta(host) + `(?:$|[:/\s'"`)\]},;]|\.(?:\s|$))`,
- * as a scan over the host's occurrences.
+ * hostErrorFor returns the code of an error in the text that names the host
+ * as the looked-up host (ENOTFOUND, EAI_AGAIN) or as the address
+ * (ECONNREFUSED, EHOSTUNREACH, ETIMEDOUT, which may have a port), or
+ * undefined. An error for another address, or a text that names the host
+ * elsewhere (a path segment of a stack trace), is none.
  */
-export function namesHost(text: string, host: string): boolean {
+export function hostErrorFor(text: string, host: string): string | undefined {
   if (host === "") {
-    return false;
+    return undefined;
   }
-  for (let i = text.indexOf(host); i >= 0; i = text.indexOf(host, i + 1)) {
-    if (i > 0 && hostChar(text.charCodeAt(i - 1))) {
-      continue;
+  for (const m of text.matchAll(hostError)) {
+    const code = m[1] ?? "";
+    let word = m[2] ?? "";
+    if (word.endsWith(".")) {
+      word = word.slice(0, -1);
     }
-    const j = i + host.length;
-    if (j === text.length) {
-      return true;
+    if (word === host) {
+      return code;
     }
-    const c = text.charCodeAt(j);
-    if (re2Space(c) || afterHost.has(c)) {
-      return true;
-    }
+    const lookup = code === "ENOTFOUND" || code === "EAI_AGAIN";
     if (
-      c === 0x2e &&
-      (j + 1 === text.length || re2Space(text.charCodeAt(j + 1)))
+      !lookup &&
+      word.startsWith(host + ":") &&
+      /^[0-9]{1,5}$/.test(word.slice(host.length + 1))
     ) {
-      return true;
+      return code;
     }
   }
-  return false;
+  return undefined;
 }
 
 /** findingText is everything a Finding says about its failure. */
@@ -200,7 +201,7 @@ function isTestFailure(f: Finding): boolean {
  */
 function isStopFailure(f: Finding): boolean {
   return (
-    f.rule_id === "test-file-load-failed" || f.rule_id === "test-run-aborted"
+    f.rule_id === ruleTestFileLoadFailed || f.rule_id === "test-run-aborted"
   );
 }
 
@@ -212,6 +213,20 @@ function isStopFailure(f: Finding): boolean {
  */
 const codeDefect =
   /\b(?:SyntaxError|ReferenceError|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND|ERR_REQUIRE_ESM|ERR_UNKNOWN_FILE_EXTENSION)\b|Cannot find (?:module|package)/;
+
+/**
+ * suiteFailed says whether a test, a hook, a file load or the run itself of a
+ * suite failed: the failures a mark may excuse. A suite without one is green,
+ * and a Service that was not started excuses nothing in it. The Findings are
+ * what a reader sees, and the Inventory's failed counts cover a Finding that
+ * a cap left out.
+ */
+export function suiteFailed(res: Result): boolean {
+  if ((res.findings ?? []).some((f) => isTestFailure(f) || isStopFailure(f))) {
+    return true;
+  }
+  return (res.inventory?.tests ?? []).some((t) => t.failed > 0);
+}
 
 /**
  * serviceMarks is every way the suite of the Result may need a Service that
@@ -280,12 +295,9 @@ function notStartedMarks(input: Input, res: Result): ServiceMark[] {
       continue;
     }
     const text = findingText(f);
-    const code = lookupError.exec(text)?.[0];
-    if (code === undefined) {
-      continue;
-    }
     for (const name of names) {
-      if (!seen.has(name) && namesHost(text, name)) {
+      const code = seen.has(name) ? undefined : hostErrorFor(text, name);
+      if (code !== undefined) {
         seen.add(name);
         marks.push({
           service: name,
@@ -300,7 +312,7 @@ function notStartedMarks(input: Input, res: Result): ServiceMark[] {
             " for " +
             shownService(name) +
             " in the failing test or hook: " +
-            quote(oneLine(f.title, 120)),
+            quote(redactedOneLine(input.redactor, f.title, 120)),
         });
       }
     }
@@ -356,17 +368,14 @@ export function markServicesNotStarted(
     f.gate = false;
     f.confidence = ConfidenceSuspected;
     f.message += " " + note;
-    f.limitations.push(...reasonCodesOf(needs));
+    appendAll(f.limitations, reasonCodesOf(needs));
   }
+  const effect = suiteFailed(res)
+    ? "Its failed tests and hooks are not Gates and carry a note, and tests.existing is partial, so the Benchmark does not measure the Pass rate."
+    : "No test or hook of the suite failed, so there is nothing for the mark to excuse: tests.existing is completed and the Benchmark measures the Pass rate.";
   for (const m of marks) {
     (res.limitations ??= []).push(
-      serviceLimitation(
-        input,
-        testsExistingID,
-        m,
-        "",
-        "Its failed tests and hooks are not Gates and carry a note, and tests.existing is partial, so the Benchmark does not measure the Pass rate.",
-      ),
+      serviceLimitation(input, testsExistingID, m, "", effect),
     );
   }
   return needs;
@@ -528,13 +537,14 @@ export function noteServicesNotStarted(
   const what = f.severity === SeverityNote ? "note" : "warning";
   f.message += " " + serviceNote(suite, needs, what);
   f.confidence = ConfidenceSuspected;
-  f.limitations.push(...reasonCodesOf(needs));
+  appendAll(f.limitations, reasonCodesOf(needs));
 }
 
 /**
- * serviceNotStartedStatus makes tests.existing partial when a suite may need
- * a Service that was not started, unless the package's run already ended in
- * another way that says more.
+ * serviceNotStartedStatus makes tests.existing partial when a suite in which
+ * a test or a hook failed may need a Service that was not started, unless the
+ * package's run already ended in another way that says more. bySuite holds
+ * only such suites: a marked suite in which nothing failed does not count.
  */
 export function serviceNotStartedStatus(
   res: Result,
@@ -551,7 +561,7 @@ export function serviceNotStartedStatus(
     if (needs.length === 0) {
       continue;
     }
-    all.push(...needs);
+    appendAll(all, needs);
     const what: string[] = [];
     const plain = needs.filter((n) => typeof n === "string");
     if (plain.length > 0) {

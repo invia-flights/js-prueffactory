@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  nodeScriptFile,
-  productionEntryPoints,
-  reachedFrom,
-} from "./modules_entrypoints.ts";
+import { productionEntryPoints, reachedFrom } from "./modules_entrypoints.ts";
 
 /** covered is the set of files a cruise covers in the entry-point tests. */
 function covered(...files: string[]): Set<string> {
@@ -96,44 +92,14 @@ const cases: [
     ["server.js", "bin/cli.js", "bin/other.js"],
   ],
   [
-    "start with Node options",
-    `{"main": "server.js", "scripts": {"start": "node --max-old-space-size=4096 -r dotenv/config --enable-source-maps src/start.js --port 80"}}`,
-    all,
-    ["server.js", "src/start.js"],
-  ],
-  [
-    "start without extension",
-    `{"main": "server.js", "scripts": {"start": "node src/start"}}`,
-    all,
-    ["server.js", "src/start.js"],
-  ],
-  [
-    "start that is not plain node",
-    `{"main": "server.js", "scripts": {"start": "npm run build && node src/start.js"}}`,
-    all,
-    ["server.js"],
-  ],
-  [
-    "start that evaluates code",
-    `{"main": "server.js", "scripts": {"start": "node -e \\"require('./src/start.js')\\""}}`,
-    all,
-    ["server.js"],
-  ],
-  [
-    "start through another program",
-    `{"main": "server.js", "scripts": {"start": "nodemon src/start.js"}}`,
-    all,
-    ["server.js"],
-  ],
-  [
     "a target that is the same file twice is listed once",
-    `{"main": "./server.js", "exports": "./server.js", "scripts": {"start": "node server.js"}}`,
+    `{"main": "./server.js", "exports": "./server.js", "bin": "./server.js"}`,
     all,
     ["server.js"],
   ],
   [
     "missing targets are ignored",
-    `{"main": "gone.js", "exports": {".": "./dist/index.js"}, "bin": {"x": "bin/gone.js"}, "scripts": {"start": "node gone.js"}}`,
+    `{"main": "gone.js", "exports": {".": "./dist/index.js"}, "bin": {"x": "bin/gone.js"}}`,
     covered("server.js"),
     [],
   ],
@@ -160,7 +126,7 @@ const cases: [
   // Node ignores a `main` that is not a string and loads index.js.
   [
     "fields of the wrong type",
-    `{"main": 3, "exports": 4, "bin": [1], "scripts": {"start": 5}}`,
+    `{"main": 3, "exports": 4, "bin": [1]}`,
     all,
     ["index.js"],
   ],
@@ -235,13 +201,4 @@ void test("reached files name the first entry point that reaches them", () => {
       ["src/cli-only.js", "bin/cli.js"],
     ].sort(),
   );
-});
-
-void test("the file of a plain node script", () => {
-  assert.equal(nodeScriptFile("node src/start.js --port 80"), "src/start.js");
-  assert.equal(nodeScriptFile("NODE_ENV=production node -- app.js"), "app.js");
-  assert.equal(nodeScriptFile("/usr/bin/node app.js"), "app.js");
-  assert.equal(nodeScriptFile("node --test"), "");
-  assert.equal(nodeScriptFile("node a.js | tee x"), "");
-  assert.equal(nodeScriptFile("node"), "");
 });

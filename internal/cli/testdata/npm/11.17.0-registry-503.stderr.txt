@@ -1,0 +1,8 @@
+npm http cache leftpadx@http://registry.example.invalid:8080/leftpadx/-/leftpadx-1.0.0.tgz 0ms (cache hit)
+npm http fetch GET http://registry.example.invalid:8080/leftpadx/-/leftpadx-1.0.0.tgz attempt 1 failed with 503
+npm http fetch GET http://registry.example.invalid:8080/leftpadx/-/leftpadx-1.0.0.tgz attempt 2 failed with 503
+npm http fetch GET http://registry.example.invalid:8080/leftpadx/-/leftpadx-1.0.0.tgz attempt 3 failed with 503
+npm http fetch GET 503 http://registry.example.invalid:8080/leftpadx/-/leftpadx-1.0.0.tgz 469ms attempt #3 (cache skip)
+npm error code E503
+npm error 503 Service Unavailable - GET http://registry.example.invalid:8080/leftpadx/-/leftpadx-1.0.0.tgz
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_36_49_585Z-debug-0.log

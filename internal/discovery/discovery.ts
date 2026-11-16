@@ -5,24 +5,35 @@
 // other files.
 import { lstatSync, readdirSync } from "node:fs";
 
-import { pathError } from "../gocompat/os.ts";
+import { ExpectedFailure } from "../failure/failure.ts";
+import { GoError, pathError } from "../gocompat/os.ts";
 import { base, dir, join } from "../gocompat/path.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import type { Manager } from "../lockfile/detect.ts";
 import { NPM } from "../lockfile/detect.ts";
+import { ContextPackage, ContextProject } from "../resultset/types.ts";
 import type * as resultset from "../resultset/types.ts";
 import { ContainerCPUs, ContainerMemoryMB } from "../toolset/toolset.ts";
 import { buildStepReason } from "./buildstep.ts";
-import { BuildOutput, classify, type FileClass, TestData } from "./classify.ts";
+import { Classifier, type FileClass } from "./classify.ts";
 import {
+  type ComposeKeysNotFollowed,
+  type ComposeNotUsed,
   type ComposeProblem,
   type ComposeService,
   readCompose,
+  type ServiceEnvironment,
 } from "./compose.ts";
 import { readDotEnv } from "./compose_env.ts";
 import type { GeneratorScript } from "./generators.ts";
 import { readInstallInfo } from "./install.ts";
-import { findInitServices, type InitService } from "./init_services.ts";
+import { PackageFolders } from "./package_folders.ts";
+import type { ManifestCause } from "./manifest.ts";
+import {
+  findInitServices,
+  type InitService,
+  type ServiceClassification,
+} from "./init_services.ts";
 import { movedTestFiles, type TestFile, withTestFiles } from "./loadedfiles.ts";
 import {
   type NodeChoice,
@@ -36,6 +47,7 @@ import {
   readServiceRefs,
   type ServiceRef,
 } from "./service_refs.ts";
+import { finish, finishAsync, type Steps } from "./steps.ts";
 import type { TestSetup, Unsupported } from "./testcommand.ts";
 import { readTestInfo, usesMocha } from "./testfiles.ts";
 import { errorMessage } from "../gocompat/errors.ts";
@@ -59,6 +71,7 @@ export {
   parseMochaArgs,
   usesMocha,
 } from "./testfiles.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 // File is one file of the project.
 export interface File {
@@ -70,6 +83,13 @@ export interface File {
   class: FileClass;
   // contextID is the Context the file belongs to.
   contextID: string;
+}
+
+// DiscoveryLimitation is a gap in what Discovery read, such as a pattern it
+// did not expand.
+export interface DiscoveryLimitation {
+  readonly reason_code: ReasonCode;
+  readonly message: string;
 }
 
 // Package is a folder with a package.json outside node_modules, Test data
@@ -92,6 +112,15 @@ export class Package {
   // dependencies: another package manager, or an npm workspace. Everything
   // that needs the installed dependencies is unsupported too.
   installUnsupported: Unsupported | null = null;
+  // lockfileUnsupported is set when the Checks that read the npm lockfile on
+  // the host cannot: the lockfile is over 16 MiB or no regular file, or the
+  // package.json is over 16 MiB. package.install and the Checks that need
+  // only the installed tree are not affected by the lockfile.
+  lockfileUnsupported: Unsupported | null = null;
+  // manifestCause is why the package's package.json cannot be read (see
+  // readManifest), or null when it can. Every part of Discovery reads the
+  // manifest through that one function, so they agree on it.
+  manifestCause: ManifestCause | null = null;
   // nodeChoice is the Node version and image variant the package runs on,
   // where they came from, and whether the version is unsupported.
   nodeChoice: NodeChoice = newNodeChoice();
@@ -100,6 +129,9 @@ export class Package {
   // mochaDependency is true when `mocha` is in the manifest's
   // `dependencies` or `devDependencies`. Use usesMocha for the decision.
   mochaDependency = false;
+  // mochaKey is true when the manifest has a `mocha` key that holds an
+  // object: a Mocha config, like a `.mocharc.*` file.
+  mochaKey = false;
   // generatorScripts are the scripts schema.drift runs, in name order.
   generatorScripts: GeneratorScript[] = [];
   // serviceRefs lists the compose Services the Run does not start that the
@@ -109,6 +141,10 @@ export class Package {
   // initServiceRefs lists the Init services that prepare a Service the
   // package's suites may use, one per Init service (see InitServiceRef).
   initServiceRefs: InitServiceRef[] = [];
+  // limitations are the gaps Discovery found in what it read for this
+  // package, each with a fixed reason code and text. The Report lists them
+  // and list-checks shows them next to the package's Context.
+  limitations: DiscoveryLimitation[] = [];
   // files holds the files whose nearest enclosing package this is.
   files: File[] = [];
 
@@ -143,11 +179,30 @@ export class Project {
   // initServices are the services among them that the Run does not start
   // and that prepare a Service it does start, by name.
   initServices: InitService[] = [];
+  // serviceClasses are the classes of the compose services the Run does not
+  // start, by name: how Discovery read the command of each (see
+  // ServiceClass).
+  serviceClasses: ServiceClassification[] = [];
+  // serviceEnvironments hold the `environment` of every service of the
+  // compose files, started or not, for the redaction of its secrets.
+  serviceEnvironments: ServiceEnvironment[] = [];
   // dotEnv holds the variables of the project's .env file. They feed the
   // interpolation of compose files, and the Report redacts the secret ones.
   dotEnv = new Map<string, string>();
   // composeProblems lists the compose files that could not be read.
   composeProblems: ComposeProblem[] = [];
+  // composeFilesNotUsed lists the compose-named files that could be read and
+  // contributed nothing, by path, with the text of their Limitation
+  // compose_files_not_used.
+  composeFilesNotUsed: ComposeNotUsed[] = [];
+  // composeKeysNotFollowed lists the services (and files with a top-level
+  // `include`) whose keys `extends`, `env_file`, `profiles` and `include` the
+  // Run does not follow, for the Limitation compose_keys_not_followed.
+  composeKeysNotFollowed: ComposeKeysNotFollowed[] = [];
+  // runKey stands for the Run that discovered the project. The views that
+  // withTestFiles makes copy it, so they share what is kept per Run (the
+  // target index of the checks folder), and another Run has another key.
+  readonly runKey: object = {};
 
   constructor(root: string) {
     this.root = root;
@@ -169,41 +224,80 @@ export class Project {
   }
 }
 
+// classifierOf returns the Classifier that knows the packages of the project,
+// for a Check that needs to say which build folder holds a Build output file.
+export function classifierOf(proj: Project): Classifier {
+  return new Classifier(new Set(proj.packages.map((p) => p.path)));
+}
+
 // discover reads root. It never follows symlinks and never reads outside it.
 // It throws an Error "discovery: <Go's error text>" when a folder cannot be
-// read.
+// read. It works without a turn of the event loop: a Run and `list-checks`
+// use discoverAsync, which gives the same Project.
 export function discover(root: string): Project {
-  const files: File[] = [];
-  try {
-    walk(root, (rel) => {
-      files.push({
-        path: rel,
-        packageRel: "",
-        class: classify(rel),
-        contextID: "",
-      });
-    });
-  } catch (e) {
-    throw new Error("discovery: " + errorMessage(e), { cause: e });
-  }
-  files.sort((a, b) => compareBytes(a.path, b.path));
+  return finish(discovering(root));
+}
 
-  const proj = new Project(root);
-  for (const f of files) {
-    if (
-      base(f.path) !== "package.json" ||
-      f.class === TestData ||
-      f.class === BuildOutput
-    ) {
-      continue;
+// discoverAsync is discover that gives the event loop a turn at least every
+// 50 ms and stops when signal ends: it rejects as a Docker call does for a
+// signal that has ended, with "context canceled" or "context deadline
+// exceeded".
+export function discoverAsync(
+  root: string,
+  signal: AbortSignal,
+): Promise<Project> {
+  return finishAsync(discovering(root), signal);
+}
+
+// discovering is the work of discover and discoverAsync, which yield between
+// the items it loops over.
+function* discovering(root: string): Steps<Project> {
+  const paths: string[] = [];
+  try {
+    for (const rel of walk(root)) {
+      if (rel !== undefined) paths.push(rel);
+      yield;
     }
-    proj.packages.push(new Package(dir(f.path)));
+  } catch (e) {
+    // A folder or file that cannot be read is for the user to fix; anything
+    // else is a bug.
+    const message = "discovery: " + errorMessage(e);
+    throw e instanceof GoError
+      ? new ExpectedFailure(message, { cause: e })
+      : new Error(message, { cause: e });
   }
-  proj.packages.sort((a, b) => packageOrder(a.path, b.path));
+  paths.sort(compareBytes);
+  yield;
+
+  // The packages come first, in path order, because the File classes depend
+  // on them: dist, build and coverage are Build output only directly in a
+  // package's folder, and a package.json that only marks the type is no
+  // package (see PackageFolders).
+  const proj = new Project(root);
+  const folders = new PackageFolders(root, new Set(paths));
+  const manifestFolders = paths
+    .filter((p) => base(p) === "package.json")
+    .map((p) => dir(p))
+    .sort(packageOrder);
+  for (const folder of manifestFolders) {
+    const manifest = folder === "." ? "package.json" : folder + "/package.json";
+    if (folders.consider(manifest)) proj.packages.push(new Package(folder));
+    yield;
+  }
+  const files: File[] = [];
+  for (const rel of paths) {
+    files.push({
+      path: rel,
+      packageRel: "",
+      class: folders.classifier.classify(rel),
+      contextID: "",
+    });
+    yield;
+  }
 
   proj.contexts.push({
     id: "C-0001",
-    kind: "project",
+    kind: ContextProject,
     path: ".",
     node: null,
     npm_version: null,
@@ -214,34 +308,45 @@ export function discover(root: string): Project {
   proj.packages.forEach((pkg, i) => {
     pkg.contextID = "C-" + String(i + 2).padStart(4, "0");
   });
+  yield;
 
   for (const f of files) {
     const pkg = nearestPackage(proj.packages, f.path);
     if (pkg === null) {
       f.contextID = "C-0001";
       f.packageRel = f.path;
-      continue;
+    } else {
+      f.contextID = pkg.contextID;
+      f.packageRel =
+        pkg.path === "." ? f.path : trimPrefix(f.path, pkg.path + "/");
+      pkg.files.push({ ...f });
     }
-    f.contextID = pkg.contextID;
-    f.packageRel =
-      pkg.path === "." ? f.path : trimPrefix(f.path, pkg.path + "/");
-    pkg.files.push({ ...f });
+    yield;
   }
   proj.files = files;
 
-  [proj.services, proj.composeProblems] = readCompose(root);
-  proj.dotEnv = readDotEnv(join(root, ".env"));
-  readInstallInfo(root, proj.packages);
-  readNodeInfo(root, proj.packages);
-  readTestInfo(root, proj);
-  readServiceRefs(root, proj);
-  proj.initServices = findInitServices(root, proj);
-  readInitServiceRefs(root, proj);
+  [
+    proj.services,
+    proj.composeProblems,
+    proj.serviceEnvironments,
+    proj.composeFilesNotUsed,
+    proj.composeKeysNotFollowed,
+  ] = readCompose(root);
+  proj.dotEnv = readDotEnv(root, ".env");
+  yield;
+  yield* readInstallInfo(root, proj.packages);
+  yield* readNodeInfo(root, proj.packages);
+  yield* readTestInfo(root, proj);
+  yield* readServiceRefs(root, proj);
+  const initAnalysis = yield* findInitServices(root, proj);
+  proj.initServices = initAnalysis.initServices;
+  proj.serviceClasses = initAnalysis.classes;
+  yield* readInitServiceRefs(root, proj);
   for (const pkg of proj.packages) {
     pkg.buildStepReason = buildStepReason(root, pkg, pkg.files);
     proj.contexts.push({
       id: pkg.contextID,
-      kind: "package",
+      kind: ContextPackage,
       path: pkg.path,
       node: nodeRuntimeFor(pkg),
       npm_version: null,
@@ -249,6 +354,7 @@ export function discover(root: string): Project {
       limits: containerLimits(),
       package: pkg,
     });
+    yield;
   }
   return proj;
 }
@@ -257,11 +363,12 @@ function trimPrefix(s: string, prefix: string): string {
   return s.startsWith(prefix) ? s.slice(prefix.length) : s;
 }
 
-// walk is filepath.WalkDir without following symbolic links: fn gets the
+// walk is filepath.WalkDir without following symbolic links: it yields the
 // root-relative "/" path of every entry that is not a folder, in byte order
-// of names. node_modules and .git folders are skipped at any depth. A folder
-// that cannot be read stops the walk with Go's error text.
-function walk(root: string, fn: (rel: string) => void): void {
+// of names, and undefined for every folder it has read. node_modules folders
+// and .git folders, files and links are skipped at any depth. A folder that cannot be read stops the
+// walk with Go's error text.
+function* walk(root: string): Generator<string | undefined, void, undefined> {
   let rootInfo;
   try {
     rootInfo = lstatSync(root);
@@ -269,7 +376,7 @@ function walk(root: string, fn: (rel: string) => void): void {
     throw pathError("lstat", root, e);
   }
   if (!rootInfo.isDirectory()) {
-    fn(".");
+    yield ".";
     return;
   }
   const rootName = base(root);
@@ -289,14 +396,19 @@ function walk(root: string, fn: (rel: string) => void): void {
     const dirs: string[] = [];
     for (const e of entries) {
       const p = rel === "" ? e.name : rel + "/" + e.name;
+      // A `.git` file or link (a worktree, a submodule) is repository data
+      // as a `.git` folder is, and the Snapshot leaves it out too: a Run
+      // never sees it, so `list-checks` does not count it.
+      if (e.name === ".git") continue;
       if (e.isDirectory()) {
-        if (e.name === "node_modules" || e.name === ".git") continue;
+        if (e.name === "node_modules") continue;
         dirs.push(p);
         continue;
       }
-      fn(p);
+      yield p;
     }
     for (let i = dirs.length - 1; i >= 0; i--) stack.push(dirs[i] ?? "");
+    yield undefined;
   }
 }
 

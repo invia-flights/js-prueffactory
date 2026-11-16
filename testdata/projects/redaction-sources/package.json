@@ -1,0 +1,10 @@
+{
+  "name": "redaction-sources",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: credentials in places that redaction must read (the .npmrc, later the env files), and a node:test suite with no dependencies.",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test 'test/**/*.test.js'"
+  }
+}

@@ -13,23 +13,26 @@ import {
   SeverityWarning,
   StatusCompleted,
   StatusToolError,
-  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
   nodeImages,
   npmEnv,
   packageInstallID,
-  unsupportedInstallReason,
   workMount,
   workPath,
 } from "./install_support.ts";
 import { shownProblem } from "./shown_text.ts";
-import { UnreadableOutput, unreadableResult } from "./tool_output.ts";
+import {
+  UnreadableOutput,
+  unreadableResult,
+  tooLargeResult,
+} from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
 export const depsTreeID = "deps.tree";
@@ -37,7 +40,8 @@ export const depsTreeID = "deps.tree";
 /**
  * depsTree runs `npm ls --all --json` on the dependencies package.install
  * put into the Working copy. Missing, invalid and extraneous packages and
- * peer conflicts become warnings. It is the first Check that needs the
+ * peer problems npm 6 words as such become warnings, each under the rule of
+ * npm's own problem word. It is the first Check that needs the
  * installed dependencies, and it shows how: it lists package.install as a
  * prerequisite.
  */
@@ -49,8 +53,10 @@ export const depsTree: Check = {
         "deps.tree examines packages, and this is the project Context",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   prerequisites() {
     return [packageInstallID];
@@ -70,13 +76,9 @@ export const depsTree: Check = {
     if (pkg === null) {
       throw new Error("deps.tree needs a package Context");
     }
-    const u = pkg.installUnsupported;
-    if (u != null) {
-      return {
-        status: StatusUnsupported,
-        reasonCode: u.code,
-        reason: u.reason,
-      };
+    const u = installUnsupported(input.project, input.context);
+    if (u !== null) {
+      return unsupportedResult(u);
     }
     const command = ["npm", "ls", "--all", "--json"];
     const res: Result = { status: StatusCompleted, command };
@@ -105,6 +107,21 @@ export const depsTree: Check = {
       exit_code: c.exitCode,
     };
 
+    // npm ls documents the exit codes 0 and 1; another one is a failure of
+    // npm itself, whose output is not read.
+    if (c.exitCode === 0 || c.exitCode === 1) {
+      const tooLarge = tooLargeResult(
+        res,
+        depsTreeID,
+        input.context.id,
+        "npm ls",
+        "npm-ls",
+        c,
+      );
+      if (tooLarge !== undefined) {
+        return tooLarge;
+      }
+    }
     let problems: TreeProblem[];
     try {
       problems = parseNPMLs(c.stdout, c.exitCode);
@@ -131,7 +148,7 @@ export const depsTree: Check = {
       // (traps.md: Go bug for a later spec, untrusted text in trusted field).
       res.status = StatusToolError;
       res.reasonCode = "npm_ls_failed";
-      res.reason = `${errorMessage(err)}: ${tail(goString(c.stderr), 400)}`;
+      res.reason = `${errorMessage(err)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 400)}`;
       return res;
     }
     res.findings = problems.map((p) => depsTreeFinding(input, p));
@@ -197,12 +214,29 @@ export function parseNPMLs(
   return problems;
 }
 
+/**
+ * treeRule files a problem line under the word npm put in front of it, the
+ * text before the first colon. npm ls writes `missing`, `invalid` and
+ * `extraneous` and marks a peer problem nowhere (a missing peer dependency is
+ * a `missing` line, a conflicting one an `invalid` line, with the same fields
+ * as any other dependency), so a package name never decides. `peer dep
+ * missing` is the word of npm 6, kept as the only peer word. A line with any
+ * other word is a problem that has no rule of its own.
+ */
 function treeRule(problem: string): string {
-  if (problem.includes("peer")) return "deps-peer-conflict";
-  if (problem.startsWith("missing:")) return "deps-missing";
-  if (problem.startsWith("invalid:")) return "deps-invalid";
-  if (problem.startsWith("extraneous:")) return "deps-extraneous";
-  return "deps-problem";
+  const word = problem.slice(0, Math.max(problem.indexOf(":"), 0));
+  switch (word) {
+    case "missing":
+      return "deps-missing";
+    case "invalid":
+      return "deps-invalid";
+    case "extraneous":
+      return "deps-extraneous";
+    case "peer dep missing":
+      return "deps-peer-conflict";
+    default:
+      return "deps-problem";
+  }
 }
 
 const treeTitles = new Map([

@@ -134,3 +134,49 @@ test("the Benchmark scores type coverage as its percentage and shows the strict 
   );
   assertNothingLeft(r);
 });
+
+test("type-coverage ignore comments do not change the Type coverage of a package", async (t) => {
+  const original = copyProject(t, "type-coverage-ignore-comments");
+
+  const r = await realRun(t, [
+    "benchmark",
+    original,
+    "--only",
+    "types.strictness",
+  ]);
+
+  assert.equal(r.code, 0, r.stderr);
+  assertNothingLeft(r);
+  const s = lintReport(r);
+  const percentOf = (path: string) => {
+    const context = s.contexts.find((c) => c.path === path);
+    assert.ok(context, `no Context ${path}: ${JSON.stringify(s.contexts)}`);
+    const metrics = s.metrics.filter(
+      (m) =>
+        m.check_id === "types.strictness" &&
+        m.context_id === context.id &&
+        m.name === "type_coverage_percent",
+    );
+    assert.equal(
+      metrics.length,
+      1,
+      `Context ${path}: ${JSON.stringify(s.metrics)}`,
+    );
+    return metrics[0]?.value;
+  };
+  const plain = percentOf(".");
+  const commented = percentOf("commented");
+  // Both packages hold the same source file, six of its functions are untyped
+  // and the copy in commented/ carries six ignore comments. Without the helper
+  // the pinned type-coverage honours the comments and measures the copy much
+  // higher: a bump of the tool that brings the comments back fails here.
+  assert.ok(
+    plain !== null && plain !== undefined && plain > 0 && plain < 100,
+    `type_coverage_percent of the package ${String(plain)}, want strictly between 0 and 100`,
+  );
+  assert.equal(
+    commented,
+    plain,
+    "the ignore comments changed the Type coverage",
+  );
+});

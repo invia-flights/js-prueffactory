@@ -29,36 +29,73 @@ import { base, join } from "../gocompat/path.ts";
 import { maxConfigFile, readRegular } from "./files.ts";
 import { trimRight } from "../gocompat/strings.ts";
 
-// safeKeys lists "section.key" (no subsection) and "section.*.key" (any
-// subsection) names that only describe the repository and cannot run a
-// program for `git status`.
-const safeKeys = new Set([
-  "core.repositoryformatversion",
-  "core.filemode",
-  "core.bare",
-  "core.logallrefupdates",
-  "core.ignorecase",
-  "core.precomposeunicode",
-  "core.symlinks",
-  "core.autocrlf",
-  "core.eol",
-  "core.safecrlf",
-  "core.sparsecheckout",
-  "core.sparsecheckoutcone",
-  "core.untrackedcache",
-  "user.name",
-  "user.email",
-  "submodule.active",
-  "remote.*.url",
-  "remote.*.fetch",
-  "remote.*.push",
-  "remote.*.pushurl",
-  "branch.*.remote",
-  "branch.*.merge",
-  "branch.*.rebase",
-  "submodule.*.url",
-  "submodule.*.active",
-]);
+// safeKeyReasons lists "section.key" (no subsection) and "section.*.key" (any
+// subsection) names that only describe the repository or its remotes and
+// cannot run a program for `git status`, each with the reason. Keep the
+// names lower case. `config.test.ts` fails for a name that has no case in its
+// table. A key that names a program or a path git runs or opens (a filter
+// driver, `core.fsmonitor`, `diff.external`, `core.sshCommand`, a credential
+// helper, an include) never goes in.
+export const safeKeyReasons: Readonly<Record<string, string>> = {
+  "core.repositoryformatversion": "a number that git compares",
+  "core.filemode": "a boolean for the mode bits of files",
+  "core.bare": "a boolean",
+  "core.logallrefupdates": "a boolean for reflogs",
+  "core.ignorecase": "a boolean for name comparison",
+  "core.precomposeunicode": "a boolean for name normalization",
+  "core.symlinks": "a boolean",
+  "core.autocrlf": "line ending conversion done inside git",
+  "core.eol": "line ending conversion done inside git",
+  "core.safecrlf": "a warning level for the conversion",
+  "core.sparsecheckout": "a boolean for the working tree layout",
+  "core.sparsecheckoutcone": "a boolean for the working tree layout",
+  "core.untrackedcache": "a boolean for a cache inside the index",
+  // husky writes `.husky/_`. git status runs no hook, and the tool passes
+  // `-c core.hooksPath=/dev/null` on its command line, which beats this key.
+  "core.hookspath": "git status runs no hook and the command line overrides it",
+  "user.name": "text that git status never prints or runs",
+  "user.email": "text that git status never prints or runs",
+  "submodule.active": "a pathspec for which submodules count",
+  "submodule.*.url": "an address that no transport of git status uses",
+  "submodule.*.active": "a boolean",
+  "remote.*.url": "an address that no transport of git status uses",
+  "remote.*.fetch": "a refspec that only fetch reads",
+  "remote.*.push": "a refspec that only push reads",
+  "remote.*.pushurl": "an address that no transport of git status uses",
+  "branch.*.remote": "a remote name that status shows at most",
+  "branch.*.merge": "a ref name that status shows at most",
+  "branch.*.rebase": "a boolean that only pull reads",
+  // The keys below are what pull, push, fetch, `git clone`, actions/checkout,
+  // VS Code and gh write. Each is a word, a boolean or a ref name that only
+  // the command it is named for reads; `git status` starts no such command.
+  "pull.rebase": "only git pull reads it",
+  "pull.ff": "only git pull reads it",
+  "push.default": "only git push reads it",
+  "push.autosetupremote": "only git push reads it",
+  "fetch.prune": "only git fetch reads it",
+  "init.defaultbranch": "only git init reads it",
+  "branch.autosetuprebase": "only git branch reads it when a branch is created",
+  "branch.autosetupmerge": "only git branch reads it when a branch is created",
+  "remote.pushdefault": "a remote name that only git push reads",
+  "remote.*.tagopt": "an option word that only git fetch reads",
+  "remote.*.gh-resolved": "a word of gh that no git command reads",
+  "branch.*.vscode-merge-base":
+    "a ref name of VS Code that no git command reads",
+  "branch.*.gh-merge-base": "a ref name of gh that no git command reads",
+  // actions/checkout writes the token here. No transport runs for
+  // `git status`, and the value is never printed: a refusal prints the key
+  // name only.
+  "http.*.extraheader":
+    "no transport runs for git status; the value is never printed",
+};
+
+// safeSections lists sections of which every key, with or without a
+// subsection, is safe, each with the reason.
+export const safeSections: Readonly<Record<string, string>> = {
+  gc: "only git gc reads the section; git status never starts it, and gc.* holds expiry times, sizes and switches; a key with hook in its name (gc.recentObjectsHook) is refused all the same",
+};
+
+const safeKeys = new Set(Object.keys(safeKeyReasons));
 
 // configRisk returns why git must not run in the repository ("" if it may).
 // A file that cannot be checked counts as a risk too. Paths are byte
@@ -111,7 +148,13 @@ export function configFileRisk(text: string): string {
     const key = keyOf(line);
     if (key === "") return "unparseable line";
     const name = sub ? `${section}.*.${key}` : `${section}.${key}`;
-    if (!safeKeys.has(name)) return name;
+    // A key that names a hook program stays refused in a section that is safe
+    // as a whole (gc.recentObjectsHook): git status never runs it, but the
+    // rule is that a key naming a program is refused. core.hooksPath is the
+    // one exception, because the tool overrides it on the command line.
+    if (key.includes("hook") && name !== "core.hookspath") return name;
+    if (!Object.hasOwn(safeSections, section) && !safeKeys.has(name))
+      return name;
   }
   return "";
 }

@@ -1,11 +1,13 @@
 // The Kubernetes schemas of the Preparation phase (Go: kubernetesschemas.go).
 import { contextError } from "../docker/common.ts";
+import { LockBusyError } from "../docker/lock.ts";
 import { Alpine } from "../toolset/helm.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { ensureKubernetesSchemas } from "../toolvolume/kubernetesschemas.ts";
 import type { RunState } from "./engine.ts";
 import { runnable } from "./plan.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** needsKubernetesSchemas says whether any execution that will run validates with the Kubernetes schemas. */
 export function needsKubernetesSchemas(r: RunState): boolean {
@@ -37,19 +39,32 @@ export async function prepareKubernetesSchemas(
     // The Alpine image is pulled with the Checks' images.
     const schemas = await ensureKubernetesSchemas(signal, {
       docker,
-      cacheDir: r.cfg.cacheDir,
+      limits: r.limits,
       helper: imageRef(Alpine),
       logf: (message) => {
         r.log.print(message);
       },
     });
-    r.kubernetesSchemas = { volume: schemas.name, err: "" };
+    r.kubernetesSchemas = {
+      volume: schemas.name,
+      err: "",
+      errCode: "kubernetes_schemas_unavailable",
+    };
   } catch (err) {
     if (signal.aborted) {
       throw contextError(signal);
     }
     const text = errorMessage(err);
-    r.log.print(`Kubernetes schema preparation failed: ${text}`);
-    r.kubernetesSchemas = { volume: "", err: text };
+    const code: ReasonCode =
+      err instanceof LockBusyError
+        ? "cache_lock_busy"
+        : "kubernetes_schemas_unavailable";
+    // The text is the tool's output; the Report holds it.
+    r.log.print(`Kubernetes schema preparation failed: ${code}`);
+    r.kubernetesSchemas = {
+      volume: "",
+      err: text,
+      errCode: code,
+    };
   }
 }

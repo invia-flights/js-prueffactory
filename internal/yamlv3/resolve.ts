@@ -310,7 +310,13 @@ function parseLayout(s: string, sep: string, zone: boolean): GoTime | null {
   const d = parseDate(c);
   if (!d) return null;
   const [y, mo, day] = d;
-  if (!c.lit(sep)) return null;
+  if (sep === " ") {
+    // A space of a layout matches a run of spaces of the value (time.skip).
+    if (!c.s.startsWith(" ")) return null;
+    c.s = c.s.replace(/^ +/, "");
+  } else if (!c.lit(sep)) {
+    return null;
+  }
   const hour = c.num();
   if (hour === null || hour >= 24) return null;
   if (!c.lit(":")) return null;

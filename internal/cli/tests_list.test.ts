@@ -5,7 +5,12 @@
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 
-import { listChecksJSON, projectWith, rowOf } from "./listchecks.testutil.ts";
+import {
+  listChecksJSON,
+  projectWith,
+  rowOf,
+  shownReason,
+} from "./listchecks.testutil.ts";
 
 const lock = '{"lockfileVersion":3,"packages":{}}';
 
@@ -17,7 +22,8 @@ async function only(
   const l = await listChecksJSON(t, projectWith(t, files), "--format", "json");
   const a = rowOf(l, id).applicability;
   assert.equal(a.length, 1);
-  return [a[0]?.applicability ?? "", a[0]?.reason ?? ""];
+  const first = a[0];
+  return [first?.applicability ?? "", first ? shownReason(first) : ""];
 }
 
 test("tests.existing is implemented and can fire Gates", async (t) => {
@@ -92,7 +98,7 @@ describe("list-checks names why the tests cannot be run", () => {
         "package.json": '{"scripts":{"test":"npm run lint && mocha"}}',
         "package-lock.json": lock,
       },
-      ["npm run lint && mocha", "&&"],
+      ["the step `npm run lint` of the test script", "&&"],
     ],
     [
       "a script file",

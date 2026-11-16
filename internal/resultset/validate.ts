@@ -1,3 +1,4 @@
+import { metricTypeCoveragePercent } from "../checks/names.ts";
 import { formatFloatFixed, formatFloatV, quote } from "../gocompat/fmt.ts";
 import { exitCode } from "./exitcode.ts";
 import {
@@ -6,6 +7,7 @@ import {
   type TestCounts,
 } from "./types.ts";
 import {
+  type Benchmark,
   BenchmarkComputed,
   BenchmarkIncomplete,
   BenchmarkNotRequested,
@@ -32,9 +34,11 @@ import {
   artifactRules,
   consistency,
   evidenceRules,
+  findingRules,
   idFormats,
   testCaseRules,
 } from "./validate_rules.ts";
+import { executionRules } from "./validate_executions.ts";
 
 /**
  * validate checks the consistency rules the JSON Schema cannot express: every
@@ -47,10 +51,13 @@ export function validate(s: Set): string[] {
   const v = new Validator();
   references(v, s);
   executions(v, s);
+  executionRules(v, s);
   summary(v, s);
+  bounds(v, s);
   benchmark(v, s);
   idFormats(v, s);
   evidenceRules(v, s);
+  findingRules(v, s);
   artifactRules(v, s);
   testCaseRules(v, s);
   consistency(v, s);
@@ -243,6 +250,9 @@ function executions(v: Validator, s: Set): void {
             `execution ${e.id} has outcome passed with status ${quote(e.status)} and ${String(e.finding_ids.length)} Findings`,
           );
         }
+        if (!e.selected) {
+          v.add(`execution ${e.id} has outcome passed but was not selected`);
+        }
         break;
       case OutcomeFailed:
         if (e.gate === 0) {
@@ -253,6 +263,16 @@ function executions(v: Validator, s: Set): void {
         if (e.status !== StatusCompleted || e.gate > 0) {
           v.add(
             `execution ${e.id} has outcome observations_only with status ${quote(e.status)} and gate=${String(e.gate)}`,
+          );
+        }
+        if (e.finding_ids.length === 0) {
+          v.add(
+            `execution ${e.id} has outcome observations_only without a Finding`,
+          );
+        }
+        if (!e.selected) {
+          v.add(
+            `execution ${e.id} has outcome observations_only but was not selected`,
           );
         }
         break;
@@ -342,6 +362,84 @@ function summary(v: Validator, s: Set): void {
   }
 }
 
+/**
+ * bounds rejects the numbers a defect in a Check can leave behind: a Metric
+ * that is not finite, more passed than found tests in a test file and a Type
+ * coverage outside 0 to 100. Each message starts with the JSON Pointer of the
+ * field. The scorer does not clamp or ignore such a value; the Run ends as
+ * every Report that fails its own validation does.
+ */
+function bounds(v: Validator, s: Set): void {
+  s.metrics.forEach((m, i) => {
+    if (m.value === null) {
+      return;
+    }
+    const at = `/metrics/${String(i)}/value`;
+    const what = `metric ${m.name} of ${m.check_id}`;
+    if (!Number.isFinite(m.value)) {
+      v.add(`${at}: ${what} is ${formatFloatV(m.value)}, not a finite number`);
+    } else if (
+      m.name === metricTypeCoveragePercent &&
+      (m.value < 0 || m.value > 100)
+    ) {
+      v.add(`${at}: ${what} is ${formatFloatV(m.value)}, outside 0 to 100`);
+    }
+  });
+  s.inventory.test_files.forEach((t, i) => {
+    if (t.passed > t.found) {
+      v.add(
+        `/inventory/test_files/${String(i)}/passed: test file ${t.file} has ${String(t.passed)} passed tests but found ${String(t.found)}`,
+      );
+    }
+  });
+}
+
+/**
+ * areaBounds rejects a part score, an area score or a raw value out of
+ * bounds, with the JSON Pointer of the field. A NaN is out of bounds too.
+ */
+function areaBounds(v: Validator, s: Set): void {
+  s.benchmark.areas.forEach((a, i) => {
+    const area = `/benchmark/areas/${String(i)}`;
+    if (a.score !== null && !inScoreRange(a.score)) {
+      v.add(
+        `${area}/score: area ${a.id} has the score ${formatFloatV(a.score)}, outside 0 to 100`,
+      );
+    }
+    if (a.range !== null && !rangeIsValid(a.range)) {
+      v.add(
+        `${area}/range: area ${a.id} has the range ${formatFloatV(a.range.low)} to ${formatFloatV(a.range.high)}, which is not inside 0 to 100 or is upside down`,
+      );
+    }
+    a.parts.forEach((p, j) => {
+      const part = `${area}/parts/${String(j)}`;
+      if (p.score !== null && !inScoreRange(p.score)) {
+        v.add(
+          `${part}/score: part ${p.id} has the score ${formatFloatV(p.score)}, outside 0 to 100`,
+        );
+      }
+      if (
+        p.raw_value !== null &&
+        (!Number.isFinite(p.raw_value) || p.raw_value < 0)
+      ) {
+        v.add(
+          `${part}/raw_value: part ${p.id} has the raw value ${formatFloatV(p.raw_value)}, which is negative or not a finite number`,
+        );
+      }
+    });
+  });
+}
+
+/** inScoreRange is true for a finite number from 0 to 100; NaN is not. */
+function inScoreRange(x: number): boolean {
+  return Number.isFinite(x) && x >= 0 && x <= 100;
+}
+
+/** rangeIsValid says both ends lie from 0 to 100 and the low end is not above the high end. */
+function rangeIsValid(r: { low: number; high: number }): boolean {
+  return inScoreRange(r.low) && inScoreRange(r.high) && r.low <= r.high;
+}
+
 function benchmark(v: Validator, s: Set): void {
   const b = s.benchmark;
   switch (b.status) {
@@ -366,6 +464,9 @@ function benchmark(v: Validator, s: Set): void {
           "benchmark is not_requested but has areas, Gates, side indicators or a fingerprint",
         );
       }
+      if (b.profile_constants !== null) {
+        v.add("benchmark is not_requested but has profile constants");
+      }
       if (s.profiles.benchmark_profile !== null) {
         v.add(
           `benchmark is not_requested but profiles.benchmark_profile is ${quote(s.profiles.benchmark_profile)}`,
@@ -383,6 +484,39 @@ function benchmark(v: Validator, s: Set): void {
       break;
     default:
       v.add(`benchmark has unknown status ${quote(b.status)}`);
+  }
+}
+
+// rounded1 rounds to one decimal, the precision the Report prints a score and
+// a range in.
+function rounded1(x: number): number {
+  return Math.round(x * 10) / 10;
+}
+
+// scoreInRange checks that a score that exists lies inside the range printed
+// next to it, on the rounded values. A single score equals both ends of its
+// range (spec 20), so the two can never contradict each other.
+function scoreInRange(
+  v: Validator,
+  what: string,
+  score: number,
+  range: { low: number; high: number },
+): void {
+  const s = rounded1(score);
+  const low = rounded1(range.low);
+  const high = rounded1(range.high);
+  // A positive test: every comparison with a NaN is false, so a test written
+  // as "outside" would let a NaN through.
+  if (!(
+    inScoreRange(s) &&
+    inScoreRange(low) &&
+    inScoreRange(high) &&
+    low <= s &&
+    s <= high
+  )) {
+    v.add(
+      `${what} score ${formatFloatFixed(s, 1)} is outside its range ${formatFloatFixed(low, 1)} to ${formatFloatFixed(high, 1)}`,
+    );
   }
 }
 
@@ -429,19 +563,24 @@ function benchmarkScore(v: Validator, s: Set): void {
   } else if (b.status === BenchmarkComputed && b.score === null) {
     v.add("benchmark is computed but has no score");
   }
-  if (b.score !== null && (b.score < 0 || b.score > 100)) {
+  if (b.score !== null && !inScoreRange(b.score)) {
     v.add(`benchmark score ${formatFloatV(b.score)} is outside 0 to 100`);
   }
   if (b.range === null) {
     v.add("benchmark has no range, which is always computed");
-  } else if (
-    b.range.low < 0 ||
-    b.range.high > 100 ||
-    b.range.low > b.range.high
-  ) {
+  } else if (!rangeIsValid(b.range)) {
     v.add(
       `benchmark range ${formatFloatV(b.range.low)} to ${formatFloatV(b.range.high)} is not inside 0 to 100 or is upside down`,
     );
+  }
+
+  if (b.score !== null && b.range !== null) {
+    scoreInRange(v, "benchmark", b.score, b.range);
+  }
+  for (const a of b.areas) {
+    if (a.score !== null && a.range !== null) {
+      scoreInRange(v, `benchmark area ${a.id}`, a.score, a.range);
+    }
   }
 
   if (b.profile_id === null) {
@@ -474,9 +613,11 @@ function benchmarkScore(v: Validator, s: Set): void {
   if (b.areas.length === 0) {
     v.add("benchmark has no areas");
   }
+  areaBounds(v, s);
   if (b.fingerprint === null) {
     v.add("benchmark has no fingerprint");
   }
+  profileConstantsRules(v, b);
   let contribution = 0;
   for (const a of b.areas) {
     if (a.contribution !== null) {
@@ -495,5 +636,33 @@ function benchmarkScore(v: Validator, s: Set): void {
     v.add(
       `benchmark area contributions add up to ${formatFloatFixed(contribution, 1)}, not to the score ${formatFloatFixed(b.score, 1)}`,
     );
+  }
+}
+
+/**
+ * profileConstantsRules checks that the constants a Report states are the
+ * ones its areas were weighed with: every area of the Benchmark is in
+ * profile_constants.areas with the same weight, and none is missing a label.
+ */
+function profileConstantsRules(v: Validator, b: Benchmark): void {
+  const c = b.profile_constants;
+  if (c === null) {
+    v.add("benchmark has no profile constants");
+    return;
+  }
+  for (const a of b.areas) {
+    const listed = c.areas.find((x) => x.id === a.id);
+    if (listed === undefined) {
+      v.add(`benchmark area ${a.id} is not in the profile constants`);
+    } else if (listed.weight !== a.weight) {
+      v.add(
+        `benchmark area ${a.id} has weight ${String(a.weight)} but the profile constants say ${String(listed.weight)}`,
+      );
+    }
+  }
+  for (const a of c.areas) {
+    if (a.label === "") {
+      v.add(`profile constants name the area ${a.id} without a label`);
+    }
   }
 }

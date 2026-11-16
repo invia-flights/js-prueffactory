@@ -3,13 +3,18 @@
 // only path they hold is ".", so nothing the project names can be read as an
 // option or a glob. Both run from the package's own node_modules, so the
 // version is the one the lockfile locked.
+import { unsupportedResult } from "./check.ts";
+import { maxCapture } from "../docker/common.ts";
 import type { ContainerResult } from "../docker/driver.ts";
+import { withTimeout } from "../gocompat/context.ts";
+import { millisecond } from "../gocompat/time.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { join } from "../gocompat/path.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
 import { toLower, trimSpace } from "../gocompat/strings.ts";
 import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
 import {
+  type Artifact,
   type Finding,
   type Limitation,
   SeverityError,
@@ -19,23 +24,55 @@ import {
   StatusUnsupported,
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
+import { quote } from "../resultset/quote.ts";
 import { eslintMaxFindings } from "./eslint_hits.ts";
-import { shorten, tail } from "./cut_text.ts";
+import { installUnsupported } from "./unsupported.ts";
+import {
+  redactedErrorText,
+  redactedOneLineTail,
+  redactedTitle,
+  redactedShorten,
+} from "./cut_redacted.ts";
+import { classifyESLintExit2, messageLines } from "./eslint_exit_two.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
   biomeConfigDiagnostic,
   biomeConfigFile,
-  biomeFindings,
+  type BiomeReport,
+  biomeReport,
+  eslintCrashWarning,
+  eslintCrashWords,
   lintExistingID,
   lintProjectError,
   projectESLintFindings,
+  projectFile,
 } from "./lint_existing_parse.ts";
+import {
+  type BiomeUnsupported,
+  biomeUnsupported,
+  lockedBiomeVersion,
+} from "./biome_version.ts";
+import { loadPackage } from "./lockfile_support.ts";
 import { type Linters, lintersOf, runsESLint } from "./lint_existing.ts";
+import { commandLogArtifact } from "./package_install.ts";
 import { workMount, workPath } from "./install_support.ts";
-import { cutTitle } from "./repo_findings.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
-import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
+import {
+  type LegacyModeWalk,
+  legacyModeRequested,
+  legacyModeSetting,
+  legacyModeVariable,
+} from "./eslint_legacy_mode.ts";
+import { readScripts } from "../discovery/testfiles.ts";
+import {
+  rawOutputArtifacts,
+  ToolOutputs,
+  UnreadableOutput,
+  type RawFile,
+} from "./tool_output.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 interface LintTool {
   name: string;
@@ -45,11 +82,30 @@ interface LintTool {
   args: string[];
 }
 
+/**
+ * lintOutMount is the folder of the container that the tool owns: a volume of
+ * its own, mounted for writing next to the Working copy, which is read-only.
+ * ESLint writes its JSON result to eslintResultFile there, so that what the
+ * project's configuration prints on stdout cannot mix with the result, and
+ * the project's code has no path to it through the Working copy.
+ */
+export const lintOutMount = "/jspf-lint";
+export const eslintResultFile = lintOutMount + "/eslint.json";
+
 const eslintTool: LintTool = {
   name: "eslint",
   module: "eslint",
   bin: "node_modules/eslint/bin/eslint.js",
-  args: ["--format", "json", "."],
+  args: [
+    "--format",
+    "json",
+    "--output-file",
+    eslintResultFile,
+    // A pattern that matches no file is no error of ESLint: "no file to lint"
+    // is the Limitation lint_no_files, not exit code 2.
+    "--no-error-on-unmatched-pattern",
+    ".",
+  ],
 };
 const biomeTool: LintTool = {
   name: "biome",
@@ -73,20 +129,53 @@ const versionQuery = (t: LintTool): string[] => [
   `require('./node_modules/${t.module}/package.json').version`,
 ];
 
-/** LintContainer runs one command of the Check in the package's folder of the Working copy. */
+/**
+ * ResultFile is what a linter wrote to its result file: the bytes, and
+ * whether they are the start of a longer file that was cut at the limit of
+ * what a container's output may hold.
+ */
+export interface ResultFile {
+  readonly bytes: Buffer;
+  readonly cut: boolean;
+}
+
+/**
+ * LintRun is a finished lint container. resultFile is what it left in the
+ * tool's folder: null when no file was there or it could not be copied out.
+ */
+export interface LintRun extends ContainerResult {
+  readonly resultFile?: ResultFile | null;
+}
+
+/**
+ * LintContainer runs one command of the Check in the package's folder of the
+ * Working copy. resultFile is the path of the file the command writes its
+ * result to, or null for a command that prints it; the container then has the
+ * tool's folder mounted and the run carries the file's content. env is added
+ * to the container's environment.
+ */
 export type LintContainer = (
   signal: AbortSignal,
   input: Input,
   name: string,
   cmd: string[],
-) => Promise<ContainerResult>;
+  resultFile?: string | null,
+  env?: Readonly<Record<string, string>>,
+) => Promise<LintRun>;
 
 /**
  * The linters read the project's configuration, which is JavaScript, so the
  * container is as closed as one that runs tests: the Run's internal network,
  * the Working copy mounted read-only and no environment from the host.
  */
-const defaultRunLintContainer: LintContainer = (signal, input, name, cmd) => {
+const defaultRunLintContainer: LintContainer = async (
+  signal,
+  input,
+  name,
+  cmd,
+  resultFile = null,
+  extraEnv = {},
+) => {
   const pkg = input.context.package;
   const docker = input.docker;
   const node = input.context.node;
@@ -94,16 +183,95 @@ const defaultRunLintContainer: LintContainer = (signal, input, name, cmd) => {
     // Go dereferenced the nil driver or Node runtime here and panicked.
     throw new Error("no Docker driver or Node image is configured");
   }
-  return docker.runContainer(signal, {
-    name: name + "-" + toLower(input.context.id),
+  const suffix = name + "-" + toLower(input.context.id);
+  const mounts = [
+    { volume: input.workVolume, path: workMount, readOnly: true },
+  ];
+  let out = "";
+  if (resultFile !== null) {
+    out = await docker.createVolume(signal, "out-" + suffix);
+    mounts.push({ volume: out, path: lintOutMount, readOnly: false });
+  }
+  const c = await docker.runContainer(signal, {
+    name: suffix,
     image: node.image,
     cmd,
-    env: { NO_COLOR: "1", FORCE_COLOR: "0", CI: "true" },
+    env: { NO_COLOR: "1", FORCE_COLOR: "0", CI: "true", ...extraEnv },
     workDir: workPath(pkg),
     network: input.network,
-    mounts: [{ volume: input.workVolume, path: workMount, readOnly: true }],
+    mounts,
   });
+  // A run that ended with a code above 2 wrote no result; nothing is copied.
+  // Exit code 2 is the exit of a crash, which ESLint may have left a result
+  // for: the copy finds no file when it did not.
+  if (resultFile === null || c.oomKilled || c.exitCode > 2) {
+    return c;
+  }
+  return {
+    ...c,
+    resultFile: await readResultFile(
+      signal,
+      input,
+      node.image,
+      "lintresult-" + suffix,
+      out,
+      resultFile,
+    ),
+  };
 };
+
+/**
+ * readResultFile copies the result file out of the tool's folder as a stream,
+ * with a time limit of a minute. It is null when the file is not there or the
+ * copy did not work. A file longer than a container's output may be is cut at
+ * that limit and says so.
+ */
+async function readResultFile(
+  signal: AbortSignal,
+  input: Input,
+  image: string,
+  name: string,
+  volume: string,
+  path: string,
+): Promise<ResultFile | null> {
+  const docker = input.docker;
+  if (docker === null) {
+    return null;
+  }
+  const r = withTimeout(
+    signal,
+    BigInt(input.limits.readResultFileMs) * millisecond,
+  );
+  const chunks: Buffer[] = [];
+  const got = { kept: 0, cut: false };
+  try {
+    const size = await docker.streamVolumeFile(
+      r.signal,
+      { name, image, volume, path },
+      (bytes) => {
+        const room = maxCapture - got.kept;
+        if (bytes.length > room) {
+          chunks.push(bytes.subarray(0, room));
+          got.kept += room;
+          got.cut = true;
+          return false;
+        }
+        chunks.push(bytes);
+        got.kept += bytes.length;
+        return true;
+      },
+    );
+    // A copy that ended early is no file: it is not read as a short one.
+    if (size === null || (!got.cut && got.kept !== size)) {
+      return null;
+    }
+  } catch {
+    return null;
+  } finally {
+    r.cancel();
+  }
+  return { bytes: Buffer.concat(chunks), cut: got.cut };
+}
 
 let runLintContainer: LintContainer = defaultRunLintContainer;
 
@@ -132,17 +300,39 @@ interface LintOutcome {
   findings: Finding[];
   limitations: Limitation[];
   /**
+   * notPrinted is the count of diagnostics that the linter found and left out
+   * of its report (Biome's summary.diagnosticsNotPrinted).
+   */
+  notPrinted: number;
+  /**
    * failed is set when the linter could not run for a reason that is not the
    * project's: the Run's fault, or ours.
    */
   failed: Result | null;
+  /**
+   * partial is set when the linter ended early: what it found is kept, and the
+   * Check is partial with this reason code and reason.
+   */
+  partial: { code: ReasonCode; reason: string } | null;
+  /** artifacts are the logs of runs whose stdout holds more than the result. */
+  artifacts: Artifact[];
+  /**
+   * crashed is set when the linter reported an internal error of its own: it
+   * says nothing about the project, so it is no Finding. The Result is what
+   * the Check ends with when nothing else could be read.
+   */
+  crashed: Result | null;
 }
 
 const outcome = (o: Partial<LintOutcome>): LintOutcome => ({
   record: null,
   findings: [],
   limitations: [],
+  notPrinted: 0,
   failed: null,
+  partial: null,
+  artifacts: [],
+  crashed: null,
   ...o,
 });
 
@@ -151,13 +341,9 @@ export async function runLintExisting(
   input: Input,
 ): Promise<Result> {
   const pkg = input.pkg();
-  const u = pkg.installUnsupported;
-  if (u != null) {
-    return {
-      status: StatusUnsupported,
-      reasonCode: u.code,
-      reason: u.reason,
-    };
+  const u = installUnsupported(input.project, input.context);
+  if (u !== null) {
+    return unsupportedResult(u);
   }
   const l = lintersOf(input.snapshotDir, pkg);
 
@@ -180,13 +366,23 @@ export async function runLintExisting(
     limitations,
   };
   let failed: Result | null = null;
+  let crashed: Result | null = null;
   let answered = 0;
+  let notPrinted = 0;
   const records: LintRecord[] = [];
   const commands: string[][] = [];
   for (const o of outcomes) {
     res.findings = [...(res.findings ?? []), ...o.findings];
-    limitations.push(...o.limitations);
-    if (o.failed === null) {
+    appendAll(limitations, o.limitations);
+    notPrinted += o.notPrinted;
+    if (o.crashed !== null) {
+      crashed ??= o.crashed;
+      // A linter that crashed has answered only when it printed diagnostics
+      // besides the internal error.
+      if (o.findings.length > 0) {
+        answered++;
+      }
+    } else if (o.failed === null) {
       answered++;
     } else {
       failed ??= o.failed;
@@ -231,6 +427,9 @@ export async function runLintExisting(
         content: Buffer.from(doc + "\n"),
       }),
     ];
+    for (const o of outcomes) {
+      appendAll(res.artifacts, o.artifacts);
+    }
   }
 
   const [kept, cut] = capFindings(res.findings ?? [], eslintMaxFindings);
@@ -249,15 +448,62 @@ export async function runLintExisting(
       "some diagnostics are missing from this Check; see the Limitations";
   }
 
-  if (failed !== null) {
+  if (notPrinted > 0) {
+    // A list that Biome cut is never complete: the diagnostics it left out may
+    // hold an error. Biome's count is what the Report says.
+    limitations.push(
+      newLimitation({
+        reason_code: "findings_cut",
+        check_id: lintExistingID,
+        message: `Biome did not print ${String(notPrinted)} of the diagnostics it found, so the Report does not hold them.`,
+      }),
+    );
+    res.status = StatusPartial;
+    res.reasonCode = "findings_cut";
+    res.reason = `Biome left ${String(notPrinted)} diagnostics out of its report; see the Limitations`;
+  }
+
+  for (const o of outcomes) {
+    if (o.partial !== null && res.status === StatusCompleted) {
+      res.status = StatusPartial;
+      res.reasonCode = o.partial.code;
+      res.reason = o.partial.reason;
+    }
+  }
+
+  const problem = failed ?? crashed;
+  if (problem !== null) {
     // Nothing could be said about any linter: the failure is the result.
     if (answered === 0) {
-      failed.command = res.command;
-      return failed;
+      problem.command = res.command;
+      if (crashed !== null) {
+        // Biome's raw output is the evidence of the crash.
+        problem.artifacts = [
+          ...(res.artifacts ?? []),
+          ...(failed?.artifacts ?? []),
+          ...(crashed.artifacts ?? []),
+        ];
+        if (failed === null && res.tool !== undefined) {
+          problem.tool = res.tool;
+        }
+      }
+      return problem;
     }
     res.status = StatusPartial;
-    res.reasonCode = "linter_could_not_run";
-    res.reason = failed.reason ?? "";
+    res.reasonCode =
+      failed === null
+        ? "linter_crashed"
+        : failed.status === StatusUnsupported && crashed === null
+          ? (failed.reasonCode ?? "linter_could_not_run")
+          : "linter_could_not_run";
+    res.reason = [failed, crashed]
+      .flatMap((r) => (r?.reason === undefined ? [] : [r.reason]))
+      .join(" ");
+    res.artifacts = [
+      ...(res.artifacts ?? []),
+      ...(failed?.artifacts ?? []),
+      ...(crashed?.artifacts ?? []),
+    ];
   }
   outputs.apply(res);
   return res;
@@ -273,7 +519,7 @@ export function joinCommands(commands: string[][]): string[] {
     if (i > 0) {
       out.push("&&");
     }
-    out.push(...c);
+    appendAll(out, c);
   });
   return out;
 }
@@ -327,7 +573,7 @@ async function installedVersion(
   if (c.oomKilled || c.exitCode > 1) {
     return {
       installed: false,
-      failed: brokenRun(t.name, "the version query", c, null),
+      failed: brokenRun(input, t.name, "the version query", c, null),
     };
   }
   const version = trimSpace(goString(c.stdout));
@@ -342,14 +588,15 @@ async function installedVersion(
  * project's files.
  */
 function brokenRun(
+  input: Input,
   tool: string,
   what: string,
   c: ContainerResult,
   cmd: string[] | null,
 ): Result {
-  let reason = `${tool}: ${what} exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), 800)}`;
+  let reason = `${tool}: ${what} exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 800)}`;
   if (c.oomKilled) {
-    reason = `${tool}: ${what} ran out of memory: ${tail(goString(c.stderr), 800)}`;
+    reason = `${tool}: ${what} ran out of memory: ${redactedOneLineTail(input.redactor, goString(c.stderr), 800)}`;
   }
   const res: Result = {
     status: StatusToolError,
@@ -379,6 +626,32 @@ function notInstalled(input: Input, t: LintTool): Finding[] {
 
 // --- ESLint ---
 
+/** legacyModeOverride is what the lint record says about the variable the run sets. */
+const legacyModeOverride = `${legacyModeSetting} was set in the container, because the package has a legacy ESLint config and no flat config, ESLint 9 reads it only with that setting, and a script of the package that runs eslint sets it`;
+
+/**
+ * asksForLegacyMode says whether the run sets ESLINT_USE_FLAT_CONFIG=false as
+ * the project's own lint script does: ESLint is major 9, the package has a
+ * legacy config and no flat config (l.legacyESLint is empty with a flat
+ * config), and a script of the package that runs eslint sets the variable.
+ * ESLint 10 has no legacy mode and ignores the variable, so with it the lint
+ * cannot run and the Gate eslint-legacy-config stays; ESLint 8 reads a legacy
+ * config without the variable.
+ */
+function asksForLegacyMode(
+  input: Input,
+  l: Linters,
+  version: string,
+): LegacyModeWalk | null {
+  const pkg = input.context.package;
+  if (pkg === null || l.legacyESLint === "" || version.split(".")[0] !== "9") {
+    return null;
+  }
+  return legacyModeRequested(
+    readScripts(input.snapshotDir, join(input.snapshotDir, pkg.path)),
+  );
+}
+
 async function runESLint(
   signal: AbortSignal,
   input: Input,
@@ -396,9 +669,18 @@ async function runESLint(
   }
   const version = v.version;
   const cmd = command(t);
-  let c: ContainerResult;
+  const walk = asksForLegacyMode(input, l, version);
+  const legacyMode = walk?.requested === true;
+  let c: LintRun;
   try {
-    c = await runLintContainer(signal, input, "lint-eslint", cmd);
+    c = await runLintContainer(
+      signal,
+      input,
+      "lint-eslint",
+      cmd,
+      eslintResultFile,
+      legacyMode ? { [legacyModeVariable]: "false" } : {},
+    );
   } catch (err) {
     return outcome({ failed: failedToRun({ status: StatusToolError }, err) });
   }
@@ -407,60 +689,235 @@ async function runESLint(
     version,
     command: cmd,
     exit_code: c.exitCode,
-    override: "",
+    override: legacyMode ? legacyModeOverride : "",
   };
   const out = outcome({ record });
-  const stderr = goString(c.stderr);
+  if (walk?.decided === false) {
+    out.limitations.push(
+      newLimitation({
+        reason_code: "eslint_legacy_mode_not_decided",
+        check_id: lintExistingID,
+        message:
+          "The lint scripts of this package are too large to read completely; whether they ask ESLint for its legacy mode is not decided.",
+      }),
+    );
+  }
 
   if (!c.oomKilled && c.exitCode <= 1) {
-    out.findings =
-      outputs.read("eslint", "lint-eslint", c, () =>
-        projectESLintFindings(input, c.stdout),
-      ) ?? [];
+    const found = readESLintResult(input, outputs, c);
+    out.findings = found ?? [];
+    if (found !== undefined && trimSpaceBytes(c.stdout).length > 0) {
+      // What the project's configuration printed while ESLint loaded it.
+      out.artifacts.push(
+        commandLogArtifact(
+          input.redactor,
+          join("artifacts", lintExistingID, input.context.id, "eslint.log"),
+          cmd,
+          c,
+        ),
+      );
+    }
     return out;
   }
   if (!c.oomKilled && c.exitCode === 2) {
-    // ESLint's exit code for a configuration or internal error. The project's
-    // own lint would fail in the same way. Both findings below are ESLint's
-    // own answer, so the call counts as answered.
+    // ESLint's exit code for a configuration or internal error.
+    return eslintExitedWithTwo(input, l, outputs, out, c, version);
+  }
+  out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
+  return out;
+}
+
+/** maxQuotedLineBytes is the most of one line of ESLint's text that a trusted field quotes. */
+const maxQuotedLineBytes = 200;
+
+/**
+ * quotedFirstLine is ": " and the first line of ESLint's message (the first
+ * line that says something when stderr has no banner), redacted, on one line
+ * and cut; "" when stderr says nothing.
+ */
+function quotedFirstLine(input: Input, stderr: string): string {
+  const line =
+    messageLines(stderr)[0] ??
+    stderr
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l !== "") ??
+    "";
+  return line === ""
+    ? ""
+    : `: ${redactedErrorText(input.redactor, line, maxQuotedLineBytes)}`;
+}
+
+/**
+ * noFlatConfigFound says whether stderr is ESLint's message for the one case
+ * the Gate eslint-legacy-config is made for: ESLint 9 or newer found no flat
+ * config ("ESLint couldn't find an eslint.config.(js|mjs|cjs) file."). A
+ * flat config that fails to load names its file too, so that word alone does
+ * not tell the two apart.
+ */
+function noFlatConfigFound(stderr: string): boolean {
+  return messageLines(stderr).some((line) =>
+    line.startsWith("ESLint couldn't find an eslint.config"),
+  );
+}
+
+/**
+ * eslintExitedWithTwo is the outcome of an ESLint run that ended with exit
+ * code 2. A legacy configuration that ESLint no longer reads and a
+ * configuration it cannot load are defects of the project: the Gates below are
+ * ESLint's own answer, so the call counts as answered. No file to lint is no
+ * defect, a crash of a rule or parser is a warning, and a text that no message
+ * of the list matches (eslint_exit_two.ts) is a problem of the tool.
+ */
+function eslintExitedWithTwo(
+  input: Input,
+  l: Linters,
+  outputs: ToolOutputs,
+  out: LintOutcome,
+  c: LintRun,
+  version: string,
+): LintOutcome {
+  const t = eslintTool;
+  const stderr = goString(c.stderr);
+  if (l.legacyESLint !== "" && noFlatConfigFound(stderr)) {
     outputs.answered();
-    if (l.legacyESLint !== "" && stderr.includes("eslint.config")) {
-      out.findings = [
-        lintProjectError(
-          input,
-          t.name,
-          "eslint-legacy-config",
-          "The ESLint configuration is in a format the installed ESLint no longer reads",
-          `The package has the legacy ESLint configuration ${shownPath(l.legacyESLint)} and ESLint ${shownWord(version, "version")} installed. ESLint reads only an eslint.config.* file since version 9 (the legacy format needs ESLINT_USE_FLAT_CONFIG=false up to version 9 and is gone in version 10), so the project's own lint fails: no eslint.config.* file was found.`,
-          stderr,
-          l.legacyESLint,
-        ),
-      ];
-      return out;
-    }
     out.findings = [
       lintProjectError(
         input,
         t.name,
-        "eslint-failed",
-        "ESLint failed with the project's configuration",
-        `ESLint ${shownWord(version, "version")} exited with 2, its code for a configuration or internal error: ${firstLine(stderr)}`,
+        "eslint-legacy-config",
+        "The ESLint configuration is in a format the installed ESLint no longer reads",
+        `The package has the legacy ESLint configuration ${shownPath(projectFile(input, l.legacyESLint))} and ESLint ${shownWord(version, "version")} installed. ESLint reads only an eslint.config.* file since version 9 (the legacy format needs ESLINT_USE_FLAT_CONFIG=false up to version 9 and is gone in version 10), so the project's own lint fails: no eslint.config.* file was found.`,
         stderr,
-        "package.json",
+        l.legacyESLint,
       ),
     ];
     return out;
   }
-  out.failed = brokenRun(t.name, "the lint run", c, cmd);
-  return out;
+  const cause = classifyESLintExit2(stderr);
+  switch (cause.cause) {
+    case "config":
+      outputs.answered();
+      out.findings = [
+        lintProjectError(
+          input,
+          t.name,
+          "eslint-failed",
+          "ESLint failed with the project's configuration",
+          `ESLint ${shownWord(version, "version")} exited with 2, its code for a configuration or internal error: ${redactedErrorText(input.redactor, cause.line, maxQuotedLineBytes)}`,
+          stderr,
+          "package.json",
+        ),
+      ];
+      return out;
+    case "no_files":
+      outputs.answered();
+      out.limitations.push(
+        newLimitation({
+          reason_code: "lint_no_files",
+          check_id: lintExistingID,
+          message: `ESLint found no file to lint in ${shownPath(input.pkg().path)} with the project's configuration.`,
+        }),
+      );
+      return out;
+    case "crashed": {
+      outputs.answered();
+      // ESLint writes no result when it crashes; what a file holds is kept.
+      const found =
+        c.resultFile == null ? undefined : readESLintResult(input, outputs, c);
+      const words = eslintCrashWords(input, cause.rule, cause.file);
+      out.findings = [
+        ...(found ?? []),
+        eslintCrashWarning(
+          input,
+          cause.rule,
+          cause.file,
+          stderr,
+          found !== undefined,
+        ),
+      ];
+      out.partial = {
+        code: "linter_crashed",
+        reason: `ESLint ended with exit code 2 after ${words.rule} of the project's configuration threw an error while ESLint linted ${words.file}; see the warning eslint-rule-crashed.`,
+      };
+      return out;
+    }
+    case "unrecognized": {
+      // Neither a message ESLint prints for a configuration it cannot load nor
+      // anything else this tool knows: the project is not blamed, and the
+      // output stays for a reader.
+      // The reason has fixed words and one capped line of the text; the whole
+      // output is in the artifacts.
+      const failed: Result = {
+        status: StatusToolError,
+        reasonCode: "lint_failed_unrecognized",
+        reason: `${t.name}: the lint run exited with 2${quotedFirstLine(input, stderr)} (the tool does not know this message, so it does not blame the project; ESLint's raw output is in "artifacts/${lintExistingID}/${input.context.id}/lint-eslint.stdout.txt" and "lint-eslint.stderr.txt")`,
+      };
+      if (out.record?.command != null) {
+        failed.command = out.record.command;
+      }
+      failed.artifacts = rawOutputArtifacts(
+        lintExistingID,
+        input.context.id,
+        "lint-eslint",
+        c,
+      );
+      out.failed = failed;
+      return out;
+    }
+  }
+}
+
+/**
+ * readESLintResult reads the result file of a run that ended with 0 or 1. It
+ * records a result that cannot be read in outputs, with the raw streams of
+ * the run and the file, and returns undefined then. A file that is not there
+ * is as unreadable as one that is no JSON list: ESLint writes it for every
+ * run that ends with 0 or 1.
+ */
+function readESLintResult(
+  input: Input,
+  outputs: ToolOutputs,
+  c: LintRun,
+): Finding[] | undefined {
+  const file = c.resultFile ?? null;
+  if (file === null) {
+    outputs.reject("eslint", "lint-eslint", c, "ESLint left no result file");
+    return undefined;
+  }
+  if (file.cut) {
+    // The start of the file is what the raw output of the call keeps.
+    outputs.rejectTooLarge("eslint", "lint-eslint", {
+      stdout: file.bytes,
+      stderr: c.stderr,
+      stdoutTruncated: true,
+    });
+    return undefined;
+  }
+  try {
+    const found = projectESLintFindings(input, file.bytes);
+    outputs.answered();
+    return found;
+  } catch (err) {
+    if (!(err instanceof UnreadableOutput)) {
+      // A defect of the reader: the execution ends internal_error.
+      throw err;
+    }
+    const raw: RawFile[] =
+      file.bytes.length > 0
+        ? [{ name: "result.json", content: file.bytes }]
+        : [];
+    outputs.reject("eslint", "lint-eslint", c, err.summary, "", raw);
+    return undefined;
+  }
 }
 
 /** firstLine is the first line of the text that says something. */
-function firstLine(s: string): string {
+function firstLine(input: Input, s: string): string {
   for (const raw of s.split("\n")) {
     const line = trimSpace(raw);
     if (line !== "" && !line.startsWith("Oops!")) {
-      return cutTitle(line);
+      return redactedTitle(input.redactor, line);
     }
   }
   return "no message";
@@ -476,9 +933,9 @@ function firstLine(s: string): string {
 function readBiomeReport(
   input: Input,
   c: ContainerResult,
-): Finding[] | UnreadableOutput {
+): BiomeReport | UnreadableOutput {
   try {
-    return biomeFindings(input, c.stdout);
+    return biomeReport(input, c.stdout);
   } catch (err) {
     return err instanceof UnreadableOutput
       ? err
@@ -517,6 +974,12 @@ async function runBiome(
   outputs: ToolOutputs,
 ): Promise<LintOutcome> {
   const t = biomeTool;
+  // The lockfile says it without a container; the installed version is the
+  // same one, and decides when no lockfile could be read.
+  const locked = biomeUnsupported(lockedBiomeVersion(loadPackage(input).lock));
+  if (locked !== null) {
+    return outcome({ failed: unsupportedBiome(locked) });
+  }
   const v = await installedVersion(signal, input, t);
   if (!v.installed) {
     if (v.failed !== null) {
@@ -526,6 +989,10 @@ async function runBiome(
     return outcome({ findings: notInstalled(input, t) });
   }
   const version = v.version;
+  const installed = biomeUnsupported(version);
+  if (installed !== null) {
+    return outcome({ failed: unsupportedBiome(installed) });
+  }
 
   const cmd = command(t);
   let c: ContainerResult;
@@ -543,7 +1010,7 @@ async function runBiome(
   };
   const out = outcome({ record });
   if (c.oomKilled || c.exitCode > 1) {
-    out.failed = brokenRun(t.name, "the lint run", c, cmd);
+    out.failed = brokenRun(input, t.name, "the lint run", c, cmd);
     return out;
   }
 
@@ -574,7 +1041,7 @@ async function runBiome(
     record.command = retryCmd;
     record.exit_code = c.exitCode;
     if (c.oomKilled || c.exitCode > 1) {
-      out.failed = brokenRun(t.name, "the lint run", c, retryCmd);
+      out.failed = brokenRun(input, t.name, "the lint run", c, retryCmd);
       return out;
     }
     call = "lint-biome-novcs";
@@ -597,9 +1064,9 @@ async function runBiome(
         t.name,
         "biome-config-error",
         "Biome failed with the project's configuration",
-        `Biome ${shownWord(version, "version")} exited with ${String(c.exitCode)} before it could lint: ${firstBiomeError(goString(c.stderr))}`,
+        `Biome ${shownWord(version, "version")} exited with ${String(c.exitCode)} before it could lint: ${firstBiomeError(input, goString(c.stderr))}`,
         // The diagnostic is at the start; a long list of known keys follows.
-        shorten(trimSpace(goString(c.stderr)), 3900),
+        redactedShorten(input.redactor, trimSpace(goString(c.stderr)), 3900),
         biomeConfigFile(input),
       ),
     ];
@@ -615,7 +1082,11 @@ async function runBiome(
   if (found === undefined) {
     return out;
   }
-  out.findings = found;
+  out.findings = found.findings;
+  out.notPrinted = found.notPrinted;
+  if (found.crashes > 0) {
+    out.crashed = biomeCrashed(input, version, call, c, found.crashes);
+  }
   if (retried) {
     record.override =
       "VCS integration was switched off with " +
@@ -635,13 +1106,49 @@ async function runBiome(
   return out;
 }
 
+/** unsupportedBiome is the Result of a Biome whose version the reader does not cover. */
+function unsupportedBiome(u: BiomeUnsupported): Result {
+  return unsupportedResult(u);
+}
+
+/**
+ * biomeCrashed is the Result of a Biome that reported internal errors: a tool
+ * problem, not a defect of the project. Biome's raw output is kept, because
+ * the diagnostics that blame the Run or Biome itself are no Finding.
+ */
+function biomeCrashed(
+  input: Input,
+  version: string,
+  call: string,
+  c: ContainerResult,
+  crashes: number,
+): Result {
+  const artifacts = rawOutputArtifacts(
+    lintExistingID,
+    input.context.id,
+    call,
+    c,
+  );
+  const what =
+    crashes === 1 ? "an internal error" : `${String(crashes)} internal errors`;
+  return {
+    status: StatusToolError,
+    reasonCode: "linter_crashed",
+    reason:
+      `Biome ${shownWord(version, "version")} reported ${what} while it linted: ` +
+      "that is a failure of the linter, not a defect of the project, so no Finding was made from it. " +
+      `The raw stdout and stderr of Biome are in ${artifacts.map((a) => quote(a.path)).join(", ")}.`,
+    artifacts,
+  };
+}
+
 /** firstBiomeError is the first line of Biome's stderr that names the error. */
-function firstBiomeError(stderr: string): string {
+function firstBiomeError(input: Input, stderr: string): string {
   for (const raw of stderr.split("\n")) {
     const line = trimSpace(raw);
     if (line.startsWith("×")) {
-      return cutTitle(trimSpace(line.slice(1)));
+      return redactedTitle(input.redactor, trimSpace(line.slice(1)));
     }
   }
-  return firstLine(stderr);
+  return firstLine(input, stderr);
 }

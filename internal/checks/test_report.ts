@@ -3,16 +3,21 @@
 // everything an agent needs to fix it, the project's own command to re-run
 // it included.
 import { RunnerMocha, RunnerNodeTest } from "../discovery/discovery.ts";
-import { quote as goQuote } from "../gocompat/fmt.ts";
 import { clean, ext, isAbs, join } from "../gocompat/path.ts";
 import { quoteMeta } from "../gocompat/quotemeta.ts";
-import { compareBytes, fields, trimSpace } from "../gocompat/strings.ts";
+import { compareBytes, trimSpace } from "../gocompat/strings.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   ConfidenceConfirmed,
   type Evidence,
   type Finding,
   KindDefect,
+  type Limitation,
+  type NativeCommandScope,
+  NativeScopeFile,
+  NativeScopeParentTest,
+  NativeScopeTest,
   type PackageTests,
   SeverityError,
   type TestFileCount,
@@ -24,7 +29,12 @@ import {
   TestTodo,
 } from "../resultset/types.ts";
 import { newFinding, newTestCase } from "../resultset/zero.ts";
-import { shorten, tail } from "./cut_text.ts";
+import {
+  redactedErrorText,
+  redactedOneLine,
+  redactedQuotedTitle,
+  redactedTail,
+} from "./cut_redacted.ts";
 import { shownPath } from "./shown_text.ts";
 import { type Input, type SuiteTestCase, untrusted } from "./input.ts";
 import { workMount } from "./install_support.ts";
@@ -39,13 +49,12 @@ import {
   type TestRecord,
 } from "./test_events.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
+import { ruleTestFileLoadFailed } from "./names.ts";
+
+const ruleTestFileUnknown = "test_file_unknown";
+import { appendAll } from "../gocompat/append.ts";
 
 const testsExistingID = "tests.existing";
-
-/** oneLine is s on one line, its runs of white space as one space, cut to about n bytes. */
-export function oneLine(s: string, n: number): string {
-  return shorten(fields(s).join(" "), n);
-}
 
 /**
  * SuiteResults is what the events of one suite turn into: the test cases,
@@ -55,8 +64,37 @@ export interface SuiteResults {
   findings: Finding[];
   testCases: SuiteTestCase[];
   inventory: PackageTests;
-  /** files counts the tests of each test file, for the Benchmark's pass rate. */
+  /**
+   * files counts the tests of each test file, for the Benchmark's pass rate.
+   * A test without a file is in no row: the Inventory may not hold an empty
+   * file name.
+   */
   files: TestFileCount[];
+  /** testsWithoutFile counts the tests that have no test file (test_file_unknown). */
+  testsWithoutFile: number;
+}
+
+/**
+ * testFileUnknownLimitation is the Limitation for tests that the runner
+ * reported without a test file, such as a test that a `--require` file adds
+ * to Mocha's root suite while the Suite runs. They count in the Suite's
+ * results, but no row of the Inventory's test file list can name their file.
+ */
+export function testFileUnknownLimitation(
+  input: Input,
+  n: number,
+): Limitation[] {
+  if (n === 0) {
+    return [];
+  }
+  return [
+    {
+      reason_code: ruleTestFileUnknown,
+      message: `${String(n)} ${n === 1 ? "test has" : "tests have"} no test file, for example because a file that the runner loads first added ${n === 1 ? "it" : "them"} to the root suite. ${n === 1 ? "It counts" : "They count"} in the results of the Suite and is in no row of the Inventory's list of test files, so no per-file count of the Benchmark includes ${n === 1 ? "it" : "them"}.`,
+      check_id: testsExistingID,
+      path: input.manifestPath(),
+    },
+  ];
 }
 
 /** newPackageTests is a zero count row of the Context. */
@@ -84,17 +122,23 @@ export function newPackageTests(contextID: string): PackageTests {
  * many tests it affects, and those tests are never_run with the hook as the
  * reason, not failures. A test that has no result is never_run: because of
  * a hook, because a .only excluded it, or because the run stopped.
+ *
+ * lostExit is the exit code of a run whose failure the events do not hold
+ * (the agreement rule, see test_agreement.ts), or null: a test without a
+ * result is then not one that a filter excluded.
  */
 export function suiteResults(
   input: Input,
   ev: SuiteEvents,
   native: readonly string[],
+  lostExit: number | null = null,
 ): SuiteResults {
   const r: SuiteResults = {
     findings: [],
     testCases: [],
     inventory: newPackageTests(input.context.id),
     files: [],
+    testsWithoutFile: 0,
   };
 
   const hookIndex = new Map<string, number>();
@@ -116,9 +160,14 @@ export function suiteResults(
 
   const files = new Map<string, TestFileCount>();
   const anyFocused = ev.tests.some((t) => t.focused);
+  const withFailedSubtest = testsWithFailedSubtest(ev.tests);
   for (const t of ev.tests) {
-    if (t.outcome === "") {
-      explainNeverRun(input, t, ev, hookOf, anyFocused);
+    if (
+      t.outcome === "" &&
+      !explainNeverRun(input, t, ev, hookOf, anyFocused, lostExit)
+    ) {
+      // Its result may be in the part of the event file that was not read.
+      continue;
     }
     const tc: SuiteTestCase = {
       testCase: newTestCase({
@@ -138,25 +187,57 @@ export function suiteResults(
         tc.findings = [t.hookFinding];
       }
     } else {
-      tc.testCase.attempts.push(...t.attempts, {
+      appendAll(tc.testCase.attempts, t.attempts);
+      tc.testCase.attempts.push({
         outcome: t.outcome,
         duration_ms: t.durationMS,
         error: errorText(t.err),
       });
       tc.testCase.flaky = t.outcome === TestPassed && t.attempts.length > 0;
     }
-    if (t.outcome === TestFailed) {
+    // A test that failed only because a subtest failed has the failure of
+    // that subtest, which is the one Gate for the one defect.
+    if (
+      t.outcome === TestFailed &&
+      !(t.subtestsFailed && withFailedSubtest.has(testKey(t)))
+    ) {
       tc.findings = [r.findings.length];
-      r.findings.push(testFinding(input, t, native));
+      r.findings.push(testFinding(input, t, native, configFilterOf(ev)));
     }
     r.testCases.push(tc);
     count(r.inventory, t, tc.testCase.outcome);
-    addFileCount(files, tc.testCase.file, t, tc.testCase.outcome);
+    if (tc.testCase.file === "") {
+      r.testsWithoutFile++;
+    } else {
+      addFileCount(files, tc.testCase.file, t, tc.testCase.outcome);
+    }
   }
   r.files = [...files.values()]
     .map((c) => ({ ...c, context_id: input.context.id }))
     .sort((a, b) => compareBytes(a.file, b.file));
   return r;
+}
+
+/** testKey identifies the test among the tests of a Suite: its file and its titles. */
+function testKey(t: TestRecord): string {
+  return JSON.stringify([t.file, ...t.suitePath, t.title]);
+}
+
+/**
+ * testsWithFailedSubtest is the keys of the tests that have a failed test
+ * below them, in the same file.
+ */
+function testsWithFailedSubtest(tests: readonly TestRecord[]): Set<string> {
+  const out = new Set<string>();
+  for (const t of tests) {
+    if (t.outcome !== TestFailed) {
+      continue;
+    }
+    for (let n = 1; n <= t.suitePath.length; n++) {
+      out.add(JSON.stringify([t.file, ...t.suitePath.slice(0, n)]));
+    }
+  }
+  return out;
 }
 
 function addFileCount(
@@ -213,7 +294,9 @@ function count(inv: PackageTests, t: TestRecord, outcome: TestOutcome): void {
 
 /**
  * explainNeverRun sets why a test has no result, and which hook Finding is
- * behind it when a hook is.
+ * behind it when a hook is. It returns false, and sets nothing, for a test
+ * whose result may be in a part of the event file that was not read: the
+ * test is then not known to have never run.
  */
 export function explainNeverRun(
   input: Input,
@@ -221,28 +304,39 @@ export function explainNeverRun(
   ev: SuiteEvents,
   hookOf: readonly number[],
   anyFocused: boolean,
-): void {
+  lostExit: number | null = null,
+): boolean {
   for (const [i, h] of ev.hooks.entries()) {
     if (isPrefix(h.scopePath, t.suitePath)) {
       t.hookFinding = hookOf[i] ?? -1;
-      t.neverRunReason = `the hook ${h.title} failed in ${quoteScope(h.scope)}: ${oneLine(errText(h.err), 200)}`;
-      return;
+      t.neverRunReason = `the hook ${h.title} failed in ${quoteScope(h.scope)}: ${redactedOneLine(input.redactor, errText(h.err), 200)}`;
+      return true;
     }
   }
   for (const f of ev.files) {
     if (f.file === t.file) {
       t.neverRunReason = `the process of its test file ${shownPath(testFile(f.file))} stopped before the test finished`;
-      return;
+      return true;
     }
   }
   if (anyFocused && !t.focused) {
     t.neverRunReason = "a test marked .only elsewhere excluded it";
+  } else if (ev.incomplete) {
+    return false;
+  } else if (ev.ended && lostExit !== null) {
+    t.neverRunReason = `the test process exited with code ${String(lostExit)} after the run ended, and the results of the failure were lost, so this test has no result`;
   } else if (ev.ended) {
     t.neverRunReason =
       "the run finished without running it, for example because the runner's own filter such as --grep excluded it";
   } else {
     t.neverRunReason = "the test process stopped before this test started";
   }
+  return true;
+}
+
+/** shownScope is a scope for a trusted field: a quoted title, or the root scope. */
+function shownScope(redactor: Redactor, scope: string): string {
+  return scope === "" ? "the root scope" : redactedQuotedTitle(redactor, scope);
 }
 
 function quoteScope(scope: string): string {
@@ -456,6 +550,7 @@ function testFinding(
   input: Input,
   t: TestRecord,
   native: readonly string[],
+  config: ConfigFilter,
 ): Finding {
   const rule = "test-failed";
   const file = knownFile(input, t.file);
@@ -477,8 +572,8 @@ function testFinding(
     severity: SeverityError,
     confidence: ConfidenceConfirmed,
     gate: true,
-    title: "Test fails: " + shorten(t.fullTitle, 200),
-    message: `The test ${goQuote(t.fullTitle)} fails: ${shorten(oneLine(msg, 400), 400)}`,
+    title: "Test fails: " + redactedQuotedTitle(input.redactor, t.fullTitle),
+    message: `The test ${redactedQuotedTitle(input.redactor, t.fullTitle)} fails: ${redactedErrorText(input.redactor, msg, 400)}`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     expected: err.expected,
     actual: err.actual,
@@ -486,11 +581,13 @@ function testFinding(
     limitations: [],
   });
   f.evidence = errorEvidence(err, runnerName(input));
+  const rerun = nativeTestRerun(input, native, file, t, config);
   f.reproduction.test = {
     runner: runnerName(input),
     file,
     full_title: t.fullTitle,
-    native_command: nativeTestCommand(input, native, file, t.fullTitle),
+    native_command: rerun.command,
+    native_command_scope: rerun.scope,
   };
   const note = missingProgramNote(input, err.message);
   if (note !== "") {
@@ -557,18 +654,20 @@ function hookFinding(
     severity: SeverityError,
     confidence: ConfidenceConfirmed,
     gate: true,
-    title: "A test hook fails: " + shorten(h.title, 200),
-    message: `The hook ${h.title} failed in ${quoteScope(h.scope)}: ${oneLine(msg, 400)}. The tests it guards did not run; they are reported as never run, not as failures.`,
+    title: "A test hook fails: " + redactedQuotedTitle(input.redactor, h.title),
+    message: `The hook ${redactedQuotedTitle(input.redactor, h.title)} failed in ${shownScope(input.redactor, h.scope)}: ${redactedErrorText(input.redactor, msg, 400)}. The tests it guards did not run; they are reported as never run, not as failures.`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(testsExistingID),
     limitations: [],
   });
   f.evidence = errorEvidence(h.err, runnerName(input));
+  const rerun = nativeTestRerun(input, native, at.path, null);
   f.reproduction.test = {
     runner: runnerName(input),
     file: at.path,
     full_title: h.title,
-    native_command: nativeTestCommand(input, native, at.path, null),
+    native_command: rerun.command,
+    native_command_scope: rerun.scope,
   };
   return f;
 }
@@ -625,7 +724,7 @@ function fileFailureFinding(
   f: FileFailure,
   reportedTests: boolean,
 ): Finding {
-  let rule = "test-file-load-failed";
+  let rule = ruleTestFileLoadFailed;
   let title = "A test file fails to load";
   let what = (file: string): string =>
     `The test file ${file} fails before any of its tests report. The usual cause is that it throws while it loads, such as a syntax error, a missing module or failing top-level code, and its tests are not counted.`;
@@ -653,7 +752,11 @@ function fileFailureFinding(
     confidence: ConfidenceConfirmed,
     gate: true,
     title: title + ": " + shownPath(file),
-    message: trimSpace(what(shownPath(file)) + " " + oneLine(first, 300)),
+    message: trimSpace(
+      what(shownPath(file)) +
+        " " +
+        redactedErrorText(input.redactor, first, 300),
+    ),
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(testsExistingID),
     limitations: [],
@@ -663,7 +766,7 @@ function fileFailureFinding(
     out.evidence = [
       untrusted(
         "tool_output",
-        relativeStack(tail(text, 6000)),
+        relativeStack(redactedTail(input.redactor, text, 6000)),
         runnerName(input),
       ),
     ];
@@ -671,28 +774,112 @@ function fileFailureFinding(
   return out;
 }
 
+/** NativeRerun is a command that re-runs a test, and what it runs. */
+export interface NativeRerun {
+  command: string[];
+  scope: NativeCommandScope;
+}
+
 /**
- * nativeTestCommand is the project's own command for running one test or
- * one file, as an argument array, run in the package folder. Mocha gets the
- * title as --fgrep, node:test as --test-name-pattern with the escaped title
- * between ^ and $. A title that looks like an option is passed in the
- * --option=value form and a file name that does, with ./ in front, so
- * neither can be read as an option.
+ * ConfigFilter says which test filters and which dry-run a Mocha config file
+ * of the project sets, as the reporter's config event reports them.
  */
-export function nativeTestCommand(
+export interface ConfigFilter {
+  grep: boolean;
+  invert: boolean;
+  /** dryRun is true when the config sets Mocha's dry-run, which runs no test. */
+  dryRun?: boolean;
+}
+
+/** configFilterOf reads the config filters from the events of a run, or of none. */
+export function configFilterOf(ev: SuiteEvents | null): ConfigFilter {
+  return {
+    grep: ev?.projectGrep === true,
+    invert: ev?.projectInvert === true,
+    dryRun: ev?.projectDryRun === true,
+  };
+}
+
+/**
+ * grepPattern is the title as the value of Mocha's --grep, which reads a
+ * regular expression: every character that has a meaning is escaped, a line
+ * break as its escape sequence (the pattern is read up to the first line
+ * break otherwise), and a first / is escaped so that the pattern is not read
+ * as /pattern/flags.
+ */
+function grepPattern(fullTitle: string): string {
+  const escaped = quoteMeta(fullTitle)
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+  return escaped.startsWith("/") ? "\\" + escaped : escaped;
+}
+
+/**
+ * nativeTestRerun is the project's own command for running one test or one
+ * file, as an argument array, run in the package folder, and what it runs.
+ *
+ * Mocha gets the title as --fgrep, node:test as --test-name-pattern with the
+ * escaped title between ^ and $. A title that looks like an option is passed
+ * in the --option=value form and a file name that does, with ./ in front, so
+ * neither can be read as an option.
+ *
+ * A name cannot address a test in two cases, and the scope says what the
+ * command runs instead. Two tests of a file with one name are run together
+ * by any pattern, so the command runs the file. A node:test subtest is
+ * selected by no name pattern (see node_test_patterns.test.ts: a test that
+ * does not match is skipped with its subtests, and one that matches runs all
+ * of them), so its command runs the outermost test around it, with all its
+ * subtests, and fails while the subtest fails; when that test has a
+ * namesake, it runs the file.
+ *
+ * A null test is a command for the whole file.
+ *
+ * config is what a Mocha config file sets (see ConfigFilter). Mocha refuses
+ * the command's --fgrep next to a configured grep, so the command then
+ * filters with --grep, which replaces the configured one, and a configured
+ * invert is switched off with --no-invert. Mocha 9 to 12 all behave so; the
+ * other way round, --no-grep next to --fgrep, only Mocha 12 accepts. A
+ * configured dry-run would let the command pass without running the test, so
+ * the command of every Mocha test or file switches it off with --no-dry-run
+ * (Mocha 9 and later know the option, which is all the tool supports).
+ */
+export function nativeTestRerun(
   input: Input,
   base: readonly string[],
   file: string,
-  fullTitle: string | null,
-): string[] {
+  t: TestRecord | null,
+  config: ConfigFilter = { grep: false, invert: false, dryRun: false },
+): NativeRerun {
   const cmd = [...base];
-  if (fullTitle !== null) {
-    if (runnerName(input) === RunnerNodeTest) {
-      cmd.push("--test-name-pattern=^" + quoteMeta(fullTitle) + "$");
-    } else if (fullTitle.startsWith("-")) {
-      cmd.push("--fgrep=" + fullTitle);
-    } else {
-      cmd.push("--fgrep", fullTitle);
+  if (config.dryRun && runnerName(input) !== RunnerNodeTest) {
+    cmd.push("--no-dry-run");
+  }
+  let scope: NativeCommandScope = NativeScopeFile;
+  if (t !== null) {
+    const nodeTest = runnerName(input) === RunnerNodeTest;
+    const subtest = nodeTest && t.outerTest !== "";
+    const [title, namesakes] = subtest
+      ? [t.outerTest, t.outerHomonyms]
+      : [t.fullTitle, t.homonyms];
+    if (namesakes <= 1) {
+      scope = subtest ? NativeScopeParentTest : NativeScopeTest;
+      if (nodeTest) {
+        cmd.push("--test-name-pattern=^" + quoteMeta(title) + "$");
+      } else {
+        if (config.invert) {
+          cmd.push("--no-invert");
+        }
+        const [option, value] = config.grep
+          ? ["--grep", grepPattern(title)]
+          : ["--fgrep", title];
+        if (value.startsWith("-")) {
+          cmd.push(option + "=" + value);
+        } else {
+          cmd.push(option, value);
+        }
+      }
     }
   }
   let rel = packageRel(input, file);
@@ -700,5 +887,5 @@ export function nativeTestCommand(
     rel = "./" + rel;
   }
   cmd.push(rel);
-  return cmd;
+  return { command: cmd, scope };
 }

@@ -4,8 +4,9 @@
 import { readFileSync } from "node:fs";
 
 import { apply } from "../benchmark/score.ts";
+import { golden } from "./resultsettest/golden.testutil.ts";
 import {
-  evidence as scoredEvidence,
+  advisoryMods,
   scoredProject,
 } from "./resultsettest/scored.testutil.ts";
 import {
@@ -14,6 +15,7 @@ import {
   BenchmarkNotRequested,
   ConfidenceConfirmed,
   type Evidence,
+  type EvidenceKind,
   type Finding,
   FingerprintV1,
   FormatID,
@@ -75,7 +77,7 @@ export const goOracle = JSON.parse(
   validation: Record<string, string[]>;
 };
 
-export function evidence(kind: string, text: string): Evidence {
+export function evidence(kind: EvidenceKind, text: string): Evidence {
   return newEvidence({
     kind,
     text,
@@ -121,7 +123,7 @@ export function handMade(): Set {
       evidence: [],
       limitations: [],
     });
-  return newSet({
+  const set = newSet({
     format: FormatID,
     schema_version: SchemaVersion,
     run: newRun({ status: RunCompleted }),
@@ -157,6 +159,9 @@ export function handMade(): Set {
       finding("k3", "a.js", "gate a", true, "error"),
     ],
   });
+  // The Selection names the Check of every execution (spec 22, ticket 03).
+  set.selection.effective_checks = ["syntax.parse"];
+  return set;
 }
 
 export function testCase(
@@ -220,10 +225,7 @@ export function goldenScored(
   name: "benchmark-pass" | "benchmark-fail" | "benchmark-incomplete",
 ): Set {
   const p = scoredProject();
-  const advisory = (severity: string, scope: string) => [
-    scoredEvidence("advisory_severity", severity),
-    scoredEvidence("dependency_scope", scope),
-  ];
+  const advisory = advisoryMods;
   if (name === "benchmark-pass") {
     p.add(
       "security.dependencies",
@@ -281,6 +283,20 @@ export function goldenScored(
   const s = p.done();
   apply(s);
   return s;
+}
+
+/**
+ * goldenSets returns the result sets behind the golden report folders of the
+ * writer, by folder name: the test mode fixtures and the scored benchmark
+ * mode ones.
+ */
+export function goldenSets(): Record<string, Set> {
+  return {
+    ...golden(),
+    "benchmark-pass": goldenScored("benchmark-pass"),
+    "benchmark-fail": goldenScored("benchmark-fail"),
+    "benchmark-incomplete": goldenScored("benchmark-incomplete"),
+  };
 }
 
 /**

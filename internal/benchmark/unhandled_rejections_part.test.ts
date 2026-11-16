@@ -80,9 +80,9 @@ test("a strict run that did not finish leaves the part unknown", () => {
   p.status(
     "runtime.unhandled-rejections",
     StatusPartial,
-    "repeat_run_timed_out",
+    "repeat_run_incomplete",
   );
   const got = part(score(p).benchmark, "unhandled_rejections");
   assert.equal(got.state, PartUnknown);
-  assert.equal(got.reason, "partial: repeat_run_timed_out");
+  assert.equal(got.reason, "partial: repeat_run_incomplete");
 });

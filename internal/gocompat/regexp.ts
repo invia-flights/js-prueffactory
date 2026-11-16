@@ -780,14 +780,15 @@ export interface Matcher {
 // linearMatchers replace patterns whose JavaScript translation backtracks
 // on hostile input. RE2 matches in linear time; V8 does not, so a pinned
 // pattern with ambiguous quantifiers gets a hand-written matcher here.
-const linearMatchers: Readonly<Record<string, Matcher>> = {
+const linearMatchers: ReadonlyMap<string, Matcher> = new Map([
   // [^/]*[^./][^/]*, the whole string: no slash and some character that
   // is not a dot. As a RegExp it is quadratic on a long run without a
   // slash that ends in one.
-  "^[^/]*[^./][^/]*$": {
-    test: (s) => !s.includes("/") && /[^.]/u.test(s),
-  },
-};
+  [
+    "^[^/]*[^./][^/]*$",
+    { test: (s: string) => !s.includes("/") && /[^.]/u.test(s) },
+  ],
+]);
 
 /**
  * re2 compiles an RE2 pattern of a pinned schema into a Matcher that gives
@@ -800,7 +801,7 @@ const linearMatchers: Readonly<Record<string, Matcher>> = {
  * pinned pattern on long hostile strings.
  */
 export function re2(pattern: string): Matcher {
-  const linear = linearMatchers[pattern];
+  const linear = linearMatchers.get(pattern);
   if (linear !== undefined) {
     return linear;
   }

@@ -77,6 +77,47 @@ test("every JSON or YAML file whose top-level $schema names a known draft is a t
   });
 });
 
+// Spec 19, ticket 19 (P16): what looks like a schema and is no target.
+test("a file that looks like a schema and is no target is listed with its cause", (t) => {
+  const proj = tree(t, {
+    "a.schema.json": '{"type":"object"}',
+    "null.schema.json": "null",
+    "bom.schema.json": "﻿" + '{"type":"object"}',
+    "y.schema.yaml": "type: object\n",
+    "y2.schema.yml": "# only a comment\ntype: object\n",
+    "draft03.json": '{"$schema":"http://json-schema.org/draft-03/schema#"}',
+    "hyper.yaml":
+      '"$schema": "https://json-schema.org/draft-04/hyper-schema#"\n',
+    "alias.yaml": "$schema: &a http://json-schema.org/schema#\n",
+    "big.yaml": `$schema: https://json-schema.org/draft/2020-12/schema\nd: ${"x".repeat(5 << 20)}\n`,
+    // No cause: a keyword that holds no string, a document of another host, a
+    // list, a syntax error, a file that is no schema by name, Build output and
+    // node_modules.
+    "num.schema.json": '{"$schema":5}',
+    "num.schema.yaml": "$schema: 5\n",
+    "store.schema.json": '{"$schema":"https://json.schemastore.org/x"}',
+    "list.schema.json": "[]",
+    "list.schema.yaml": "- a\n",
+    "broken.schema.yaml": "a: [\n",
+    "broken.schema.json": '{"a":',
+    "plain.json": "{}",
+    "empty.schema.yaml": "",
+    "dist/gen.schema.json": "{}",
+    "node_modules/x/y.schema.json": "{}",
+  });
+  assert.deepEqual(schemaTargets(proj)[4], [
+    { path: "a.schema.json", cause: "no_schema_keyword" },
+    { path: "alias.yaml", cause: "draft_not_supported" },
+    { path: "big.yaml", cause: "too_large" },
+    { path: "bom.schema.json", cause: "no_schema_keyword" },
+    { path: "draft03.json", cause: "draft_not_supported" },
+    { path: "hyper.yaml", cause: "draft_not_supported" },
+    { path: "null.schema.json", cause: "no_schema_keyword" },
+    { path: "y.schema.yaml", cause: "no_schema_keyword" },
+    { path: "y2.schema.yml", cause: "no_schema_keyword" },
+  ]);
+});
+
 test("a YAML schema is handed over as JSON", (t) => {
   const proj = tree(t, {
     "s.yaml":

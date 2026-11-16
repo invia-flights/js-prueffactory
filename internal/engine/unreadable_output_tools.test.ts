@@ -73,7 +73,7 @@ async function sharedRun(t: TestContext, stdout: string, stderr: string) {
     s.artifacts.push(...res.artifacts);
   }
   r.redactor.addFrom("gitleaks", secret);
-  redactSet(r, s);
+  await redactSet(r, s, new AbortController().signal);
   finalize(s);
   return s;
 }

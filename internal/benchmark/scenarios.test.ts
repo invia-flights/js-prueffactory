@@ -17,17 +17,48 @@ import {
 } from "../resultset/types.ts";
 import { newContext, newMetric } from "../resultset/zero.ts";
 import { advisory } from "./benchmark.testutil.ts";
-import { v0 } from "./profile.ts";
+import { benchmarkV2Profile } from "./profile.ts";
 import { computeWith } from "./score.ts";
 
 // go-oracle.json holds json.Marshal of the Go build's benchmark.Compute for
 // each scenario below (generator: testdata/go-oracle.go.txt, whose
 // oracleScenarios must build the same sets). The whole section is compared
-// byte for byte: every score, range, n_eff, side indicator and fingerprint.
+// byte for byte, except the fingerprint: every score, range, n_eff and side
+// indicator. The fingerprint is stated below, see the comment there.
 // The Go build knew only the first Benchmark profile, so the scenarios run
 // under a profile of that ID. The profile of this build has another ID, and
 // the constants are the same.
-const goProfile = { ...v0, id: "benchmark-v1-uncalibrated" };
+//
+// The scenario "eighty percent of the weight measured" is not recorded any
+// more: the Go build gave a score from three areas when Code correctness had
+// an unknown part, and spec 20 (finding S1) took that away. single_score.test.ts
+// states the new result. The generator still builds the scenario.
+//
+// Spec 20 (finding S11) added profile_constants to the Benchmark section after
+// the Go build was frozen. The comparison stops comparing that field and every
+// scenario states its value itself (profileConstants below); the recorded
+// entries are untouched.
+const goProfile = { ...benchmarkV2Profile, id: "benchmark-v1-uncalibrated" };
+const profileConstants = {
+  areas: [
+    { id: "tests", label: "Tests", weight: 40, required: true },
+    { id: "validity", label: "Validity", weight: 20, required: true },
+    { id: "security", label: "Security", weight: 25, required: true },
+    {
+      id: "code_correctness",
+      label: "Code correctness",
+      weight: 15,
+      required: true,
+    },
+  ],
+  severity_weights: { critical: 10, high: 5, moderate: 2, low: 0.5 },
+  scope_weights: { prod: 1, dev: 0.25 },
+  unknown_severity_counts_as: "moderate",
+  unknown_scope_counts_as: "prod",
+  manifest_scores: { broken: 0, missing_lockfile: 50, clean: 100 },
+  damping_rule: "n_eff = sum over the rules of (1 + log2(hits of the rule))",
+  part_score_rule: "score = 100 * 2^(-x / x50)",
+};
 const oracle = JSON.parse(
   readFileSync(new URL("testdata/go-oracle.json", import.meta.url), "utf8"),
 ) as { sections: Record<string, string> };
@@ -67,27 +98,6 @@ const scenarios: Record<string, (p: Project) => void> = {
     for (let i = 0; i < 4; i++) {
       p.add("lint.correctness", "no-undef", false);
     }
-  },
-  "eighty percent of the weight measured": (p) => {
-    p.deselect("lint.correctness");
-    p.add(
-      "security.dependencies",
-      "GHSA-high",
-      false,
-      ...advisory("high", "prod"),
-    );
-    p.add(
-      "security.dependencies",
-      "GHSA-mod-1",
-      false,
-      ...advisory("moderate", "prod"),
-    );
-    p.add(
-      "security.dependencies",
-      "GHSA-mod-2",
-      false,
-      ...advisory("moderate", "prod"),
-    );
   },
   "a pass rate of two thirds": (p) => {
     p.testFiles(
@@ -254,6 +264,8 @@ const scenarios: Record<string, (p: Project) => void> = {
         image: null,
         image_digest: "sha256:" + "ef".repeat(32),
         declared_image: "valkey/valkey:8",
+        compose_file: "compose.yaml",
+        other_compose_files: [],
         context_ids: [],
         status: ServiceStarted,
         reason: null,
@@ -280,7 +292,29 @@ const scenarios: Record<string, (p: Project) => void> = {
   },
 };
 
-describe("the Benchmark section equals the Go build's byte for byte", () => {
+// The fingerprints of the scenarios, stated here and not read from the oracle:
+// spec 20 (finding S7) added execution_profile_id and deselected_checks to the
+// fingerprint fields, so every recorded hash is out of date. Every scenario
+// runs the full Selection under the Execution profile "execution-v0" of the
+// test kit, so the two new fields are the same for all of them, and so is the
+// hash of every scenario whose other fields are the default ones.
+const defaultHash = "f29df718e961";
+const fingerprintHashes: Record<string, string> = {
+  "a fingerprint of two runtimes, services and every tool": "029b22bc30e6",
+};
+
+/** withoutFingerprint is a Benchmark section as JSON, minus its fingerprint and its profile constants. */
+function withoutFingerprint(json: string): string {
+  const section = JSON.parse(json) as Record<string, unknown>;
+  assert.ok("fingerprint" in section, "the section has no fingerprint");
+  delete section.fingerprint;
+  // profile_constants is newer than the recording (spec 20, ticket 09): the
+  // Go section has none, and the test states it below.
+  delete section.profile_constants;
+  return JSON.stringify(section);
+}
+
+describe("the Benchmark section equals the Go build's byte for byte, except the fingerprint", () => {
   test("every recorded scenario has a builder here", () => {
     assert.deepEqual(
       Object.keys(scenarios).sort(),
@@ -293,10 +327,33 @@ describe("the Benchmark section equals the Go build's byte for byte", () => {
       build(p);
       const s = p.done();
       // json.Marshal: compact, with HTML escaping.
-      assert.equal(
-        marshal(computeWith(s, goProfile), BenchmarkShape),
-        oracle.sections[name],
+      const got = marshal(computeWith(s, goProfile), BenchmarkShape);
+      const want = oracle.sections[name];
+      assert.ok(want !== undefined);
+      assert.equal(withoutFingerprint(got), withoutFingerprint(want));
+      assert.deepEqual(
+        (JSON.parse(got) as { profile_constants: unknown }).profile_constants,
+        profileConstants,
       );
+
+      // The fingerprint: every field the Go build recorded is kept, the two
+      // new fields and the hash are stated.
+      const recorded = (JSON.parse(want) as { fingerprint: { fields: object } })
+        .fingerprint.fields;
+      const fp = (
+        JSON.parse(got) as {
+          fingerprint: { hash: string; fields: Record<string, unknown> };
+        }
+      ).fingerprint;
+      const {
+        execution_profile_id: executionProfile,
+        deselected_checks: deselected,
+        ...kept
+      } = fp.fields;
+      assert.deepEqual(kept, recorded);
+      assert.equal(executionProfile, "execution-v0");
+      assert.deepEqual(deselected, []);
+      assert.equal(fp.hash, fingerprintHashes[name] ?? defaultHash);
     });
   }
 });

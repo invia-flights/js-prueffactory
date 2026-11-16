@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info:
+  title: Version label
+  version: "1.0.0"
+paths:
+  /labels:
+    get:
+      operationId: listLabels
+      responses:
+        "200":
+          description: ok

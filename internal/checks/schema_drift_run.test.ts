@@ -1,6 +1,7 @@
 // Seam B for the run of schema.drift (Go: schema_drift_run_test.go): which
 // containers start, where and in which order. The containers are stood in
 // for and answer like Docker does.
+import { ruleDriftChanged } from "./names.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
@@ -9,11 +10,7 @@ import { impl, packageContext, tree } from "./checks.testutil.ts";
 import { Input, type Result } from "./input.ts";
 import { useDriftDocker } from "./schema_drift.ts";
 import { assertUnreadable } from "./unreadable_output.testutil.ts";
-import {
-  ruleDriftChanged,
-  ruleDriftCreated,
-  ruleDriftFailed,
-} from "./schema_drift_results.ts";
+import { ruleDriftCreated, ruleDriftFailed } from "./schema_drift_results.ts";
 
 /**
  * DriftStub records the containers of a run and answers them: the generator
@@ -28,6 +25,9 @@ interface DriftStub {
   compare: string;
   compareExit: number;
 }
+
+/** limits is the part of the compare answer that states the helper's two limits. */
+const limits = '"limits":{"max_file":4194304,"max_total":12582912}';
 
 function answer(
   exitCode: number,
@@ -98,7 +98,7 @@ function stub(fields: Partial<DriftStub> = {}): DriftStub {
     specs: [],
     exit: {},
     manifest: '{"files":{}}',
-    compare: '{"changed":[],"created":[]}',
+    compare: `{"changed":[],"created":[],${limits}}`,
     compareExit: 0,
     ...fields,
   };
@@ -109,7 +109,7 @@ test("generators run one after another in name order in their own copy on the in
   stubDriftContainers(t, s);
   const input = driftRunInput(
     t,
-    '"swagger2schema":"node b.js --x","codegen":"API=1 node a.js","gen:schema":"node c.cjs"',
+    '"swagger:update":"node b.js --x","codegen":"API=1 node a.js","gen:schema":"node c.cjs"',
   );
 
   const res = await run(input);
@@ -146,7 +146,7 @@ test("generators run one after another in name order in their own copy on the in
       `${cmd.join(" ")} has outbound access`,
     );
   }
-  // Name order: codegen, gen:schema, swagger2schema.
+  // Name order: codegen, gen:schema, swagger:update.
   assert.deepEqual(ran, ["a.js", "c.cjs", "b.js --x"]);
   assert.equal(s.volumes.length, 1, "one copy for the package");
   const a = s.specs.find((x) => x.cmd?.[0] === "node" && x.cmd[1] === "a.js");
@@ -184,7 +184,7 @@ test("the compare result of the copy becomes Findings", async (t) => {
   stubDriftContainers(
     t,
     stub({
-      compare: `{"changed":[{"path":"schemas/a.json","size":7,"content":"${content}"}],"created":[{"path":"schemas/new.json","size":3}]}`,
+      compare: `{"changed":[{"path":"schemas/a.json","size":7,"content":"${content}"}],"created":[{"path":"schemas/new.json","size":3}],${limits}}`,
     }),
   );
 
@@ -199,10 +199,13 @@ test("the compare result of the copy becomes Findings", async (t) => {
 // An answer of the helper that is not its document says nothing about the
 // generators' work: a tool problem with the raw output kept, and never a
 // changed or created file.
-const compareGood = '{"changed":[],"created":[]}';
+const compareGood = `{"changed":[],"created":[],${limits}}`;
 const compareBad: Record<string, string> = {
   "a changed JSON shape": '{"modified":[{"path":"schemas/a.json"}]}',
   "files of another type": '{"changed":{"schemas/a.json":1},"created":[]}',
+  "no limits stated": '{"changed":[],"created":[]}',
+  "limits that are not numbers":
+    '{"changed":[],"created":[],"limits":{"max_file":"4 MiB","max_total":"12 MiB"}}',
   "files with other keys":
     '{"changed":[{"file":"schemas/a.json","bytes":7}],"created":[]}',
   "truncated output": compareGood.slice(0, 15),

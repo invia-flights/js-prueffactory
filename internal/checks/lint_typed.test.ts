@@ -33,6 +33,7 @@ import {
   parseTypedLintOutput,
   type TypedLintRun,
   typedLintCommand,
+  typedLintFileNames,
   typedLintConfigModule,
   typedLintFiles,
   typedLintRuleChanges,
@@ -85,9 +86,11 @@ test("lint.typed is applicable where the type checks are and unsupported for the
     "src/a.ts": "export {};\n",
     "tsconfig.json": '{"compilerOptions":{"outDir":"dist"}}',
   });
-  const [got, reason] = check.applicability(build, packageContext(build, "."));
+  const [got] = check.applicability(build, packageContext(build, "."));
   assert.equal(got, Applicable);
-  assert.ok(reason.startsWith("unsupported: "), reason);
+  const u = check.unsupported?.(build, packageContext(build, "."));
+  assert.equal(u?.code, "build_step_required");
+  assert.ok(u.reason.includes("build step"), u.reason);
   assert.deepEqual(
     check.prerequisites?.(packageContext(build, ".")),
     [],
@@ -152,8 +155,8 @@ test("the typed lint tsconfig is the basic one over Source and Test code", (t) =
   ]);
 });
 
-test("the typed lint command ignores the project's config and its inline disables", () => {
-  const cmd = typedLintCommand(["src/a.js", "-x.js"]);
+test("the typed lint command ignores the project's config and its inline disables, and takes the file names from a file", () => {
+  const cmd = typedLintCommand();
 
   const joined = cmd.join(" ");
   for (const want of [
@@ -165,9 +168,14 @@ test("the typed lint command ignores the project's config and its inline disable
   ]) {
     assert.ok(joined.includes(want), `command ${joined} lacks ${want}`);
   }
-  // File names come from the project: after `--` and with a prefix, so that
-  // a name never reads as an option.
-  assert.deepEqual(cmd.slice(-3), ["--", "./src/a.js", "./-x.js"]);
+  // The names come from the project: they follow `--` and carry a prefix, so
+  // that a name never reads as an option. They are in a file, so the command is
+  // as long for 25,000 files as for two.
+  assert.equal(cmd.at(-1), "--");
+  assert.deepEqual(typedLintFileNames(["src/a.js", "-x.js"]), [
+    "./src/a.js",
+    "./-x.js",
+  ]);
 });
 
 test("the typed lint flat config switches on exactly the three rules as warnings over the generated tsconfig", (t) => {
@@ -510,6 +518,28 @@ test("a flood of resolution errors gets the project tsconfig limitation", (t) =>
   const m = res.metrics?.find((x) => x.name === "resolution_errors");
   assert.equal(m?.value, 30);
   assert.equal(m.unit, "errors");
+});
+
+test("four unresolved modules and nothing else get the project tsconfig limitation too", (t) => {
+  const input = typesInput(t, {
+    "package.json": '{"name":"x"}',
+    "src/a.ts": "export {};\n",
+    "src/b.js": "1;\n",
+  });
+  const run = typedRun("[]");
+  run.tsc = {
+    diagnostics: parseTSC(resolutionDiagnostics(4)).diags,
+    global: [],
+    exit: 2,
+  };
+
+  const res = interpretTypedLint(input, run);
+
+  const hints = (res.limitations ?? []).filter(
+    (l) => l.reason_code === "project_tsconfig_not_used",
+  );
+  assert.equal(hints.length, 1, JSON.stringify(res.limitations));
+  assert.ok(hints[0]?.message.includes("4 of 4"));
 });
 
 test("a few resolution errors among many type errors are no flood", (t) => {

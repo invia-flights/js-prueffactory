@@ -13,7 +13,7 @@ import {
   tableSource,
   writeTable,
 } from "./update.testutil.ts";
-import { update } from "./update.ts";
+import { NoToolsetError, update } from "./update.ts";
 
 const signal = new AbortController().signal;
 
@@ -100,14 +100,18 @@ test("one refused image stops the whole update and leaves the table alone", asyn
 });
 
 // Go: TestTestFilesAreNotPartOfTheTable.
-test("test files are not part of the table", async (t) => {
+test("test files are not part of the table, so a folder of them holds no toolset", async (t) => {
   for (const name of [
     "tool.test.ts",
     "tool.docker.test.ts",
     "tool.testutil.ts",
   ]) {
     const dir = writeTable(t, name, tableSource);
-    assert.deepEqual(await update(signal, dir, new FakeSources(), true), []);
+    await assert.rejects(
+      update(signal, dir, new FakeSources(), true),
+      NoToolsetError,
+      name,
+    );
   }
 });
 

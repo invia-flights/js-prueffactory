@@ -1,11 +1,32 @@
+import {
+  metricTypeCoverageIdentifiers,
+  metricTypeCoveragePercent,
+  ruleGitlabSchema,
+  ruleGitlabYAML,
+  ruleHelmTemplate,
+  ruleKubernetesInvalid,
+  ruleLockfileMissing,
+  ruleRunnerNotInstalled,
+  ruleTestFileLoadFailed,
+} from "../checks/names.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import {
   type Finding,
   type Metric,
   type Set,
+  FieldUnknown,
   SeverityError,
 } from "../resultset/types.ts";
 import { nEff } from "./formula.ts";
+import {
+  manifestScores,
+  scopeWeightOf,
+  scoreMax,
+  scoreMin,
+  severityWeightOf,
+  unknownScopeCountsAs,
+  unknownSeverityCountsAs,
+} from "./profile_constants.ts";
 
 /**
  * PartInput is what a part's measure sees: the Findings of the completed
@@ -46,21 +67,9 @@ export function measurement(m: Partial<Measurement>): Measurement {
   return { raw: 0, nEff: null, score: null, fault: "", ...m };
 }
 
-// --- the rules the scorer reads from other Checks ---
-//
-// These names are part of what those Checks report. A change there shows up
-// in the Docker-backed tests of seam A, which score real projects.
-
-const ruleRunnerMissing = "test-runner-not-installed";
-const ruleFileLoadFailed = "test-file-load-failed";
-const ruleLockfileAbsent = "lockfile-missing";
-const ruleHelmTemplate = "helm.template";
-const ruleKubernetesInvalid = "kubernetes.invalid";
-const ruleGitlabSchema = "gitlab-ci.schema";
-const ruleGitlabYAML = "gitlab-ci.yaml";
-
-const evidenceAdvisorySeverity = "advisory_severity";
-const evidenceDependencyScope = "dependency_scope";
+// The rule IDs, Evidence kinds and Metric names the scorer selects on are
+// exported constants of the Checks that emit them, imported above. The scorer
+// holds no literal of them; scorer_names.test.ts keeps it so.
 
 export function ruleOf(f: Finding): string {
   return f.rule_id ?? "";
@@ -143,7 +152,7 @@ export function measurePassRate(input: PartInput): Measurement {
     JSON.stringify([ctx, suite, file]);
 
   for (const f of input.findings) {
-    if (ruleOf(f) === ruleRunnerMissing) {
+    if (ruleOf(f) === ruleRunnerNotInstalled) {
       return measurement({ fault: "test_runner_not_installed" });
     }
   }
@@ -156,7 +165,7 @@ export function measurePassRate(input: PartInput): Measurement {
     }
   }
   for (const f of input.findings) {
-    if (ruleOf(f) !== ruleFileLoadFailed) {
+    if (ruleOf(f) !== ruleTestFileLoadFailed) {
       continue;
     }
     const k = key(f.context_id, f.suite ?? "", primaryPath(f));
@@ -171,7 +180,7 @@ export function measurePassRate(input: PartInput): Measurement {
   for (const c of files.values()) {
     sum += c.passed / c.found;
   }
-  const pct = (100 * sum) / files.size;
+  const pct = (scoreMax * sum) / files.size;
   return measurement({ raw: pct, score: pct });
 }
 
@@ -179,34 +188,38 @@ export function measurePassRate(input: PartInput): Measurement {
 
 /**
  * measureManifest scores the worst package: broken or inconsistent is 0, a
- * missing lockfile is 50, otherwise 100.
+ * missing lockfile is 50, otherwise 100. A Finding of severity error is a
+ * broken or inconsistent package; the part does not read `gate`.
  */
 export function measureManifest(input: PartInput): Measurement {
   let broken = 0;
   let missing = 0;
   for (const f of input.findings) {
-    if (f.gate) {
+    if (isError(f)) {
       broken++;
-    } else if (ruleOf(f) === ruleLockfileAbsent) {
+    } else if (ruleOf(f) === ruleLockfileMissing) {
       missing++;
     }
   }
   if (broken > 0) {
-    return measurement({ raw: broken, score: 0 });
+    return measurement({ raw: broken, score: manifestScores.broken });
   }
   if (missing > 0) {
-    return measurement({ raw: missing, score: 50 });
+    return measurement({ raw: missing, score: manifestScores.missingLockfile });
   }
-  return measurement({ score: 100 });
+  return measurement({ score: manifestScores.clean });
 }
 
-/** measureInstall scores 0 when an install failed because of the project. */
+/**
+ * measureInstall scores 0 when an install failed because of the project: the
+ * errors of package.install. The part does not read `gate`.
+ */
 export function measureInstall(input: PartInput): Measurement {
-  const failures = input.findings.filter((f) => f.gate).length;
+  const failures = input.findings.filter(isError).length;
   if (failures > 0) {
-    return measurement({ raw: failures, score: 0 });
+    return measurement({ raw: failures, score: scoreMin });
   }
-  return measurement({ score: 100 });
+  return measurement({ score: scoreMax });
 }
 
 const chartIn = "chart in ";
@@ -329,44 +342,49 @@ export function measureSecrets(input: PartInput): Measurement {
     (f) => !f.in_test_data && !f.in_test_code,
   ).length;
   if (n > 0) {
-    return measurement({ raw: n, score: 0 });
+    return measurement({ raw: n, score: scoreMin });
   }
-  return measurement({ score: 100 });
+  return measurement({ score: scoreMax });
 }
 
-// Weights of the vulnerability value V.
-const severityWeight = new Map<string, number>([
-  ["critical", 10],
-  ["high", 5],
-  ["moderate", 2],
-  ["low", 0.5],
-]);
-const scopeWeight = new Map<string, number>([
-  ["prod", 1.0],
-  ["dev", 0.25],
-]);
-
 /**
- * measureVulnerabilities is V, the sum over the merged advisories of severity
- * weight times scope weight. An advisory that states no severity counts as
- * moderate and one without a scope as production, the way the Check reports
- * them.
+ * measureVulnerabilities is the measure of V, the sum over the merged
+ * advisories of severity weight times scope weight. It reads the closed
+ * fields advisory_severity and dependency_scope of each Finding, never the
+ * Evidence text, which redaction may have rewritten. The weights, and what the
+ * value "unknown" counts as, are constants of the profile
+ * (profile_constants.ts). A null field, which only a hand-built set has, is
+ * unknown.
  */
-export function measureVulnerabilities(input: PartInput): Measurement {
+export const measureVulnerabilities: Measure = (input) => {
   let v = 0;
   for (const f of input.findings) {
-    let sev = 2;
-    let scope = 1;
-    for (const ev of f.evidence) {
-      if (ev.kind === evidenceAdvisorySeverity) {
-        sev = severityWeight.get(ev.text) ?? sev;
-      } else if (ev.kind === evidenceDependencyScope) {
-        scope = scopeWeight.get(ev.text) ?? scope;
-      }
-    }
-    v += sev * scope;
+    v +=
+      weightOf(severityWeightOf, f.advisory_severity, unknownSeverityCountsAs) *
+      weightOf(scopeWeightOf, f.dependency_scope, unknownScopeCountsAs);
   }
   return measurement({ raw: v });
+};
+
+/**
+ * weightOf is the weight of the field's word. A null field, the value
+ * "unknown" and a word the table does not hold (which the schema rejects in a
+ * Report) all weigh what unknownAs weighs.
+ */
+export function weightOf(
+  weight: (word: string) => number | undefined,
+  field: string | null,
+  unknownAs: string,
+): number {
+  const fallback = weight(unknownAs);
+  if (fallback === undefined) {
+    // The profile's constants name a word of the table; a build that does not
+    // is wrong, and a NaN would move every score silently.
+    throw new Error(
+      `internal error: the profile counts an unknown word as ${unknownAs}, which has no weight`,
+    );
+  }
+  return weight(field ?? FieldUnknown) ?? fallback;
 }
 
 // --- Code correctness ---
@@ -409,9 +427,9 @@ export function measureTypeCoverage(input: PartInput): Measurement {
       p = { percent: null, identifiers: null };
       byContext.set(m.context_id, p);
     }
-    if (m.name === "type_coverage_percent") {
+    if (m.name === metricTypeCoveragePercent) {
       p.percent = m.value;
-    } else if (m.name === "type_coverage_identifiers") {
+    } else if (m.name === metricTypeCoverageIdentifiers) {
       p.identifiers = m.value;
     }
   }
@@ -431,7 +449,7 @@ export function measureTypeCoverage(input: PartInput): Measurement {
       weight += p.identifiers;
     }
   }
-  let pct = 100;
+  let pct = scoreMax;
   if (weight > 0) {
     pct = sum / weight;
   } else if (n > 0) {

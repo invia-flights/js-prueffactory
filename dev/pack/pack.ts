@@ -54,11 +54,17 @@ export async function pack(args: readonly string[], io: IO): Promise<number> {
   }
   try {
     const commit = await revision(io);
-    if (!allowDirty) {
-      await requireClean(io);
+    const changes = await uncommittedChanges(io);
+    if (changes !== "" && !allowDirty) {
+      throw new PackError(refusal(io, changes));
     }
-    const version = await build(io, commit, out);
-    io.stdout.write(`${out}: js-prueffactory ${version} at ${commit}\n`);
+    // Only a packed tree that differs from the commit is marked: the stamp of
+    // a clean tree is the same with or without --allow-dirty.
+    const dirty = changes !== "";
+    const version = await build(io, commit, dirty, out);
+    io.stdout.write(
+      `${out}: js-prueffactory ${version} at ${commit}${dirty ? " (dirty)" : ""}\n`,
+    );
     return 0;
   } catch (error) {
     if (!(error instanceof PackError)) throw error;
@@ -109,25 +115,26 @@ async function revision(io: IO): Promise<string> {
   return commit;
 }
 
-// requireClean refuses a work tree with changes that the commit does not
-// have: the tarball is built from the files on disk and stamped with the
-// commit, so the stamp would name something other than what is packed.
-async function requireClean(io: IO): Promise<void> {
+// uncommittedChanges returns git's short status of root's work tree: empty
+// for a tree that equals the commit. The tarball is built from the files on
+// disk and stamped with the commit, so a tree with changes needs --allow-dirty
+// and the stamp then says that it was dirty.
+async function uncommittedChanges(io: IO): Promise<string> {
   const status = await git(io, "status", "--porcelain");
   if (status === undefined) {
     throw new PackError(`cannot read the state of the work tree at ${io.root}`);
   }
-  if (status === "") {
-    return;
-  }
+  return status;
+}
+
+// refusal is the message for a tree with changes and no --allow-dirty.
+function refusal(io: IO, status: string): string {
   const lines = status.split("\n");
   const shown = lines.slice(0, 5).map((l) => l.trim());
   if (lines.length > shown.length) {
     shown.push(`and ${String(lines.length - shown.length)} more`);
   }
-  throw new PackError(
-    `${io.root} has uncommitted changes (${shown.join(", ")}), so the commit would not describe what is packed; commit them, or pass --allow-dirty`,
-  );
+  return `${io.root} has uncommitted changes (${shown.join(", ")}), so the commit would not describe what is packed; commit them, or pass --allow-dirty`;
 }
 
 // dataFiles are the files besides the emitted JavaScript that the package
@@ -172,8 +179,14 @@ interface Lockfile {
 }
 
 // build lays the package out in a temporary folder, packs it with npm and
-// writes the tarball to out. It returns the package version.
-async function build(io: IO, commit: string, out: string): Promise<string> {
+// writes the tarball to out. It returns the package version. dirty marks a
+// tree that had changes the commit does not have.
+async function build(
+  io: IO,
+  commit: string,
+  dirty: boolean,
+  out: string,
+): Promise<string> {
   const work = mkdtempSync(join(tmpdir(), "jspf-pack-"));
   try {
     const staging = join(work, "package");
@@ -204,6 +217,8 @@ async function build(io: IO, commit: string, out: string): Promise<string> {
     }
     // engine/assemble.ts reads it as producer.vcs_revision.
     manifest.vcsRevision = commit;
+    // ... and as producer.vcs_dirty. Only a dirty build carries the field.
+    if (dirty) manifest.vcsDirty = true;
     writeJSON(join(staging, "package.json"), manifest);
     writeJSON(
       join(staging, "npm-shrinkwrap.json"),

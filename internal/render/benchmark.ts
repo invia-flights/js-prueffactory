@@ -3,6 +3,7 @@
 
 import { formatFloatFixed } from "../gocompat/fmt.ts";
 import { formatFloatF } from "../gocompat/strconv.ts";
+import { hasLimitation, noPackageFound } from "../resultset/run_limitations.ts";
 import {
   type Benchmark,
   type BenchmarkPart,
@@ -28,12 +29,30 @@ import type { Md } from "./markdown.ts";
 export const ComparabilityNote =
   "> Scores are comparable only between Runs with equal fingerprints. Every constant of this profile is an uncalibrated expert prior.";
 
-const areaNames: Readonly<Record<string, string>> = {
-  tests: "Tests",
-  validity: "Validity",
-  security: "Security",
-  code_correctness: "Code correctness",
-};
+/**
+ * areaLabel is the name of an area in report.md. It comes from the profile's
+ * constants in the Report, so a change of the profile changes every sentence
+ * and table of report.md with it; an area the constants do not name (a Report
+ * the validator rejects) shows its ID and never an empty cell.
+ */
+function areaLabel(b: Benchmark, id: string): string {
+  return b.profile_constants?.areas.find((a) => a.id === id)?.label ?? id;
+}
+
+/** requiredAreaLabels are the labels of the areas a single score requires, in report order. */
+function requiredAreaLabels(b: Benchmark): string[] {
+  return (b.profile_constants?.areas ?? [])
+    .filter((a) => a.required)
+    .map((a) => a.label);
+}
+
+/** listOf joins words as "A", "A and B" or "A, B and C". */
+function listOf(words: readonly string[]): string {
+  if (words.length < 2) {
+    return words.join("");
+  }
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1] ?? ""}`;
+}
 
 /** one is Go's %.1f. */
 function one(x: number): string {
@@ -63,9 +82,33 @@ export function benchmark(m: Md): void {
       `**Score: none** (uncalibrated, profile ${code(profile)}). Verdict: **${text(verdict)}**.`,
     );
     m.line("");
-    m.line(
-      "There is no single score: a part of Tests, Validity or Security is unknown, or the fully measured areas hold less than 80% of the weight of the areas that exist.",
-    );
+    const unknown = unknownParts(b);
+    // A folder without package.json has areas that exist and parts that are
+    // measured: the Limitation, not a missing part, is why there is no score.
+    const noPackage = hasLimitation(m.s, noPackageFound);
+    if (noPackage) {
+      m.line(
+        `There is no single score: the project has no package.json, so no package was scored (${code(noPackageFound)}).`,
+      );
+    }
+    if (unknown.length === 0) {
+      if (!noPackage) {
+        m.line(
+          "There is no single score: no area has a part that applies to this project.",
+        );
+      }
+    } else {
+      if (noPackage) {
+        m.line("");
+      }
+      m.line(
+        `There is no single score: it needs every required area that exists (${text(listOf(requiredAreaLabels(b)))}) fully measured, and these parts are unknown:`,
+      );
+      m.line("");
+      for (const line of unknown) {
+        m.line(line);
+      }
+    }
     if (fastDeselectedAPart(m, b)) {
       m.line("");
       m.line(
@@ -87,9 +130,26 @@ export function benchmark(m: Md): void {
 
   areas(m, b);
   parts(m, b);
+  profileConstants(m, b);
   gates(m, b);
   indicators(m, b);
   fingerprint(m, b);
+}
+
+// unknownParts lists every unknown part as a bullet with its area and its
+// reason code.
+function unknownParts(b: Benchmark): string[] {
+  const lines: string[] = [];
+  for (const a of b.areas) {
+    for (const p of a.parts) {
+      if (p.state === PartUnknown) {
+        lines.push(
+          `- ${text(areaLabel(b, a.id))}, ${text(p.label)}: ${code(ptrStr(p.reason))}`,
+        );
+      }
+    }
+  }
+  return lines;
 }
 
 // fastDeselectedAPart says whether a part is unknown because --fast left its
@@ -125,7 +185,7 @@ function areas(m: Md, b: Benchmark): void {
       contribution = one(a.contribution);
     }
     m.line(
-      `| ${cell(areaNames[a.id] ?? "")} | ${String(a.weight)} | ${score} | ${contribution} | ${yesNo(a.fully_measured)} |`,
+      `| ${cell(areaLabel(b, a.id))} | ${String(a.weight)} | ${score} | ${contribution} | ${yesNo(a.fully_measured)} |`,
     );
   }
   m.line("");
@@ -142,11 +202,53 @@ function parts(m: Md, b: Benchmark): void {
   for (const a of b.areas) {
     for (const p of a.parts) {
       m.line(
-        `| ${cell(areaNames[a.id] ?? "")} | ${cell(p.label)} | ${num(p.raw_value)} | ${cell(p.raw_unit)} | ${num(p.n_eff)} | ${num(p.x50)} | ` +
+        `| ${cell(areaLabel(b, a.id))} | ${cell(p.label)} | ${num(p.raw_value)} | ${cell(p.raw_unit)} | ${num(p.n_eff)} | ${num(p.x50)} | ` +
           `${p.score === null ? "" : one(p.score)} | ${cell(partState(p))} | ${p.source_checks.map(cellCode).join(", ")} |`,
       );
     }
   }
+  m.line("");
+}
+
+/**
+ * profileConstants lists every constant of the profile that the part table
+ * does not show (the x50 of a part is in its row), so the score of every part
+ * can be recomputed by hand from this report.md alone.
+ */
+function profileConstants(m: Md, b: Benchmark): void {
+  const c = b.profile_constants;
+  if (c === null) {
+    return;
+  }
+  const words = (pairs: readonly (readonly [string, number])[]): string =>
+    pairs.map(([k, v]) => `${k} ${formatFloatF(v)}`).join(", ");
+  m.heading(3, "Profile constants");
+  m.line(
+    "Every number the score is computed from, besides the x50 of each part in the table above. They are uncalibrated expert priors.",
+  );
+  m.line("");
+  m.line("| Constant | Value |");
+  m.line("|---|---|");
+  m.line(
+    `| Area weights | ${cell(words(c.areas.map((a) => [a.label, a.weight])))} |`,
+  );
+  m.line(
+    `| Areas a single score requires | ${cell(requiredAreaLabels(b).join(", "))} |`,
+  );
+  m.line(
+    `| Severity weights of an advisory (V) | ${cell(words(Object.entries(c.severity_weights)))} |`,
+  );
+  m.line(
+    `| Scope weights of an advisory (V) | ${cell(words(Object.entries(c.scope_weights)))} |`,
+  );
+  m.line(
+    `| An unknown severity or scope counts as | ${cellCode(c.unknown_severity_counts_as)}, ${cellCode(c.unknown_scope_counts_as)} |`,
+  );
+  m.line(
+    `| Manifest scores | ${cell(words(Object.entries(c.manifest_scores).map(([k, v]) => [k.replaceAll("_", " "), v])))} |`,
+  );
+  m.line(`| Damping of repeated hits | ${cell(c.damping_rule)} |`);
+  m.line(`| Score of a count-based part | ${cell(c.part_score_rule)} |`);
   m.line("");
 }
 
@@ -212,8 +314,10 @@ function fingerprint(m: Md, b: Benchmark): void {
   m.line(`Fingerprint: ${code(b.fingerprint.hash)}`);
   m.line("");
   m.line(`- Profile: ${code(f.profile_id)}`);
+  m.line(`- Execution profile: ${code(f.execution_profile_id)}`);
   m.line(`- Catalog version: ${code(f.catalog_version)}`);
   m.line(`- Toolset version: ${code(f.toolset_version)}`);
+  m.line(`- Deselected Checks: ${orNone(joinCode(f.deselected_checks))}`);
   m.line(`- Image digests: ${orNone(joinCode(f.image_digests))}`);
   m.line(`- ESLint config hashes: ${orNone(joinCode(f.eslint_config_hashes))}`);
   m.line(`- Security rule hashes: ${orNone(joinCode(f.security_rule_hashes))}`);

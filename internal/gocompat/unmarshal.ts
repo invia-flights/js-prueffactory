@@ -56,8 +56,8 @@ export type Schema =
   | { readonly kind: "int"; readonly type?: string }
   | { readonly kind: "float64" }
   // A time.Time: a string read with time.Parse(time.RFC3339). A string that
-  // does not parse stops the decoding with the time package's error, which
-  // wins over a type error found before it.
+  // does not parse is an error like a type error: the first one in document
+  // order is the one returned, and the decoding goes on.
   | { readonly kind: "time" }
   | { readonly kind: "raw" }
   | { readonly kind: "any" }
@@ -120,8 +120,9 @@ export function zeroValue(schema: Schema): Value {
 }
 
 // unmarshal decodes data into a fresh zero value of schema. It throws a
-// SyntaxError for input that is not JSON, and otherwise the first
-// UnmarshalTypeError in document order.
+// SyntaxError for input that is not JSON, and otherwise the first error in
+// document order: an UnmarshalTypeError, or the Error of a time that
+// time.Parse refuses.
 export function unmarshal(data: Uint8Array, schema: Schema): Value {
   const err = checkValid(data);
   if (err) throw err;
@@ -138,7 +139,7 @@ export function unmarshal(data: Uint8Array, schema: Schema): Value {
 export function unmarshalPartial(
   data: Uint8Array,
   schema: Schema,
-): [Value, SyntaxError | UnmarshalTypeError | undefined] {
+): [Value, SyntaxError | UnmarshalTypeError | Error | undefined] {
   const err = checkValid(data);
   if (err) return [zeroValue(schema), err];
   const d = new Decoder(data);
@@ -532,7 +533,9 @@ const int64Max = 2n ** 63n - 1n;
 
 class Decoder {
   readonly b: Uint8Array;
-  firstError: UnmarshalTypeError | undefined;
+  // The first error in document order: a type error, or the error of a time
+  // that time.Parse refuses. The decoding goes on after either.
+  firstError: UnmarshalTypeError | Error | undefined;
   constructor(b: Uint8Array) {
     this.b = b;
   }
@@ -592,7 +595,15 @@ class Decoder {
         if (c !== 0x22) {
           return this.fail("time.Time", current, pos, end, path);
         }
-        return [parseRFC3339(unquote(b, pos, end)), end];
+        try {
+          return [parseRFC3339(unquote(b, pos, end)), end];
+        } catch (e) {
+          // time.Time's UnmarshalJSON refuses the text: the value stays and
+          // the error counts in its place in the document.
+          if (!(e instanceof Error)) throw e;
+          this.firstError ??= e;
+          return [current, end];
+        }
       case "raw":
         return [b.slice(pos, end), end];
       case "any":

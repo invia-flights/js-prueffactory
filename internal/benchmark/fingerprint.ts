@@ -37,9 +37,13 @@ function first(set: ReadonlySet<string>): string | null {
 /**
  * fingerprint builds the Benchmark fingerprint: the identity of everything
  * that shapes a score. Scores are comparable only between Runs with equal
- * fingerprints. It reads tool and runtime facts and nothing about the
- * project's own results, so two attempts at one project share a fingerprint
- * when they ran in the same environment.
+ * fingerprints. It reads tool and runtime facts, the Execution profile and the
+ * Checks the Selection left out (--only, --exclude, --fast), and nothing about
+ * the project's own results, so two attempts at one project share a
+ * fingerprint when they ran in the same environment with the same Selection.
+ * The Budget and the host architecture stay out on purpose: a Budget that ends
+ * early leaves parts unknown, which removes the score, and the Report records
+ * the architecture on its own.
  *
  * It lists distinct values and not one entry per Context, so that an attempt
  * that adds a package does not change the fingerprint by that alone.
@@ -96,6 +100,8 @@ export function fingerprint(s: Set, profileID: string): BenchmarkFingerprint {
     profile_id: profileID,
     catalog_version: s.profiles.catalog_version,
     toolset_version: s.profiles.toolset_version,
+    execution_profile_id: s.profiles.execution_profile,
+    deselected_checks: sortStrings(s.selection.deselected_checks),
     image_digests: sortedKeys(digests),
     eslint_config_hashes: sortedKeys(eslint),
     security_rule_hashes: sortedKeys(securityRules),

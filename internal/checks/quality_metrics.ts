@@ -16,6 +16,8 @@ import {
 import { eslintSourceApplicability } from "./eslint_run.ts";
 import type { Input, Result } from "./input.ts";
 import { eslintHitsResult } from "./eslint_hits.ts";
+import { metricFunctionsAbovePrefix } from "./names.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const qualityMetricsID = "quality.metrics";
 
@@ -220,8 +222,9 @@ export function interpretQualityMetrics(input: Input, run: ESLintRun): Result {
     countMetric("functions", count, "functions", count > 0, why),
   ];
   for (const k of measureKinds) {
-    metrics.push(
-      ...measureMetrics(
+    appendAll(
+      metrics,
+      measureMetrics(
         k.kind,
         k.threshold,
         k.unit,
@@ -318,7 +321,11 @@ function measureMetrics(
     pick(kind + "_p50", percentile(sorted, 50), unit),
     pick(kind + "_p90", percentile(sorted, 90), unit),
     pick(kind + "_max", max, unit),
-    pick(`functions_above_${kind}_${String(threshold)}`, above, "functions"),
+    pick(
+      `${metricFunctionsAbovePrefix}${kind}_${String(threshold)}`,
+      above,
+      "functions",
+    ),
   ];
 }
 

@@ -29,6 +29,8 @@ function service(digest: string, name = "cache"): Service {
     image: null,
     image_digest: digest,
     declared_image: "valkey/valkey:8",
+    compose_file: "compose.yaml",
+    other_compose_files: [],
     context_ids: [],
     status: ServiceStarted,
     reason: null,
@@ -175,4 +177,79 @@ test("the shipped Catalog version makes every new fingerprint differ from milest
   const before = withVersion("milestone-1");
   assert.equal(now.fields.catalog_version, "milestone-2");
   assert.notEqual(now.hash, before.hash);
+});
+
+// Spec 20, finding S7: two Reports with equal fingerprints measured the same
+// things under the same Gate rules.
+describe("the fingerprint names the Selection and the Execution profile", () => {
+  /** without is the clean project with the given Checks left out. */
+  function without(...ids: string[]): Project {
+    const p = scoredProject();
+    for (const id of ids) {
+      p.deselect(id);
+    }
+    return p;
+  }
+
+  test("the full Selection, --exclude deps.engines and --exclude lint.correctness have three fingerprints", () => {
+    const full = fingerprintOf(scoredProject());
+    const engines = fingerprintOf(without("deps.engines"));
+    const correctness = fingerprintOf(without("lint.correctness"));
+    assert.equal(
+      new globalThis.Set([full.hash, engines.hash, correctness.hash]).size,
+      3,
+    );
+  });
+
+  test("a default Run has no deselected Checks and names its Execution profile", () => {
+    const f = fingerprintOf(scoredProject()).fields;
+    assert.deepEqual(f.deselected_checks, []);
+    assert.equal(f.execution_profile_id, "execution-v0");
+  });
+
+  test("the fingerprint lists the deselected Checks, sorted", () => {
+    const f = fingerprintOf(
+      without("lint.correctness", "deps.engines", "api.lint"),
+    ).fields;
+    assert.deepEqual(f.deselected_checks, [
+      "api.lint",
+      "deps.engines",
+      "lint.correctness",
+    ]);
+  });
+
+  test("the same Selection typed in another order gives the same hash", () => {
+    const a = without("deps.engines", "lint.correctness");
+    a.set.selection.only = ["tests", "security"];
+    a.set.selection.exclude = ["deps.engines", "lint.correctness"];
+    const b = without("lint.correctness", "deps.engines");
+    b.set.selection.only = ["security", "tests"];
+    b.set.selection.exclude = ["lint.correctness", "deps.engines"];
+    assert.equal(fingerprintOf(a).hash, fingerprintOf(b).hash);
+  });
+
+  test("--fast and an --exclude list that leave out the same Checks give the same hash", () => {
+    const fast = scoredProject();
+    fast.deselectByFast("lint.correctness");
+    fast.deselectByFast("deps.engines");
+    const excluded = without("deps.engines", "lint.correctness");
+    excluded.set.selection.exclude = ["deps.engines", "lint.correctness"];
+    assert.equal(fingerprintOf(fast).hash, fingerprintOf(excluded).hash);
+  });
+
+  test("a Report under another Execution profile ID has another hash", () => {
+    const p = scoredProject();
+    p.set.profiles.execution_profile = "execution-v3";
+    assert.equal(fingerprintOf(p).fields.execution_profile_id, "execution-v3");
+    assert.notEqual(fingerprintOf(p).hash, fingerprintOf(scoredProject()).hash);
+  });
+
+  test("a changed Budget and another host architecture give the same hash", () => {
+    const base = fingerprintOf(scoredProject()).hash;
+    const p = scoredProject();
+    p.set.run.budget_seconds = 123;
+    p.set.run.budget_source = "flag";
+    p.set.run.host.arch = p.set.run.host.arch === "arm64" ? "amd64" : "arm64";
+    assert.equal(fingerprintOf(p).hash, base);
+  });
 });

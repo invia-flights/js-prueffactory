@@ -1,0 +1,420 @@
+{
+  "format": "js-prueffactory.report",
+  "schema_version": "0.13.0",
+  "producer": {
+    "name": "js-prueffactory",
+    "version": "test",
+    "vcs_revision": null,
+    "vcs_dirty": false
+  },
+  "run": {
+    "id": "20261025T101500Z-demo-aaaa",
+    "command": "test",
+    "started_at": "2026-10-25T10:15:00Z",
+    "finished_at": "2026-10-25T10:15:01Z",
+    "duration_ms": 1000,
+    "budget_seconds": 1800,
+    "budget_source": "default",
+    "status": "incomplete",
+    "registry_data_date": null,
+    "exit_code": 1,
+    "host": {
+      "os": "linux",
+      "arch": "amd64"
+    },
+    "docker": {
+      "server_version": "29.4.0",
+      "api_version": "1.56",
+      "cpus": 4,
+      "memory_bytes": 8589934592,
+      "parallel_checks": 2
+    }
+  },
+  "source": {
+    "original_path": "/work/demo",
+    "snapshot_algorithm": "sorted-path-sha256-v1",
+    "snapshot_hash": "abababababababababababababababababababababababababababababababab",
+    "file_count": 2,
+    "git": null,
+    "original_unchanged": true,
+    "changed_paths": [],
+    "excluded_paths": []
+  },
+  "profiles": {
+    "catalog_version": "1",
+    "execution_profile": "execution-v0",
+    "benchmark_profile": null,
+    "toolset_version": "abc"
+  },
+  "selection": {
+    "only": [],
+    "exclude": [],
+    "effective_checks": [
+      "syntax.parse",
+      "tests.existing"
+    ],
+    "deselected_checks": [],
+    "prerequisites_run": [],
+    "is_standard_scope": true,
+    "fast": false
+  },
+  "contexts": [
+    {
+      "id": "C-0001",
+      "kind": "project",
+      "path": ".",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    },
+    {
+      "id": "C-0002",
+      "kind": "package",
+      "path": ".",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    },
+    {
+      "id": "C-0003",
+      "kind": "package",
+      "path": "api",
+      "node": null,
+      "npm_version": null,
+      "tools": [],
+      "limits": {
+        "cpus": 0,
+        "memory_mb": 0
+      }
+    }
+  ],
+  "services": [
+    {
+      "family": "mongodb",
+      "compose_service": "mongo",
+      "image": "mongo:8.0",
+      "image_digest": "sha256:4a4ab5d4834207389e0d7270fac988e21ffedccecba77991a552f755df229907",
+      "declared_image": "mongo:8",
+      "compose_file": "compose.override.yaml",
+      "other_compose_files": [
+        "compose.yaml"
+      ],
+      "context_ids": [
+        "C-0003"
+      ],
+      "status": "blocked",
+      "reason": "the compose entry uses MONGO_URL, which neither the project's .env file nor a default answers; the host environment is never used"
+    },
+    {
+      "family": "postgres",
+      "compose_service": "db",
+      "image": null,
+      "image_digest": null,
+      "declared_image": "postgres:17",
+      "compose_file": "compose.yaml",
+      "other_compose_files": [
+        "docker-compose.yml"
+      ],
+      "context_ids": [],
+      "status": "not_started",
+      "reason": "no test suite ran in this Run, so the Service was not needed"
+    },
+    {
+      "family": "valkey",
+      "compose_service": "cache",
+      "image": "valkey/valkey:8.1-alpine",
+      "image_digest": "sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507",
+      "declared_image": "valkey/valkey:8",
+      "compose_file": "compose.yaml",
+      "other_compose_files": [],
+      "context_ids": [
+        "C-0002"
+      ],
+      "status": "started",
+      "reason": null
+    }
+  ],
+  "summary": {
+    "findings_by_severity": {
+      "error": 1,
+      "warning": 0,
+      "note": 0
+    },
+    "gates": 1,
+    "test_cases": {
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0,
+      "todo": 0,
+      "never_run": 0
+    },
+    "scope_completeness": {
+      "required": 3,
+      "completed": 2,
+      "ratio": 0.6666666666666666
+    },
+    "standard_completeness": {
+      "required": 3,
+      "completed": 2,
+      "ratio": 0.6666666666666666
+    },
+    "planned_catalog_entries": 0,
+    "network_isolation": "not_probed"
+  },
+  "benchmark": {
+    "status": "not_requested",
+    "profile_id": null,
+    "score": null,
+    "range": null,
+    "verdict": null
+  },
+  "checks": [
+    {
+      "id": "E-0001",
+      "check_id": "syntax.parse",
+      "family": "syntax",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "completed",
+      "outcome": "passed",
+      "reason_code": null,
+      "reason": null,
+      "gate": 0,
+      "finding_ids": [],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    },
+    {
+      "id": "E-0002",
+      "check_id": "tests.existing",
+      "family": "tests",
+      "context_id": "C-0002",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "completed",
+      "outcome": "failed",
+      "reason_code": null,
+      "reason": null,
+      "gate": 1,
+      "finding_ids": [
+        "F-0001"
+      ],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    },
+    {
+      "id": "E-0003",
+      "check_id": "tests.existing",
+      "family": "tests",
+      "context_id": "C-0003",
+      "selected": true,
+      "applicability": "applicable",
+      "status": "blocked",
+      "outcome": "unknown",
+      "reason_code": "service_variable_unresolved",
+      "reason": "Service mongo needs MONGO_URL, and neither the project's .env file nor a default in the compose file answers",
+      "gate": 0,
+      "finding_ids": [],
+      "started_at": null,
+      "duration_ms": null,
+      "tool": null,
+      "command": [],
+      "artifact_ids": []
+    }
+  ],
+  "test_cases": [
+    {
+      "id": "T-0001",
+      "execution_id": "E-0002",
+      "file": "test/cache.test.js",
+      "suite": "scripts.test",
+      "full_title": "cache expires an entry after its ttl",
+      "suite_path": [
+        "cache"
+      ],
+      "outcome": "failed",
+      "never_run_reason": null,
+      "flaky": false,
+      "attempts": [
+        {
+          "outcome": "failed",
+          "duration_ms": 31,
+          "error": "AssertionError: expected undefined to equal 'stale'"
+        }
+      ],
+      "finding_ids": [
+        "F-0001"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-0001",
+      "check_id": "tests.existing",
+      "execution_id": "E-0002",
+      "context_id": "C-0002",
+      "rule_id": "test-failed",
+      "fingerprint": {
+        "algorithm": "v1",
+        "value": "72c1e46d13e3fe2aa75680b988a9e8ab1b81e146878a894348d0c730256b0580"
+      },
+      "kind": "defect",
+      "severity": "error",
+      "confidence": "confirmed",
+      "gate": true,
+      "in_test_data": false,
+      "in_test_code": false,
+      "in_documentation": false,
+      "advisory_severity": null,
+      "dependency_scope": null,
+      "title": "Test fails: cache expires an entry after its ttl",
+      "message": "The test \"cache expires an entry after its ttl\" fails: expected undefined to equal 'stale'",
+      "locations": [
+        {
+          "role": "primary",
+          "path_base": "project_root",
+          "path": "test/cache.test.js",
+          "start": {
+            "line": 1,
+            "column": null
+          },
+          "end": null,
+          "file_sha256": "abababababababababababababababababababababababababababababababab",
+          "snippet": null
+        }
+      ],
+      "expected": "undefined",
+      "actual": "'stale'",
+      "evidence": [],
+      "reproduction": {
+        "rerun_command": [
+          "js-prueffactory",
+          "test",
+          "/work/demo",
+          "--only",
+          "tests.existing"
+        ],
+        "test": {
+          "runner": "mocha",
+          "file": "test/cache.test.js",
+          "full_title": "cache expires an entry after its ttl",
+          "native_command": [
+            "npx",
+            "mocha",
+            "--fgrep",
+            "cache expires an entry after its ttl",
+            "test/cache.test.js"
+          ],
+          "native_command_scope": "test"
+        },
+        "verified_by": [
+          "tests.existing"
+        ]
+      },
+      "limitations": [],
+      "suite": "scripts.test"
+    }
+  ],
+  "metrics": [],
+  "inventory": {
+    "tests": [
+      {
+        "context_id": "C-0002",
+        "found": 12,
+        "run": 12,
+        "passed": 11,
+        "failed": 1,
+        "skipped": 0,
+        "todo": 0,
+        "focused": 0,
+        "never_run": 0
+      },
+      {
+        "context_id": "C-0003",
+        "found": 5,
+        "run": 0,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "todo": 0,
+        "focused": 0,
+        "never_run": 5
+      }
+    ],
+    "test_suites": [],
+    "test_files": [],
+    "suppressions": [
+      {
+        "kind": "eslint-disable",
+        "file_class": "source",
+        "count": 3
+      },
+      {
+        "kind": "ts-ignore",
+        "file_class": "test_code",
+        "count": 1
+      }
+    ],
+    "file_hashes": [
+      {
+        "path": "api/package.json",
+        "role": "manifest",
+        "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      },
+      {
+        "path": "package.json",
+        "role": "manifest",
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      {
+        "path": "test/cache.test.js",
+        "role": "test",
+        "sha256": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+      }
+    ],
+    "size": [
+      {
+        "group": "file_class",
+        "name": "source",
+        "lines": 840,
+        "non_blank_lines": 702
+      },
+      {
+        "group": "file_class",
+        "name": "test",
+        "lines": 310,
+        "non_blank_lines": 266
+      }
+    ],
+    "moved_test_files": []
+  },
+  "limitations": [],
+  "artifacts": [],
+  "report_completeness": {
+    "all_findings_included": true,
+    "truncated_evidence_items": 0,
+    "redaction": {
+      "applied": false,
+      "count": 0,
+      "reason": "secrets scan not available",
+      "unread_values": 0,
+      "env_names_left_readable": []
+    },
+    "trusted_text_repaired": 0
+  }
+}

@@ -8,7 +8,6 @@
 //
 // The Helm binary comes from the toolset volume and runs in the pinned Alpine
 // image, with the Snapshot read-only and no network.
-import { join as joinPath } from "node:path";
 
 import type { Project } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
@@ -36,13 +35,17 @@ import { Alpine, Helm, HelmRunner } from "../toolset/helm.ts";
 import { HelmBin, MountPath } from "../toolvolume/toolvolume.ts";
 import * as yaml from "../yamlv3/yaml.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import {
+  redactedOneLineTail,
+  redactedTail,
+  redactedTitle,
+} from "./cut_redacted.ts";
 import { lookupRender, renderHelmCharts } from "./helm_render.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { lstatRegular } from "./readcap.ts";
+import { regularSize } from "./readcap.ts";
 import { shownPath, shownWord } from "./shown_text.ts";
-import { cutTitle, repoFinding } from "./repo_findings.ts";
+import { repoFinding } from "./repo_findings.ts";
 import { candidates, readRegular } from "./repo_targets.ts";
 import {
   projectImages,
@@ -52,10 +55,16 @@ import {
   toolInfo,
 } from "./repo_tools.ts";
 import { ToolOutputs, UnreadableOutput } from "./tool_output.ts";
+import { ruleHelmTemplate } from "./names.ts";
+import { csvField } from "./plain_names.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const helmID = "repository.helm";
 
 const reasonDependenciesNotVendored = "chart_dependencies_not_vendored";
+
+/** reasonValuesFilesNotRendered is the Limitation code for values files no render used. */
+export const reasonValuesFilesNotRendered = "helm_values_files_not_rendered";
 
 export const helmCheck: Check = {
   applicability(p, c) {
@@ -105,6 +114,24 @@ export interface HelmChart {
   values: string[];
   /** missing are the names of dependencies not vendored under charts/. */
   missing: string[];
+  /**
+   * library says that Chart.yaml has `type: library`: the chart only offers
+   * templates to other charts. It is linted and not rendered, because it
+   * cannot be installed.
+   */
+  library: boolean;
+  /**
+   * subchart says that the chart sits in the `charts` folder of another chart
+   * of the project. The parent renders it, so it is neither linted nor
+   * rendered on its own.
+   */
+  subchart: boolean;
+  /**
+   * otherValues counts the values files that no render uses: `values*.yml`
+   * files of the chart folder (Helm reads `.yaml` only) and the `.yaml` and
+   * `.yml` files of its `ci` folder whose name holds "values".
+   */
+  otherValues: number;
 }
 
 /** chartFile is the project-relative path of a file in the chart folder. */
@@ -120,34 +147,124 @@ export function templatesPrefix(c: HelmChart): string {
   return chartFile(c, "templates") + "/";
 }
 
-/** helmCharts returns every folder with a Chart.yaml, in path order. */
+/**
+ * isValuesFile says whether a file of a chart folder is rendered as an extra
+ * values file: `values*.yaml` but the default `values.yaml` and the schema of
+ * the values (`values.schema.yaml`), which holds no values.
+ */
+function isValuesFile(name: string): boolean {
+  return (
+    name !== "values.yaml" &&
+    name.startsWith("values") &&
+    name.endsWith(".yaml") &&
+    !name.startsWith("values.schema.")
+  );
+}
+
+/** isUnrenderedValuesFile says whether a file of a chart folder is a values file that no render uses. */
+function isUnrenderedValuesFile(name: string): boolean {
+  return (
+    name.startsWith("values") &&
+    name.endsWith(".yml") &&
+    !name.startsWith("values.schema.")
+  );
+}
+
+/** isCIValuesFile says whether a file of a chart's ci folder is a values file. */
+function isCIValuesFile(name: string): boolean {
+  return (
+    name.includes("values") && (name.endsWith(".yaml") || name.endsWith(".yml"))
+  );
+}
+
+/**
+ * helmCharts returns every folder with a Chart.yaml, in path order. Each file
+ * is looked at once, so the work does not grow with the square of the files.
+ */
 export function helmCharts(p: Project): HelmChart[] {
   const files = new Set(p.files.map((f) => f.path));
   const cands = candidates(p);
-  const charts: HelmChart[] = [];
+  const names = new Map<string, string[]>();
   for (const f of cands) {
-    if (base(f.path) !== "Chart.yaml") {
-      continue;
-    }
     const d = dir(f.path);
-    const c: HelmChart = { dir: d, values: [], missing: [] };
-    for (const g of cands) {
-      const name = base(g.path);
-      if (
-        dir(g.path) === d &&
-        name !== "values.yaml" &&
-        name.startsWith("values") &&
-        name.endsWith(".yaml")
-      ) {
-        c.values.push(name);
-      }
+    const list = names.get(d);
+    if (list === undefined) {
+      names.set(d, [base(f.path)]);
+    } else {
+      list.push(base(f.path));
     }
+  }
+  const dirs = cands
+    .filter((f) => base(f.path) === "Chart.yaml")
+    .map((f) => dir(f.path));
+  const chartDirs = new Set(dirs);
+  const charts: HelmChart[] = [];
+  for (const d of dirs) {
+    const own = names.get(d) ?? [];
+    const ci = names.get(d === "." ? "ci" : d + "/ci") ?? [];
+    const c: HelmChart = {
+      dir: d,
+      values: own.filter(isValuesFile),
+      missing: [],
+      library: false,
+      subchart: isSubchart(d, chartDirs),
+      otherValues:
+        own.filter(isUnrenderedValuesFile).length +
+        ci.filter(isCIValuesFile).length,
+    };
     sortStrings(c.values);
-    c.missing = unvendoredDependencies(p.root, c, files);
+    const meta = readChartMeta(p.root, c, files);
+    c.missing = meta.missing;
+    c.library = meta.library;
     charts.push(c);
   }
   charts.sort((a, b) => compareBytes(a.dir, b.dir));
   return charts;
+}
+
+/**
+ * isSubchart says whether the chart folder d is `<parent>/charts/<name>` of
+ * another chart folder of the project.
+ */
+function isSubchart(d: string, chartDirs: ReadonlySet<string>): boolean {
+  const charts = dir(d);
+  return base(charts) === "charts" && chartDirs.has(dir(charts));
+}
+
+/**
+ * chartSupportFile returns a function that says whether a project-relative
+ * path is a file of a chart that is no Kubernetes resource of its own:
+ * Chart.yaml, Chart.lock, a values file or the schema of the values in the
+ * chart folder, and every file below the chart's `ci` folder. A call looks at
+ * the folders of the path, not at every chart.
+ */
+export function chartSupportFile(
+  charts: readonly HelmChart[],
+): (rel: string) => boolean {
+  const dirs = new Set(charts.map((c) => c.dir));
+  return (rel) => {
+    const name = base(rel);
+    let at = dir(rel);
+    if (
+      dirs.has(at) &&
+      (name === "Chart.yaml" ||
+        name === "Chart.lock" ||
+        name.startsWith("values.schema.") ||
+        (name.startsWith("values") &&
+          (name.endsWith(".yaml") || name.endsWith(".yml"))))
+    ) {
+      return true;
+    }
+    // Below a chart's ci folder: a folder of the path is `ci` and its
+    // parent is a chart.
+    while (at !== "." && at !== "/") {
+      if (base(at) === "ci" && dirs.has(dir(at))) {
+        return true;
+      }
+      at = dir(at);
+    }
+    return false;
+  };
 }
 
 const dependencies: yaml.Schema = {
@@ -162,9 +279,10 @@ const dependencies: yaml.Schema = {
 
 const chartSchema: yaml.Schema = {
   kind: "struct",
-  type: "struct { APIVersion string; Dependencies []struct { Name string } }",
+  type: "struct { APIVersion string; Type string; Dependencies []struct { Name string } }",
   fields: [
     { name: "apiVersion", schema: { kind: "string" } },
+    { name: "type", schema: { kind: "string" } },
     { name: "dependencies", schema: dependencies },
   ],
 };
@@ -179,22 +297,29 @@ interface Dependency {
   name: string;
 }
 
+/** ChartMeta is what the files of a chart say about it, without Helm. */
+interface ChartMeta {
+  missing: string[];
+  library: boolean;
+}
+
 /**
- * unvendoredDependencies returns the dependencies that the chart declares
+ * readChartMeta returns the dependencies that the chart declares
  * (Chart.yaml for apiVersion v2, requirements.yaml before) and that are
  * neither an archive `charts/<name>-<version>.tgz` nor a folder
- * `charts/<name>/`. A file that is too large or does not parse declares
- * nothing: Helm reports that itself.
+ * `charts/<name>/`, and whether the chart is a library. A file that is too
+ * large or does not parse declares nothing: Helm reports that itself.
  */
-function unvendoredDependencies(
+function readChartMeta(
   root: string,
   c: HelmChart,
   files: ReadonlySet<string>,
-): string[] {
+): ChartMeta {
   const meta = readYAML(root, chartFile(c, "Chart.yaml"), chartSchema) as
-    { apiVersion: string; dependencies: Dependency[] | null } | undefined;
+    | { apiVersion: string; type: string; dependencies: Dependency[] | null }
+    | undefined;
   if (meta === undefined) {
-    return [];
+    return { missing: [], library: false };
   }
   let deps = meta.dependencies ?? [];
   if (meta.apiVersion !== "v2") {
@@ -205,7 +330,10 @@ function unvendoredDependencies(
     ) as { dependencies: Dependency[] | null } | undefined;
     deps = req?.dependencies ?? [];
   }
-  return deps.filter((d) => !vendored(c, d.name, files)).map((d) => d.name);
+  return {
+    missing: deps.filter((d) => !vendored(c, d.name, files)).map((d) => d.name),
+    library: meta.type === "library",
+  };
 }
 
 /** readYAML decodes a regular file of the Snapshot that is not too large. */
@@ -272,12 +400,13 @@ export function helmLintCommand(d: string): string[] {
 /**
  * helmTemplateCommand renders a chart with its default values, or with one
  * values file of its folder. Every path starts with a slash, so none can read
- * as an option.
+ * as an option. Helm reads the value of `-f` as a CSV list, so a path with a
+ * comma or a double quote is written as one CSV field (plain_names.ts).
  */
 export function helmTemplateCommand(d: string, values: string): string[] {
   const cmd = [HelmBin, "template", "jspf", chartPath(d)];
   if (values !== "") {
-    cmd.push("-f", chartPath(d) + "/" + values);
+    cmd.push("-f", csvField(chartPath(d) + "/" + values));
   }
   return cmd;
 }
@@ -307,7 +436,9 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
   }
   res.command = [HelmBin, "lint", "--strict", "<chart>"];
 
-  const charts = helmCharts(input.project);
+  // A chart in the charts folder of another chart is the parent's business:
+  // the parent's lint and render cover it.
+  const charts = helmCharts(input.project).filter((c) => !c.subchart);
   // The rendering is shared with repository.kubernetes: charts render once
   // per Run, whichever Check asks first.
   const rendered = await renderHelmCharts(signal, input);
@@ -319,7 +450,7 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
     res.tool = toolInfo(HelmRunner, failed.exitCode);
     res.status = StatusToolError;
     res.reasonCode = "tool_failed";
-    res.reason = `helm exited with ${String(failed.exitCode)}: ${tail(failed.stderr, 400)}`;
+    res.reason = `helm exited with ${String(failed.exitCode)}: ${redactedOneLineTail(input.redactor, failed.stderr, 400)}`;
     return res;
   }
   let blocked = 0;
@@ -360,7 +491,7 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
     if (c.exitCode > 1) {
       res.status = StatusToolError;
       res.reasonCode = "tool_failed";
-      res.reason = `helm exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), 400)}`;
+      res.reason = `helm exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 400)}`;
       return undefined;
     }
     return c;
@@ -402,9 +533,12 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
       shownPath(chart.dir),
     );
     if (found !== undefined) {
-      findings.push(...found);
+      appendAll(findings, found);
     }
 
+    if (!chart.library && chart.otherValues > 0) {
+      limitations.push(valuesNotRenderedLimitation(chart));
+    }
     for (const values of ["", ...chart.values]) {
       const r = lookupRender(rendered, chart.dir, values);
       if (r === undefined) {
@@ -415,7 +549,12 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
       outputs.read(
         "helm",
         `helm-render-${String(rendered.renders.indexOf(r) + 1)}`,
-        { stdout: r.stdout, stderr: Buffer.from(r.stderr) },
+        {
+          stdout: r.stdout,
+          stderr: Buffer.from(r.stderr),
+          // Only the message of a failed render is read.
+          stderrTruncated: r.exitCode !== 0 && r.stderrTruncated === true,
+        },
         () => {
           if (r.exitCode === 0) {
             return;
@@ -429,6 +568,7 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
           findings.push(helmRenderFailure(input, chart.dir, values, r.stderr));
         },
         shownPath(chart.dir),
+        "stderr",
       );
     }
   }
@@ -446,6 +586,21 @@ async function runHelm(signal: AbortSignal, input: Input): Promise<Result> {
   }
   outputs.apply(res);
   return res;
+}
+
+/**
+ * valuesNotRenderedLimitation says how many values files of a chart no render
+ * used, so that a chart that fails only with one of them is not read as a
+ * chart that was checked with it.
+ */
+function valuesNotRenderedLimitation(chart: HelmChart): Limitation {
+  const where = chart.dir === "." ? "the project root" : shownPath(chart.dir);
+  return {
+    reason_code: reasonValuesFilesNotRendered,
+    message: `the chart in ${where} has ${String(chart.otherValues)} more values files that were not rendered (values*.yml files of the chart folder and values files in its ci folder): only the default values and the values*.yaml files of the chart folder were rendered`,
+    check_id: helmID,
+    path: chartFile(chart, "Chart.yaml"),
+  };
 }
 
 // helmMessage starts a lint message: "[ERROR] templates/x.yaml: text". Go's
@@ -529,7 +684,7 @@ export function helmRenderFailure(
   // reach the trusted message and title only when they look like paths.
   // Hardening beyond Go, which wrote them raw; the location keeps the path.
   const chart = d === "." ? "the project root" : shownPath(d);
-  const rule = "helm.template";
+  const rule = ruleHelmTemplate;
   const shown = text.startsWith("Error: ")
     ? text.slice("Error: ".length)
     : text;
@@ -540,12 +695,15 @@ export function helmRenderFailure(
     path: at,
     line: 0,
     column: 0,
-    message: `chart in ${chart} does not render with its ${what}: ${tail(shown, 300)}`,
+    message: `chart in ${chart} does not render with its ${what}: ${redactedTail(input.redactor, shown, 300)}`,
     raw: text,
   });
   // The same chart can fail with several values files; each is its own Finding.
   f.fingerprint = newFingerprint(helmID, rule, join(d, "Chart.yaml"), detail);
-  f.title = cutTitle(`Chart ${chart} does not render with ${what}`);
+  f.title = redactedTitle(
+    input.redactor,
+    `Chart ${chart} does not render with ${what}`,
+  );
   return f;
 }
 
@@ -565,7 +723,7 @@ export function chartFileOrChartYaml(
     return fallback;
   }
   const rel = join(d, name);
-  if (lstatRegular(joinPath(input.snapshotDir, rel)) === undefined) {
+  if (regularSize(input.snapshotDir, rel) === undefined) {
     return fallback;
   }
   return rel;

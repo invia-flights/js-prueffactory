@@ -142,6 +142,26 @@ export function compile(doc: JSONDoc): CompiledSchema {
     }
     return node;
   };
+  // refuseCycle follows the chain of schemas that only hold a $ref, from the
+  // one at from, and throws when it comes back to a schema it has seen: a
+  // loop that never reaches a keyword would make validation endless.
+  const refuseCycle = (from: string, first: string): void => {
+    const path = [from];
+    let pointer = first;
+    for (;;) {
+      if (path.includes(pointer)) {
+        const loop = [...path.slice(path.indexOf(pointer)), pointer];
+        throw new Error(
+          `$ref cycle that reaches no schema with keywords: ${loop.map((p) => "#" + p).join(" -> ")}`,
+        );
+      }
+      path.push(pointer);
+      const node = resolve(pointer);
+      if (!isObject(node) || typeof node.$ref !== "string") return;
+      if (!node.$ref.startsWith("#")) return;
+      pointer = node.$ref.slice(1);
+    }
+  };
   const at = (pointer: string): Schema => {
     const done = compiled.get(pointer);
     if (done) return done;
@@ -168,6 +188,7 @@ export function compile(doc: JSONDoc): CompiledSchema {
       if (!ref.startsWith("#")) {
         throw new Error(`the schema must not load ${ref}`);
       }
+      refuseCycle(ptr, ref.slice(1));
       s.ref = at(ref.slice(1));
       return; // draft-07: every other keyword of a $ref object is ignored
     }
@@ -244,7 +265,9 @@ export function compile(doc: JSONDoc): CompiledSchema {
     s.exclusiveMaximum = rat("exclusiveMaximum");
     // draft-07: format is asserted
     if (typeof node.format === "string") {
-      const check = formats[node.format];
+      const check = Object.hasOwn(formats, node.format)
+        ? formats[node.format]
+        : undefined;
       if (check !== undefined) {
         s.format = { name: node.format, check };
       }
@@ -375,6 +398,10 @@ function isInteger(v: number | bigint): boolean {
   return typeof v === "bigint" || Number.isInteger(v);
 }
 
+function isNonFinite(v: number | bigint): boolean {
+  return typeof v === "number" && !Number.isFinite(v);
+}
+
 function equals(a: Value, b: Value): boolean {
   if (a instanceof Map) {
     if (!(b instanceof Map) || a.size !== b.size) return false;
@@ -390,6 +417,9 @@ function equals(a: Value, b: Value): boolean {
   }
   if (typeof a === "number" || typeof a === "bigint") {
     if (typeof b !== "number" && typeof b !== "bigint") return false;
+    // A non-finite number has no exact decimal form: it equals only the
+    // same infinity; NaN equals nothing.
+    if (isNonFinite(a) || isNonFinite(b)) return a === b;
     return cmp(ratOf(a), ratOf(b)) === 0;
   }
   return a === b;
@@ -1021,8 +1051,9 @@ function run(root: Request): ValidationError | null {
 // finds them (pairwise up to 20 items, by hash above), or null.
 function duplicates(arr: Value[]): [number, number] | null {
   const first = new Map<string, number>();
+  const nans = { count: 0 };
   for (let i = 0; i < arr.length; i++) {
-    const key = canonical(arr[i] ?? null);
+    const key = canonical(arr[i] ?? null, nans);
     const j = first.get(key);
     if (j !== undefined) return [j, i];
     first.set(key, i);
@@ -1033,7 +1064,7 @@ function duplicates(arr: Value[]): [number, number] | null {
 // canonical is a text that two values share exactly when equals holds. It
 // walks with its own stack, so a deeply nested item cannot exhaust the
 // JavaScript stack.
-function canonical(root: Value): string {
+function canonical(root: Value, nans: { count: number }): string {
   let out = "";
   const todo: (Value | { text: string })[] = [root];
   while (todo.length > 0) {
@@ -1055,6 +1086,9 @@ function canonical(root: Value): string {
       });
       parts.push({ text: "]" });
       for (let i = parts.length - 1; i >= 0; i--) todo.push(parts[i] ?? null);
+    } else if (typeof v === "number" && !Number.isFinite(v)) {
+      // The infinities equal themselves; every NaN gets a text of its own.
+      out += Number.isNaN(v) ? "nan" + String(nans.count++) : "inf" + String(v);
     } else if (typeof v === "number" || typeof v === "bigint") {
       const r = ratOf(v);
       const g = gcd(r.num < 0n ? -r.num : r.num, r.den);

@@ -2,10 +2,16 @@
 // pipeline names exist somewhere in the files the Check resolved (Go:
 // gitlab_ci_refs.go).
 import { TestData } from "../discovery/discovery.ts";
-import { sortStrings, stringsOf } from "../gocompat/strings.ts";
+import { stringsOf } from "../gocompat/strings.ts";
 import type { Value } from "../jsonschema/jsonschema.ts";
 import type { Finding } from "../resultset/types.ts";
 import { type CIResolution } from "./gitlab_ci_includes.ts";
+import {
+  ciDefaultStages,
+  jobNamesOf,
+  pipelineShape,
+  topOf,
+} from "./gitlab_ci_shape.ts";
 import { jsonPointerToken } from "./gitlab_ci_yaml.ts";
 import type { Input } from "./input.ts";
 import { gitlabFinding } from "./repository_gitlab_ci.ts";
@@ -14,29 +20,6 @@ import { shownName } from "./shown_text.ts";
 const ruleGitlabUnknownJob = "gitlab-ci.unknown-job";
 const ruleGitlabUnknownStage = "gitlab-ci.unknown-stage";
 
-/** ciKeywords are the top-level keys that are not jobs. */
-const ciKeywords = new Set([
-  "spec",
-  "image",
-  "services",
-  "before_script",
-  "after_script",
-  "variables",
-  "cache",
-  "default",
-  "stages",
-  "include",
-  "workflow",
-  "$schema",
-]);
-
-/** ciDefaultStages are the stages of a pipeline that declares no `stages`. */
-const ciDefaultStages = [".pre", "build", "test", "deploy", ".post"];
-
-function topOf(v: Value): Map<string, Value> {
-  return v instanceof Map ? v : new Map<string, Value>();
-}
-
 /**
  * referenceFindings checks `extends`, `needs`, `dependencies` and `stage` of
  * every job and hidden job across the resolved files. While an include is
@@ -44,22 +27,7 @@ function topOf(v: Value): Map<string, Value> {
  * an unknown name is only a note.
  */
 export function referenceFindings(input: Input, res: CIResolution): Finding[] {
-  const jobs = new Set<string>();
-  const declared: string[] = [];
-  let mainDeclares = false;
-  res.files.forEach((f, i) => {
-    const top = topOf(f.doc.value);
-    for (const key of top.keys()) {
-      if (!ciKeywords.has(key)) jobs.add(key);
-    }
-    // The main file's stages replace the included ones.
-    if (i === 0 || !mainDeclares) {
-      declared.push(...stringsOf(top.get("stages") ?? null));
-    }
-    if (i === 0) {
-      mainDeclares = declared.length > 0;
-    }
-  });
+  const { jobs, declared } = pipelineShape(res);
   // `stages` replaces the default stages, except .pre and .post.
   const knownStage =
     declared.length === 0 ? ciDefaultStages : [".pre", ".post", ...declared];
@@ -67,9 +35,7 @@ export function referenceFindings(input: Input, res: CIResolution): Finding[] {
   const out: Finding[] = [];
   for (const f of res.files) {
     const top = topOf(f.doc.value);
-    const names = sortStrings(
-      [...top.keys()].filter((k) => !ciKeywords.has(k)),
-    );
+    const names = jobNamesOf(top);
     const inTestData = f.class === TestData;
     for (const name of names) {
       const job = top.get(name);

@@ -10,7 +10,12 @@ import { marshalAny } from "../gocompat/marshal_any.ts";
 import { join } from "../gocompat/path.ts";
 import { compareBytes } from "../gocompat/strings.ts";
 import { type GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
-import { Applicable, StatusToolError } from "../resultset/types.ts";
+import { isDeadline } from "../gocompat/context.ts";
+import {
+  Applicable,
+  StatusTimedOut,
+  StatusToolError,
+} from "../resultset/types.ts";
 import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
@@ -34,6 +39,10 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
+  tooLargeSummary,
+  tooLargeReasonCode,
+  outputCut,
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -119,6 +128,19 @@ export interface ESLintOutput {
   measures_unreadable: number;
   /** dropped_messages counts messages the helper left out because there were too many. */
   dropped_messages: number;
+  /**
+   * node_coverage says how far the data of eslint-plugin-n reaches: the
+   * newest Node versions it names for builtins and for syntax, read by the
+   * helper from the plugin itself. It is null when no group of the run uses
+   * the plugin or the helper did not say.
+   */
+  node_coverage: NodeCoverage | null;
+}
+
+/** NodeCoverage is the newest Node version that eslint-plugin-n knows, as "major.minor.patch", or "" when its data names none. */
+export interface NodeCoverage {
+  builtins: string;
+  syntax: string;
 }
 
 /**
@@ -214,45 +236,62 @@ const outputSchema = structOf("checks.eslintOutput", [
   ["measures_dropped", int],
   ["measures_unreadable", int],
   ["dropped_messages", int],
+  [
+    "node_coverage",
+    {
+      kind: "pointer",
+      elem: structOf("checks.nodeCoverage", [
+        ["builtins", str],
+        ["syntax", str],
+      ]),
+    },
+  ],
 ]);
 
 /** helperOutputShape is the document js/eslint-run.js documents. */
-const helperOutputShape = shape.object({
-  version: shape.string,
-  exit_code: shape.number,
-  command: shape.array(shape.string),
-  config: shape.nullable(shape.object({})),
-  groups: shape.mapOf(shape.array(shape.string)),
-  results: shape.array(
-    shape.object({
-      path: shape.string,
-      messages: shape.array(
-        shape.object({
-          rule_id: shape.string,
-          message: shape.string,
-          line: shape.number,
-          column: shape.number,
-          end_line: shape.number,
-          end_column: shape.number,
-          fatal: shape.boolean,
-        }),
-      ),
-    }),
-  ),
-  dropped_messages: shape.number,
-  measures: shape.array(
-    shape.object({
-      path: shape.string,
-      kind: shape.string,
-      line: shape.number,
-      column: shape.number,
-      value: shape.number,
-      name: shape.string,
-    }),
-  ),
-  measures_dropped: shape.number,
-  measures_unreadable: shape.number,
-});
+const helperOutputShape = shape.object(
+  {
+    version: shape.string,
+    exit_code: shape.number,
+    command: shape.array(shape.string),
+    config: shape.nullable(shape.object({})),
+    groups: shape.mapOf(shape.array(shape.string)),
+    results: shape.array(
+      shape.object({
+        path: shape.string,
+        messages: shape.array(
+          shape.object({
+            rule_id: shape.string,
+            message: shape.string,
+            line: shape.number,
+            column: shape.number,
+            end_line: shape.number,
+            end_column: shape.number,
+            fatal: shape.boolean,
+          }),
+        ),
+      }),
+    ),
+    dropped_messages: shape.number,
+    measures: shape.array(
+      shape.object({
+        path: shape.string,
+        kind: shape.string,
+        line: shape.number,
+        column: shape.number,
+        value: shape.number,
+        name: shape.string,
+      }),
+    ),
+    measures_dropped: shape.number,
+    measures_unreadable: shape.number,
+  },
+  {
+    node_coverage: shape.nullable(
+      shape.object({ builtins: shape.string, syntax: shape.string }),
+    ),
+  },
+);
 
 const items = (v: unknown): unknown[] => (v as GoSlice | null)?.items() ?? [];
 const strings = (v: unknown): string[] => items(v) as string[];
@@ -305,6 +344,13 @@ export function decodeESLintOutput(stdout: Uint8Array): ESLintOutput {
     measures_dropped: Number(raw.measures_dropped),
     measures_unreadable: Number(raw.measures_unreadable),
     dropped_messages: Number(raw.dropped_messages),
+    node_coverage:
+      raw.node_coverage === null || raw.node_coverage === undefined
+        ? null
+        : {
+            builtins: (raw.node_coverage as NodeCoverage).builtins,
+            syntax: (raw.node_coverage as NodeCoverage).syntax,
+          },
   };
 }
 
@@ -345,6 +391,12 @@ interface ESLintOutcome {
   run: ESLintRun | null;
   failed: Result | null;
   unreadable: ESLintUnreadable | null;
+  /**
+   * timedOutIn is the Check that started the run when the run hit its time
+   * limit, and "" otherwise. The Run keeps such an outcome, so that no other
+   * Check starts the run again.
+   */
+  timedOutIn: string;
 }
 
 /**
@@ -383,32 +435,65 @@ export async function eslintRunOf(
   checkID: string,
 ): Promise<{ run: ESLintRun } | { failed: Result }> {
   const shared = input.shared ?? newShared();
+  const ran = { started: false };
   const o = await shared.do<ESLintOutcome>(
     signal,
     "eslint/" + input.context.id,
     async (s) => {
+      ran.started = true;
       const [run, failed, unreadable] = await runESLintContainer(
         s,
         input,
         eslintGroupsOn(input),
       );
-      // A run cut short by this Check's own limit or by cancellation says
-      // nothing about the next Check, which has its own limit.
-      return [{ run, failed, unreadable: unreadable ?? null }, !s.aborted];
+      // A run that hit a time limit is remembered with the Check that started
+      // it: starting it again would cost every other Check a time limit of its
+      // own. A run cut short by a cancellation says nothing about the next
+      // Check and is not kept. (A Budget that ended also reads as a time
+      // limit; every Check that asks later ends with the Budget then.)
+      const timedOut = failed !== null && isDeadline(s);
+      return [
+        {
+          run,
+          failed,
+          unreadable: unreadable ?? null,
+          timedOutIn: timedOut ? checkID : "",
+        },
+        timedOut || !s.aborted,
+      ];
     },
   );
+  if (o.timedOutIn !== "" && !ran.started) {
+    return {
+      failed: {
+        status: StatusTimedOut,
+        reasonCode: "timeout",
+        reason: `the shared run hit its time limit in ${o.timedOutIn}`,
+        timeoutReasonStands: true,
+      },
+    };
+  }
   if (o.failed !== null) {
     if (o.unreadable !== null) {
       return {
-        failed: unreadableResult(
-          { ...o.failed },
-          checkID,
-          input.context.id,
-          "ESLint",
-          "eslint",
-          o.unreadable.raw,
-          o.unreadable.summary,
-        ),
+        failed:
+          tooLargeResult(
+            { ...o.failed },
+            checkID,
+            input.context.id,
+            "ESLint",
+            "eslint",
+            o.unreadable.raw,
+          ) ??
+          unreadableResult(
+            { ...o.failed },
+            checkID,
+            input.context.id,
+            "ESLint",
+            "eslint",
+            o.unreadable.raw,
+            o.unreadable.summary,
+          ),
       };
     }
     return { failed: { ...o.failed } };
@@ -477,7 +562,20 @@ async function defaultRunESLintContainer(
         "ESLint",
         container,
         800,
+        input.redactor,
       ),
+    ];
+  }
+  if (outputCut(container)) {
+    return [
+      null,
+      {
+        status: StatusToolError,
+        command: helper,
+        reasonCode: tooLargeReasonCode,
+        reason: `The output of ESLint could not be read: ${tooLargeSummary}.`,
+      },
+      { summary: tooLargeSummary, raw: container },
     ];
   }
   // A helper that exits cleanly but prints something else than its document

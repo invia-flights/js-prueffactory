@@ -1,0 +1,3 @@
+npm error code E503
+npm error E503 this line was printed by the script of the project
+@@JSPF-ROOT-SCRIPT-FAILED@@ preinstall

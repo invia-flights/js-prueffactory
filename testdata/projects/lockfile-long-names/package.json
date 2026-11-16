@@ -1,0 +1,11 @@
+{
+  "name": "lockfile-long-names",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: package names of 214 characters, the most npm allows, as aliases for real packages, so that the keys of the lockfile are up to 227 characters long. package-lock.json was written by npm 11.17.0 with `npm install --package-lock-only --ignore-scripts`.",
+  "dependencies": {
+    "long-name-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "npm:is-odd@3.0.1",
+    "@ssssssssssssssssssss/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "npm:is-number@7.0.0"
+  },
+  "main": "src/index.js"
+}

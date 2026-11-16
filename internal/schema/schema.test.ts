@@ -61,7 +61,7 @@ function baseDoc(name: string): unknown {
   }
   const base = oracle.bases[name];
   assert.ok(base !== undefined, `no base ${name}`);
-  // The Go build wrote the schema 0.4.0: read its Report as the schema 0.5.0
+  // The Go build wrote the schema 0.4.0: read its Report as the current schema
   // holds it, so every problem the oracle names is still the one found.
   return upgradeGoDocument(JSON.parse(base));
 }
@@ -235,6 +235,94 @@ describe("in_documentation is a required boolean of every Finding", () => {
   });
 });
 
+// Spec 20, ticket 04: advisory_severity and dependency_scope are closed fields
+// of the Finding. Only a Finding of security.dependencies has words in them.
+describe("advisory_severity and dependency_scope of a Finding", () => {
+  const problemsOf = (change: (f: Record<string, unknown>) => void): string[] => {
+    const doc = JSON.parse(reportBytes(populated()).toString("utf8")) as {
+      findings: Record<string, unknown>[];
+    };
+    const finding = doc.findings[0];
+    assert.ok(finding);
+    assert.equal(finding.advisory_severity, null);
+    assert.equal(finding.dependency_scope, null);
+    change(finding);
+    return validate(Buffer.from(JSON.stringify(doc)));
+  };
+  const dependencies = (f: Record<string, unknown>): void => {
+    f.check_id = "security.dependencies";
+  };
+
+  test("a Finding of another Check has null in both", () => {
+    assert.deepEqual(
+      problemsOf((f) => {
+        assert.equal(f.check_id !== "security.dependencies", true);
+      }),
+      [],
+    );
+  });
+  test("a word in a Finding of another Check is rejected, with its pointer", () => {
+    for (const [field, word] of [
+      ["advisory_severity", "high"],
+      ["dependency_scope", "prod"],
+    ] as const) {
+      const problems = problemsOf((f) => {
+        f[field] = word;
+      });
+      assert.ok(
+        problems.some((p) => p.startsWith(`/findings/0/${field}: `)),
+        problems.join("\n"),
+      );
+    }
+  });
+  test("a Finding of security.dependencies with every allowed word is valid", () => {
+    for (const severity of ["critical", "high", "moderate", "low", "unknown"]) {
+      for (const scope of ["prod", "dev", "unknown"]) {
+        assert.deepEqual(
+          problemsOf((f) => {
+            dependencies(f);
+            f.advisory_severity = severity;
+            f.dependency_scope = scope;
+          }),
+          [],
+          `${severity} ${scope}`,
+        );
+      }
+    }
+  });
+  test("a Finding of security.dependencies without a word is rejected", () => {
+    const problems = problemsOf(dependencies);
+    for (const field of ["advisory_severity", "dependency_scope"]) {
+      assert.ok(
+        problems.some((p) => p.startsWith(`/findings/0/${field}: `)),
+        problems.join("\n"),
+      );
+    }
+  });
+  test("a word outside the enum is rejected and names the field", () => {
+    const problems = problemsOf((f) => {
+      dependencies(f);
+      f.advisory_severity = "medium";
+      f.dependency_scope = "test";
+    });
+    for (const field of ["advisory_severity", "dependency_scope"]) {
+      assert.ok(
+        problems.some((p) => p.startsWith(`/findings/0/${field}: `)),
+        problems.join("\n"),
+      );
+    }
+  });
+  test("a Finding without the fields is rejected", () => {
+    const problems = problemsOf((f) => {
+      delete f.advisory_severity;
+    });
+    assert.ok(
+      problems.some((p) => p.includes("advisory_severity")),
+      problems.join("\n"),
+    );
+  });
+});
+
 // Go: TestABenchmarkReportWithEveryStateIsValid.
 describe("a benchmark Report with every state is valid", () => {
   const variants: Record<string, ((p: Project) => void) | null> = {
@@ -243,7 +331,7 @@ describe("a benchmark Report with every state is valid", () => {
       p.add("syntax.parse", "SyntaxError", true);
     },
     unknown: (p) => {
-      p.status("tests.existing", StatusUnsupported, "x");
+      p.status("tests.existing", StatusUnsupported, "no_lockfile");
     },
     "project fault": (p) => {
       p.notApplicable("tests.existing");

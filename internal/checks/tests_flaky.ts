@@ -2,7 +2,7 @@
 // times after the shared first run, and the tests whose outcome differs
 // between the runs are reported.
 import { RunnerNodeTest } from "../discovery/discovery.ts";
-import { durationString } from "../gocompat/time.ts";
+import { type Duration, durationString } from "../gocompat/time.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import { quote } from "../resultset/quote.ts";
@@ -16,16 +16,19 @@ import {
   SeverityNote,
   SeverityWarning,
   StatusCompleted,
+  StatusInfrastructureError,
   StatusPartial,
-  StatusUnsupported,
+  StatusTimedOut,
+  StatusToolError,
   TestFailed,
   TestNeverRun,
   type TestOutcome,
   TestPassed,
 } from "../resultset/types.ts";
 import { newFinding, newMetric } from "../resultset/zero.ts";
-import { type Check, register } from "./check.ts";
-import { shorten } from "./cut_text.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { redactedOneLine, redactedQuotedTitle } from "./cut_redacted.ts";
+import type { Redactor } from "../redact/redact.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
   planNodeTestArgs,
@@ -34,15 +37,15 @@ import {
 } from "./tests_existing_nodetest.ts";
 import { errorText, type SuiteEvents, type TestErr } from "./test_events.ts";
 import {
+  configFilterOf,
   locate,
-  nativeTestCommand,
-  oneLine,
+  nativeTestRerun,
   projectFrames,
   relativeStack,
   runnerName,
   testFile,
 } from "./test_report.ts";
-import { suiteCount, perSuite } from "./test_suites.ts";
+import { suiteCount, perSuite, quoteAll } from "./test_suites.ts";
 import { sharedSuite } from "./tests_coverage.ts";
 import {
   nativeBase,
@@ -50,35 +53,42 @@ import {
   reporterPath,
   runnable,
   testRunApplicability,
+  testsUnsupported,
   testsExisting,
-  unsupportedTests,
+  shownUnsupportedTests,
 } from "./tests_existing.ts";
 import {
-  currentRepeatRunTimeout,
   type FlakyTests,
   flakyTestsSharedKey,
+  leftOutCause,
   type Observation,
-  ranToTheEnd,
   RepeatBudget,
   RepeatCancelled,
   type RepeatEnd,
   RepeatDone,
   RepeatTimedOut,
+  repeatRunLimit,
   runRepeat,
   serviceLimitations,
   SuiteRuns,
   testKeyInSuite,
 } from "./tests_repeat.ts";
+import { ruleFlakyTest } from "./names.ts";
 import { testsExistingID } from "./tests_existing.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { eventGapText } from "./test_visibility.ts";
+import {
+  type ReasonCode,
+  repeatRunIncomplete,
+  suiteNotRepeated,
+} from "../resultset/reason_codes.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const testsFlakyID = "tests.flaky";
 
 /** flakyRepeats is how many more times each suite runs after the shared first run. */
 export const flakyRepeats = 2;
 
-// The rules of the Findings of tests.flaky. The Benchmark counts the first.
-const ruleFlakyTest = "flaky-test";
+// The other rule of the Findings of tests.flaky.
 const ruleTestInSomeRuns = "test-in-some-runs";
 
 /**
@@ -91,9 +101,10 @@ export const maxRunNotes = 50;
  * testsFlaky runs every suite of a package two more times after the shared
  * first run (see sharedSuite) and reports the tests whose outcome differs
  * between the runs, and the tests that only passed after Mocha's own
- * retries. The repeat runs are made like the first run, in the same Working
- * copy, one after another, each with fresh Services on a network of its own
- * (see runRepeat).
+ * retries. The repeat runs are made like the first run, with its command,
+ * wrapper (c8 included, without the report step) and flags, in the same
+ * Working copy, one after another, each with fresh Services on a network of
+ * its own (see runRepeat).
  *
  * A test is identified by its file and full title. It is flaky when its
  * final outcome is passed in one run and failed, or never run because a hook
@@ -102,8 +113,11 @@ export const maxRunNotes = 50;
  * test is a warning Finding without a Gate: a test that fails in every run
  * is a failed test, which tests.existing reports.
  *
- * When a repeat run times out or the Budget ends, the comparisons that
- * finished are reported and the execution is partial.
+ * Only a run that counts is compared (see leftOutCause): a run that ran out
+ * of memory, whose process died or that ran into its time limit is left out,
+ * and the execution is partial with repeat_run_incomplete. When the Budget
+ * ends, the comparisons that finished are reported and the execution is
+ * partial.
  */
 export const testsFlaky: Check = {
   applicability(_p, c) {
@@ -121,6 +135,8 @@ export const testsFlaky: Check = {
     }
     return testRunApplicability(c.package);
   },
+
+  unsupported: testsUnsupported,
 
   /**
    * The Check needs what the test run needs, and starts after the first run,
@@ -154,27 +170,33 @@ export const testsFlaky: Check = {
 
   async run(signal, input) {
     const pkg = input.context.package;
-    const u = pkg === null ? null : unsupportedTests(pkg);
+    const u = pkg === null ? null : shownUnsupportedTests(pkg, input.redactor);
     if (u !== null) {
-      return {
-        status: StatusUnsupported,
-        reasonCode: u.code,
-        reason: u.reason,
-      };
+      return unsupportedResult(u);
     }
     const first = await sharedSuite(signal, input);
     const out: Result = { status: StatusCompleted };
 
     const suites: SuiteRuns[] = [];
     let cut: RepeatCut | null = null;
+    const notRepeated: string[] = [];
     for (const [i, p] of perSuite(first).entries()) {
+      const bound = input.forSuite(i);
+      if (p.status === StatusTimedOut) {
+        // A Suite that ran into its time limit once would again, and each
+        // run takes as long as the limit.
+        notRepeated.push(bound.suite()?.origin ?? "");
+        continue;
+      }
       const pEvents = p.suite?.events;
       if (!pEvents?.started) {
         continue; // the suite never got going, so there is nothing to repeat
       }
-      const bound = input.forSuite(i);
       const sr = new SuiteRuns(bound, bound.suite()?.origin ?? "");
-      sr.add(1, p, pEvents, true);
+      const limit = repeatRunLimit(bound);
+      // The first run counts by the same rule as a Repeat run. When it does
+      // not, it is left out of the comparison and the Check says so.
+      cut = adoptFirstRun(sr, p, pEvents, limit, cut);
       suites.push(sr);
       const own: Result[] = [];
       let stop = false;
@@ -185,23 +207,11 @@ export const testsFlaky: Check = {
           nodeOptions: "",
         });
         own.push(res);
-        (out.artifacts ??= []).push(...(res.artifacts ?? []));
-        if (out.command === undefined) {
-          if (res.command !== undefined) {
-            out.command = res.command;
-          }
-          if (res.tool !== undefined) {
-            out.tool = res.tool;
-          }
-        }
+        appendAll((out.artifacts ??= []), res.artifacts ?? []);
+        keepCommandOf(out, res);
         const ev = res.suite?.events ?? null;
-        if (ev?.started === true) {
-          sr.add(n, res, ev, end === RepeatDone);
-        }
-        const c = repeatProblem(sr.name, n, res, ev, end);
-        if (c !== null && cut === null) {
-          cut = c;
-        }
+        const c = repeatProblem(sr.name, n, res, ev, end, limit);
+        cut = adoptRepeatRun(sr, n, res, ev, end, c, cut);
         stop = end === RepeatBudget || end === RepeatCancelled;
       }
       sr.readServices(testsFlakyID, p, own);
@@ -254,7 +264,7 @@ export const testsFlaky: Check = {
         (out.findings ??= []).push(f);
       }
     }
-    (out.limitations ??= []).push(...serviceLimitations(suites));
+    appendAll((out.limitations ??= []), serviceLimitations(suites));
     if (omitted > 0) {
       out.limitations.push({
         reason_code: "notes_truncated",
@@ -273,6 +283,7 @@ export const testsFlaky: Check = {
       unit: "tests",
     });
     out.metrics = [metric];
+    cut = withNotRepeated(cut, notRepeated);
     if (cut !== null) {
       out.status = StatusPartial;
       out.reasonCode = cut.code;
@@ -286,6 +297,27 @@ export const testsFlaky: Check = {
 register(testsFlakyID, testsFlaky);
 
 /**
+ * withNotRepeated adds the Suites whose first run timed out, and so were not
+ * repeated, to the cut of the execution: they are the cut when nothing else
+ * is, and otherwise the reason of the cut says so too. The execution is
+ * partial either way, because "no flaky tests" is not known of those Suites.
+ */
+export function withNotRepeated(
+  cut: RepeatCut | null,
+  names: readonly string[],
+): RepeatCut | null {
+  if (names.length === 0) {
+    return cut;
+  }
+  const several = names.length > 1;
+  const reason = `The first run of the ${several ? "Suites" : "Suite"} ${quoteAll(names)} ran into its time limit, so ${several ? "they were" : "it was"} not run again and nothing is compared for ${several ? "them" : "it"}.`;
+  if (cut === null) {
+    return { code: suiteNotRepeated, reason, end: RepeatDone };
+  }
+  return { ...cut, reason: `${cut.reason} ${reason}` };
+}
+
+/**
  * RepeatCut says why a repeat run did not give what it should, which makes
  * the execution partial.
  */
@@ -296,8 +328,69 @@ export interface RepeatCut {
 }
 
 /**
- * repeatProblem says what was wrong with a repeat run, or returns null for a
- * run that went as it should.
+ * adoptFirstRun records the first run of a suite for the comparison when it
+ * counts by the same rule as a Repeat run. When it does not, it is left out
+ * and the Check says so. It returns the cut the Check ends with: the one it
+ * had, or else the one of this run.
+ */
+export function adoptFirstRun(
+  sr: SuiteRuns,
+  first: Result,
+  events: SuiteEvents,
+  limit: Duration,
+  cut: RepeatCut | null,
+): RepeatCut | null {
+  const c = repeatProblem(sr.name, 1, first, events, RepeatDone, limit);
+  if (c?.code === repeatRunIncomplete) {
+    return cut ?? c;
+  }
+  sr.add(1, first, events, true);
+  return cut;
+}
+
+/**
+ * adoptRepeatRun records Repeat run n of a suite for the comparison when it
+ * counts, with the problem c that repeatProblem found in it (null for none),
+ * and returns the cut the Check ends with: the one it had, or else c.
+ */
+export function adoptRepeatRun(
+  sr: SuiteRuns,
+  n: number,
+  res: Result,
+  ev: SuiteEvents | null,
+  end: RepeatEnd,
+  c: RepeatCut | null,
+  cut: RepeatCut | null,
+): RepeatCut | null {
+  if (ev?.started === true && c?.code !== repeatRunIncomplete) {
+    sr.add(n, res, ev, end === RepeatDone);
+  }
+  return cut ?? c;
+}
+
+/**
+ * keepCommandOf gives the Check's result the command and the tool of the
+ * first of its Repeat runs.
+ */
+export function keepCommandOf(out: Result, res: Result): void {
+  if (out.command !== undefined) {
+    return;
+  }
+  if (res.command !== undefined) {
+    out.command = res.command;
+  }
+  if (res.tool !== undefined) {
+    out.tool = res.tool;
+  }
+}
+
+/**
+ * repeatProblem says what was wrong with a run of a suite, or returns null
+ * for a run that counts. A run that did not reach its end, or whose end the
+ * agreement rule does not call completed, is left out of every comparison
+ * (see leftOutCause) and makes the Check partial with repeat_run_incomplete,
+ * whose reason names the Suite, the run and the cause: out of memory, the
+ * process died or the time limit. limit is the time limit of a run.
  */
 export function repeatProblem(
   suite: string,
@@ -305,15 +398,17 @@ export function repeatProblem(
   res: Result,
   ev: SuiteEvents | null,
   end: RepeatEnd,
+  limit: Duration,
 ): RepeatCut | null {
   const which = `Run ${String(n)} of the suite ${quote(suite)}`;
+  const leftOut = (cause: string): RepeatCut => ({
+    code: repeatRunIncomplete,
+    reason: `${which} is left out: ${cause}. No outcome of it is compared, so the result rests on fewer runs.`,
+    end,
+  });
   switch (end) {
     case RepeatTimedOut:
-      return {
-        code: "repeat_run_timed_out",
-        reason: `${which} ran into its time limit of ${durationString(currentRepeatRunTimeout())}. The comparisons that finished are reported.`,
-        end,
-      };
+      return leftOut(`it ran into its time limit of ${durationString(limit)}`);
     case RepeatBudget:
       return {
         code: "budget_exhausted",
@@ -334,14 +429,25 @@ export function repeatProblem(
       end,
     };
   }
-  if (!ranToTheEnd(res, ev)) {
+  if (ev.incomplete) {
+    return {
+      code: "test_events_incomplete",
+      reason: `${which} wrote a test event file that the tool could not read in full (${eventGapText(ev)}). Its tests without a result are not compared.`,
+      end,
+    };
+  }
+  if (
+    !ev.ended &&
+    (res.status === StatusInfrastructureError || res.status === StatusToolError)
+  ) {
     return {
       code: "repeat_run_failed",
       reason: `${which} did not finish: ${res.reason ?? ""}`,
       end,
     };
   }
-  return null;
+  const cause = leftOutCause(res, ev, end, limit);
+  return cause === null ? null : leftOut(cause);
 }
 
 // --- comparing the runs of one suite ---
@@ -431,7 +537,11 @@ function outcomeWords(o: Observation): string {
 }
 
 /** runEvidence is the outcome, attempts and error of one run of a test. */
-function runEvidence(number: number, o: Observation): string {
+function runEvidence(
+  redactor: Redactor,
+  number: number,
+  o: Observation,
+): string {
   let head = `run ${String(number)}`;
   if (number === 1) {
     head += " (first run)";
@@ -460,17 +570,21 @@ function runEvidence(number: number, o: Observation): string {
     return text;
   }
   for (const [i, a] of rec.attempts.entries()) {
-    text += `\n  attempt ${String(i + 1)}: ${attemptText(a.outcome, a.error)}`;
+    text += `\n  attempt ${String(i + 1)}: ${attemptText(redactor, a.outcome, a.error)}`;
   }
-  text += `\n  attempt ${String(total)} (final): ${attemptText(o.outcome, errorText(rec.err))}`;
+  text += `\n  attempt ${String(total)} (final): ${attemptText(redactor, o.outcome, errorText(rec.err))}`;
   return text;
 }
 
-function attemptText(outcome: TestOutcome, err: string | null): string {
+function attemptText(
+  redactor: Redactor,
+  outcome: TestOutcome,
+  err: string | null,
+): string {
   if (err === null || trimSpace(err) === "") {
     return outcome;
   }
-  return outcome + ": " + oneLine(relativeStack(err), 400);
+  return outcome + ": " + redactedOneLine(redactor, relativeStack(err), 400);
 }
 
 /** testIdentity is the file and full title of the test of a key. */
@@ -504,7 +618,7 @@ function flakyFinding(
   for (const [i, o] of obs.entries()) {
     const n = s.runs[i]?.number ?? 0;
     words.push(outcomeWords(o));
-    evidence.push(runEvidence(n, o));
+    evidence.push(runEvidence(input.redactor, n, o));
     switch (o.outcome) {
       case TestPassed:
         passedIn.push(String(n));
@@ -523,9 +637,9 @@ function flakyFinding(
 
   let message: string;
   if (failedIn.length > 0) {
-    message = `The test ${quote(shorten(title, 200))} passed in run ${passedIn.join(", ")} and failed, or never ran because of a failed hook, in run ${failedIn.join(", ")}, of ${String(obs.length)} runs of the same Snapshot. `;
+    message = `The test ${redactedQuotedTitle(input.redactor, title)} passed in run ${passedIn.join(", ")} and failed, or never ran because of a failed hook, in run ${failedIn.join(", ")}, of ${String(obs.length)} runs of the same Snapshot. `;
   } else {
-    message = `The test ${quote(shorten(title, 200))} only passed after Mocha retried it, in run ${retried.join(", ")}. `;
+    message = `The test ${redactedQuotedTitle(input.redactor, title)} only passed after Mocha retried it, in run ${retried.join(", ")}. `;
   }
   message +=
     "Every run used the same Working copy and fresh Services, so the cause is in the test or in what it reads from outside, such as the clock, timers, random values, the order of files or leftovers in its own package folder. Find what differs between the runs before you change the code under test.";
@@ -545,10 +659,7 @@ function flakyFinding(
     kind: KindDefect,
     severity: SeverityWarning,
     confidence: ConfidenceConfirmed,
-    title: shorten(
-      `Flaky test: ${shorten(oneLine(title, 100), 100)} (runs: ${words.join(", ")})`,
-      200,
-    ),
+    title: `Flaky test: ${redactedQuotedTitle(input.redactor, title, 100)} (runs: ${words.join(", ")})`,
     message,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(testsFlakyID),
@@ -557,16 +668,19 @@ function flakyFinding(
   f.evidence = evidence.map((text) =>
     untrusted("test_run", text, runnerName(input)),
   );
+  const rerun = nativeTestRerun(
+    input,
+    nativeBaseOfSuite(input),
+    file,
+    obs.find((o) => o.rec !== null)?.rec ?? null,
+    configFilterOf(s.runs[0]?.events ?? null),
+  );
   f.reproduction.test = {
     runner: runnerName(input),
     file,
     full_title: title,
-    native_command: nativeTestCommand(
-      input,
-      nativeBaseOfSuite(input),
-      file,
-      title,
-    ),
+    native_command: rerun.command,
+    native_command_scope: rerun.scope,
   };
   s.attachSuite(f, qualify);
   return f;
@@ -597,11 +711,10 @@ function noteFinding(
     kind: KindHint,
     severity: SeverityNote,
     confidence: ConfidenceConfirmed,
-    title: shorten(
-      "Test found in only some runs: " + shorten(oneLine(title, 100), 100),
-      200,
-    ),
-    message: `The test ${quote(shorten(title, 200))} was found in run ${runNumbers(inRuns)} but not in run ${runNumbers(notIn)} of the same Snapshot. Tests that a file generates when it loads can differ between runs, so it is not reported as a Flaky test and its outcomes are not compared.`,
+    title:
+      "Test found in only some runs: " +
+      redactedQuotedTitle(input.redactor, title, 100),
+    message: `The test ${redactedQuotedTitle(input.redactor, title)} was found in run ${runNumbers(inRuns)} but not in run ${runNumbers(notIn)} of the same Snapshot. Tests that a file generates when it loads can differ between runs, so it is not reported as a Flaky test and its outcomes are not compared.`,
     locations: [input.location("primary", file, 0, 0)],
     reproduction: input.reproduction(testsFlakyID),
     limitations: [],

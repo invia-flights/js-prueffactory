@@ -1,0 +1,10 @@
+{
+  "name": "type-coverage-ignore-comments",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Made-up project for js-prueffactory tests: this package and the nested package commented/ hold the same source file, and the copy in commented/ carries six type-coverage ignore comments.",
+  "main": "src/prices.js",
+  "scripts": {
+    "test": "mocha"
+  }
+}

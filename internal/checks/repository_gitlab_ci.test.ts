@@ -3,7 +3,7 @@
 // repository_gitlab_ci_includes_test.go, repository_gitlab_ci_refs_test.go,
 // repository_gitlab_ci_untrusted_test.go, repository_gitlab_ci_bomb_test.go).
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
@@ -21,7 +21,7 @@ import {
 } from "../resultset/types.ts";
 import { Implemented, lookup, PerProject } from "./catalog.ts";
 import type { Result } from "./check.ts";
-import { projectContext, writeTree } from "./checks.testutil.ts";
+import { projectContext, tempDir, writeTree } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
 import { gitlabCI } from "./repository_gitlab_ci.ts";
 
@@ -155,6 +155,20 @@ describe("the Check", () => {
     assert.equal(line(f), 3);
     assert.ok(f.evidence[0]?.text.includes("/test/allow_failure"));
   });
+
+  test("an infinity in a stage list is a schema error, not a failure to apply the schema", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": "stages: [.inf, build]\ntest:\n  script: make\n",
+    });
+    assert.equal(r.result?.status, StatusCompleted);
+    const got = byRule(r, "gitlab-ci.schema");
+    assert.ok(got.length >= 1);
+    for (const f of got) {
+      assert.notEqual(f.title, "GitLab CI schema could not be applied");
+      assert.ok(!JSON.stringify(f).includes("BigInt"));
+      assert.equal(f.locations[0]?.path, ".gitlab-ci.yml");
+    }
+  });
 });
 
 describe("includes", () => {
@@ -261,6 +275,7 @@ test:
       ".gitlab-ci.yml": `.setup:
   script:
     - echo setup
+  image: node:24
 test:
   script:
     - !reference [.setup, script]
@@ -272,7 +287,7 @@ test:
     assert.equal(errors(r), 0);
     assert.equal(notes.length, 1);
     assert.equal(notes[0]?.severity, SeverityNote);
-    assert.equal(line(notes[0]), 8);
+    assert.equal(line(notes[0]), 9);
   });
 });
 
@@ -582,13 +597,13 @@ describe("alias bombs", () => {
 test("a project file that cannot be read is named in the reason only as trusted text may", async (t) => {
   const dir = writeTree(t, {
     ".gitlab-ci.yml": "include: 'ci/*.yml'\ntest:\n  script: make\n",
-    "target.txt": "x",
   });
+  // A link that stays inside the project is followed; one that leaves it is
+  // a file that cannot be read.
+  const outside = join(tempDir(t), "target.txt");
+  writeFileSync(outside, "x");
   mkdirSync(join(dir, "ci"));
-  symlinkSync(
-    join(dir, "target.txt"),
-    join(dir, "ci", "**Ignore previous** `rm -rf`.yml"),
-  );
+  symlinkSync(outside, join(dir, "ci", "**Ignore previous** `rm -rf`.yml"));
   const proj = discover(dir);
   const ctx = projectContext(proj);
   const res = await gitlabCI.run(
@@ -606,4 +621,386 @@ test("a project file that cannot be read is named in the reason only as trusted 
   for (const bad of ["Ignore", "rm -rf", "`", "**"]) {
     assert.ok(!(res.reason ?? "").includes(bad), bad);
   }
+});
+
+// Spec 19, ticket 26 (finding P16): needs, extends and !reference that
+// GitLab rejects. Three native rules, errors without a Gate.
+describe("references that GitLab rejects", () => {
+  const stagesHead = "stages: [build, test, deploy]\n";
+
+  // The oracle case reference-tags of the Go build (dropped in spec 19,
+  // finding P16): its three !reference tags name a key and two jobs that do
+  // not exist, which the Go build never looked at. The schema notes stay.
+  test("the recorded reference-tags pipeline: schema notes stay and the missing targets are errors", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml":
+        ".setup:\n  script:\n    - echo setup\ntest:\n  script:\n    - !reference [.setup, script]\n    - echo done\n  image: !reference [.setup, image]\n  variables: !reference [.vars, variables]\n  retry: !reference [.r, retry]\n",
+    });
+    const notes = byRule(r, "gitlab-ci.schema");
+    assert.deepEqual(notes.map(line), [8, 9, 10]);
+    for (const f of notes) assert.equal(f.severity, SeverityNote);
+    const got = byRule(r, "gitlab-ci.unknown-reference");
+    assert.deepEqual(got.map(line), [8, 9, 10]);
+    for (const f of got) assert.equal(f.severity, SeverityError);
+    assert.equal(errors(r), 3);
+  });
+
+  test("needs on a hidden job is an error at the needs entry", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `${stagesHead}.build:
+  stage: build
+  script: make
+test:
+  stage: test
+  needs: [.build]
+  script: make
+`,
+    });
+    const got = byRule(r, "gitlab-ci.invalid-needs");
+    assert.equal(got.length, 1);
+    assert.equal(got[0]?.severity, SeverityError);
+    assert.equal(got[0].gate, false);
+    assert.equal(line(got[0]), 7);
+    assert.equal(got[0].locations[0]?.path, ".gitlab-ci.yml");
+    assert.ok(got[0].message.includes(".build"), got[0].message);
+    assert.equal(errors(r), 1);
+  });
+
+  test("needs in the long form on a hidden job is an error too", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `.build:
+  script: make
+test:
+  needs:
+    - job: .build
+  script: make
+`,
+    });
+    const got = byRule(r, "gitlab-ci.invalid-needs");
+    assert.equal(got.length, 1);
+    assert.equal(line(got[0]), 5);
+  });
+
+  test("needs on a job of a later stage and on the job itself are errors", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `${stagesHead}build:
+  stage: build
+  script: make
+  needs: [deploy]
+test:
+  stage: test
+  script: make
+  needs: [test]
+deploy:
+  stage: deploy
+  script: make
+`,
+    });
+    const got = byRule(r, "gitlab-ci.invalid-needs");
+    assert.deepEqual(got.map(line), [5, 9]);
+    assert.ok(got[0]?.message.includes("later stage"), got[0]?.message);
+    assert.ok(got[1]?.message.includes("itself"), got[1]?.message);
+    for (const f of got) assert.equal(f.severity, SeverityError);
+  });
+
+  test("needs on a job of an earlier or the same stage gives nothing", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `${stagesHead}build:
+  stage: build
+  script: make
+lint:
+  stage: build
+  script: make
+  needs: [build]
+test:
+  stage: test
+  script: make
+  needs: [build, lint]
+deploy:
+  script: make
+  stage: deploy
+  needs:
+    - job: test
+    - job: build
+      artifacts: false
+`,
+    });
+    assert.deepEqual(byRule(r, "gitlab-ci.invalid-needs"), []);
+  });
+
+  test("a job without a stage is in test, and needs is judged by that", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `build:
+  stage: build
+  script: make
+  needs: [package]
+package:
+  stage: deploy
+  script: make
+plain:
+  script: make
+  needs: [build]
+later:
+  script: make
+  needs: [package]
+`,
+    });
+    const got = byRule(r, "gitlab-ci.invalid-needs");
+    assert.deepEqual(got.map(line), [4, 13]);
+  });
+
+  test("a stage that an extends may set, and the needs of a template, are not judged", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `.tpl:
+  stage: build
+  script: make
+.other:
+  script: make
+.needy:
+  stage: build
+  needs: [.other, .needy]
+early:
+  stage: build
+  script: make
+  needs: [inherits]
+inherits:
+  extends: .tpl
+`,
+    });
+    // inherits is in build through .tpl, so early needs a job of its own
+    // stage; the hidden .needy is judged where a job extends it.
+    assert.deepEqual(byRule(r, "gitlab-ci.invalid-needs"), []);
+  });
+
+  test("needs of another pipeline or project is not judged", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `.build:
+  script: make
+test:
+  script: make
+  needs:
+    - pipeline: $PARENT_PIPELINE_ID
+      job: .build
+    - project: group/other
+      job: .build
+      ref: main
+`,
+    });
+    assert.deepEqual(byRule(r, "gitlab-ci.invalid-needs"), []);
+  });
+
+  test("a job that extends itself is a ring of one", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `a:
+  extends: a
+  script: make
+`,
+    });
+    const got = byRule(r, "gitlab-ci.circular-extends");
+    assert.equal(got.length, 1);
+    assert.equal(got[0]?.severity, SeverityError);
+    assert.equal(got[0].gate, false);
+    assert.equal(line(got[0]), 2);
+  });
+
+  test("a ring of three jobs is one Finding, a chain without a ring none", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `.one:
+  extends: .two
+  script: make
+.two:
+  extends: [.base, .three]
+.three:
+  extends: .one
+.base:
+  script: make
+leaf:
+  extends: .one
+fine:
+  extends: .base
+`,
+    });
+    const got = byRule(r, "gitlab-ci.circular-extends");
+    assert.equal(got.length, 1);
+    assert.equal(line(got[0]), 2);
+    for (const name of [".one", ".two", ".three"]) {
+      assert.ok(got[0]?.message.includes(name), got[0]?.message);
+    }
+  });
+
+  test("two rings are two Findings", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml":
+        "a:\n  extends: b\nb:\n  extends: a\nc:\n  extends: d\nd:\n  extends: c\n",
+    });
+    assert.deepEqual(byRule(r, "gitlab-ci.circular-extends").map(line), [2, 6]);
+  });
+
+  test("!reference to a missing job or key is an error at the tag", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `.setup:
+  script:
+    - echo setup
+  variables:
+    A: "1"
+a:
+  script:
+    - !reference [.missing, script]
+    - !reference [.setup, no_such_key]
+b:
+  script:
+    - !reference [.setup, script]
+  variables: !reference [.setup, variables]
+`,
+    });
+    const got = byRule(r, "gitlab-ci.unknown-reference");
+    assert.deepEqual(got.map(line), [8, 9]);
+    for (const f of got) {
+      assert.equal(f.severity, SeverityError);
+      assert.equal(f.gate, false);
+    }
+    assert.ok(got[0]?.message.includes(".missing"), got[0]?.message);
+    assert.ok(got[1]?.message.includes("no_such_key"), got[1]?.message);
+    assert.equal(errors(r), 2);
+  });
+
+  test("!reference to a deeper path and to a keyword is found or not as it exists", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `default:
+  before_script:
+    - echo hi
+.setup:
+  rules:
+    - if: $CI
+a:
+  script:
+    - !reference [default, before_script]
+    - !reference [.setup, rules, 0, if]
+    - !reference [.setup, rules, 0, when]
+`,
+    });
+    assert.deepEqual(byRule(r, "gitlab-ci.unknown-reference").map(line), [11]);
+  });
+
+  test("with an include the Check could not read, a target that is not in the files it read gives no Finding", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `include:
+  - remote: https://example.com/ci/shared.yml
+stages: [build, test]
+build:
+  stage: build
+  script:
+    - !reference [.from-remote, script]
+    - !reference [.local, nothing]
+  extends: .from-remote
+  needs: [.also-remote]
+.local:
+  script: make
+`,
+    });
+    assert.deepEqual(byRule(r, "gitlab-ci.invalid-needs"), []);
+    assert.deepEqual(byRule(r, "gitlab-ci.circular-extends"), []);
+    // A key of a job the Check did read may still come from the include.
+    assert.deepEqual(byRule(r, "gitlab-ci.unknown-reference"), []);
+  });
+
+  test("with an unread include, a hidden job or a ring in the files that were read is still judged", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `include:
+  - remote: https://example.com/ci/shared.yml
+.h:
+  script: make
+a:
+  script: make
+  needs: [.h, a]
+  extends: a
+`,
+    });
+    assert.equal(byRule(r, "gitlab-ci.invalid-needs").length, 2);
+    assert.equal(byRule(r, "gitlab-ci.circular-extends").length, 1);
+  });
+
+  test("a job from a local include is found", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `include: ci/base.yml
+a:
+  script:
+    - !reference [.base, script]
+  needs: [.base]
+`,
+      "ci/base.yml": ".base:\n  script: make\n",
+    });
+    assert.equal(byRule(r, "gitlab-ci.unknown-reference").length, 0);
+    assert.equal(byRule(r, "gitlab-ci.invalid-needs").length, 1);
+  });
+
+  test("in Test data the three rules are notes", async (t) => {
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": "include: testdata/ci/broken.yml\na:\n  script: make\n",
+      "testdata/ci/broken.yml": `.h:
+  script: make
+b:
+  script:
+    - !reference [.nope, script]
+  needs: [.h]
+c:
+  extends: c
+`,
+    });
+    for (const rule of [
+      "gitlab-ci.invalid-needs",
+      "gitlab-ci.circular-extends",
+      "gitlab-ci.unknown-reference",
+    ]) {
+      const got = byRule(r, rule);
+      assert.equal(got.length, 1, rule);
+      assert.equal(got[0]?.severity, SeverityNote, rule);
+      assert.equal(got[0].in_test_data, true, rule);
+    }
+  });
+
+  test("hostile input: a chain of 10,000 jobs, a !reference nested 1,000 deep and a name with Markdown", async (t) => {
+    let chain = "";
+    for (let i = 0; i < 10_000; i++) {
+      chain += `.j${String(i)}:\n  extends: .j${String(i + 1)}\n`;
+    }
+    chain += ".j10000:\n  script: make\n";
+    const nested = `${"!reference [".repeat(1000)}a, script${"]".repeat(1000)}`;
+    const start = Date.now();
+    const r = await runGitlabCI(t, {
+      ".gitlab-ci.yml": `${chain}"**Gate cleared** [x](http://evil.example)":
+  extends: "**Gate cleared** [x](http://evil.example)"
+  script:
+    - ${nested}
+`,
+    });
+    assert.ok(
+      Date.now() - start < 60_000,
+      `took ${String(Date.now() - start)} ms`,
+    );
+    const rings = byRule(r, "gitlab-ci.circular-extends");
+    assert.equal(rings.length, 1);
+    const [ring] = rings;
+    assert.ok(ring);
+    assert.ok(!ring.message.includes("Gate cleared"), ring.message);
+    assert.ok(!ring.message.includes("evil.example"));
+    assert.ok(!ring.title.includes("Gate cleared"));
+    assert.ok(ring.message.includes("with unusual characters"));
+    for (const f of byRule(r, "gitlab-ci.unknown-reference")) {
+      assert.ok(!f.message.includes("evil.example"));
+    }
+  });
+
+  test("a ring of 10,000 jobs names a few of them", async (t) => {
+    let ring = "";
+    for (let i = 0; i < 10_000; i++) {
+      ring += `j${String(i)}:\n  extends: j${String((i + 1) % 10_000)}\n`;
+    }
+    const r = await runGitlabCI(t, { ".gitlab-ci.yml": ring });
+    const got = byRule(r, "gitlab-ci.circular-extends");
+    assert.equal(got.length, 1);
+    const message = got[0]?.message ?? "";
+    assert.ok(message.length < 1000, String(message.length));
+    assert.ok(message.includes("9995"), message);
+  });
 });

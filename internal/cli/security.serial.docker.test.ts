@@ -276,6 +276,31 @@ test("packages from other sources are counted as not covered and never break the
   assertNothingLeft(r);
 });
 
+test("local file: dependencies are left out of the scan and the comparison with the scanner's packages", async (t) => {
+  // Spec 19, finding X2. Not run in the session that wrote it (no Docker):
+  // the ticket's first step, one Run on this project, is still open, and
+  // this test is that Run. It must end completed whatever osv-scanner does
+  // with the folder entry of a local package.
+  const original = copyProject(t, "local-file-dependency");
+  const r = await realRun(t, [
+    "test",
+    original,
+    "--only",
+    "security.dependencies",
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  const e = oneExecution(r, "security.dependencies");
+  assert.equal(e.status, "completed", JSON.stringify(e));
+  assert.deepEqual(
+    full(r).limitations.filter(
+      (l) => l.reason_code === "scanner_package_mismatch",
+    ),
+    [],
+  );
+  assert.deepEqual(findingsOf(r, "security.dependencies"), []);
+  assertNothingLeft(r);
+});
+
 // ---- the lockfile Checks ----
 
 const lockfileOnly =

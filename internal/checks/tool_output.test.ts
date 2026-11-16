@@ -145,15 +145,40 @@ test("some readable calls make the Check partial; a worse status stays and still
   assert.equal(blocked.artifacts?.length, 2);
 });
 
-test("a reader that throws something else is unreadable output too, and says nothing of it", () => {
+test("a defect in an adapter is not unreadable output: the reader lets the error through", () => {
   const outputs = new ToolOutputs("api.lint", "C-0001");
-  outputs.read("redocly", "redocly-1", call, () => {
-    throw new TypeError("Cannot read properties of undefined (reading 'x')");
-  });
+  const defect = new TypeError(
+    "Cannot read properties of undefined (reading 'x')",
+  );
+  assert.throws(
+    () => {
+      outputs.read("redocly", "redocly-1", call, () => {
+        throw defect;
+      });
+    },
+    (err: unknown) => err === defect,
+  );
+  // Nothing was recorded: the execution is not a tool_output_unreadable one.
+  assert.equal(outputs.unreadableCalls, 0);
   const res: Result = { status: "completed" };
   outputs.apply(res);
-  assert.equal(res.reasonCode, "tool_output_unreadable");
-  assert.ok(!(res.reason ?? "").includes("Cannot read"));
+  assert.deepEqual(res, { status: "completed" });
+});
+
+test("a malformed document is still unreadable output, whatever the reader throws for it", () => {
+  const outputs = new ToolOutputs("api.lint", "C-0001");
+  assert.equal(
+    outputs.read("redocly", "redocly-1", call, () => {
+      requireShape("redocly", bytes("{"), list);
+    }),
+    undefined,
+  );
+  const res: Result = { status: "completed" };
+  outputs.apply(res);
+  assert.deepEqual(
+    [res.status, res.reasonCode],
+    ["tool_error", "tool_output_unreadable"],
+  );
 });
 
 test("mapOf is an object whose every value has the shape, whatever its keys", () => {

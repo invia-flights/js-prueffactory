@@ -46,9 +46,13 @@ import { packageInstallID, workMount, workPath } from "./install_support.ts";
 import type { Shared } from "./shared.ts";
 import { shownPath } from "./shown_text.ts";
 import type { SuiteEvents } from "./test_events.ts";
-import { oneLine, projectRel } from "./test_report.ts";
-import { unsupportedTests } from "./tests_existing.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedOneLine } from "./cut_redacted.ts";
+import { projectRel } from "./test_report.ts";
+import { shownUnsupportedTests, unsupportedTests } from "./tests_existing.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { outputCut, tooLargeSummary } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /**
  * hasTestFileProbe says whether package.install probes the package's suites:
@@ -100,7 +104,7 @@ export function projectWithProbedTestFiles(
 ): [Project, Context] {
   const files: TestFile[] = [];
   for (const id of contextIDs) {
-    files.push(...probedTestFiles(s, id));
+    appendAll(files, probedTestFiles(s, id));
   }
   const view = proj.withTestFiles(files);
   if (view === proj) {
@@ -119,7 +123,7 @@ export const testFilesNotResolved = "test_files_not_resolved";
 const probeTimeout: Duration = 30n * second;
 const mochaProbePath = "/jspf/mocha-probe.js";
 
-/** mochaProbeScript is js/mocha-probe.js, byte for byte as Go embeds it. */
+/** mochaProbeScript is js/mocha-probe.js, as it is in the repository. */
 const mochaProbeScript = readFileSync(
   new URL("js/mocha-probe.js", import.meta.url),
 );
@@ -209,7 +213,10 @@ export class MochaProbeAnswer {
  * that says the probe could not load Mocha's files is an error with the
  * reason.
  */
-export function parseMochaProbe(out: Uint8Array): MochaProbeAnswer {
+export function parseMochaProbe(
+  redactor: Redactor,
+  out: Uint8Array,
+): MochaProbeAnswer {
   const marker = Buffer.from(probeMarker);
   let line: Uint8Array | null = null;
   for (const l of splitLines(out)) {
@@ -230,10 +237,12 @@ export function parseMochaProbe(out: Uint8Array): MochaProbeAnswer {
   if (!a.ok) {
     if (a.code === "no_loader") {
       throw new Error(
-        `this version of Mocha has none of the loader files the probe expects: ${oneLine(a.error, 300)}`,
+        `this version of Mocha has none of the loader files the probe expects: ${redactedOneLine(redactor, a.error, 300)}`,
       );
     }
-    throw new Error(`Mocha's option loader failed: ${oneLine(a.error, 500)}`);
+    throw new Error(
+      `Mocha's option loader failed: ${redactedOneLine(redactor, a.error, 500)}`,
+    );
   }
   return new MochaProbeAnswer(a);
 }
@@ -324,12 +333,15 @@ async function runMochaProbe(
   } finally {
     probe.cancel();
   }
+  if (outputCut(c)) {
+    throw new Error(`the Mocha probe failed: ${tooLargeSummary}`);
+  }
   try {
-    return parseMochaProbe(c.stdout);
+    return parseMochaProbe(input.redactor, c.stdout);
   } catch (perr) {
     if (c.exitCode !== 0) {
       throw new Error(
-        `${(perr as Error).message} (exit code ${String(c.exitCode)}): ${oneLine(goString(c.stderr), 300)}`,
+        `${(perr as Error).message} (exit code ${String(c.exitCode)}): ${redactedOneLine(input.redactor, goString(c.stderr), 300)}`,
         { cause: perr },
       );
     }
@@ -373,7 +385,7 @@ export async function addTestFileProbe(
   const suites = pkg.tests?.suites ?? [];
   for (const [i, suite] of suites.entries()) {
     if (suite.runner === RunnerNodeTest) {
-      all.push(...nodeTestFilesOf(pkg, suite));
+      appendAll(all, nodeTestFilesOf(pkg, suite));
       continue;
     }
     if (suite.runner !== RunnerMocha || signal.aborted) {
@@ -400,7 +412,7 @@ export async function addTestFileProbe(
       }
       continue;
     }
-    all.push(...answer.testFiles(pkg, suite.origin));
+    appendAll(all, answer.testFiles(pkg, suite.origin));
   }
   input.shared?.put(testFilesKey(input.context.id), { files: all });
   const moved = input.project.movedTestFiles(pkg, all);
@@ -443,7 +455,7 @@ export function unprobedSuiteLimitations(input: Input): Limitation[] {
   if (pkg === null) {
     return [];
   }
-  const u = unsupportedTests(pkg);
+  const u = shownUnsupportedTests(pkg, input.redactor);
   if (pkg.tests === null || u === null) {
     return [];
   }
@@ -509,7 +521,7 @@ export function testFilesNotResolvedLimitation(
   return {
     reason_code: testFilesNotResolved,
     message:
-      `The test files of the suite ${suiteLabel(s)} could not be read from the project's own Mocha (${oneLine(err, 600)}), so its files keep the classes folder names and the static reading of the config give them. ` +
+      `The test files of the suite ${suiteLabel(s)} could not be read from the project's own Mocha (${redactedOneLine(input.redactor, err, 600)}), so its files keep the classes folder names and the static reading of the config give them. ` +
       "Specs outside folders named test, tests, __tests__ or spec may count as Source code.",
     check_id: packageInstallID,
     path: input.manifestPath(),

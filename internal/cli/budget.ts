@@ -5,11 +5,14 @@ import {
   type Duration,
   durationString,
   hour,
+  millisecond,
   minute,
   parseDuration,
+  parseRFC3339Nano,
   second,
   wrapInt64,
 } from "../gocompat/time.ts";
+import type { Limits } from "../limits/limits.ts";
 import { usageError } from "./usage.ts";
 
 // Budget sources as the Report records them.
@@ -24,6 +27,27 @@ export const fastBudget: Duration = 30n * minute;
 // What a Run leaves to the CI job around itself when the job timeout is what
 // limits the Budget.
 const ciJobTimeoutMargin: Duration = 5n * minute;
+
+// shortDuration writes a whole number of minutes as `2m` (or, with
+// secondsFirst, as `60s`), else whole seconds as `90s`, else milliseconds.
+function shortDuration(d: Duration, secondsFirst = false): string {
+  const ms = d / millisecond;
+  if (!secondsFirst && ms % 60_000n === 0n) {
+    return `${String(ms / 60_000n)}m`;
+  }
+  if (ms % 1_000n === 0n) {
+    return `${String(ms / 1_000n)}s`;
+  }
+  return `${String(ms)}ms`;
+}
+
+// smallestBudget is the reserve for the Report plus the work time of the table
+// of limits: two minutes in a real Run.
+function smallestBudget(
+  limits: Pick<Limits, "reserveMs" | "minimumWorkMs">,
+): Duration {
+  return BigInt(limits.reserveMs + limits.minimumWorkMs) * millisecond;
+}
 
 /**
  * BudgetValue is the --budget flag. It remembers whether the flag was given,
@@ -42,15 +66,22 @@ export interface Budget {
 /**
  * resolveBudget settles the Budget of a Run and where it came from: an
  * explicit --budget, else the --fast default, else the normal default. A
- * CI_JOB_TIMEOUT (seconds, as GitLab sets it) shorter than the Budget replaces
- * it with the timeout minus five minutes. An unreadable CI_JOB_TIMEOUT is
- * ignored and reported through warn. It throws a usage error.
+ * CI_JOB_TIMEOUT (seconds, as GitLab sets it) counts from the start of the job
+ * (CI_JOB_STARTED_AT, read against `now`, the start of the Run): when the time
+ * left minus five minutes is shorter than the Budget it replaces it. Without a
+ * readable start time in the past the timeout counts from `now`, and warn says
+ * so. A result below the smallest Budget is a usage error. An unreadable
+ * CI_JOB_TIMEOUT is ignored and reported through warn. A --budget below the smallest Budget
+ * (the reserve for the Report plus the work time of the table of limits, two
+ * minutes in a real Run) is a usage error, like any other unusable --budget.
  */
 export function resolveBudget(
   flag: BudgetValue,
   fast: boolean,
   getenv: (name: string) => string,
   warn: (message: string) => void,
+  limits: Pick<Limits, "reserveMs" | "minimumWorkMs">,
+  now: Date,
 ): Budget {
   let budget = fast ? fastBudget : defaultBudget;
   let source = fast ? budgetFastDefault : budgetDefault;
@@ -64,6 +95,12 @@ export function resolveBudget(
     if (d === undefined || d <= 0n) {
       throw usageError(
         `--budget must be a positive duration such as 45m or 1h30m, got ${quote(flag.raw)}`,
+      );
+    }
+    const smallest = smallestBudget(limits);
+    if (d < smallest) {
+      throw usageError(
+        `the Budget must be at least ${shortDuration(smallest)}; ${shortDuration(BigInt(limits.reserveMs) * millisecond, true)} of it are kept for writing the Report`,
       );
     }
     budget = d;
@@ -88,13 +125,54 @@ export function resolveBudget(
   }
   // time.Duration(secs) * time.Second: int64 arithmetic, which wraps.
   const timeout = wrapInt64(secs * second);
-  if (timeout >= budget) {
+  const used = jobTimeUsed(getenv, now, warn);
+  // Whole seconds: the used time is rounded up, so the Budget is never more
+  // than the job has left.
+  const left = timeout - used - ciJobTimeoutMargin;
+  const candidate = left - (left % second);
+  if (candidate >= budget) {
     return { budget, source };
   }
-  if (timeout <= ciJobTimeoutMargin) {
+  const smallest = smallestBudget(limits);
+  if (candidate < smallest) {
     throw usageError(
-      `CI_JOB_TIMEOUT is ${durationString(timeout)}: too short for a Run, it needs more than ${durationString(ciJobTimeoutMargin)}`,
+      `CI_JOB_TIMEOUT is ${durationString(timeout)}, the job has already used ${durationString(used)}, the margin is ${durationString(ciJobTimeoutMargin)}: the Run would have less than the smallest Budget of ${shortDuration(smallest)}`,
     );
   }
-  return { budget: timeout - ciJobTimeoutMargin, source: budgetCIJobTimeout };
+  return { budget: candidate, source: budgetCIJobTimeout };
+}
+
+/**
+ * jobTimeUsed is the time the CI job has used when the Run starts, in whole
+ * seconds rounded up: the time from CI_JOB_STARTED_AT to now. Without a
+ * readable start time in the past it is zero (the timeout counts from the
+ * start of the Run) and warn says why.
+ */
+function jobTimeUsed(
+  getenv: (name: string) => string,
+  now: Date,
+  warn: (message: string) => void,
+): Duration {
+  const raw = trimSpace(getenv("CI_JOB_STARTED_AT"));
+  const fallback = "counting CI_JOB_TIMEOUT from the start of this Run";
+  if (raw === "") {
+    warn(`warning: CI_JOB_STARTED_AT is not set, ${fallback}`);
+    return 0n;
+  }
+  // A time with a zone, as GitLab writes CI_JOB_STARTED_AT
+  // (2026-11-12T10:00:00Z); Date.parse alone would accept far looser text.
+  const at = parseRFC3339Nano(raw);
+  if (at === undefined) {
+    warn(`warning: CI_JOB_STARTED_AT=${quote(raw)} is not a time, ${fallback}`);
+    return 0n;
+  }
+  const ns = BigInt(now.getTime()) * millisecond - at;
+  if (ns < 0n) {
+    warn(
+      `warning: CI_JOB_STARTED_AT=${quote(raw)} is in the future, ${fallback}`,
+    );
+    return 0n;
+  }
+  const seconds = (ns + second - 1n) / second;
+  return seconds * second;
 }

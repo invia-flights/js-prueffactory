@@ -1,12 +1,11 @@
 // The advisory database is osv-scanner's offline copy of the npm advisories
 // (Go: advisorydb.go). It lives in a cache volume of its own, is filled in
-// the Preparation phase under a host-side lock, and is refreshed when it is
+// the Preparation phase under a lock container of the Docker daemon, and is refreshed when it is
 // older than a day. Every Run that scans dependencies records its date. The
 // volume's name, label, layout and date file are the Go build's, so a Run of
 // either build reuses what the other downloaded.
-import { join } from "node:path";
-
 import { contextError } from "../docker/common.ts";
+import { takeLockFor } from "../docker/lock.ts";
 import type { ContainerResult, Driver, Mount } from "../docker/driver.ts";
 import { NetworkNone } from "../docker/driver.ts";
 import { isDeadline, withTimeout } from "../gocompat/context.ts";
@@ -20,7 +19,7 @@ import {
   type Duration,
 } from "../gocompat/time.ts";
 import { goString } from "../gocompat/utf8.ts";
-import { acquire } from "./lock.ts";
+import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { lastLines } from "./toolvolume.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
@@ -33,6 +32,9 @@ export const AdvisoryMountPath = "/osv-db";
 export const AdvisoryCacheDir = AdvisoryMountPath + "/current";
 /** AdvisoryMaxAge is how old the database may get before the Preparation phase downloads it again. */
 export const AdvisoryMaxAge: Duration = 24n * hour;
+
+/** advisoryLockName is the name of the lock container of the advisory database volume. */
+export const advisoryLockName = "jspf-lock-advisorydb";
 
 /** advisoryKind is the cache kind of the volume, jspf-cache-osv-db. */
 const advisoryKind = "osv-db";
@@ -48,8 +50,6 @@ const advisoryTimeout: Duration = 15n * minute;
 export interface AdvisoryConfig {
   /** docker is the Run's driver. The containers belong to the Run; the volume does not. */
   docker: Driver;
-  /** cacheDir is the host folder of js-prueffactory's cache. The lock file lives there. */
-  cacheDir: string;
   /**
    * scanner is the pinned osv-scanner image (repository@digest) that
    * downloads the database, and helper the pinned Alpine image that moves it
@@ -66,6 +66,8 @@ export interface AdvisoryConfig {
   now?: () => Date;
   /** logf receives progress lines. */
   logf?: (message: string) => void;
+  /** limits is the table of time limits; the default is defaultLimits. */
+  limits?: Readonly<Limits>;
 }
 
 /** AdvisoryDB is the advisory database a Run scans with. */
@@ -153,8 +155,10 @@ export function needsRefresh(date: Date | null, now: Date): boolean {
 /**
  * ensureAdvisoryDB returns the advisory database volume, downloading the
  * database first when there is none or when it is older than 24 hours. It
- * works under a host-side lock, so Runs that start at the same time never
- * download it twice. A failed refresh keeps the old database and sets
+ * works under the lock container advisoryLockName of the Docker daemon, so
+ * Runs on one daemon that start at the same time never download it twice. A
+ * Run that gives up waiting for the lock throws the LockBusyError, and any
+ * other failure of the lock step is an Error with its own cause. A failed refresh keeps the old database and sets
  * warning; without an old database it is an error.
  */
 export async function ensureAdvisoryDB(
@@ -165,15 +169,18 @@ export async function ensureAdvisoryDB(
   const now = cfg.now ?? ((): Date => new Date());
   const kind = cfg.kind ?? advisoryKind;
 
-  logf(`waiting for the advisory database lock in ${cfg.cacheDir}`);
-  let lock;
-  try {
-    lock = await acquire(signal, join(cfg.cacheDir, "advisorydb.lock"));
-  } catch (err) {
-    throw new Error(`advisory database lock: ${errorMessage(err)}`, {
-      cause: err,
-    });
-  }
+  const limits = cfg.limits ?? defaultLimits;
+
+  logf(`waiting for the advisory database lock ${advisoryLockName}`);
+  // The lock container is never started, so any image that exists locally
+  // will do; the helper is the one this step pulled.
+  const lock = await takeLockFor("advisory database lock", cfg.docker, signal, {
+    name: advisoryLockName,
+    image: cfg.helper,
+    stepMs: limits.cacheStepMs,
+    pollMs: limits.daemonLockPollMs,
+    warn: logf,
+  });
   try {
     const name = await cfg.docker.cacheVolume(signal, kind);
     const date = await readAdvisoryDate(signal, cfg, name);
@@ -210,7 +217,7 @@ export async function ensureAdvisoryDB(
     logf("downloaded the advisory database");
     return { name, date: at, refreshed: true, warning: "" };
   } finally {
-    lock.release();
+    await lock.release();
   }
 }
 

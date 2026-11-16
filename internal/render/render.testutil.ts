@@ -58,7 +58,12 @@ export function handMade(): Set {
   const s = newSet({
     format: FormatID,
     schema_version: SchemaVersion,
-    producer: { name: "js-prueffactory", version: "0.1.0", vcs_revision: null },
+    producer: {
+      name: "js-prueffactory",
+      version: "0.1.0",
+      vcs_revision: null,
+      vcs_dirty: false,
+    },
     run: newRun({
       id: "20261025T101500Z-demo-aaaa",
       command: "test",
@@ -73,6 +78,7 @@ export function handMade(): Set {
         api_version: "1.56",
         cpus: 4,
         memory_bytes: 2 ** 33,
+        parallel_checks: 2,
       },
     }),
     source: {
@@ -146,6 +152,9 @@ export function handMade(): Set {
         selected: false,
         applicability: Applicable,
         status: StatusNotStarted,
+        // What deselectedResult writes (spec 22, ticket 03).
+        reason_code: "deselected",
+        reason: "left out by --only or --exclude",
       }),
     ],
     findings: [
@@ -234,8 +243,14 @@ export function handMade(): Set {
     report_completeness: {
       all_findings_included: true,
       truncated_evidence_items: 0,
-      missing_artifacts: [],
-      redaction: { applied: false, count: 0, reason: "secrets scan not run" },
+      redaction: {
+        applied: false,
+        count: 0,
+        reason: "secrets scan not run",
+        unread_values: 0,
+        env_names_left_readable: [],
+      },
+      trusted_text_repaired: 0,
     },
   });
   s.summary.network_isolation = IsolationNotProbed;

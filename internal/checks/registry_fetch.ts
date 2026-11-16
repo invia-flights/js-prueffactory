@@ -10,9 +10,11 @@
 //
 // The data is never reused between Runs: every Run fetches its own, and the
 // date of the fetch goes into the Report.
+import { unsupportedResult } from "./check.ts";
 import { readFileSync } from "node:fs";
 
-import type { Context } from "../discovery/discovery.ts";
+import type { Context, Project } from "../discovery/discovery.ts";
+import type { Unsupported } from "../discovery/testcommand.ts";
 import { deadline } from "../gocompat/context.ts";
 import * as gojson from "../gocompat/json.ts";
 import { join } from "../gocompat/path.ts";
@@ -38,19 +40,15 @@ import {
   StatusCompleted,
   StatusInfrastructureError,
   StatusToolError,
-  StatusUnsupported,
   type Tool,
 } from "../resultset/types.ts";
 import { newLimitation, newMetric } from "../resultset/zero.ts";
-import { cutList, shorten } from "./cut_text.ts";
-import { packageFolder } from "./eslint_run.ts";
+import type { Redactor } from "../redact/redact.ts";
+import { redactedShorten } from "./cut_redacted.ts";
+import { cutList } from "./cut_text.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import {
-  npmEnv,
-  packageInstallID,
-  unsupportedInstallReason,
-} from "./install_support.ts";
+import { npmEnv, packageInstallID } from "./install_support.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 import {
   type LockedVersion,
@@ -60,7 +58,17 @@ import {
   rejectedDirectVersions,
   rejectedVersions,
 } from "./registry_data.ts";
-import { readRegistryAnswers, RegistryAnswers } from "./registry_answers.ts";
+import {
+  causeNoAnswer,
+  causeNotTheLockedPackage,
+  causeRegistryUrlInvalid,
+  readRegistryAnswers,
+  RegistryAnswers,
+  type UnknownCause,
+  unknownCauses,
+} from "./registry_answers.ts";
+import { lockedOrInstalledUnsupported } from "./lockfile_support.ts";
+import { nodeUnsupported } from "./unsupported.ts";
 import { dependencyLockfile } from "./security_dependencies.ts";
 import {
   type RawCall,
@@ -68,6 +76,10 @@ import {
   shape,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
+  tooLargeSummary,
+  tooLargeReasonCode,
+  outputCut,
 } from "./tool_output.ts";
 
 const registryScriptPath = "/registry/registry-data.js";
@@ -89,7 +101,7 @@ const registryDeadlineMargin: Duration = 15n * second;
 /** maxUnknownNamed is how many names of unknown packages a message lists. */
 const maxUnknownNamed = 20;
 
-/** registryDataScript is js/registry-data.js, byte for byte as Go embeds it. */
+/** registryDataScript is js/registry-data.js, as it is in the repository. */
 export const registryDataScript = readFileSync(
   new URL("js/registry-data.js", import.meta.url),
 );
@@ -110,14 +122,19 @@ export function registryDataApplicability(
         " examines the registry data of a package's dependencies, and this is the project Context",
     ];
   }
-  const u = c.package.nodeChoice.unsupported;
-  if (u !== null) {
-    return [Applicable, "unsupported: " + u.reason];
-  }
-  if (c.package.npmLockfile === "") {
-    return [Applicable, unsupportedInstallReason(c)];
-  }
   return [Applicable, ""];
+}
+
+/**
+ * registryDataUnsupported is why the Checks that read registry data cannot
+ * examine a package: a Node version the tool does not run, a lockfile it
+ * cannot read, or without a lockfile an install it cannot do.
+ */
+export function registryDataUnsupported(
+  p: Project,
+  c: Context,
+): Unsupported | null {
+  return nodeUnsupported(p, c) ?? lockedOrInstalledUnsupported(p, c);
 }
 
 /**
@@ -139,6 +156,7 @@ export function registryDataImages(c: Context): string[] {
   if (
     c.package === null ||
     c.node === null ||
+    c.package.lockfileUnsupported !== null ||
     (c.package.npmLockfile === "" && c.package.installUnsupported != null)
   ) {
     return [];
@@ -159,6 +177,10 @@ export function metric(name: string, value: number, unit: string): Metric {
  * what the registry said about them, or why the data cannot be used.
  */
 export class RegistryData {
+  readonly redactor: Redactor;
+  constructor(redactor: Redactor) {
+    this.redactor = redactor;
+  }
   versions: LockedVersion[] = [];
   asked: RegistryRequestPackage[] = [];
   answers: RegistryAnswers = new RegistryAnswers(null, []);
@@ -200,14 +222,24 @@ export class RegistryData {
     if (this.unreadable === null) {
       return res;
     }
-    return unreadableResult(
-      res,
-      checkID,
-      contextID,
-      "the registry-data helper",
-      "registry",
-      this.unreadable.raw,
-      this.unreadable.summary,
+    return (
+      tooLargeResult(
+        res,
+        checkID,
+        contextID,
+        "the registry-data helper",
+        "registry",
+        this.unreadable.raw,
+      ) ??
+      unreadableResult(
+        res,
+        checkID,
+        contextID,
+        "the registry-data helper",
+        "registry",
+        this.unreadable.raw,
+        this.unreadable.summary,
+      )
     );
   }
 
@@ -228,7 +260,7 @@ export class RegistryData {
    * valid one, which were never asked about.
    */
   unknownNamed(): [string[], string] {
-    return unknownList([
+    return unknownList(this.redactor, [
       ...this.answers.unknownNames(this.asked),
       ...this.rejected,
     ]);
@@ -249,7 +281,7 @@ export class RegistryData {
    * that only cares about some of them.
    */
   unknownMetricOf(names: string[]): Metric {
-    const [sorted, list] = unknownList(names);
+    const [sorted, list] = unknownList(this.redactor, names);
     const m = metric("registry_unknown", sorted.length, "packages");
     if (sorted.length > 0) {
       m.reason = list;
@@ -257,10 +289,38 @@ export class RegistryData {
     return m;
   }
 
-  /** unknownLimitations is the Gaps entry for the unknown packages, or none. */
+  /**
+   * unknownLimitations are the Gaps entries for the unknown packages, one
+   * per cause, or none.
+   */
   unknownLimitations(checkID: string): Limitation[] {
-    const [names] = this.unknownNamed();
-    return this.unknownLimitationsOf(checkID, names, unknownCause);
+    const groups = this.answers.unknownByCause(this.asked);
+    // A lockfile entry with an invalid name or version was never asked about.
+    groups.set(causeNoAnswer, [
+      ...(groups.get(causeNoAnswer) ?? []),
+      ...this.rejected,
+    ]);
+    return this.unknownLimitationsByCause(checkID, groups, unknownCause);
+  }
+
+  /**
+   * unknownLimitationsByCause is unknownLimitationsOf for the packages of
+   * each cause. noAnswer is the sentence of the cause "no_answer", which
+   * the Checks word for themselves; the other causes have one sentence each
+   * (causeSentences).
+   */
+  unknownLimitationsByCause(
+    checkID: string,
+    groups: ReadonlyMap<UnknownCause, string[]>,
+    noAnswer: string,
+  ): Limitation[] {
+    return unknownCauses.flatMap((cause) =>
+      this.unknownLimitationsOf(
+        checkID,
+        groups.get(cause) ?? [],
+        cause === causeNoAnswer ? noAnswer : causeSentences[cause],
+      ),
+    );
   }
 
   /**
@@ -272,7 +332,7 @@ export class RegistryData {
     names: string[],
     cause: string,
   ): Limitation[] {
-    const [sorted, list] = unknownList(names);
+    const [sorted, list] = unknownList(this.redactor, names);
     if (sorted.length === 0) {
       return [];
     }
@@ -289,6 +349,18 @@ export class RegistryData {
 }
 
 /**
+ * causeSentences finishes "N packages of the lockfile ..." for the causes
+ * that name the lockfile or the .npmrc and not a failed request. They are
+ * fixed words: nothing of the registry's answer is in them.
+ */
+const causeSentences = {
+  [causeNotTheLockedPackage]:
+    "with no listing of the locked version and integrity hash at the registry that was asked",
+  [causeRegistryUrlInvalid]:
+    "with a registry setting in the project's .npmrc that is no http or https URL",
+} as const;
+
+/**
  * unknownCause is why the packages of the Gaps entry are unknown, as the
  * deprecations Check sees it.
  */
@@ -300,9 +372,12 @@ const unknownCause =
  * maxUnknownNamed of them. The names are text of the project: each goes
  * into the list as quoted text (resultset quote), cut to a sensible length.
  */
-export function unknownList(names: string[]): [string[], string] {
+export function unknownList(
+  redactor: Redactor,
+  names: string[],
+): [string[], string] {
   sortStrings(names);
-  const quoted = names.map((n) => quote(shorten(n, 100)));
+  const quoted = names.map((n) => quote(redactedShorten(redactor, n, 100)));
   return [names, cutList(quoted, maxUnknownNamed).join(", ")];
 }
 
@@ -333,18 +408,14 @@ async function fetchRegistryData(
   signal: AbortSignal,
   input: Input,
 ): Promise<RegistryData> {
-  const d = new RegistryData();
+  const d = new RegistryData(input.redactor);
   const pkg = input.context.package;
   if (pkg === null) {
     throw new Error("the registry-data step needs a package Context");
   }
-  const u = pkg.nodeChoice.unsupported;
+  const u = nodeUnsupported(input.project, input.context);
   if (u !== null) {
-    d.fail = {
-      status: StatusUnsupported,
-      reasonCode: u.code,
-      reason: u.reason,
-    };
+    d.fail = unsupportedResult(u);
     return d;
   }
   const [src, unsupported] = dependencyLockfile(input);
@@ -414,7 +485,22 @@ async function fetchRegistryData(
   }
   d.tool = { name: "npm registry", version: null, exit_code: c.exitCode };
   if (c.exitCode !== 0 || c.oomKilled) {
-    d.fail = helperFailed({ status: StatusCompleted }, "registry-data", c, 400);
+    d.fail = helperFailed(
+      { status: StatusCompleted },
+      "registry-data",
+      c,
+      400,
+      input.redactor,
+    );
+    return d;
+  }
+  if (outputCut(c)) {
+    d.fail = {
+      status: StatusToolError,
+      reasonCode: tooLargeReasonCode,
+      reason: `The output of the registry-data helper could not be read: ${tooLargeSummary}.`,
+    };
+    d.unreadable = { summary: tooLargeSummary, raw: c };
     return d;
   }
   // A helper that exits cleanly but prints something else than its answer
@@ -462,6 +548,7 @@ const registryAnswersShape = shape.object({
           error: shape.string,
           latest: shape.string,
           latest_deprecated: shape.string,
+          not_locked: shape.nullable(shape.array(shape.string)),
           versions: shape.nullable(
             shape.mapOf(
               shape.object(
@@ -487,6 +574,18 @@ const scriptInputShape = gojson.object([
           ["name", gojson.string],
           ["versions", gojson.nullable(gojson.array(gojson.string))],
           ["direct", gojson.bool],
+          [
+            "locked",
+            gojson.nullable(
+              gojson.array(
+                gojson.object([
+                  ["version", gojson.string],
+                  ["integrity", gojson.string],
+                  ["resolved_host", gojson.string],
+                ]),
+              ),
+            ),
+          ],
         ]),
       ),
     ),
@@ -505,7 +604,7 @@ export function registryDeadline(signal: AbortSignal): Duration {
   const at = deadline(signal);
   if (at !== undefined) {
     const left =
-      BigInt(Math.trunc(at - Date.now())) * millisecond -
+      BigInt(Math.trunc(at - performance.now())) * millisecond -
       registryDeadlineMargin;
     if (left < limit) {
       limit = left;
@@ -543,7 +642,11 @@ function toValidUTF8(data: Uint8Array): string {
 export function projectNPMRC(input: Input): string {
   try {
     return toValidUTF8(
-      readCapped(join(packageFolder(input), ".npmrc"), 1 << 20),
+      readCapped(
+        input.snapshotDir,
+        join(input.context.package?.path ?? ".", ".npmrc"),
+        1 << 20,
+      ),
     );
   } catch {
     return "";
@@ -555,7 +658,8 @@ export function manifestOfPackage(input: Input): Manifest | null {
   try {
     return parseManifest(
       readCapped(
-        join(packageFolder(input), "package.json"),
+        input.snapshotDir,
+        join(input.context.package?.path ?? ".", "package.json"),
         maxProjectFileBytes,
       ),
     );

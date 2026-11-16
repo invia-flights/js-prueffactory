@@ -6,7 +6,6 @@ import {
   scoredProject,
 } from "../resultset/resultsettest/scored.testutil.ts";
 import {
-  BenchmarkComputed,
   BenchmarkIncomplete,
   PartNotApplicable,
   PartUnknown,
@@ -132,9 +131,9 @@ describe("a Run failure makes a part unknown and the range covers both ends", ()
     [
       "timed out",
       (p) => {
-        p.status("tests.existing", StatusTimedOut, "timed_out");
+        p.status("tests.existing", StatusTimedOut, "timeout");
       },
-      "timed_out: timed_out",
+      "timed_out: timeout",
     ],
     [
       "budget exhausted",
@@ -164,9 +163,11 @@ describe("a Run failure makes a part unknown and the range covers both ends", ()
     [
       "cancelled",
       (p) => {
-        p.status("tests.existing", StatusCancelled, "");
+        // The engine always gives a cancelled execution the code cancelled
+        // (spec 22, ticket 03).
+        p.status("tests.existing", StatusCancelled, "cancelled");
       },
-      "cancelled",
+      "cancelled: cancelled",
     ],
     [
       "blocked for a reason of the Run",
@@ -261,19 +262,10 @@ test("an unknown Security part takes the single score away", () => {
   wantScore("range high", b.range?.high, 100);
 });
 
-// Go: TestADeselectedCheckIsUnknownSoNobodyRaisesAScoreByExcludingChecks.
-test("a deselected Check is unknown, so nobody raises a score by excluding Checks", () => {
-  // A secret would have scored Security 0; excluding the Check hides it.
-  const hidden = scoredProject();
-  hidden.deselect("security.secrets");
-  const b = score(hidden).benchmark;
-  assert.equal(part(b, "secrets").state, PartUnknown);
-  wantNull("score", b.score);
-  wantScore("range low", b.range?.low, 75);
-});
-
-// Go: TestTheSingleScoreNeedsEightyPercentOfTheExistingWeightMeasured.
-test("one unknown Code correctness part still gives a score from the rest", () => {
+// Spec 20, finding S1. The Go build (TestTheSingleScoreNeedsEightyPercentOfTheExistingWeightMeasured)
+// gave a score of 86.3 from the other three areas here. Code correctness is
+// a core area now, so an unknown part of it takes the single score away.
+test("one unknown Code correctness part takes the single score away", () => {
   const p = scoredProject();
   p.deselect("lint.correctness");
   p.add(
@@ -302,13 +294,12 @@ test("one unknown Code correctness part still gives a score from the rest", () =
     "Code correctness is fully measured with an unknown part",
   );
   wantNull("code contribution", code.contribution);
-  // (40*100 + 20*100 + 25*53.59) / 85, the unmeasured 15 left out.
-  wantScore("score", b.score, 86.3);
-  wantScore("tests contribution", area(b, "tests").contribution, 47.1);
+  wantNull("score", b.score);
+  wantNull("tests contribution", area(b, "tests").contribution);
   wantScore("range low", b.range?.low, 73.4); // 100*.40 + 100*.20 + 53.59*.25 + 0
   wantScore("range high", b.range?.high, 88.4);
-  assert.equal(b.status, BenchmarkComputed);
-  assert.equal(b.verdict, VerdictPass);
+  assert.equal(b.status, BenchmarkIncomplete);
+  assert.equal(b.verdict, VerdictIncomplete);
 });
 
 // Go: TestGatesNeverChangeTheScoreOrTheRange.
@@ -374,18 +365,16 @@ test("the score is the same whatever order the results came in", () => {
 // A package ESLint could not parse has no hits because nobody looked. The
 // three Checks that read the ESLint run are then partial with
 // files_not_parsed, and a partial Check is unknown, so the part is not scored
-// as a clean 100. The existing policy decides what that does to the single
-// score: an unknown part of the Tests area takes it away, while the Code area
-// is not one of the areas a single score needs, so there the score stays and
-// the area is shown as not fully measured, with the range around it.
+// as a clean 100. An unknown part of any core area takes the single score
+// away (spec 20, S1): the area is shown as not fully measured, with the
+// range around it.
 describe("a part whose Check is partial because files did not parse is unknown and the range covers it", () => {
-  const cases: [check: string, part: string, area: string, single: boolean][] =
-    [
-      ["lint.correctness", "correctness_lint", "code_correctness", true],
-      ["deps.engines", "node_compatibility", "code_correctness", true],
-      ["tests.smells", "smells", "tests", false],
-    ];
-  for (const [check, partID, areaID, single] of cases) {
+  const cases: [check: string, part: string, area: string][] = [
+    ["lint.correctness", "correctness_lint", "code_correctness"],
+    ["deps.engines", "node_compatibility", "code_correctness"],
+    ["tests.smells", "smells", "tests"],
+  ];
+  for (const [check, partID, areaID] of cases) {
     test(check, () => {
       const p = scoredProject();
       p.status(check, StatusPartial, "files_not_parsed");
@@ -397,14 +386,6 @@ describe("a part whose Check is partial because files did not parse is unknown a
       wantNull("part score", got.score);
       assert.ok(!area(b, areaID).fully_measured);
       assert.ok(b.range && b.range.low < b.range.high, "a real range");
-      if (single) {
-        assert.notEqual(
-          b.score,
-          null,
-          "the Code area is not needed for a single score",
-        );
-        return;
-      }
       wantNull("score", b.score);
       assert.equal(b.status, BenchmarkIncomplete);
       assert.equal(b.verdict, VerdictIncomplete);

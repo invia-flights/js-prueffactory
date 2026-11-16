@@ -1,0 +1,10 @@
+
+Oops! Something went wrong! :(
+
+ESLint: 8.57.1
+
+Failed to read JSON file at /work/.eslintrc.json:
+
+Cannot read config file: /work/.eslintrc.json
+Error: Expected ',' or ']' after array element in JSON at position 30 (line 1 column 31)
+

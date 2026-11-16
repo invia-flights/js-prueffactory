@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Writable } from "node:stream";
 import type { TestContext } from "node:test";
 
-import { type Entry, lookup } from "../checks/catalog.ts";
+import { type Entry, implementedIDs, lookup } from "../checks/catalog.ts";
 import type { Check, Result } from "../checks/check.ts";
 import type { Selection } from "../checks/selection.ts";
 import { Project, type Context } from "../discovery/discovery.ts";
@@ -50,11 +50,11 @@ export function config(t: TestContext, fields: Partial<Config> = {}): Config {
     formats: { json: true, markdown: true },
     runID: "20261026T100000Z-demo-aaaa",
     start: new Date(),
+    startMono: performance.now(),
     budget: 30n * minute,
     budgetSource: "default",
     selection: null,
     tempDir: tempDir(t),
-    cacheDir: tempDir(t),
     docker: null,
     dockerInfo: null,
     git: new Reader(),
@@ -106,6 +106,7 @@ export function planned(fields: Partial<Planned> & { check: Check }): Planned {
     context: contextWithID("C-0002"),
     applicability: Applicable,
     reason: "",
+    failure: null,
     deselected: false,
     byFast: false,
     prerequisite: false,
@@ -200,9 +201,14 @@ export async function runProject(
   };
 }
 
-/** selection is a hand-built Selection; name only what the test needs. */
+/**
+ * selection is a hand-built Selection; name only what the test needs. Like
+ * the real Selection (checks/selection.ts) it puts every implemented Check in
+ * effective or in deselected: one the test names nowhere is deselected, so the
+ * Report's `selection` agrees with its executions (spec 22, ticket 03).
+ */
 export function selection(fields: Partial<Selection>): Selection {
-  return {
+  const sel: Selection = {
     only: [],
     exclude: [],
     effective: [],
@@ -212,4 +218,11 @@ export function selection(fields: Partial<Selection>): Selection {
     deselectedByFast: [],
     ...fields,
   };
+  sel.deselected = [...sel.deselected];
+  for (const id of implementedIDs()) {
+    if (!sel.effective.includes(id) && !sel.deselected.includes(id)) {
+      sel.deselected.push(id);
+    }
+  }
+  return sel;
 }

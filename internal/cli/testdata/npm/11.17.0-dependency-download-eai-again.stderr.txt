@@ -1,0 +1,26 @@
+npm error code 1
+npm error path /work/node_modules/fetchdep
+npm error command failed
+npm error command sh -c node download.js
+npm error downloading https://github.com/example/prebuilt/releases/download/v1.0.0/addon-linux-x64.tar.gz
+npm error /work/node_modules/fetchdep/download.js:4
+npm error throw e;
+npm error ^
+npm error
+npm error Error: getaddrinfo EAI_AGAIN github.com
+npm error     at Object.<anonymous> (/work/node_modules/fetchdep/download.js:1:11)
+npm error     at Module._compile (node:internal/modules/cjs/loader:1934:14)
+npm error     at Object..js (node:internal/modules/cjs/loader:2074:10)
+npm error     at Module.load (node:internal/modules/cjs/loader:1656:32)
+npm error     at Module._load (node:internal/modules/cjs/loader:1448:12)
+npm error     at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+npm error     at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+npm error     at node:internal/main/run_main_module:33:47 {
+npm error   errno: -3001,
+npm error   code: 'EAI_AGAIN',
+npm error   syscall: 'getaddrinfo',
+npm error   hostname: 'github.com'
+npm error }
+npm error
+npm error Node.js v26.5.0
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T11_49_18_684Z-debug-0.log

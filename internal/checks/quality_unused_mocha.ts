@@ -28,6 +28,7 @@ import { isScannableSource } from "./quality_unused.ts";
 import { probedTestFiles } from "./test_files_probe.ts";
 import type { Package } from "../discovery/discovery.ts";
 import { manifestString } from "./modules_entrypoints.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 /** envAssignment is a `NAME=value` word that comes in front of a command. */
 export const envAssignment = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -193,11 +194,18 @@ const scriptsSchema: Schema = {
  * readScripts returns the `scripts` of a package.json, left empty when the
  * file is missing, unreadable or not JSON.
  */
-export function readScripts(folder: string): Map<string, string> {
+export function readScripts(
+  root: string,
+  packagePath: string,
+): Map<string, string> {
   const out = new Map<string, string>();
   let data: Uint8Array;
   try {
-    data = readCapped(osJoin(folder, "package.json"), maxProjectFileBytes);
+    data = readCapped(
+      root,
+      osJoin(packagePath, "package.json"),
+      maxProjectFileBytes,
+    );
   } catch {
     return out;
   }
@@ -232,7 +240,6 @@ const localRequire =
 /** newMochaFacts reads what the package says about Mocha from the Snapshot. */
 export function newMochaFacts(input: Input): MochaFacts {
   const pkg = input.pkg();
-  const folder = osJoin(input.snapshotDir, pkg.path);
   const have = new Set<string>();
   const names: string[] = [];
   for (const f of pkg.files) {
@@ -247,12 +254,19 @@ export function newMochaFacts(input: Input): MochaFacts {
   };
   const read = (rel: string): Uint8Array => {
     try {
-      return readCapped(osJoin(folder, rel), maxProjectFileBytes);
+      return readCapped(
+        input.snapshotDir,
+        osJoin(pkg.path, rel),
+        maxProjectFileBytes,
+      );
     } catch {
       return new Uint8Array();
     }
   };
-  const configs = mochaConfigFiles(readScripts(folder), names);
+  const configs = mochaConfigFiles(
+    readScripts(input.snapshotDir, pkg.path),
+    names,
+  );
   for (const c of configs) {
     m.configs.add(c);
   }
@@ -448,7 +462,7 @@ export function commandBinaries(line: string): string[] {
     }
     const first = words[i] ?? "";
     if (first === "npx") {
-      out.push(...npxBinary(words.slice(i + 1)));
+      appendAll(out, npxBinary(words.slice(i + 1)));
       continue;
     }
     if (
@@ -456,13 +470,13 @@ export function commandBinaries(line: string): string[] {
       i + 1 < words.length &&
       (words[i + 1] === "exec" || words[i + 1] === "x")
     ) {
-      out.push(...npxBinary(words.slice(i + 2)));
+      appendAll(out, npxBinary(words.slice(i + 2)));
       continue;
     }
     out.push(base(first));
     for (let j = i + 1; j < words.length; j++) {
       if (words[j] === "npx") {
-        out.push(...npxBinary(words.slice(j + 1)));
+        appendAll(out, npxBinary(words.slice(j + 1)));
       }
     }
   }

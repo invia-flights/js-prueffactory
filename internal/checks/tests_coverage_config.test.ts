@@ -1,4 +1,4 @@
-// c8 wraps the runner with a config file that we write, never with options
+// The c8 report reads its config from a file that we write, never from options
 // built from project paths: a path cannot become an option, and a glob
 // character in a path cannot widen an exclusion (Go:
 // tests_coverage_config_test.go).
@@ -19,8 +19,6 @@ import {
   coverageConfig,
   coverageDir,
   coverageTmp,
-  suiteCoverageConfig,
-  wrapWithC8,
 } from "./tests_coverage_config.ts";
 
 interface C8Doc {
@@ -156,45 +154,6 @@ test("c8 exclusions take glob characters and leading bangs of paths literally", 
   }
 });
 
-test("c8 wraps the runner after a double dash so that its own options are never the project's", () => {
-  const got = wrapWithC8([
-    "node",
-    "/work/node_modules/mocha/bin/mocha.js",
-    "--reporter",
-    "/jspf/mocha-reporter.js",
-    "-r",
-    "x",
-  ]);
-
-  assert.deepEqual(got, [
-    "node",
-    "/toolset/node_modules/c8/bin/c8.js",
-    "--config",
-    "/jspf/c8.json",
-    "--",
-    "node",
-    "/work/node_modules/mocha/bin/mocha.js",
-    "--reporter",
-    "/jspf/mocha-reporter.js",
-    "-r",
-    "x",
-  ]);
-});
-
-test("the c8 of a suite only collects into the shared temp directory and keeps what the suites before it wrote", () => {
-  const pkg = new Package(".");
-  const proj = projectOf(pkg);
-  const doc = JSON.parse(
-    suiteCoverageConfig(proj, pkg).toString("utf8"),
-  ) as C8Doc;
-
-  assert.equal(doc.tempDirectory, coverageTmp);
-  assert.equal(doc.clean, false);
-  assert.equal(doc.all, false);
-  assert.notEqual(doc.reportsDir, coverageDir);
-  assert.deepEqual(doc.exclude, c8DocOf(proj, pkg).exclude);
-});
-
 test("the config document is Go's: keys in sorted order, one line", () => {
   const pkg = new Package(".");
   const text = coverageConfig(projectOf(pkg), pkg).toString("utf8");
@@ -208,4 +167,28 @@ test("the config document is Go's: keys in sorted order, one line", () => {
     "src",
     "tempDirectory",
   ]);
+});
+
+// Spec 17, ticket 01 (T9): c8 fails a run of its own only when it checks
+// coverage. The tool's configuration never sets a check or a threshold, so
+// that the report step cannot end non-zero for a green run. (Since ticket 09
+// no c8 stands around a suite's runner, so the runner's exit code is the
+// container's.)
+test("the c8 configuration sets no coverage check and no threshold", () => {
+  const pkg = new Package(".");
+  const doc = JSON.parse(
+    coverageConfig(projectOf(pkg), pkg).toString("utf8"),
+  ) as Record<string, unknown>;
+  for (const key of [
+    "check-coverage",
+    "checkCoverage",
+    "lines",
+    "functions",
+    "branches",
+    "statements",
+    "per-file",
+    "perFile",
+  ]) {
+    assert.ok(!(key in doc), `the config sets ${key}`);
+  }
 });

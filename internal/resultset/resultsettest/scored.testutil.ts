@@ -4,6 +4,7 @@ import { newFingerprint } from "../fingerprint.ts";
 import {
   Applicable,
   ConfidenceLikely,
+  type EvidenceKind,
   type ExecStatus,
   type Execution,
   type Finding,
@@ -13,13 +14,21 @@ import {
   type Set,
   SeverityError,
   SeverityWarning,
+  StatusBudgetExhausted,
+  StatusCancelled,
   StatusCompleted,
   StatusNotStarted,
+  StatusTimedOut,
   type TestFileCount,
   TrustUntrusted,
 } from "../types.ts";
 import { newExecution, newFinding, newLocation, newMetric } from "../zero.ts";
 import { minimal, SHA } from "./sample.testutil.ts";
+import {
+  isReasonCode,
+  type ReasonCode,
+  reasonCodeMeanings,
+} from "../reason_codes.ts";
 
 // scoredExecs lists the executions of the clean project: the Check, the
 // Context it runs in and whether it has something to examine.
@@ -65,6 +74,32 @@ const scoredExecs: readonly [
   ["types.javascript", "C-0002", true],
 ];
 
+/**
+ * notApplicableReason gives a Check that has nothing to examine the reason
+ * code and text the engine writes for it (schedule.ts, executeAll).
+ */
+function notApplicableReason(e: Execution | undefined): void {
+  if (e === undefined) {
+    throw new Error("resultsettest: no execution to mark not applicable");
+  }
+  e.reason_code = "not_applicable";
+  e.reason = "the project has nothing for this Check to examine";
+}
+
+/** engineCodeOf is the reason code the engine writes for a status that ended an execution without a code of its own. */
+function engineCodeOf(status: ExecStatus): ReasonCode {
+  switch (status) {
+    case StatusCancelled:
+      return "cancelled";
+    case StatusBudgetExhausted:
+      return "budget_exhausted";
+    case StatusTimedOut:
+      return "timeout";
+    default:
+      return "internal_error";
+  }
+}
+
 function family(check: string): string {
   const dot = check.indexOf(".");
   return dot < 0 ? check : check.slice(0, dot);
@@ -102,13 +137,25 @@ export class Project {
     return e;
   }
 
-  /** status gives a Check the status and reason code of a Check that did not complete. */
+  /**
+   * status gives a Check the status and reason code of a Check that did not
+   * complete. The Benchmark reads the code as text, and some scenarios of the
+   * Go oracle use words that are no reason codes ("timed_out", "install_failed"),
+   * so this fixture takes any word; a Report is never built from it.
+   */
   status(checkID: string, status: ExecStatus, reasonCode: string): void {
     const e = this.execution(checkID);
     e.status = status;
     if (reasonCode !== "") {
-      e.reason_code = reasonCode;
+      e.reason_code = reasonCode as ReasonCode;
     }
+    // An execution that did not complete always says why (spec 22, ticket 03):
+    // a scenario that gives no code takes the engine's code for the status
+    // (reasonFor in schedule.ts) and every scenario gets a reason text.
+    e.reason_code ??= engineCodeOf(status);
+    e.reason ??= isReasonCode(e.reason_code)
+      ? reasonCodeMeanings[e.reason_code]
+      : `the fixture ended this Check with the status ${status}`;
   }
 
   /** applicable makes a Check that has nothing to examine applicable and completed. */
@@ -116,6 +163,8 @@ export class Project {
     const e = this.execution(checkID);
     e.applicability = Applicable;
     e.status = StatusCompleted;
+    e.reason_code = null;
+    e.reason = null;
   }
 
   /** notApplicable makes a Check have nothing to examine. */
@@ -123,6 +172,7 @@ export class Project {
     const e = this.execution(checkID);
     e.applicability = NotApplicable;
     e.status = StatusNotStarted;
+    notApplicableReason(e);
   }
 
   /** deselect takes a Check out of the Selection. */
@@ -130,6 +180,8 @@ export class Project {
     const e = this.execution(checkID);
     e.selected = false;
     e.status = StatusNotStarted;
+    e.reason_code = "deselected";
+    e.reason = "left out by --only or --exclude";
     const sel = this.set.selection;
     sel.effective_checks = sel.effective_checks.filter((id) => id !== checkID);
     sel.deselected_checks.push(checkID);
@@ -312,6 +364,9 @@ export function scoredProject(): Project {
         status: applicable ? StatusCompleted : StatusNotStarted,
       }),
     );
+    if (!applicable) {
+      notApplicableReason(s.checks[s.checks.length - 1]);
+    }
     s.selection.effective_checks.push(check);
   });
   s.selection.effective_checks = unique(
@@ -406,8 +461,37 @@ export const inTestCode: FindingMod = (f) => {
   f.in_test_code = true;
 };
 
+/**
+ * advisoryFields sets the closed fields advisory_severity and
+ * dependency_scope of a Finding of security.dependencies, as given.
+ */
+export function advisoryFields(severity: string, scope: string): FindingMod {
+  return (f) => {
+    f.advisory_severity = severity;
+    f.dependency_scope = scope;
+  };
+}
+
+/**
+ * advisoryMods is an advisory as the Check reports it: the two closed fields,
+ * where a word the schema does not list is "unknown", and the two Evidence
+ * items with the words as given.
+ */
+export function advisoryMods(severity: string, scope: string): FindingMod[] {
+  const closed = (word: string, words: readonly string[]): string =>
+    words.includes(word) ? word : "unknown";
+  return [
+    advisoryFields(
+      closed(severity, ["critical", "high", "moderate", "low"]),
+      closed(scope, ["prod", "dev"]),
+    ),
+    evidence("advisory_severity", severity),
+    evidence("dependency_scope", scope),
+  ];
+}
+
 /** evidence adds an evidence item to a Finding. */
-export function evidence(kind: string, text: string): FindingMod {
+export function evidence(kind: EvidenceKind, text: string): FindingMod {
   return (f) => {
     f.evidence.push({
       kind,

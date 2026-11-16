@@ -1,3 +1,4 @@
+import { ruleFlakyTest } from "../checks/names.ts";
 import {
   measurement,
   type Measurement,
@@ -6,12 +7,11 @@ import {
 } from "./parts.ts";
 
 /**
- * checkFlaky is the Check of the Flaky tests part, and ruleFlakyTest the rule
- * of its Findings. tests.flaky also reports a note for a test that only some
- * runs found, which is not a Flaky test and not counted.
+ * checkFlaky is the Check of the Flaky tests part. Its Findings of rule
+ * ruleFlakyTest are the ones counted. tests.flaky also reports a note for a
+ * test that only some runs found, which is not a Flaky test and not counted.
  */
 export const checkFlaky = "tests.flaky";
-const ruleFlakyTest = "flaky-test";
 
 /**
  * measureFlakyTests counts the Flaky tests, Mocha retry passes included. It

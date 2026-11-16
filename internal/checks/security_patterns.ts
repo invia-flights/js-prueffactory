@@ -6,7 +6,6 @@ import { sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
 import {
   Applicable,
-  type Finding,
   type Limitation,
   NotApplicable,
   StatusCompleted,
@@ -17,23 +16,25 @@ import { newLimitation } from "../resultset/zero.ts";
 import { Njsscan } from "../toolset/njsscan.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { type Check, register } from "./check.ts";
-import { cutList, plural, tail } from "./cut_text.ts";
+import { cutList, plural } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result } from "./input.ts";
 import { shownPath } from "./shown_text.ts";
 import {
-  addFindingsOf,
+  addHitsOf,
   patternsRetryFiles,
   writePatternsTar,
 } from "./security_patterns_opener.ts";
 import { patternsIgnoreLines } from "./security_patterns_ignore.ts";
 import {
-  mergeOverlappingHits,
+  keptFindings,
   mergeSorted,
   njsscanReportShape,
   type Reading,
   readNjsscan,
   readSemgrep,
+  type ScannedHit,
   semgrepReportShape,
 } from "./security_patterns_reports.ts";
 import {
@@ -41,6 +42,8 @@ import {
   requireShape,
   UnreadableOutput,
   unreadableResult,
+  markTooLarge,
+  outputCut,
 } from "./tool_output.ts";
 import {
   patternsFiles,
@@ -48,6 +51,7 @@ import {
   patternsMaxFileBytes,
   patternsMount,
 } from "./security_patterns_scope.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /**
  * patternsRules are the security rules the tool owns. They run with the
@@ -182,7 +186,7 @@ async function runPatterns(signal: AbortSignal, input: Input): Promise<Result> {
   if (first.fail !== null) {
     return first.fail(res);
   }
-  let found = first.findings;
+  let found = first.hits;
   let unparsed = first.unparsed;
   let notes = first.notes;
 
@@ -222,18 +226,18 @@ async function runPatterns(signal: AbortSignal, input: Input): Promise<Result> {
       }
     }
     sortStrings(rewritten);
-    found = addFindingsOf(found, again.findings, parsed);
+    found = addHitsOf(found, again.hits, parsed);
     const stay = unparsed.filter((p) => !parsed.has(p));
     unparsed = mergeSorted(stay, again.unparsed);
     notes = mergeSorted(notes, again.notes);
   }
 
-  res.findings = mergeOverlappingHits(found);
+  const kept = keptFindings(input, found, patternsMaxFindings);
+  res.findings = kept.findings;
   res.limitations = [];
   res.status = StatusCompleted;
-  if (res.findings.length > patternsMaxFindings) {
-    const cut = res.findings.length - patternsMaxFindings;
-    res.findings = res.findings.slice(0, patternsMaxFindings);
+  if (kept.cut > 0) {
+    const cut = kept.cut;
     res.limitations.push(
       limitation(
         "findings_cut",
@@ -319,13 +323,13 @@ function shownRef(ref: string): string {
   return shownPath(ref.slice(0, colon)) + ref.slice(colon);
 }
 
-function limitation(code: string, message: string): Limitation {
+function limitation(code: ReasonCode, message: string): Limitation {
   return newLimitation({ reason_code: code, check_id: patternsID, message });
 }
 
 /** ScanOutcome is what patternsScan hands back. */
 interface ScanOutcome {
-  findings: Finding[];
+  hits: ScannedHit[];
   unparsed: string[];
   /** notes are the entries of unparsed that are the tools' own text, no paths. */
   notes: string[];
@@ -352,7 +356,7 @@ async function patternsScan(
   const mounts = [{ volume, path: patternsMount, readOnly: true }];
   const docker = input.docker;
   const failed = (err: unknown, njsExit: number | null): ScanOutcome => ({
-    findings: [],
+    hits: [],
     unparsed: [],
     notes: [],
     njsExit,
@@ -377,11 +381,29 @@ async function patternsScan(
   const exit = njs.exitCode;
   if (exit !== 0 && exit !== 1) {
     return {
-      findings: [],
+      hits: [],
       unparsed: [],
       notes: [],
       njsExit: exit,
-      fail: (res) => toolFailed(res, "njsscan", exit, njs.stderr),
+      fail: (res) => toolFailed(input, res, "njsscan", exit, njs.stderr),
+    };
+  }
+  if (outputCut(njs)) {
+    const cut = njs;
+    return {
+      hits: [],
+      unparsed: [],
+      notes: [],
+      njsExit: exit,
+      fail: (res) =>
+        markTooLarge(
+          res,
+          patternsID,
+          input.context.id,
+          "njsscan",
+          "njsscan-" + name,
+          cut,
+        ),
     };
   }
   let njsFound: Reading;
@@ -390,7 +412,7 @@ async function patternsScan(
     njsFound = readNjsscan(input, njs.stdout, rewritten);
   } catch (err) {
     return {
-      findings: [],
+      hits: [],
       unparsed: [],
       notes: [],
       njsExit: exit,
@@ -417,11 +439,29 @@ async function patternsScan(
     const code = sg.exitCode;
     const stderr = sg.stderr;
     return {
-      findings: [],
+      hits: [],
       unparsed: [],
       notes: [],
       njsExit: exit,
-      fail: (res) => toolFailed(res, "semgrep", code, stderr),
+      fail: (res) => toolFailed(input, res, "semgrep", code, stderr),
+    };
+  }
+  if (outputCut(sg)) {
+    const cut = sg;
+    return {
+      hits: [],
+      unparsed: [],
+      notes: [],
+      njsExit: exit,
+      fail: (res) =>
+        markTooLarge(
+          res,
+          patternsID,
+          input.context.id,
+          "semgrep",
+          "semgrep-" + name,
+          cut,
+        ),
     };
   }
   let sgFound: Reading;
@@ -431,7 +471,7 @@ async function patternsScan(
   } catch (err) {
     const raw = sg;
     return {
-      findings: [],
+      hits: [],
       unparsed: [],
       notes: [],
       njsExit: exit,
@@ -440,7 +480,7 @@ async function patternsScan(
     };
   }
   return {
-    findings: [...njsFound.findings, ...sgFound.findings],
+    hits: [...njsFound.hits, ...sgFound.hits],
     unparsed: mergeSorted(
       njsFound.paths,
       njsFound.notes,
@@ -454,6 +494,7 @@ async function patternsScan(
 }
 
 function toolFailed(
+  input: Input,
   res: Result,
   tool: string,
   exit: number,
@@ -461,7 +502,7 @@ function toolFailed(
 ): Result {
   res.status = StatusToolError;
   res.reasonCode = "tool_failed";
-  res.reason = `${tool} exited with ${String(exit)}: ${tail(goString(stderr), 400)}`;
+  res.reason = `${tool} exited with ${String(exit)}: ${redactedOneLineTail(input.redactor, goString(stderr), 400)}`;
   return res;
 }
 

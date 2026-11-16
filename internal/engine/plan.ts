@@ -1,7 +1,7 @@
 // The Selection and the list of executions (Go: plan.go).
 import { type Entry, implementedIDs, lookup } from "../checks/catalog.ts";
 import { type Check, implementation } from "../checks/check.ts";
-import { placements } from "../checks/placement.ts";
+import { type ApplicabilityFailure, placements } from "../checks/placement.ts";
 import { SecretsCheckID } from "../checks/security_secrets.ts";
 import { type Selection, selected } from "../checks/selection.ts";
 import type { Context, Project } from "../discovery/discovery.ts";
@@ -20,6 +20,13 @@ export interface Planned {
   context: Context;
   applicability: Applicability;
   reason: string;
+  /**
+   * failure is set when the Check threw while the tool decided whether it
+   * applies. The execution never runs: it ends as tool_error with reason
+   * code internal_error, or is reported as deselected like any other Check
+   * the Selection leaves out. applicability is unknown then.
+   */
+  failure: ApplicabilityFailure | null;
   /**
    * deselected is true for a Check the Selection leaves out. It is reported
    * as not started and never runs, unless it is a prerequisite.
@@ -56,7 +63,11 @@ export interface Planned {
 
 /** runnable says whether the execution has to be performed. */
 export function runnable(p: Planned): boolean {
-  return (!p.deselected || p.prerequisite) && p.applicability !== NotApplicable;
+  return (
+    (!p.deselected || p.prerequisite) &&
+    p.applicability !== NotApplicable &&
+    p.failure === null
+  );
 }
 
 /**
@@ -82,6 +93,7 @@ export function plan(proj: Project, sel: Selection): Planned[] {
         context: pl.context,
         applicability: pl.applicability,
         reason: pl.reason,
+        failure: pl.failure,
         deselected,
         byFast: sel.deselectedByFast.includes(id),
         prerequisite: deselected && id === SecretsCheckID,

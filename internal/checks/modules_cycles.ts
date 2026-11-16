@@ -1,5 +1,6 @@
 // modules.cycles runs dependency-cruiser from the toolset volume on the
-// Source code of a package, after the install, with a rule file of our own:
+// JavaScript and TypeScript files of a package (the toolset's own TypeScript
+// reads the TypeScript ones), after the install, with a rule file of our own:
 // the project's dependency-cruiser configuration is never read. The two rules
 // are no-circular and not-to-dev-dep. Their hits are warnings and never
 // Gates. Imports the cruiser cannot resolve, such as path aliases that only a
@@ -9,8 +10,9 @@ import { readFileSync } from "node:fs";
 import { join as osJoin } from "node:path";
 
 import type { Context } from "../discovery/discovery.ts";
-import { Source } from "../discovery/discovery.ts";
+import { Source, TestCode } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
+import { appendAll } from "../gocompat/append.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { ext, join } from "../gocompat/path.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
@@ -28,12 +30,13 @@ import {
   StatusCompleted,
   StatusPartial,
   StatusToolError,
-  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding, newLimitation } from "../resultset/zero.ts";
 import { ToolBin } from "../toolvolume/toolvolume.ts";
-import { type Check, register } from "./check.ts";
+import { type Check, register, unsupportedResult } from "./check.ts";
+import { installUnsupported } from "./unsupported.ts";
 import { cutList } from "./cut_text.ts";
+import { fileListHelper } from "./file_list_tool.ts";
 import {
   failedToRun,
   helperFailed,
@@ -53,26 +56,30 @@ import {
 } from "./modules_entrypoints.ts";
 import {
   deploymentEntryPoints,
+  processFileReader,
   projectDeploymentCommands,
   type StartedEntry,
+  startScriptEntryPoints,
 } from "./modules_entrypoints_deploy.ts";
-import {
-  packageInstallID,
-  unsupportedInstallReason,
-  workPath,
-} from "./install_support.ts";
+import type { UnresolvedStart } from "./start_command.ts";
+import { redactedQuotedTitle } from "./cut_redacted.ts";
+import { packageInstallID, workPath } from "./install_support.ts";
 import {
   workingCopyToolContainer,
   toolImage,
   toolRun,
 } from "./quality_unused.ts";
-import { lstatRegular, maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { maxProjectFileBytes, readCapped, regularSize } from "./readcap.ts";
 import {
   requireShape,
   shape,
+  ToolOutputs,
   UnreadableOutput,
   unreadableResult,
+  tooLargeResult,
 } from "./tool_output.ts";
+import { ruleCircularImport } from "./names.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 export const cyclesID = "modules.cycles";
 
@@ -93,11 +100,13 @@ export const cycles: Check = {
     if (targets.length + held.length === 0) {
       return [
         NotApplicable,
-        "the package has no JavaScript files in Source code",
+        "the package has no JavaScript or TypeScript files in Source code or Test code",
       ];
     }
-    return [Applicable, unsupportedInstallReason(c)];
+    return [Applicable, ""];
   },
+
+  unsupported: installUnsupported,
 
   prerequisites() {
     return [packageInstallID];
@@ -133,11 +142,8 @@ function cyclesImages(c: Context): string[] {
   return [toolImage()];
 }
 
-/**
- * cruiseExtension says whether dependency-cruiser parses a file in a plain
- * install: TypeScript needs a compiler that milestone 1 does not install.
- */
-export function cruiseExtension(rel: string): boolean {
+/** isJavaScript says whether a file name has a JavaScript extension. */
+function isJavaScript(rel: string): boolean {
   switch (ext(rel)) {
     case ".js":
     case ".cjs":
@@ -149,6 +155,29 @@ export function cruiseExtension(rel: string): boolean {
 }
 
 /**
+ * isTypeScript says whether a file name has a TypeScript extension:
+ * dependency-cruiser reads these files with the TypeScript of the toolset.
+ */
+export function isTypeScript(rel: string): boolean {
+  switch (ext(rel)) {
+    case ".ts":
+    case ".mts":
+    case ".cts":
+    case ".tsx":
+      return true;
+  }
+  return false;
+}
+
+/** cruiseClass says whether a file of the File class is cruised. */
+function cruiseClass(fileClass: string, rel: string): boolean {
+  if (isTypeScript(rel)) {
+    return fileClass === Source || fileClass === TestCode;
+  }
+  return fileClass === Source && isJavaScript(rel);
+}
+
+/**
  * globCharacters are the characters with which dependency-cruiser would read
  * a file name as a glob; a file that has one is not passed at all. The names
  * come from the project.
@@ -156,16 +185,17 @@ export function cruiseExtension(rel: string): boolean {
 export const globCharacters = /[*?[\]{}()!\\]/;
 
 /**
- * cruiseTargets returns the package-relative JavaScript files of Source code
- * to cruise, sorted, and the ones held back because their names read as
- * globs. Test code is not production code, and Test data and Build output are
- * not the project's own.
+ * cruiseTargets returns the package-relative files to cruise, sorted, and the
+ * ones held back because their names read as globs. They are the JavaScript
+ * files of Source code and the TypeScript files of Source code and of Test
+ * code. JavaScript test code is not production code, and Test data and Build
+ * output are not the project's own.
  */
 export function cruiseTargets(c: Context): [targets: string[], held: string[]] {
   const targets: string[] = [];
   const held: string[] = [];
   for (const f of c.package?.files ?? []) {
-    if (f.class !== Source || !cruiseExtension(f.packageRel)) {
+    if (!cruiseClass(f.class, f.packageRel)) {
       continue;
     }
     if (globCharacters.test(f.packageRel)) {
@@ -205,7 +235,21 @@ export interface CruiseResult {
    * requires inside functions included.
    */
   edges: Map<string, string[]>;
+  /**
+   * unparsed are the TypeScript files, at most 500, that the parser could not
+   * read to the end or that could not be read at all, and unparsed_total is
+   * how many there are: what they import may be missing from the graph.
+   */
+  unparsed: string[];
+  unparsed_total: number;
   error: string;
+  /**
+   * unreadable is "not_json" or "other_shape" when the run ended cleanly but
+   * wrote a report that cannot be read, and raw is the start of that report.
+   * Both are "" otherwise.
+   */
+  unreadable: string;
+  raw: string;
 }
 
 const str: Schema = { kind: "string" };
@@ -255,7 +299,11 @@ const cruiseSchema: Schema = {
       name: "edges",
       schema: { kind: "map", type: "map[string][]string", elem: strings },
     },
+    { name: "unparsed", schema: strings },
+    { name: "unparsed_total", schema: { kind: "int" } },
     { name: "error", schema: str },
+    { name: "unreadable", schema: str },
+    { name: "raw", schema: str },
   ],
 };
 
@@ -281,7 +329,11 @@ const cruiseOutputShape = shape.object(
   },
   {
     edges: shape.mapOf(shape.nullable(shape.array(shape.string))),
+    unparsed: shape.nullable(shape.array(shape.string)),
+    unparsed_total: shape.number,
     error: shape.string,
+    unreadable: shape.oneOf("not_json", "other_shape"),
+    raw: shape.string,
   },
 );
 
@@ -302,7 +354,11 @@ export function parseCruiseResult(stdout: Uint8Array): CruiseResult {
     > | null;
     unresolved: RawList<CruiseUnresolved> | null;
     edges: Map<string, RawList<string> | null> | null;
+    unparsed: RawList<string> | null;
+    unparsed_total: bigint;
     error: string;
+    unreadable: string;
+    raw: string;
   };
   const edges = new Map<string, string[]>();
   for (const [k, v] of raw.edges ?? []) {
@@ -317,7 +373,11 @@ export function parseCruiseResult(stdout: Uint8Array): CruiseResult {
     })),
     unresolved: raw.unresolved?.items() ?? [],
     edges,
+    unparsed: raw.unparsed?.items() ?? [],
+    unparsed_total: Number(raw.unparsed_total),
     error: raw.error,
+    unreadable: raw.unreadable,
+    raw: raw.raw,
   };
 }
 
@@ -326,9 +386,9 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
   if (pkg === null) {
     throw new Error("modules.cycles runs in a package Context");
   }
-  const u = pkg.installUnsupported;
+  const u = installUnsupported(input.project, input.context);
   if (u !== null) {
-    return { status: StatusUnsupported, reasonCode: u.code, reason: u.reason };
+    return unsupportedResult(u);
   }
   if (input.toolsetVolume === "") {
     return toolsetUnavailable(input, "dependency-cruiser");
@@ -357,6 +417,7 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
         "cruise",
         res.command ?? [],
         { path: "/jspf/depcruise.js", mode: 0o644, content: cruiseScript },
+        fileListHelper,
         { path: "/jspf/depcruise.json", mode: 0o644, content: cruiseRules },
         { path: "/jspf/input.json", mode: 0o644, content: helperIn },
       ),
@@ -369,7 +430,18 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
     res.tool.exit_code = c.exitCode;
   }
   if (c.exitCode !== 0) {
-    return helperFailed(res, "dependency-cruiser", c, 800);
+    return helperFailed(res, "dependency-cruiser", c, 800, input.redactor);
+  }
+  const tooLarge = tooLargeResult(
+    res,
+    cyclesID,
+    input.context.id,
+    "dependency-cruiser",
+    "cruise",
+    c,
+  );
+  if (tooLarge !== undefined) {
+    return tooLarge;
   }
   // A helper that exits cleanly but prints something else than its document
   // says nothing about the package: a tool problem, with the raw output kept.
@@ -390,6 +462,11 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
         : "it is not the document the helper writes",
     );
   }
+  if (out.unreadable !== "") {
+    // The helper ran, but the report of dependency-cruiser is no report: the
+    // tool's answer says nothing about the package.
+    return rawReportResult(res, input.context.id, out);
+  }
   const r = interpretCycles(
     input,
     out,
@@ -398,6 +475,30 @@ async function runCycles(signal: AbortSignal, input: Input): Promise<Result> {
   );
   r.command = res.command ?? [];
   return r;
+}
+
+/**
+ * rawReportResult is the Result of a cruise whose report cannot be read: the
+ * status tool_error with the reason code tool_output_unreadable and the raw
+ * report kept as `cruise.report.json`.
+ */
+function rawReportResult(
+  res: Result,
+  contextID: string,
+  out: CruiseResult,
+): Result {
+  const outputs = new ToolOutputs(cyclesID, contextID);
+  outputs.rejectFiles(
+    "dependency-cruiser",
+    "cruise",
+    [{ name: "report.json", content: Buffer.from(out.raw, "utf8") }],
+    out.unreadable === "not_json"
+      ? "its report is not valid JSON"
+      : "its report does not have the shape dependency-cruiser documents",
+  );
+  const result: Result = { ...res, status: StatusCompleted };
+  outputs.apply(result);
+  return result;
 }
 
 /** ProductionEntries are the production entry points of a package. */
@@ -409,6 +510,11 @@ export interface ProductionEntries {
   files: string[];
   /** started holds the entry points that only a deployment file names. */
   started: Map<string, StartedEntry>;
+  /**
+   * unresolved are the start commands (the start script, the deployment
+   * files) that did not resolve to a file of the project, in that order.
+   */
+  unresolved: UnresolvedStart[];
 }
 
 /**
@@ -425,31 +531,54 @@ export async function cyclesEntryPoints(
   if (pkg === null) {
     throw new Error("modules.cycles runs in a package Context");
   }
-  const folder = osJoin(input.snapshotDir, pkg.path);
   let manifest: Uint8Array;
   try {
-    manifest = readCapped(osJoin(folder, "package.json"), maxProjectFileBytes);
+    manifest = readCapped(
+      input.snapshotDir,
+      osJoin(pkg.path, "package.json"),
+      maxProjectFileBytes,
+    );
   } catch {
-    return { files: [], started: new Map() };
+    return { files: [], started: new Map(), unresolved: [] };
   }
   const cruised = new Set(targets);
   const exists = (p: string): boolean =>
-    lstatRegular(osJoin(folder, p)) !== undefined;
+    regularSize(input.snapshotDir, osJoin(pkg.path, p)) !== undefined;
   const entries: ProductionEntries = {
     files: productionEntryPoints(manifest, cruised, exists),
     started: new Map(),
+    unresolved: [],
   };
-  for (const s of deploymentEntryPoints(
+  const known = new Set(entries.files);
+  const processFile = processFileReader(input.snapshotDir, pkg.path);
+  const script = startScriptEntryPoints(
+    manifest,
+    input.manifestPath(),
+    cruised,
+    processFile,
+  );
+  for (const f of script.files) {
+    if (!known.has(f)) {
+      known.add(f);
+      entries.files.push(f);
+    }
+  }
+  entries.unresolved = script.unresolved;
+  const deployed = deploymentEntryPoints(
     await projectDeploymentCommands(signal, input),
     pkg.path,
     manifest,
     cruised,
-  )) {
-    if (!entries.files.includes(s.file)) {
+    processFile,
+  );
+  for (const s of deployed.started) {
+    if (!known.has(s.file)) {
+      known.add(s.file);
       entries.files.push(s.file);
       entries.started.set(s.file, s);
     }
   }
+  appendAll(entries.unresolved, deployed.unresolved);
   return entries;
 }
 
@@ -491,7 +620,7 @@ export function interpretCycles(
   // Every Limitation is about this package, so each names its package.json.
   const manifest = input.manifestPath();
   const pkgPath = pkg.path;
-  const limitation = (reasonCode: string, message: string): Limitation =>
+  const limitation = (reasonCode: ReasonCode, message: string): Limitation =>
     newLimitation({
       reason_code: reasonCode,
       check_id: cyclesID,
@@ -503,6 +632,14 @@ export function interpretCycles(
     reached = reachedFrom(entries.files, out.edges);
   }
 
+  // Test code is cruised for its imports, but a test may use devDependencies.
+  const testFiles = new Set<string>();
+  for (const f of pkg.files) {
+    if (f.class === TestCode) {
+      testFiles.add(f.packageRel);
+    }
+  }
+
   const seen = new Set<string>();
   let findings: Finding[] = [];
   for (const v of out.violations) {
@@ -512,6 +649,9 @@ export function interpretCycles(
         f = cycleFinding(input, pkgPath, v, seen);
         break;
       case "not-to-dev-dep": {
+        if (testFiles.has(v.from)) {
+          continue;
+        }
         const entry = reached?.get(v.from);
         if (reached !== null && entry === undefined) {
           continue;
@@ -564,13 +704,11 @@ export function interpretCycles(
       ),
     );
   }
-  if (entries.files.length === 0) {
+  if (entries.files.length === 0 || entries.unresolved.length > 0) {
     limitations.push(
       limitation(
         "production_entry_points_unknown",
-        "No production entry point of this package was found among the cruised files, so every Source code file counts as production code for devDependency imports. Looked for: " +
-          entryPointsLookedFor +
-          ".",
+        entryPointsUnknownMessage(input, entries),
       ),
     );
   }
@@ -583,11 +721,76 @@ export function interpretCycles(
       ),
     );
   }
+  if (out.unparsed_total > 0) {
+    const names = out.unparsed.map((p) => shownPath(inProject(pkgPath, p)));
+    const shown = names.slice(0, maxUnparsedShown);
+    const more = out.unparsed_total - shown.length;
+    limitations.push(
+      limitation(
+        "files_not_parsed",
+        "dependency-cruiser could not read these TypeScript files to the end, so what they import may be missing from the module graph and a cycle through them is not seen: " +
+          shown.join(", ") +
+          (more > 0 ? `, and ${String(more)} more` : ""),
+      ),
+    );
+    // A file nobody read is not a measurement: the Check is partial, and the
+    // Findings of the files that were read stay. A findings cut says so first.
+    if (res.status === StatusCompleted) {
+      res.status = StatusPartial;
+      res.reasonCode = "files_not_parsed";
+      res.reason = `${String(out.unparsed_total)} TypeScript file${out.unparsed_total === 1 ? "" : "s"} could not be parsed, so what ${out.unparsed_total === 1 ? "it holds was" : "they hold were"} not checked; see the Limitation files_not_parsed`;
+    }
+  }
   res.findings = findings;
   if (limitations.length > 0) {
     res.limitations = limitations;
   }
   return res;
+}
+
+/** maxUnparsedShown is how many TypeScript files that could not be parsed the Limitation names. */
+export const maxUnparsedShown = 20;
+
+/** maxUnresolvedStarts is how many start commands that did not resolve the Limitation lists. */
+export const maxUnresolvedStarts = 10;
+
+/** maxStartCommandBytes is how many bytes of a start command the Limitation shows. */
+export const maxStartCommandBytes = 200;
+
+/**
+ * entryPointsUnknownMessage is the message of production_entry_points_unknown.
+ * Without an entry point it says that every Source code file counts as
+ * production code and what the Check looked for. With start commands that did
+ * not resolve it lists up to maxUnresolvedStarts of them, each with its file
+ * and line; a command is project text and goes through the quoted-title
+ * helper of the Redactor, one line, cut at maxStartCommandBytes.
+ */
+function entryPointsUnknownMessage(
+  input: Input,
+  entries: ProductionEntries,
+): string {
+  let message = "";
+  if (entries.files.length === 0) {
+    message =
+      "No production entry point of this package was found among the cruised files, so every Source code file counts as production code for devDependency imports. Looked for: " +
+      entryPointsLookedFor +
+      ".";
+  }
+  const listed = entries.unresolved.slice(0, maxUnresolvedStarts);
+  if (listed.length > 0) {
+    const commands = listed.map(
+      (u) =>
+        `${redactedQuotedTitle(input.redactor, u.command, maxStartCommandBytes)} (${shownPath(u.source)}:${String(u.line)})`,
+    );
+    const more = entries.unresolved.length - listed.length;
+    message +=
+      (message === "" ? "" : " ") +
+      "These start commands did not resolve to a file of the project, so what only they start is not a production entry point: " +
+      commands.join(", ") +
+      (more > 0 ? `, and ${String(more)} more` : "") +
+      ".";
+  }
+  return message;
 }
 
 /**
@@ -606,7 +809,8 @@ export function inProject(pkgPath: string, rel: string): string {
  * cycleFinding builds the Finding of a cycle, or null for one already
  * reported. dependency-cruiser reports a cycle from each of its edges, so the
  * members are sorted to give every view of the cycle one Finding and one
- * fingerprint.
+ * fingerprint. A cycle of one member, a module that imports itself, is one
+ * Finding with one location.
  */
 function cycleFinding(
   input: Input,
@@ -633,16 +837,36 @@ function cycleFinding(
   }
   seen.add(key);
 
+  const rule = ruleCircularImport;
+  const first = sorted[0] ?? "";
+  if (sorted.length === 1) {
+    // A cycle of one member: the module imports itself, `require('./service')`
+    // inside service.js, or its own folder through the index.
+    return newFinding({
+      check_id: cyclesID,
+      context_id: input.context.id,
+      rule_id: rule,
+      fingerprint: newFingerprint(cyclesID, rule, first, first),
+      kind: KindDefect,
+      severity: SeverityWarning,
+      confidence: ConfidenceConfirmed,
+      title: "A module imports itself",
+      message: "The module imports itself.",
+      locations: [input.location("primary", first, 0, 0)],
+      evidence: [
+        untrusted("tool_output", `${first} -> ${first}`, "dependency-cruiser"),
+      ],
+      reproduction: input.reproduction(cyclesID),
+      limitations: [],
+    });
+  }
+
   // Show the ring from its smallest member, in the order of the imports.
   let shown = ring.map((m) => inProject(pkgPath, m));
   if (shown[0] !== shown[shown.length - 1]) {
     shown.push(shown[0] ?? "");
   }
   shown = shown.slice(0, -1);
-  if (shown.length === 0) {
-    // Go indexed shown[0] of the empty list here and panicked.
-    throw new Error("runtime error: index out of range [0] with length 0");
-  }
   let start = 0;
   shown.forEach((m, i) => {
     if (compareBytes(m, shown[start] ?? "") < 0) {
@@ -652,8 +876,6 @@ function cycleFinding(
   shown = [...shown.slice(start), ...shown.slice(0, start)];
   shown.push(shown[0] ?? "");
 
-  const rule = "circular-import";
-  const first = sorted[0] ?? "";
   const locations = [
     input.location("primary", first, 0, 0),
     ...sorted.slice(1).map((p) => input.location("related", p, 0, 0)),

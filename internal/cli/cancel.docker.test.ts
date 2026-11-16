@@ -7,6 +7,8 @@ import { test, type TestContext } from "node:test";
 
 import { formatRFC3339 } from "../gocompat/json.ts";
 
+import { processNamespace, processStart } from "../docker/procid.ts";
+
 import { withInterrupts } from "./interrupt.ts";
 import {
   assertNoRunResources,
@@ -20,7 +22,11 @@ import {
 
 // Ctrl-C and the Budget through the entry point with a real Docker daemon
 // (Go: cancel_docker_test.go, budget_docker_test.go). The Runs use the default
-// Selection; the interrupt comes the moment the first Check starts.
+// Selection; the interrupt comes the moment the first Check starts. One test
+// per behaviour: the fast tests of interrupts.test.ts and cleanup_paths.test.ts
+// drive the same Runs against the stand-in docker and pin the details (the
+// states of the Checks, the cleanup calls of every exit path); the tests here
+// show that the real daemon agrees.
 
 function interruptAt(n: number) {
   const i = withInterrupts();
@@ -62,21 +68,6 @@ test("Ctrl-C cancels, cleans up and still writes a cancelled Report", async (t) 
   assert.ok(r.report.source.original_unchanged);
 });
 
-test("a cancelled signal at the entry point is the same as Ctrl-C", async (t) => {
-  // Go: TestACancelledContextAtTheEntryPointIsTheSameAsCtrlC
-  const original = copyProject(t, "clean-mocha");
-  const ctl = new AbortController();
-  const r = await realRun(t, ["test", original], {
-    signal: ctl.signal,
-    onStderrLine: (line) => {
-      if (line.includes("running syntax.parse")) ctl.abort();
-    },
-  });
-  assert.equal(r.code, 130, r.stderr);
-  assert.equal(r.report.run.status, "cancelled");
-  assertNothingLeft(r);
-});
-
 test("a second Ctrl-C skips the Report, cleans up and still exits 130", async (t) => {
   // Go: TestASecondCtrlCSkipsTheReportCleansUpAndStillExitsOneThirty
   const original = copyProject(t, "clean-mocha");
@@ -104,10 +95,13 @@ test("a second Ctrl-C skips the Report, cleans up and still exits 130", async (t
 
 test("a tiny Budget leaves every Check budget_exhausted and the Run incomplete", async (t) => {
   // Go: TestATinyBudgetLeavesEveryCheckBudgetExhaustedAndTheRunIncomplete.
-  // The last 60 seconds of any Budget are reserved for the Report, so a
-  // one-second Budget has no time for any Check.
+  // The reserve for the Report is the whole Budget but a millisecond (the
+  // smallest Budget of a real Run is two minutes, so the table of limits sets
+  // the reserve), which leaves no time for any Check.
   const original = copyProject(t, "clean-mocha");
-  const r = await realRun(t, ["test", original, "--budget", "1s"]);
+  const r = await realRun(t, ["test", original, "--budget", "1001ms"], {
+    limits: { reserveMs: 1_000, minimumWorkMs: 1 },
+  });
 
   assert.equal(r.code, 2, r.stderr);
   assert.equal(r.report.run.status, "incomplete");
@@ -132,8 +126,11 @@ function plantVolume(
   host: string,
   pid: number,
   deadline: Date,
+  // start is the start time the labels name for the process; "" names none.
+  start = processStart(pid) ?? "",
 ): string {
   const name = `jspf-${runID}-planted`;
+  const namespace = processNamespace();
   execFileSync("docker", [
     "volume",
     "create",
@@ -145,6 +142,10 @@ function plantVolume(
     `js-prueffactory.pid=${String(pid)}`,
     "--label",
     `js-prueffactory.deadline=${formatRFC3339(deadline)}`,
+    ...(start === "" ? [] : ["--label", `js-prueffactory.pid-start=${start}`]),
+    ...(namespace === undefined
+      ? []
+      : ["--label", `js-prueffactory.pid-namespace=${namespace}`]),
     name,
   ]);
   t.after(() => {
@@ -182,13 +183,25 @@ test("the next Run sweeps up what a dead Run left and spares live Runs", async (
     host,
     deadPID(),
     new Date(now.getTime() + 3_600_000),
+    "1",
   );
+  // The number runs, but the process that runs under it started at another
+  // time: the number was reused.
+  const reused = plantVolume(
+    t,
+    `20250101T000000Z-reused-${nonce}`,
+    host,
+    process.pid,
+    new Date(now.getTime() + 3_600_000),
+    "1",
+  );
+  // A live Run on this machine keeps its resources past its deadline.
   const live = plantVolume(
     t,
     `20250101T000000Z-live-${nonce}`,
     host,
     process.pid,
-    new Date(now.getTime() + 3_600_000),
+    new Date(now.getTime() - 3_600_000),
   );
 
   const r = await realRun(t, ["test", copyProject(t, "clean-mocha")]);
@@ -205,8 +218,13 @@ test("the next Run sweeps up what a dead Run left and spares live Runs", async (
     "the volume of a dead process on this host was not removed",
   );
   assert.equal(
+    volumeExists(reused),
+    false,
+    "the volume of a process number that was reused was not removed",
+  );
+  assert.equal(
     volumeExists(live),
     true,
-    "the volume of a live Run was removed",
+    "the volume of a live Run past its deadline was removed",
   );
 });

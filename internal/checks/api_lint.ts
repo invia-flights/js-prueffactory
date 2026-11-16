@@ -6,7 +6,9 @@
 // no network. A file that Redocly cannot parse but that artifacts.structured's
 // native parser accepts is a warning, not a tool error. A file of OpenAPI 3.0
 // or Swagger 2.0 without `paths` is linted as a fragment: Redocly reads a copy
-// with an empty `paths` map (see api_fragments.ts).
+// with an empty `paths` map (see api_fragments.ts). A file whose name Redocly
+// would read as a glob pattern is linted as a copy under a plain name (see
+// plain_names.ts).
 import { readFileSync } from "node:fs";
 
 import {
@@ -29,24 +31,29 @@ import {
 import { Redocly } from "../toolset/redocly.ts";
 import {
   type ParseError,
-  parseStructured,
   structuredID,
   structuredKindOf,
   structuredTargets,
 } from "./artifacts_structured.ts";
-import { fragmentCopy } from "./api_fragments.ts";
+import { projectFiles } from "./api_lint_locations.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
+import { tooDeepLimitation } from "./document_depth.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { readProjectFile } from "./readcap.ts";
+import { needsPlainName, plainName } from "./plain_names.ts";
+import { maxProjectFileBytes, tooLargeLimitation } from "./readcap.ts";
 import {
   RedoclyNoJSON,
   redoclyFindings,
   redoclyParseErrorFinding,
   unparseableFinding,
 } from "./repo_findings.ts";
-import { type OpenAPITarget, openAPITargets } from "./repo_targets.ts";
+import {
+  type OpenAPITarget,
+  openAPITargets,
+  readRegular,
+} from "./repo_targets.ts";
 import {
   projectImages,
   snapshotMount,
@@ -56,7 +63,9 @@ import {
 } from "./repo_tools.ts";
 import { selected } from "./selection.ts";
 import { shownPath } from "./shown_text.ts";
+import { targetIndex } from "./target_index.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export const apiLintID = "api.lint";
 const reasonNotParseable = "file_not_parseable";
@@ -80,7 +89,8 @@ export const apiLint: Check = {
         "api.lint examines the whole project, not one package",
       ];
     }
-    if (openAPITargets(p).length === 0) {
+    const tooDeep: string[] = [];
+    if (openAPITargets(p, tooDeep).length + tooDeep.length === 0) {
       return [
         NotApplicable,
         "the project has no OpenAPI or Swagger file outside node_modules and Test data",
@@ -107,17 +117,12 @@ function unparseableTargets(
   input: Input,
   targets: readonly OpenAPITarget[],
 ): Map<string, ParseError> {
+  const index = targetIndex(input.project);
   const out = new Map<string, ParseError>();
   for (const t of targets) {
-    let data: Uint8Array;
-    try {
-      data = readProjectFile(input, t.path);
-    } catch {
-      continue;
-    }
-    const perr = parseStructured(t.path, data);
-    if (perr !== null) {
-      out.set(t.path, perr);
+    const facts = index.file(t.path);
+    if (facts.kind === "read" && facts.parseError !== null) {
+      out.set(t.path, facts.parseError);
     }
   }
   return out;
@@ -140,13 +145,11 @@ function structuredReports(input: Input, rel: string): boolean {
  * or Swagger 2.0 without `paths`, or null for any other file.
  */
 function fragmentOf(input: Input, rel: string): Uint8Array | null {
-  let data: Uint8Array;
-  try {
-    data = readProjectFile(input, rel);
-  } catch {
-    return null;
-  }
-  return fragmentCopy(data);
+  const index = targetIndex(input.project);
+  const facts = index.file(rel);
+  return facts.kind === "read" && facts.openAPI?.isFragment === true
+    ? index.fragment(rel)
+    : null;
 }
 
 /** workDirIn is the folder of a file below the mount of a volume. */
@@ -190,7 +193,7 @@ async function linkSnapshot(
   const c = await docker.runContainer(signal, spec);
   if (c.exitCode !== 0) {
     return {
-      failure: `linking the Snapshot for the fragments failed with exit code ${String(c.exitCode)}: ${tail(goString(c.stderr), 200)}`,
+      failure: `linking the Snapshot for the fragments failed with exit code ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 200)}`,
     };
   }
   return { volume };
@@ -205,7 +208,11 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     findings,
     limitations,
   };
-  const targets = openAPITargets(input.project);
+  const tooDeep: string[] = [];
+  const tooLarge: string[] = [];
+  const targets = openAPITargets(input.project, tooDeep, tooLarge);
+  appendAll(limitations, tooDeepLimitation(apiLintID, tooDeep));
+  appendAll(limitations, tooLargeLimitation(apiLintID, tooLarge));
   const env = { REDOCLY_TELEMETRY: "off" };
   res.command = [
     "redocly",
@@ -240,9 +247,16 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     }
     // Redocly expands every argument that has glob characters, so a path is
     // never passed: the container starts in the file's own folder and gets
-    // the bare file name, which it opens literally.
+    // the bare file name. A bare name with a glob character is expanded too
+    // (`api[v1].yaml` lints `apiv.yaml` and `api1.yaml`), so a file with such
+    // a name is linted as a copy under a plain name, in the tree of links to
+    // the Snapshot. The Findings keep the committed path.
     const [dir, name] = split(target.path);
-    const file = name.startsWith("-") ? "./" + name : name;
+    const special = needsPlainName(name);
+    const placed = special
+      ? plainName(target.path, i + 1, projectFiles(input))
+      : name;
+    const file = placed.startsWith("-") ? "./" + placed : placed;
     const cmd = [
       "lint",
       "--config",
@@ -271,12 +285,26 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
       env,
       config,
     );
-    const copy = fragmentOf(input, target.path);
+    const fragment = fragmentOf(input, target.path);
+    // What Redocly reads in the tree of links: the copy of a fragment, or
+    // the file itself under its plain name.
+    const copy =
+      fragment ??
+      (special
+        ? readRegular(input.project.root, target.path, maxProjectFileBytes + 1)
+        : null);
+    if (copy === undefined) {
+      failed.push(
+        `${shownPath(target.path)}: the file could not be read to lint it under a plain name`,
+      );
+      continue;
+    }
     if (copy !== null) {
-      // A fragment is linted as a copy in a tree of links to the Snapshot,
-      // made once when the first fragment needs it. The copy replaces the
-      // file's link there, so that its relative references still resolve to
-      // the files of the project.
+      // A fragment and a file with a name that Redocly reads as a pattern
+      // are linted as a copy in a tree of links to the Snapshot, made once
+      // when the first of them needs it. The copy replaces the file's link
+      // there, or is the plain-named link of the file, so that relative
+      // references still resolve to the files of the project.
       let volume: SnapshotLinks;
       try {
         snapshotLinks ??= await linkSnapshot(signal, input, docker);
@@ -298,7 +326,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
           env,
           config,
           {
-            path: fragmentMount + "/" + target.path,
+            path: fragmentMount + "/" + dir + placed,
             mode: 0o644,
             content: copy,
           },
@@ -321,7 +349,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
 
     if (c.exitCode > 1) {
       failed.push(
-        `${shownPath(target.path)}: redocly exited with ${String(c.exitCode)}: ${tail(goString(c.stderr), 200)}`,
+        `${shownPath(target.path)}: redocly exited with ${String(c.exitCode)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 200)}`,
       );
       continue;
     }
@@ -335,7 +363,7 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
       c,
       () => {
         try {
-          return redoclyFindings(input, target, c.stdout, c.stderr);
+          return redoclyFindings(input, target, c.stdout, c.stderr, placed);
         } catch (err) {
           if (!(err instanceof RedoclyNoJSON)) {
             throw err;
@@ -365,9 +393,9 @@ async function runAPILint(signal: AbortSignal, input: Input): Promise<Result> {
     if (found === undefined) {
       continue;
     }
-    findings.push(...found);
+    appendAll(findings, found);
 
-    if (copy !== null) {
+    if (fragment !== null) {
       limitations.push({
         reason_code: reasonFragment,
         message:

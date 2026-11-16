@@ -1,8 +1,9 @@
 // repository.gitlab-ci end to end (Go: gitlab_ci_docker_test.go). The Check
-// is native, but the Run around it still goes through the whole command.
+// is native, but the Run around it still goes through the whole command. This
+// file keeps one case; the others (a needs typo without a remote include, a
+// missing local include, the Benchmark part) are fast tests in
+// native_checks.test.ts, which run the same Run against the stand-in docker.
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 
 import {
@@ -52,6 +53,22 @@ test("broken GitLab CI files are errors without a Gate and an unresolved include
   assert.equal(typo[0]?.gate, false);
   assert.equal(typo[0].severity, "note");
   assert.ok(typo[0].message.includes("biuld"));
+  // Spec 19, finding P16: a hidden job in needs and a ring of extends are
+  // errors without a Gate whatever the remote include holds; a !reference to a
+  // job no file read defines may point into the remote include: no Finding.
+  const needs = ruleFindings(s, "gitlab-ci.invalid-needs");
+  assert.equal(needs.length, 1);
+  assert.deepEqual(
+    [needs[0]?.gate, needs[0]?.severity, needs[0]?.locations[0]?.start?.line],
+    [false, "error", 29],
+  );
+  const ring = ruleFindings(s, "gitlab-ci.circular-extends");
+  assert.equal(ring.length, 1);
+  assert.deepEqual(
+    [ring[0]?.gate, ring[0]?.severity, ring[0]?.locations[0]?.start?.line],
+    [false, "error", 34],
+  );
+  assert.deepEqual(ruleFindings(s, "gitlab-ci.unknown-reference"), []);
   const limitations = limitationsOf(s, id);
   assert.equal(limitations.length, 1);
   assert.equal(limitations[0]?.reason_code, "include_not_resolved");
@@ -65,61 +82,26 @@ test("broken GitLab CI files are errors without a Gate and an unresolved include
   assertNothingLeft(r);
 });
 
-test("without an unresolved include a needs typo is an error without a Gate", async (t) => {
-  const original = copyProject(t, "ci-files");
-  const ci = join(original, ".gitlab-ci.yml");
-  const data = readFileSync(ci, "utf8");
-  const without = data.replace(
-    "  - remote: https://ci.example.com/templates/shared.yml\n",
-    "",
-  );
-  assert.notEqual(
-    without,
-    data,
-    "the remote include is not in the testdata project",
-  );
-  writeFileSync(ci, without);
+test("a main file and an include with a spec header have their jobs checked, and a third document is a Limitation", async (t) => {
+  const original = copyProject(t, "gitlab-ci-header");
+  const before = treeFingerprint(original);
 
   const r = await realRun(t, ["test", original, "--only", id]);
 
   assert.equal(r.code, 0, r.stderr);
   const s = fullReport(r);
-  const typo = ruleFindings(s, "gitlab-ci.unknown-job");
-  assert.equal(typo.length, 1);
-  assert.ok(typo[0]);
-  assert.deepEqual([typo[0].gate, typo[0].severity], [false, "error"]);
-  assert.equal(typo[0].locations[0]?.start?.line, 21);
+  assert.equal(executionOf(s, id).status, "completed");
+  // .base is defined in the include after its header; the typo is in the
+  // configuration after the main file's header, at its line of the file.
+  const found = findingsOf(s, id);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0]?.rule_id, "gitlab-ci.unknown-job");
+  assert.equal(found[0].locations[0]?.start?.line, 22);
+  const limitations = limitationsOf(s, id);
+  assert.equal(limitations.length, 1);
+  assert.equal(limitations[0]?.reason_code, "gitlab_ci_documents_ignored");
+  assert.equal(limitations[0].path, "ci/base.yml");
   assert.equal(s.summary.gates, 0);
-  assert.deepEqual(limitationsOf(s, id), []);
-});
-
-test("a missing local include is an error and does not fail the Run", async (t) => {
-  const original = copyProject(t, "ci-files");
-  rmSync(join(original, "ci", "deployment.yml"));
-
-  const r = await realRun(t, ["test", original, "--only", id]);
-
-  assert.equal(r.code, 0, r.stderr);
-  const missing = ruleFindings(fullReport(r), "gitlab-ci.include-missing");
-  assert.equal(missing.length, 1);
-  assert.ok(missing[0]);
-  assert.deepEqual([missing[0].gate, missing[0].severity], [false, "error"]);
-  assert.ok(missing[0].message.includes("ci/deployment.yml"));
-});
-
-test("the Benchmark has a GitLab CI part and the schema hash in the fingerprint", async (t) => {
-  const original = copyProject(t, "ci-files");
-
-  const r = await realRun(t, ["benchmark", original, "--only", id]);
-
-  const s = fullReport(r);
-  const part = s.benchmark?.areas
-    .flatMap((a) => a.parts)
-    .find((p) => p.id === "gitlab_ci");
-  assert.equal(part?.state, "measured", JSON.stringify(part));
-  assert.equal(part.raw_value, 1);
-  assert.equal(
-    s.benchmark?.fingerprint.fields.gitlab_ci_schema_hash?.length,
-    64,
-  );
+  assert.equal(treeFingerprint(original), before, "the Original changed");
+  assertNothingLeft(r);
 });

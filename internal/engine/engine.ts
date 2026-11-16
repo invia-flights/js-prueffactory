@@ -13,19 +13,29 @@
 // from which of them ended (budget.ts endReason).
 import { rmSync } from "node:fs";
 
-import { apply as applyBenchmark } from "../benchmark/benchmark.ts";
 import "../checks/all.ts";
+import type { Measured } from "../benchmark/score.ts";
 import { catalog } from "../checks/catalog.ts";
+import { applicabilityWarning } from "../checks/placement.ts";
 import { resolve, type Selection } from "../checks/selection.ts";
 import { Shared } from "../checks/shared.ts";
-import { discover, type Project } from "../discovery/discovery.ts";
+import { releaseTargetIndex } from "../checks/target_index.ts";
+import { scanTargets } from "../checks/target_scan.ts";
+import { discoverAsync, type Project } from "../discovery/discovery.ts";
 import type { Driver, Info } from "../docker/driver.ts";
 import { withCancel, done } from "../gocompat/context.ts";
 import type { Duration } from "../gocompat/time.ts";
 import type { Reader } from "../gitstate/gitstate.ts";
+import { defaultLimits, type Limits } from "../limits/limits.ts";
 import type { Logger } from "../progress/progress.ts";
+import { EnvRegistry } from "../redact/envregistry.ts";
 import { newRedactor, type Redactor } from "../redact/redact.ts";
-import { finalize } from "../resultset/resultset.ts";
+import type { ReasonCode } from "../resultset/reason_codes.ts";
+import {
+  incompleteByLimitation,
+  noPackageFound,
+  nothingExamined,
+} from "../resultset/run_limitations.ts";
 import type {
   GitState,
   Limitation,
@@ -33,18 +43,28 @@ import type {
 } from "../resultset/types.ts";
 import type { Snapshot } from "../snapshot/snapshot.ts";
 import { type Formats, InvalidReportError, write } from "../writer/writer.ts";
-import { assemble } from "./assemble.ts";
+import { assemble, finishReport } from "./assemble.ts";
 import type { ExecResult } from "./execution.ts";
 import { plan, type Planned } from "./plan.ts";
 import {
+  collectEnvFileSecrets,
   collectNpmrcSecrets,
+  registerDockerEnvironment,
   collectServiceSecrets,
   explainInvalid,
   type SecretScan,
 } from "./redaction.ts";
 import { executeAll } from "./schedule.ts";
-import { takeSnapshot, verifyOriginal } from "./source.ts";
+import {
+  ErrInterruptedBeforeTheRun,
+  takeSnapshot,
+  verifyOriginal,
+} from "./source.ts";
+
+export { ErrInterruptedBeforeTheRun } from "./source.ts";
+export { ErrInterruptedDuringRedaction } from "./redaction.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { hold } from "../lastresort/lastresort.ts";
 
 /** Config is everything a Run needs. The front end validates it first. */
 export interface Config {
@@ -58,7 +78,14 @@ export interface Config {
   excludeFromSnapshot: string;
   formats: Formats;
   runID: string;
+  /** start is when the Run began, as wall-clock time (the Report's started_at). */
   start: Date;
+  /**
+   * startMono is the same moment on the monotonic clock (performance.now()).
+   * Durations and the Budget are measured from it, so a step of the wall clock
+   * during the Run changes neither.
+   */
+  startMono: number;
   budget: Duration;
   /** budgetSource is "default", "fast_default", "flag" or "ci_job_timeout". */
   budgetSource: string;
@@ -66,11 +93,6 @@ export interface Config {
   selection: Selection | null;
   /** tempDir holds the host-side copy of the Snapshot for the length of the Run. */
   tempDir: string;
-  /**
-   * cacheDir is the host folder of js-prueffactory's caches. It holds the
-   * lock that protects the shared Docker cache volumes.
-   */
-  cacheDir: string;
   /** docker creates resources owned by this Run; dockerInfo is the daemon's answer to the preflight. */
   docker: Driver | null;
   dockerInfo: Info | null;
@@ -82,18 +104,17 @@ export interface Config {
    * Report, cleans up at once and throws ErrAborted. May be null.
    */
   hardStop: AbortSignal | null;
+  /**
+   * limits is the table of time limits of the Run. Production code leaves it
+   * out, which gives defaultLimits; a test shortens what it needs.
+   */
+  limits?: Readonly<Limits>;
 }
 
 /** ErrAborted is thrown when hardStop ended. No Report was written. */
 export const ErrAborted = new Error(
   "the Run was stopped by a second interrupt; no Report was written",
 );
-
-/**
- * hardStopGrace is how long a hard-stopped Run waits for its own work to
- * notice the cancellation before it cleans up a last time.
- */
-export const hardStopGraceMs = 10_000;
 
 /** Result is the outcome of a Run that produced a Report. */
 export interface Result {
@@ -108,6 +129,8 @@ export interface AdvisoryDB {
   warning: string;
   /** err is why the database is not available, when it is not. */
   err: string;
+  /** errCode is the reason code of the Checks that need the database when err is set. */
+  errCode: ReasonCode;
 }
 
 /** RunState holds the state of one Run (Go: the run struct). */
@@ -136,6 +159,12 @@ export class RunState {
   volume = "";
   network = "";
   dockerReady = false;
+  /**
+   * pullFailures are the images the Preparation phase could not pull, by
+   * reference, with the daemon's last line. An execution that needs one of
+   * them ends image_pull_failed.
+   */
+  readonly pullFailures = new Map<string, string>();
   /** workVolume holds the Working copy, when a Check uses it. */
   workVolume = "";
   /** isolation is the answer of the network isolation probe, or "" while it has not run. */
@@ -147,9 +176,20 @@ export class RunState {
   /** The toolset volume with the pinned npm tools, or the reason it is not available. */
   toolsetVolume = "";
   toolsetErr = "";
-  advisory: AdvisoryDB = { volume: "", date: null, warning: "", err: "" };
+  toolsetErrCode: ReasonCode = "toolset_unavailable";
+  advisory: AdvisoryDB = {
+    volume: "",
+    date: null,
+    warning: "",
+    err: "",
+    errCode: "advisory_database_unavailable",
+  };
   /** The volume with the Kubernetes schemas, or the reason it is not available. */
-  kubernetesSchemas = { volume: "", err: "" };
+  kubernetesSchemas: {
+    volume: string;
+    err: string;
+    errCode: ReasonCode;
+  } = { volume: "", err: "", errCode: "kubernetes_schemas_unavailable" };
 
   results: ExecResult[] = [];
   /**
@@ -158,15 +198,31 @@ export class RunState {
    * without being selected.
    */
   readonly redactor: Redactor = newRedactor();
-  scan: SecretScan = { seen: false, status: "not_started", reason: "" };
-  /** envLeft are the names of .env and Service variables whose values the EnvRule left readable. */
-  envLeft: string[] = [];
+  scan: SecretScan = {
+    seen: false,
+    status: "not_started",
+    reason: "",
+    unread: 0,
+  };
+  /** env registers the values of env files and Service environments, and knows which variables stayed readable. */
+  readonly env: EnvRegistry = new EnvRegistry(this.redactor);
+  /** envFilesNotRead counts the env files over the size cap, beyond the file cap or unreadable. */
+  envFilesNotRead = 0;
+  /** npmrcNotFullyRead counts the .npmrc files longer than the cap, read only up to it. */
+  npmrcNotFullyRead = 0;
   prerequisites: string[] = [];
+  /**
+   * measured is what the Checks measured, read from the assembled result set
+   * before redaction ran (benchmark command only). finishReport hands it to
+   * the scorer.
+   */
+  measured: Measured | null = null;
   /** limitations collects Run-level Limitations next to those of Checks. */
   limitations: Limitation[] = [];
   cancelled = false;
 
   #cleaned = false;
+  #warnedTmpDir = false;
   #aborted = false;
   // #removing is the removal in progress: one at a time.
   #removing: Promise<void> = Promise.resolve();
@@ -174,6 +230,13 @@ export class RunState {
   constructor(cfg: Config) {
     this.cfg = cfg;
     this.log = cfg.log;
+    // From here on a progress line passes the redaction of the Report.
+    this.log.redactWith(this.redactText);
+  }
+
+  /** limits is the table of time limits of the Run. */
+  get limits(): Readonly<Limits> {
+    return this.cfg.limits ?? defaultLimits;
   }
 
   /** abort records the hard stop, after which no Report is written. */
@@ -232,8 +295,14 @@ export class RunState {
       if (this.tmpDir !== "") {
         try {
           rmSync(this.tmpDir, { recursive: true, force: true });
-        } catch {
-          // as Go's os.RemoveAll, whose error the engine ignores
+        } catch (err) {
+          // The copy of the project, its .env included, is still on disk.
+          if (!this.#warnedTmpDir) {
+            this.#warnedTmpDir = true;
+            this.log.print(
+              `warning: could not remove the temporary folder ${this.tmpDir}: ${errorMessage(err)}`,
+            );
+          }
         }
       }
     });
@@ -250,6 +319,18 @@ export class RunState {
  */
 export async function run(signal: AbortSignal, cfg: Config): Promise<Result> {
   const r = new RunState(cfg);
+  // An internal error that ends the process from outside this Run (an
+  // uncaught exception) removes the Run's resources and its Snapshot copy.
+  const unhold = hold({ cleanup: () => r.cleanupNow() });
+  try {
+    return await runWithState(r, signal);
+  } finally {
+    unhold();
+  }
+}
+
+async function runWithState(r: RunState, signal: AbortSignal): Promise<Result> {
+  const cfg = r.cfg;
   const hardStop = cfg.hardStop;
   if (hardStop === null) {
     return perform(r, signal);
@@ -281,7 +362,7 @@ export async function run(signal: AbortSignal, cfg: Config): Promise<Result> {
     await Promise.race([
       performing,
       new Promise((resolve) => {
-        timer = setTimeout(resolve, hardStopGraceMs);
+        timer = setTimeout(resolve, r.limits.hardStopGraceMs);
       }),
     ]);
     clearTimeout(timer);
@@ -296,16 +377,20 @@ export async function run(signal: AbortSignal, cfg: Config): Promise<Result> {
 async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
   const cfg = r.cfg;
   r.log.print(`run ${cfg.runID} started on ${cfg.original}`);
+  // The docker CLI echoes its proxy variables in error messages, and they can
+  // carry credentials: known before the first Check, like the other secrets.
+  registerDockerEnvironment(r);
 
   // Whatever happens below, nothing of this Run stays behind. cleanup runs
   // once, and the normal path calls it before the Report is written.
   try {
     const snap = await takeSnapshot(r, signal);
-    const proj = discover(snap.dir);
-    r.proj = proj;
+    const proj = await discoverBeforeTheRun(snap.dir, signal, r);
     // Known before any container runs, so that Checks can redact what a
     // Service logs before they put it in a reason.
     collectServiceSecrets(r, proj);
+    await collectEnvFileSecrets(r, signal);
+    collectNpmrcSecrets(r);
     r.log.print(
       `discovered ${String(proj.packages.length)} package(s) and ${String(proj.files.length)} file(s)`,
     );
@@ -313,24 +398,73 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
     const sel = cfg.selection ?? resolve(catalog(), [], []);
     r.selection = sel;
     r.planned = plan(proj, sel);
+    for (const p of r.planned) {
+      if (p.failure !== null) {
+        r.log.print(applicabilityWarning(p.entry.id, p.context.id, p.failure));
+      }
+    }
     r.shared = new Shared();
     await executeAll(r, signal);
-    collectNpmrcSecrets(r);
-    verifyOriginal(r, snap);
+    await verifyOriginal(r, snap, signal);
     await r.cleanup();
 
-    const set = assemble(r, signal, snap, proj, sel);
-    finalize(set);
-    if (cfg.command === "benchmark") {
-      // The score reads the finished Report and changes nothing in it but
-      // the benchmark section. The exit code stays what the Checks decided.
-      applyBenchmark(set);
-    }
+    const set = await assemble(r, signal, snap, proj, sel);
+    finishReport(r, set);
+    sayRunLimitations(r, set);
     writeReport(r, set);
     r.log.print(`report written to ${cfg.reportDir}`);
     return { exitCode: set.run.exit_code, reportDir: cfg.reportDir };
   } finally {
     await r.cleanup();
+    // The target index lives for the length of the Run.
+    if (r.proj !== null) {
+      releaseTargetIndex(r.proj);
+    }
+  }
+}
+
+/**
+ * sayRunLimitations prints the result line of a Run that examined nothing or
+ * no package: the Report says it and the exit code is 2, and a user who reads
+ * only the end of stderr must not take the Run for a pass.
+ */
+function sayRunLimitations(r: RunState, set: ResultSet): void {
+  if (!incompleteByLimitation(set)) {
+    return;
+  }
+  for (const code of [nothingExamined, noPackageFound]) {
+    const l = set.limitations.find((x) => x.reason_code === code);
+    if (l !== undefined) {
+      r.log.print(
+        `result: the Run is incomplete, exit code ${String(set.run.exit_code)}. ${l.message}`,
+      );
+    }
+  }
+}
+
+/**
+ * discoverBeforeTheRun is Discovery and the scan of the target files, which
+ * give the event loop a turn at least every 50 ms. An interrupt that ends them
+ * is an interrupt before the Run started, as one during the Snapshot copy:
+ * no Report is written. The Project is kept in r.proj as soon as it exists, so
+ * that the end of the Run releases its target index also when the scan was
+ * interrupted.
+ */
+async function discoverBeforeTheRun(
+  dir: string,
+  signal: AbortSignal,
+  r: RunState,
+): Promise<Project> {
+  try {
+    const proj = await discoverAsync(dir, signal);
+    r.proj = proj;
+    await scanTargets(proj, signal);
+    return proj;
+  } catch (err) {
+    if (signal.aborted) {
+      throw ErrInterruptedBeforeTheRun;
+    }
+    throw err;
   }
 }
 

@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import type { Redactor } from "../redact/redact.ts";
+import { redactedShortenByteString, redactedTitle } from "./cut_redacted.ts";
 import { clean, join } from "../gocompat/path.ts";
 import { compareBytes, isSpace, sortStrings } from "../gocompat/strings.ts";
 import { GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
@@ -15,7 +17,6 @@ import {
 import { newFinding } from "../resultset/zero.ts";
 import { type Input, untrusted } from "./input.ts";
 import { readProjectFile } from "./readcap.ts";
-import { cutTitle } from "./repo_findings.ts";
 import { unmarshalText } from "./security_dependencies_osv.ts";
 import { shape } from "./tool_output.ts";
 import {
@@ -72,15 +73,19 @@ function unparsedPaths(
     if (p !== undefined) {
       paths.push(p);
     } else if (e.message !== "") {
-      notes.push(cutTitle(e.message));
+      notes.push(redactedTitle(input.redactor, e.message));
     }
   }
   return [mergeSorted(paths), mergeSorted(notes)];
 }
 
-/** Reading is what a report reader hands back: Findings, and the files and notes of what it could not parse. */
+/**
+ * Reading is what a report reader hands back: the hits, which become
+ * Findings only once the Check knows which of them it keeps, and the files
+ * and notes of what it could not parse.
+ */
 export interface Reading {
-  findings: Finding[];
+  hits: ScannedHit[];
   paths: string[];
   notes: string[];
 }
@@ -177,7 +182,7 @@ export function patternFinding(
     kind: KindSuspicion,
     severity: SeverityWarning,
     confidence: ConfidenceLikely,
-    title: cutTitle(h.rule + ": " + h.description),
+    title: redactedTitle(input.redactor, h.rule + ": " + h.description),
     message: h.message,
     locations: [loc],
     evidence: [],
@@ -196,22 +201,56 @@ export function patternFinding(
   return f;
 }
 
-/**
- * patternFindings turns hits into Findings, numbering repeated hits of one
- * rule on one text so that their fingerprints differ.
- */
-function patternFindings(
-  input: Input,
-  hits: readonly PatternHit[],
-  tool: string,
-): Finding[] {
+/** ScannedHit is a hit of one tool's report, numbered among the hits of its rule on one text. */
+export interface ScannedHit extends PatternHit {
+  /** tool names the report the hit comes from. */
+  tool: string;
+  /** ordinal counts repeated hits of one rule on one text, so that their fingerprints differ. */
+  ordinal: number;
+}
+
+/** numberHits numbers repeated hits of one rule on one text. */
+function numberHits(hits: readonly PatternHit[], tool: string): ScannedHit[] {
   const seen = new Map<string, number>();
   return hits.map((h) => {
     const key = `${h.rule}\x00${h.path}\x00${h.matched}`;
     const n = (seen.get(key) ?? 0) + 1;
     seen.set(key, n);
-    return patternFinding(input, h, tool, n);
+    return { ...h, tool, ordinal: n };
   });
+}
+
+/** buildFindings turns every hit of a reading into a Finding. */
+function buildFindings(input: Input, hits: readonly ScannedHit[]): Finding[] {
+  return hits.map((h) => patternFinding(input, h, h.tool, h.ordinal));
+}
+
+/** hitSpot is spotOf of the Finding a hit becomes. */
+export function hitSpot(h: PatternHit): string {
+  return `${h.path}\x00${String(h.line > 0 ? h.line : 0)}\x00${String(h.col > 0 ? h.col : 0)}`;
+}
+
+/**
+ * keptFindings merges the hits of both tools that describe one weakness at
+ * one spot, keeps the first max of what is left, in its order, and builds
+ * the Findings of those only. cut is the number of hits left out.
+ */
+export function keptFindings(
+  input: Input,
+  hits: readonly ScannedHit[],
+  max: number,
+): { findings: Finding[]; cut: number } {
+  const merged = mergeOverlapping(
+    hits,
+    (h) => h.rule,
+    hitSpot,
+    (h, rules) => ({ ...h, message: h.message + mergedNote(rules) }),
+  );
+  const kept = merged.slice(0, max);
+  return {
+    findings: buildFindings(input, kept),
+    cut: merged.length - kept.length,
+  };
 }
 
 /**
@@ -235,6 +274,54 @@ const patternsOverlap = new Map<string, string[]>([
   ["prueffactory/eval-non-literal", ["njsscan/eval_nodejs"]],
 ]);
 
+function mergedNote(rules: readonly string[]): string {
+  return (
+    " The njsscan rule " +
+    rules.join(", ") +
+    " matched the same code and is merged into this Finding."
+  );
+}
+
+/**
+ * mergeOverlapping drops an njsscan item that a tool-owned rule of the same
+ * weakness reports at the same spot, and names the dropped rule in the
+ * Message of the tool-owned item (withRules), whose rule and Message are the
+ * tool's own. Everything else, in its order, stays.
+ */
+function mergeOverlapping<T>(
+  items: readonly T[],
+  rule: (t: T) => string,
+  spot: (t: T) => string,
+  withRules: (t: T, rules: readonly string[]) => T,
+): T[] {
+  // spot + njsscan rule -> index of the tool-owned item; a later one wins,
+  // as in Go's map.
+  const owners = new Map<string, number>();
+  items.forEach((f, i) => {
+    for (const njs of patternsOverlap.get(rule(f)) ?? []) {
+      owners.set(spot(f) + "\x00" + njs, i);
+    }
+  });
+  const merged = new Map<number, string[]>();
+  const dropped = new Set<number>();
+  items.forEach((f, i) => {
+    const owner = owners.get(spot(f) + "\x00" + rule(f));
+    if (owner !== undefined) {
+      dropped.add(i);
+      merged.set(owner, [...(merged.get(owner) ?? []), rule(f)]);
+    }
+  });
+  const out: T[] = [];
+  items.forEach((f, i) => {
+    if (dropped.has(i)) {
+      return;
+    }
+    const rules = merged.get(i) ?? [];
+    out.push(rules.length > 0 ? withRules(f, rules) : f);
+  });
+  return out;
+}
+
 /**
  * mergeOverlappingHits drops an njsscan Finding that a tool-owned rule of
  * the same weakness reports at the same file, line and column, and names the
@@ -242,43 +329,12 @@ const patternsOverlap = new Map<string, string[]>([
  * Message are the tool's own. Everything else, in its order, stays.
  */
 export function mergeOverlappingHits(fs: readonly Finding[]): Finding[] {
-  // spot + njsscan rule -> index of the tool-owned Finding; a later one wins,
-  // as in Go's map.
-  const owners = new Map<string, number>();
-  fs.forEach((f, i) => {
-    for (const njs of patternsOverlap.get(f.rule_id ?? "") ?? []) {
-      owners.set(spotOf(f) + "\x00" + njs, i);
-    }
-  });
-  const merged = new Map<number, string[]>();
-  const dropped = new Set<number>();
-  fs.forEach((f, i) => {
-    const owner = owners.get(spotOf(f) + "\x00" + (f.rule_id ?? ""));
-    if (owner !== undefined) {
-      dropped.add(i);
-      merged.set(owner, [...(merged.get(owner) ?? []), f.rule_id ?? ""]);
-    }
-  });
-  const out: Finding[] = [];
-  fs.forEach((f, i) => {
-    if (dropped.has(i)) {
-      return;
-    }
-    const rules = merged.get(i) ?? [];
-    if (rules.length > 0) {
-      out.push({
-        ...f,
-        message:
-          f.message +
-          " The njsscan rule " +
-          rules.join(", ") +
-          " matched the same code and is merged into this Finding.",
-      });
-    } else {
-      out.push(f);
-    }
-  });
-  return out;
+  return mergeOverlapping(
+    fs,
+    (f) => f.rule_id ?? "",
+    spotOf,
+    (f, rules) => ({ ...f, message: f.message + mergedNote(rules) }),
+  );
 }
 
 // The Go types of the two reports, for json.Unmarshal and its error texts.
@@ -489,7 +545,7 @@ export function njsscanReport(
   rewritten: ReadonlySet<string> | null,
 ): [Finding[], string[]] {
   const r = readNjsscan(input, out, rewritten);
-  return [r.findings, mergeSorted(r.paths, r.notes)];
+  return [buildFindings(input, r.hits), mergeSorted(r.paths, r.notes)];
 }
 
 export function readNjsscan(
@@ -499,6 +555,7 @@ export function readNjsscan(
 ): Reading {
   const doc = decode(out, njsscanDocSchema, "njsscanDoc");
   const hits: PatternHit[] = [];
+  const fromFile: PatternHit[] = [];
   for (const section of [doc.nodejs, doc.templates]) {
     const rules =
       (section as Map<string, Raw> | null) ?? new Map<string, Raw>();
@@ -528,7 +585,7 @@ export function readNjsscan(
           message: `njsscan rule ${id} matched an insecure pattern (${cwe}): ${description}`,
         };
         if (rewritten?.has(p) === true) {
-          h.matched = matchedLines(input, p, h.line, h.endLine);
+          fromFile.push(h);
         }
         const position = numbers(f.match_position);
         if (position.length === 2) {
@@ -539,8 +596,9 @@ export function readNjsscan(
       }
     }
   }
+  fillMatched(input, fromFile);
   const [paths, notes] = unparsedPaths(input, errorsOf(doc.errors));
-  return { findings: patternFindings(input, hits, "njsscan"), paths, notes };
+  return { hits: numberHits(hits, "njsscan"), paths, notes };
 }
 
 /**
@@ -553,7 +611,7 @@ export function semgrepReport(
   out: Uint8Array,
 ): [Finding[], string[]] {
   const r = readSemgrep(input, out);
-  return [r.findings, mergeSorted(r.paths, r.notes)];
+  return [buildFindings(input, r.hits), mergeSorted(r.paths, r.notes)];
 }
 
 export function readSemgrep(input: Input, out: Uint8Array): Reading {
@@ -582,41 +640,60 @@ export function readSemgrep(input: Input, out: Uint8Array): Reading {
       endLine,
       endCol: Number(end.Col),
       description: message,
-      matched: matchedLines(input, p, line, endLine),
+      matched: "",
       message: `The js-prueffactory rule ${id} matched an insecure pattern: ${message}`,
     });
   }
+  fillMatched(input, hits);
   const [paths, notes] = unparsedPaths(input, errorsOf(doc.errors));
-  return { findings: patternFindings(input, hits, "semgrep"), paths, notes };
+  return { hits: numberHits(hits, "semgrep"), paths, notes };
 }
 
 /**
- * matchedLines returns the text of the lines of a project file, cut to a
- * size that suits Evidence, or "" when the file cannot be read. The text is
- * a byte string.
+ * fillMatched sets the matched text of the hits to the lines they span in
+ * the Snapshot copy of their file, cut to a size that suits Evidence, or to
+ * "" when the file cannot be read. The text is a byte string. A file is read
+ * and split once, however many hits it has, and only one file is held at a
+ * time.
  */
-export function matchedLines(
-  input: Input,
-  rel: string,
+function fillMatched(input: Input, hits: readonly PatternHit[]): void {
+  const byFile = new Map<string, PatternHit[]>();
+  for (const h of hits) {
+    const group = byFile.get(h.path);
+    if (group === undefined) {
+      byFile.set(h.path, [h]);
+    } else {
+      group.push(h);
+    }
+  }
+  for (const [rel, group] of byFile) {
+    let lines: string[] | null = null;
+    try {
+      lines = latin1(readProjectFile(input, rel)).split("\n");
+    } catch {
+      // An unreadable file gives no matched text.
+    }
+    for (const h of group) {
+      h.matched =
+        lines === null
+          ? ""
+          : linesText(input.redactor, lines, h.line, h.endLine);
+    }
+  }
+}
+
+function linesText(
+  redactor: Redactor,
+  lines: readonly string[],
   from: number,
   to: number,
 ): string {
-  let data: Uint8Array;
-  try {
-    data = readProjectFile(input, rel);
-  } catch {
-    return "";
-  }
-  if (from < 1 || to < from) {
-    return "";
-  }
-  const lines = latin1(data).split("\n");
-  if (from > lines.length) {
+  if (from < 1 || to < from || from > lines.length) {
     return "";
   }
   to = Math.min(to, lines.length, from + 9);
   const text = trimEndNewlines(lines.slice(from - 1, to).join("\n"));
-  return shortenBytes(text, 400);
+  return redactedShortenByteString(redactor, text, 400);
 }
 
 // trimEndNewlines is strings.TrimRight(s, "\r\n"), in a single pass.
@@ -624,17 +701,4 @@ function trimEndNewlines(s: string): string {
   let end = s.length;
   while (end > 0 && (s[end - 1] === "\n" || s[end - 1] === "\r")) end--;
   return s.slice(0, end);
-}
-
-// shortenBytes is shorten over a byte string: cut back to the start of a
-// UTF-8 sequence, as Go's cutBytes does.
-function shortenBytes(s: string, n: number): string {
-  if (s.length <= n) {
-    return s;
-  }
-  let cut = n;
-  while (cut > 0 && (s.charCodeAt(cut) & 0xc0) === 0x80) {
-    cut--;
-  }
-  return s.slice(0, cut) + "...";
 }

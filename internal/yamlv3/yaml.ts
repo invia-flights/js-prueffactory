@@ -49,6 +49,7 @@ import {
   yaml_MAPPING_START_EVENT,
   yaml_NO_ERROR,
   yaml_NO_EVENT,
+  yaml_PARSER_ERROR,
   yaml_SCALAR_EVENT,
   yaml_SCANNER_ERROR,
   yaml_SEQUENCE_END_EVENT,
@@ -126,7 +127,15 @@ class NodeParser {
     const where = line !== 0 ? `line ${String(line)}: ` : "";
     const msg =
       p.problem.length > 0 ? p.problem : "unknown problem parsing YAML content";
-    failf(where + msg);
+    // A scanner or parser error whose marks are on the first line names no
+    // line in go-yaml (its count starts at zero); the flag keeps that fact.
+    const positioned =
+      p.error === yaml_SCANNER_ERROR || p.error === yaml_PARSER_ERROR;
+    failf(
+      where + msg,
+      line === 0 && positioned,
+      positioned ? p.problem_mark.line + 1 : 0,
+    );
   }
 
   anchor(n: Node, anchor: number[] | null): void {
@@ -334,11 +343,19 @@ class NodeParser {
 // YAMLTypeError for values that do not fit.
 export function unmarshal(data: Uint8Array, schema: Schema): Value {
   const p = new NodeParser(data.length === 0 ? Uint8Array.of(0x0a) : data);
+  return unmarshalNode(p.parse(), schema);
+}
+
+// unmarshalNode is what unmarshal does with the first document once it is
+// parsed: a caller that has the document as a node (from a Decoder) decodes it
+// without parsing the text again. A null node is an empty stream. It throws
+// YAMLTypeError for values that do not fit.
+export function unmarshalNode(node: Node | null, schema: Schema): Value {
   const d = new ValueDecoder();
-  const node = p.parse();
   let value = d.zero(schema);
   if (node !== null) value = d.unmarshal(node, schema, value)[0];
-  if (d.terrors.length > 0) throw new YAMLTypeError(d.terrors, value);
+  const errors = d.errors();
+  if (errors.length > 0) throw new YAMLTypeError(errors, value);
   return value;
 }
 

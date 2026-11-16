@@ -16,14 +16,32 @@
 //
 //   node dev/toolsetupdate/main.ts [-dry-run] [-dir internal/toolset]
 //
+// The files are written all or none: every changed file goes to a temporary
+// name first and the renames come last. A failing step removes the temporary
+// files, says that nothing changed and exits with 1; a rename that fails after
+// others succeeded names the files replaced and the files not replaced. A
+// -dir that does not exist or holds no toolset is an error with exit code 2.
+// A run lists every file it wrote ("wrote <path>"); -dry-run lists the same
+// files ("would write <path>") and writes none.
+//
 // It is maintainer tooling and not part of the package.
+import { join } from "node:path";
 import process from "node:process";
 import type { Writable } from "node:stream";
 
 import { ErrHelp, FlagSet } from "../../internal/gocompat/flag.ts";
+import { isEntryScript } from "../entry_script.ts";
 import { ReleaseServer } from "./checksum.ts";
 import { type Fetch, Registry } from "./registry.ts";
-import { changeString, type Sources, update } from "./update.ts";
+import {
+  changeString,
+  type FileOps,
+  nodeFiles,
+  NoToolsetError,
+  type Sources,
+  update,
+  WriteError,
+} from "./update.ts";
 import { errorMessage } from "../../internal/gocompat/errors.ts";
 
 // usage is what Go's flag package prints for the command's FlagSet.
@@ -34,13 +52,14 @@ const usage = `Usage of toolsetupdate:
     \tlist the changes without writing them
 `;
 
-/** run runs the command and returns its exit code: 0, 1 (failed) or 2 (usage). */
+/** run runs the command and returns its exit code: 0, 1 (failed) or 2 (usage or no toolset). */
 export async function run(
   signal: AbortSignal,
   args: readonly string[],
   stdout: Writable,
   stderr: Writable,
   src: Sources,
+  files: FileOps = nodeFiles,
 ): Promise<number> {
   const flags = new FlagSet();
   const dir = flags.string("dir", "internal/toolset");
@@ -56,13 +75,27 @@ export async function run(
   }
   let changes;
   try {
-    changes = await update(signal, dir.value, src, !dry.value);
+    changes = await update(signal, dir.value, src, !dry.value, files);
   } catch (err) {
+    if (err instanceof NoToolsetError) {
+      stderr.write(`toolsetupdate: ${err.message}\n`);
+      return 2;
+    }
+    if (err instanceof WriteError) {
+      stderr.write(err.report());
+      return 1;
+    }
     stderr.write(`toolsetupdate: nothing was written:\n${errorMessage(err)}\n`);
     return 1;
   }
   for (const c of changes) {
     stdout.write(changeString(c) + "\n");
+  }
+  // The files of the table that change, in the order of their first change.
+  for (const f of new Set(changes.map((c) => c.file))) {
+    stdout.write(
+      `${dry.value ? "would write" : "wrote"} ${join(dir.value, f)}\n`,
+    );
   }
   if (changes.length === 0) {
     stdout.write("the table is up to date\n");
@@ -97,7 +130,7 @@ const timed: Fetch = (input, init) =>
     ]),
   });
 
-if (import.meta.main) {
+if (isEntryScript(import.meta.url, process.argv[1])) {
   const controller = new AbortController();
   process.once("SIGINT", () => {
     controller.abort();

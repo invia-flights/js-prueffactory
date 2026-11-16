@@ -9,11 +9,14 @@ import {
   hardening,
   LimitedBuffer,
   maxCapture,
+  resourceLimits,
   trimSpace,
   volumeName,
 } from "./common.ts";
 import type { ContainerResult, Driver } from "./driver.ts";
+import { goneAlready } from "./sweep.ts";
 import { errorMessage } from "../gocompat/errors.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 // ServiceSpec describes a Service container: a long-running container, such as
 // Valkey, that stays up while the tests of a suite use it.
@@ -48,9 +51,10 @@ export async function startService(
   }
   const name = d.name(spec.name);
   const args = ["create", "--name", name, "--pull", "never"];
-  args.push(...d.labels(), ...hardening());
+  appendAll(args, d.labels());
+  appendAll(args, hardening());
   args.push("--network", spec.network, "--network-alias", spec.alias);
-  args.push(...fastLookupFailure());
+  appendAll(args, fastLookupFailure());
   let cpus = spec.cpus ?? 0;
   let memoryMB = spec.memoryMB ?? 0;
   if (cpus <= 0 || cpus > ServiceCPUs) {
@@ -59,13 +63,18 @@ export async function startService(
   if (memoryMB <= 0 || memoryMB > ServiceMemoryMB) {
     memoryMB = ServiceMemoryMB;
   }
-  args.push("--cpus", String(cpus), "--memory", `${String(memoryMB)}m`);
+  appendAll(args, resourceLimits(cpus, memoryMB));
   const envs = spec.env ?? {};
   const keys = Object.keys(envs);
   for (const k of keys) {
     if (!envKey.test(k)) {
       throw new Error(
         `refusing to pass the environment variable ${quote(k)} to a Service`,
+      );
+    }
+    if ((envs[k] ?? "").includes("\0")) {
+      throw new Error(
+        `refusing to pass the environment variable ${quote(k)} to a Service: its value holds a NUL byte`,
       );
     }
   }
@@ -80,7 +89,7 @@ export async function startService(
     try {
       await removeService(d, name);
     } catch {
-      // the start error is what the caller needs
+      // the start error is what the caller needs; removeService has warned
     }
     throw err;
   }
@@ -124,6 +133,8 @@ export async function exec(
     oomKilled: false,
     stdout: out.bytes(),
     stderr,
+    stdoutTruncated: out.truncated,
+    stderrTruncated: errb.truncated,
     stoppedAfterGrace: false,
   };
 }
@@ -189,12 +200,19 @@ export async function removeService(
       `refusing to remove ${quote(container)}: not a run-owned container`,
     );
   }
-  await d.output(AbortSignal.timeout(60_000), [
-    "rm",
-    "--force",
-    "--volumes",
-    container,
-  ]);
+  try {
+    await d.output(AbortSignal.timeout(60_000), [
+      "rm",
+      "--force",
+      "--volumes",
+      container,
+    ]);
+  } catch (err) {
+    if (!goneAlready(err)) {
+      d.warn(`warning: could not remove container ${container}`);
+    }
+    throw err;
+  }
 }
 
 // removeNetwork removes a network of this Run. Remove the containers on it
@@ -205,5 +223,12 @@ export async function removeNetwork(d: Driver, network: string): Promise<void> {
       `refusing to remove ${quote(network)}: not a run-owned network`,
     );
   }
-  await d.output(AbortSignal.timeout(60_000), ["network", "rm", network]);
+  try {
+    await d.output(AbortSignal.timeout(60_000), ["network", "rm", network]);
+  } catch (err) {
+    if (!goneAlready(err)) {
+      d.warn(`warning: could not remove network ${network}`);
+    }
+    throw err;
+  }
 }

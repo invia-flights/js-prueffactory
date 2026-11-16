@@ -27,7 +27,8 @@ import { Kubeconform, KubernetesVersion } from "../toolset/kubeconform.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { KubernetesSchemaMountPath } from "../toolvolume/kubernetesschemas.ts";
 import { type Check, register } from "./check.ts";
-import { tail } from "./cut_text.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
+import { tooDeepLimitation } from "./document_depth.ts";
 import {
   type HelmRendering,
   lookupRender,
@@ -35,7 +36,11 @@ import {
 } from "./helm_render.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { kubernetesManifests } from "./kubernetes_manifests.ts";
+import {
+  kubernetesManifests,
+  kubernetesSelection,
+} from "./kubernetes_manifests.ts";
+import { kustomizePatchesLimitation } from "./kustomize.ts";
 import {
   type KubeSource,
   kubernetesID,
@@ -58,7 +63,8 @@ import {
   shownDependencies,
 } from "./repository_helm.ts";
 import { shownPath } from "./shown_text.ts";
-import { ToolOutputs } from "./tool_output.ts";
+import { ToolOutputs, markTooLarge } from "./tool_output.ts";
+import { appendAll } from "../gocompat/append.ts";
 
 export { kubernetesID } from "./kubernetes_results.ts";
 
@@ -80,8 +86,8 @@ export const kubernetesCheck: Check = {
       ];
     }
     if (helmCharts(p).length === 0) {
-      const [manifests, tooLarge] = kubernetesManifests(p);
-      if (manifests.length + tooLarge.length === 0) {
+      const [manifests, tooLarge, tooDeep] = kubernetesManifests(p);
+      if (manifests.length + tooLarge.length + tooDeep.length === 0) {
         return [
           NotApplicable,
           "the project has no Helm chart and no YAML file with a top-level apiVersion and kind outside node_modules, Test data and Build output",
@@ -163,7 +169,10 @@ async function runKubernetes(
   };
   if (input.kubernetesSchemaVolume === "") {
     res.status = StatusInfrastructureError;
-    res.reasonCode = reasonKubernetesSchemasGone;
+    res.reasonCode =
+      input.kubernetesSchemaError !== ""
+        ? input.kubernetesSchemaErrorCode
+        : reasonKubernetesSchemasGone;
     res.reason = "the Preparation phase did not provide the Kubernetes schemas";
     if (input.kubernetesSchemaError !== "") {
       res.reason =
@@ -174,7 +183,9 @@ async function runKubernetes(
   }
 
   const charts = helmCharts(input.project);
-  const [manifests, tooLarge] = kubernetesManifests(input.project);
+  const { manifests, tooLarge, tooDeep, patches } = kubernetesSelection(
+    input.project,
+  );
   const inputs: KubeFile[] = manifests.map((rel) => ({
     file: snapshotPath(rel),
     content: null,
@@ -196,14 +207,33 @@ async function runKubernetes(
     if (f !== null) {
       res.status = StatusToolError;
       res.reasonCode = "tool_failed";
-      res.reason = `helm exited with ${String(f.exitCode)}: ${tail(f.stderr, 400)}`;
+      res.reason = `helm exited with ${String(f.exitCode)}: ${redactedOneLineTail(input.redactor, f.stderr, 400)}`;
       return res;
     }
+    for (const [i, r] of rendered.renders.entries()) {
+      if (r.exitCode === 0 && r.stdoutTruncated === true) {
+        return markTooLarge(
+          res,
+          kubernetesID,
+          input.context.id,
+          "helm",
+          `helm-render-${String(i + 1)}`,
+          {
+            stdout: r.stdout,
+            stderr: Buffer.from(r.stderr),
+            stdoutTruncated: true,
+          },
+          shownPath(r.chart.dir),
+        );
+      }
+    }
     const [chartInputs, left] = renderedInputs(input, charts, rendered);
-    inputs.push(...chartInputs);
-    limitations.push(...left);
+    appendAll(inputs, chartInputs);
+    appendAll(limitations, left);
   }
-  limitations.push(...tooLargeLimitation(kubernetesID, tooLarge));
+  appendAll(limitations, tooLargeLimitation(kubernetesID, tooLarge));
+  appendAll(limitations, tooDeepLimitation(kubernetesID, tooDeep));
+  appendAll(limitations, kustomizePatchesLimitation(kubernetesID, patches));
 
   const analysis = newKubeAnalysis();
   const outputs = new ToolOutputs(kubernetesID, input.context.id);
@@ -235,6 +265,7 @@ async function runKubernetes(
           cmd,
           "",
           undefined,
+          // eslint-disable-next-line no-restricted-syntax -- a chunk holds at most filesPerContainer files
           ...copies,
         );
         return {
@@ -263,7 +294,7 @@ async function runKubernetes(
     compareBytes(a.locations[0]?.path ?? "", b.locations[0]?.path ?? ""),
   );
   res.findings = findings;
-  limitations.push(...analysis.limitations());
+  appendAll(limitations, analysis.limitations());
   res.status = StatusCompleted;
   outputs.apply(res);
   return res;
@@ -292,6 +323,11 @@ export function renderedInputs(
   };
   let n = 0;
   for (const chart of charts) {
+    // A library chart is not rendered and a subchart is rendered by its
+    // parent: neither is left out for a reason that repository.helm reports.
+    if (chart.library || chart.subchart) {
+      continue;
+    }
     if (chart.missing.length > 0) {
       leftOut(
         chart,

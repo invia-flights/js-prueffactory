@@ -9,8 +9,11 @@ import { background } from "../gocompat/context.ts";
 import {
   StatusCompleted,
   StatusInfrastructureError,
+  StatusPartial,
 } from "../resultset/types.ts";
+import { catalog } from "./catalog.ts";
 import type { Input, Result } from "./input.ts";
+import { resolve } from "./selection.ts";
 import {
   selectionWithout,
   stubSuites,
@@ -155,36 +158,67 @@ test("when no suite reached its tests there is no report to build", async (t) =>
   allNullWithReason(res.metrics, "did not run");
 });
 
-test("addCoverage wraps the runner and mounts c8 and the shared volume only for a first run", (t) => {
+test("addCoverage lets Node write the raw coverage into the shared volume, with no c8 around the runner, only for a first run", (t) => {
   const input = twoSuiteInput(t);
   input.toolsetVolume = "toolset-volume";
   input.coverageVolume = "coverage-volume";
-  const spec: ContainerSpec = { image: "x", cmd: ["node", "runner.js"] };
+  const spec: ContainerSpec = {
+    image: "x",
+    cmd: ["node", "runner.js"],
+    env: { A: "1" },
+  };
 
   const [wrapped, cov] = addCoverage(input, spec);
 
   assert.deepEqual(cov, measured);
-  assert.deepEqual(wrapped.cmd?.slice(0, 5), [
-    "node",
-    "/toolset/node_modules/c8/bin/c8.js",
-    "--config",
-    "/jspf/c8.json",
-    "--",
-  ]);
+  assert.deepEqual(wrapped.cmd, ["node", "runner.js"]);
+  assert.deepEqual(wrapped.env, { A: "1", NODE_V8_COVERAGE: "/jspf-cov/tmp" });
   assert.deepEqual(wrapped.mounts, [
-    { volume: "toolset-volume", path: "/toolset", readOnly: true },
     { volume: "coverage-volume", path: "/jspf-cov" },
   ]);
-  assert.equal(wrapped.files?.[0]?.path, "/jspf/c8.json");
+  assert.equal(wrapped.files, undefined);
 
   const repeated = input.forSuite(0);
   repeated.repeat = { checkID: "tests.flaky", number: 2, nodeOptions: "" };
   const [same, none] = addCoverage(repeated, spec);
   assert.equal(none, null);
+  // The first run's switch of Node, into a folder inside the container: no
+  // volume, no c8 report for it (spec 17, decision 5).
+  assert.deepEqual(same.env, {
+    A: "1",
+    NODE_V8_COVERAGE: "/tmp/jspf-repeat-v8",
+  });
+  assert.equal(same.mounts, undefined);
+  assert.deepEqual(same.cmd, ["node", "runner.js"]);
+});
+
+test("a Repeat run has no coverage switch when tests.coverage is not selected", (t) => {
+  const input = twoSuiteInput(t);
+  input.selection = resolve(catalog(), ["tests.flaky"], []);
+  const spec: ContainerSpec = { image: "x", env: { A: "1" } };
+  const repeated = input.forSuite(0);
+  repeated.repeat = { checkID: "tests.flaky", number: 2, nodeOptions: "" };
+
+  const [same, none] = addCoverage(repeated, spec);
+
+  assert.equal(none, null);
   assert.equal(same, spec);
 });
 
-test("addCoverage says why c8 cannot wrap the run", (t) => {
+test("a NODE_V8_COVERAGE of the project's own test environment does not move the raw coverage", (t) => {
+  const input = twoSuiteInput(t);
+  input.toolsetVolume = "toolset-volume";
+  input.coverageVolume = "coverage-volume";
+
+  const [wrapped] = addCoverage(input, {
+    image: "x",
+    env: { NODE_V8_COVERAGE: "/somewhere/else" },
+  });
+
+  assert.equal(wrapped.env?.NODE_V8_COVERAGE, "/jspf-cov/tmp");
+});
+
+test("addCoverage says why the run cannot be measured", (t) => {
   const input = twoSuiteInput(t);
   const spec: ContainerSpec = { image: "x" };
 
@@ -193,7 +227,13 @@ test("addCoverage says why c8 cannot wrap the run", (t) => {
   assert.deepEqual(cov, {
     ...measured,
     unavailable: "the toolset volume with c8 could not be prepared: no toolset",
+    unavailableCode: "toolset_unavailable",
   });
+
+  // A toolset that stayed locked by another Run has its own reason code.
+  input.toolsetErrorCode = "cache_lock_busy";
+  [, cov] = addCoverage(input, spec);
+  assert.equal(cov?.unavailableCode, "cache_lock_busy");
 
   input.toolsetVolume = "toolset";
   [, cov] = addCoverage(input, spec);
@@ -202,4 +242,45 @@ test("addCoverage says why c8 cannot wrap the run", (t) => {
     unavailable: "there is no volume for the raw coverage",
     unavailableCode: "coverage_location_unavailable",
   });
+});
+
+test("a package with a suite whose process ended from outside has no percentages, names that suite, and builds no report", async (t) => {
+  const input = twoSuiteInput(t);
+  stubSuites(t, (i) => ({
+    status: StatusCompleted,
+    coverage: {
+      ...measured,
+      ...(i.suite()?.origin === "test:api" ? { endedFromOutside: true } : {}),
+    },
+  }));
+  const n = stubCoverageStore(t, summaryTwoFiles);
+
+  const res = await runTestsCoverage(input);
+
+  assert.equal(res.status, StatusPartial);
+  assert.equal(res.reasonCode, "coverage_not_written");
+  assert.equal(
+    res.reason,
+    "the test process of Suite test:api was stopped from outside, and Node writes coverage data only when a process ends by itself",
+  );
+  allNullWithReason(res.metrics, "Suite test:api was stopped from outside");
+  assert.equal(res.artifacts, undefined, "no list of files");
+  assert.equal(n.reports, 0, "a report would list the files with 0 hits");
+});
+
+test("two suites whose processes ended from outside are both named", async (t) => {
+  const input = twoSuiteInput(t);
+  stubSuites(t, () => ({
+    status: StatusCompleted,
+    coverage: { ...measured, endedFromOutside: true },
+  }));
+  stubCoverageStore(t, summaryTwoFiles);
+
+  const res = await runTestsCoverage(input);
+
+  assert.equal(res.status, StatusPartial);
+  assert.equal(
+    res.reason,
+    "the test processes of Suites test:unit, test:api were stopped from outside, and Node writes coverage data only when a process ends by itself",
+  );
 });

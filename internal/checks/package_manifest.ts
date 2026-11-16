@@ -3,25 +3,37 @@
 // so it has no images. The parsing lives in internal/lockfile, which the other
 // lockfile Checks share.
 //
-// Gates: a package.json or lockfile that does not parse, a manifest
-// dependency the lockfile lacks, and a specifier that differs from the
-// lockfile's. Warnings: no lockfile, and lockfiles of several package
-// managers. A lockfile that this release cannot read (version 1, another
-// package manager, workspaces) is no defect: the Check is partial and says
-// why.
+// Gates (the Check judges the lockfile as `npm ci` does, spec 18, X1): a
+// package.json or lockfile that does not parse, a dependency the lockfile
+// installs nothing for, a semver range that the locked version does not
+// satisfy, and an alias whose locked package is another one.
+//
+// Warnings: no lockfile, lockfiles of several package managers, and a git,
+// URL or file specifier, or a range over 256 bytes, that differs from the one
+// the lockfile's root entry records (the Check cannot judge those). A range
+// over 256 bytes that the root entry records unchanged leaves the Limitation
+// lockfile_range_not_judged.
+//
+// A lockfile this release cannot read (version 1, another package manager,
+// workspaces) is no defect: the Check is partial and says why.
+import { readFailure } from "../gocompat/os.ts";
 import { base, join } from "../gocompat/path.ts";
 import {
   check as checkConsistency,
+  maxRangeBytes,
   type Mismatch,
+  RangeNotJudged,
+  SpecifierChanged,
   SpecifierMismatch,
   MissingDependency,
 } from "../lockfile/consistency.ts";
-import { type Loaded, load } from "../lockfile/load.ts";
+import { type Loaded, manifestTooLarge } from "../lockfile/load.ts";
 import { SyntaxError } from "../lockfile/lockfile.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
   ConfidenceConfirmed,
+  ConfidenceSuspected,
   type Finding,
   KindDefect,
   type Limitation,
@@ -33,10 +45,21 @@ import {
   StatusCompleted,
   StatusPartial,
   StatusToolError,
+  StatusUnsupported,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
-import type { Input, Result } from "./input.ts";
+import { type Input, type Result, untrusted } from "./input.ts";
+import { loadPackage } from "./lockfile_support.ts";
+import { ruleLockfileMissing } from "./names.ts";
+import { errTooLarge } from "./readcap.ts";
+import {
+  shownDependencySpecifier,
+  shownPackage,
+  shownPath,
+  shownRange,
+  shownVersion,
+} from "./shown_text.ts";
 
 export const packageManifestID = "package.manifest";
 
@@ -45,7 +68,7 @@ const ruleManifestInvalid = "manifest-invalid";
 const ruleLockfileInvalid = "lockfile-invalid";
 const ruleMissingDependency = "lockfile-missing-dependency";
 const ruleSpecifierMismatch = "lockfile-specifier-mismatch";
-const ruleLockfileMissing = "lockfile-missing";
+const ruleSpecifierChanged = "lockfile-specifier-changed";
 const ruleMultipleLockfiles = "lockfile-multiple-managers";
 const packageManagerMetricID = "package_manager";
 
@@ -77,13 +100,18 @@ function runManifest(input: Input): Result {
     findings: [],
   };
   const rel = (name: string): string => join(pkg.path, name);
-  const dir =
-    pkg.path === "." ? input.snapshotDir : join(input.snapshotDir, pkg.path);
-  const loaded = load(dir);
+  const loaded = loadPackage(input);
 
+  if (loaded.manifestErr === errTooLarge) {
+    return {
+      status: StatusUnsupported,
+      reasonCode: manifestTooLarge.code,
+      reason: manifestTooLarge.reason,
+    };
+  }
   if (loaded.manifestErr !== null) {
     if (!(loaded.manifestErr instanceof SyntaxError)) {
-      return readFailure(res, rel("package.json"), loaded.manifestErr);
+      return readFailed(res, rel("package.json"), loaded.manifestErr);
     }
     res.findings.push(
       syntaxFinding(
@@ -97,7 +125,7 @@ function runManifest(input: Input): Result {
   }
   if (loaded.lockErr !== null) {
     if (!(loaded.lockErr instanceof SyntaxError)) {
-      return readFailure(res, rel(loaded.lockfileName), loaded.lockErr);
+      return readFailed(res, rel(loaded.lockfileName), loaded.lockErr);
     }
     res.findings.push(
       syntaxFinding(
@@ -111,10 +139,25 @@ function runManifest(input: Input): Result {
   }
 
   if (loaded.manifest !== null && loaded.lock !== null) {
+    let notJudged = 0;
     for (const m of checkConsistency(loaded.manifest, loaded.lock)) {
+      if (m.kind === RangeNotJudged) {
+        notJudged++;
+        continue;
+      }
       res.findings.push(
         mismatchFinding(input, m, rel("package.json"), loaded.lockfileName),
       );
+    }
+    if (notJudged > 0) {
+      res.limitations = [
+        {
+          reason_code: "lockfile_range_not_judged",
+          message: rangesNotJudgedMessage(notJudged),
+          check_id: packageManifestID,
+          path: rel(loaded.lockfileName),
+        },
+      ];
     }
   }
   if (loaded.lockfiles.length === 0) {
@@ -139,16 +182,27 @@ function runManifest(input: Input): Result {
       check_id: packageManifestID,
       path: loaded.lockfileName === "" ? null : rel(loaded.lockfileName),
     };
-    res.limitations = [lim];
+    res.limitations = [...(res.limitations ?? []), lim];
   }
   return res;
 }
 
-// readFailure turns a file that exists but cannot be read into a tool error.
-function readFailure(res: Result, file: string, err: Error): Result {
+// rangesNotJudgedMessage is the fixed text of the Limitation for dependencies
+// whose range is longer than the matcher takes (maxRangeBytes) and that the
+// lockfile records unchanged: no Finding says anything about them.
+function rangesNotJudgedMessage(count: number): string {
+  const many =
+    count === 1 ? "dependency whose range is" : "dependencies whose range is";
+  const them = count === 1 ? "it" : "them";
+  return `package.json declares ${String(count)} ${many} longer than ${String(maxRangeBytes)} bytes; the tool did not judge ${them}, so whether the lockfile satisfies ${them} is not decided.`;
+}
+
+// readFailed turns a file that exists but cannot be read into a tool error.
+// The reason names the project path and the cause, never a path of the host.
+function readFailed(res: Result, file: string, err: Error): Result {
   res.status = StatusToolError;
   res.reasonCode = "read_failed";
-  res.reason = `cannot read ${file}: ${err.message}`;
+  res.reason = `cannot read ${shownPath(file)}: ${readFailure(err)}`;
   return res;
 }
 
@@ -181,7 +235,14 @@ function syntaxFinding(
   f.severity = SeverityError;
   f.gate = true;
   f.title = title;
-  f.message = `npm cannot read this file, so nothing can be installed from it: ${se.detail}.`;
+  if (se.detailHoldsProjectText) {
+    // The parser's message names a key of the file: the Evidence has it.
+    f.message =
+      "npm cannot read this file, so nothing can be installed from it. A field has the wrong type; the parser's message is in the Evidence.";
+    f.evidence = [untrusted("parser_message", se.detail, "package.json")];
+  } else {
+    f.message = `npm cannot read this file, so nothing can be installed from it: ${se.detail}.`;
+  }
   f.locations = [input.location("primary", file, se.line, se.column)];
   return f;
 }
@@ -192,6 +253,9 @@ function mismatchFinding(
   manifestFile: string,
   lockName: string,
 ): Finding {
+  if (m.kind === SpecifierChanged) {
+    return changedFinding(input, m, manifestFile, lockName);
+  }
   const rule =
     m.kind === SpecifierMismatch
       ? ruleSpecifierMismatch
@@ -206,15 +270,67 @@ function mismatchFinding(
   f.gate = true;
   f.expected = m.specifier;
   f.locations = [input.location("primary", manifestFile, 0, 0)];
+  f.evidence = [
+    untrusted("dependency_name", m.name, "package.json"),
+    untrusted("dependency_range", m.specifier, "package.json"),
+  ];
+  // The name and the range are project text: the message shows them only
+  // when they look like a name and a range.
+  const dep = `${shownPackage(m.name)}@${shownRange(m.specifier)}`;
   if (m.kind === MissingDependency) {
     f.title = "The lockfile does not contain a dependency of package.json";
-    f.message = `${base(manifestFile)} declares ${m.name}@${m.specifier} in ${m.section}, but ${lockName} does not install it, so \`npm ci\` fails.`;
+    f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} does not install it, so \`npm ci\` fails.`;
     f.actual = "not in " + lockName;
+  } else if (m.lockName !== "") {
+    f.title = "The locked package is not the target of an alias";
+    f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} installs the package ${shownPackage(m.lockName)} there, so \`npm ci\` refuses the lockfile.`;
+    f.actual = m.lockName;
+    f.evidence.push(untrusted("locked_package", m.lockName, lockName));
   } else {
-    f.title = "A dependency specifier differs from the lockfile";
-    f.message = `${base(manifestFile)} declares ${m.name}@${m.specifier} in ${m.section}, but ${lockName} records ${m.lockSpecifier}, so \`npm ci\` fails.`;
-    f.actual = m.lockSpecifier;
+    f.title = "The locked version does not satisfy a dependency range";
+    f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${lockName} locks version ${shownVersion(m.lockVersion)}, which does not satisfy ${shownRange(m.specifier)}, so \`npm ci\` refuses the lockfile.`;
+    f.actual = m.lockVersion;
+    f.evidence.push(untrusted("locked_version", m.lockVersion, lockName));
   }
+  return f;
+}
+
+// changedFinding is the warning for a specifier the Check cannot judge (a git
+// reference, a URL, a file path, or a range over 256 bytes) that differs from
+// the specifier the lockfile's root entry records. It claims no failure: npm
+// may re-resolve the dependency and refuse the lockfile, or accept it.
+function changedFinding(
+  input: Input,
+  m: Mismatch,
+  manifestFile: string,
+  lockName: string,
+): Finding {
+  const f = manifestFinding(
+    input,
+    ruleSpecifierChanged,
+    m.section + " " + m.name,
+    manifestFile,
+  );
+  f.severity = SeverityWarning;
+  f.gate = false;
+  f.confidence = ConfidenceSuspected;
+  f.title = "A dependency specifier changed since the lockfile was written";
+  f.expected = m.specifier;
+  f.locations = [input.location("primary", manifestFile, 0, 0)];
+  f.evidence = [
+    untrusted("dependency_name", m.name, "package.json"),
+    untrusted("dependency_range", m.specifier, "package.json"),
+  ];
+  const dep = `${shownPackage(m.name)}@${shownDependencySpecifier(m.specifier)}`;
+  const recorded =
+    m.lockSpecifier === ""
+      ? `${lockName} records no specifier for it`
+      : `${lockName} records ${shownDependencySpecifier(m.lockSpecifier)}`;
+  if (m.lockSpecifier !== "") {
+    f.actual = m.lockSpecifier;
+    f.evidence.push(untrusted("lockfile_range", m.lockSpecifier, lockName));
+  }
+  f.message = `${base(manifestFile)} declares ${dep} in ${m.section}, but ${recorded}. The tool cannot tell whether the lockfile still fits this specifier, so \`npm ci\` may or may not accept the lockfile. Run \`npm install\` to write the lockfile again.`;
   return f;
 }
 

@@ -134,3 +134,40 @@ test("the schema drift part counts the drifted files and a failing generator mak
   );
   assertNothingLeft(withLegacy);
 });
+
+// Spec 19, ticket 21 (P11). Not run where there is no Docker daemon.
+test("a generator that does not end is stopped at the shortened generator limit and named, and the next generator is compared", async (t) => {
+  const original = copyProject(t, "generator-does-not-end");
+  const before = treeFingerprint(original);
+
+  const r = await realRun(
+    t,
+    ["test", original, "--only", "schema.drift"],
+    // The second generator needs a few seconds of its own to start and write.
+    { limits: { generatorMs: 20_000 } },
+  );
+
+  const s = parseReport(r);
+  const root = driftExecution(s, ".");
+  assert.deepEqual(
+    [root.status, root.reason_code],
+    ["partial", "generator_not_finished"],
+    r.stderr,
+  );
+  const limitation = s.limitations.find(
+    (l) => l.reason_code === "generator_not_finished",
+  );
+  assert.ok(limitation, "no Limitation generator_not_finished");
+  assert.ok(limitation.message.includes("gen:hang"), limitation.message);
+  assert.ok(!limitation.message.includes("gen:schema"), limitation.message);
+  // The generator that ran after the hung one is compared with the committed file.
+  const changed = findingsIn(s, "schema.drift").filter(
+    (f) => f.rule_id === "schema-drift.changed",
+  );
+  assert.deepEqual(
+    changed.map((f) => f.locations[0]?.path),
+    ["schemas/user.json"],
+  );
+  assert.equal(treeFingerprint(original), before, "the Original changed");
+  assertNothingLeft(r);
+});

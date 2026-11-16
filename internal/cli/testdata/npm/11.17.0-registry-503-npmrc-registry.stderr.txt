@@ -1,0 +1,7 @@
+npm http fetch GET https://registry.corp.example.invalid/jspf-internal-lib attempt 1 failed with 503
+npm http fetch GET https://registry.corp.example.invalid/jspf-internal-lib attempt 2 failed with 503
+npm http fetch GET https://registry.corp.example.invalid/jspf-internal-lib attempt 3 failed with 503
+npm http fetch GET 503 https://registry.corp.example.invalid/jspf-internal-lib 48ms attempt #3 (cache skip)
+npm error code E503
+npm error 503 Service Unavailable - GET https://registry.corp.example.invalid/jspf-internal-lib
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-13T14_29_31_413Z-debug-0.log
