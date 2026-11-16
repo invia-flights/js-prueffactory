@@ -152,9 +152,16 @@ else
 	log "using the tarball $tarball"
 fi
 # The commit the pack tool stamped into the tarball: what the Report must name.
-commit="$(tar -xzOf "$tarball" package/package.json | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).vcsRevision))')" ||
-	fail "cannot read the stamped commit from the tarball $tarball"
+# A tarball packed with --allow-dirty carries vcsDirty: true; it does not pass
+# for a build of a commit, so the script refuses it.
+stamp="$(tar -xzOf "$tarball" package/package.json | node -e '
+const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
+process.stdout.write(String(m.vcsRevision) + "\n" + String(m.vcsDirty === true));
+')" || fail "cannot read the stamp from the tarball $tarball"
+commit="${stamp%%$'\n'*}"
+dirty="${stamp#*$'\n'}"
 [ -n "$commit" ] && [ "$commit" != undefined ] || fail "the tarball $tarball carries no commit stamp"
+[ "$dirty" != true ] || fail "the tarball $tarball was packed from a tree with uncommitted changes (dirty); pack a clean commit"
 
 log "copying the docker CLI out of $CLI_IMAGE"
 docker create --name "$cli" --label "$label" "$CLI_IMAGE" >/dev/null
