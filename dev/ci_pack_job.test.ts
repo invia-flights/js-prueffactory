@@ -28,6 +28,11 @@ function plain(v: unknown): Plain {
   return typeof v === "bigint" ? Number(v) : (v as Plain);
 }
 
+function str(v: Plain | undefined): string {
+  assert.equal(typeof v, "string");
+  return v as string;
+}
+
 function object(v: Plain | undefined): Record<string, Plain> {
   assert.ok(typeof v === "object" && v !== null && !Array.isArray(v));
   return v;
@@ -51,7 +56,9 @@ function stepWith(needle: string): Record<string, Plain> {
       (typeof s.uses === "string" && s.uses.includes(needle)),
   );
   assert.equal(found.length, 1, `exactly one step has ${needle}`);
-  return found[0] as Record<string, Plain>;
+  const [one] = found;
+  assert.ok(one);
+  return one;
 }
 
 function index(step: Record<string, Plain>): number {
@@ -71,13 +78,13 @@ test("the pack job can read the repository and nothing else", () => {
 
 test("the job checks out the head commit of a pull request, not GitHub's merge commit", () => {
   const checkout = stepWith("actions/checkout@");
-  const ref = String(object(checkout.with).ref);
+  const ref = str(object(checkout.with).ref);
   assert.match(ref, /github\.event\.pull_request\.head\.sha/);
   assert.match(ref, /github\.sha/);
 });
 
 test("the job packs with the repository's pack script, outside the work tree and never as dirty", () => {
-  const run = String(stepWith("dev/pack/main.ts").run);
+  const run = str(stepWith("dev/pack/main.ts").run);
   assert.match(
     run,
     /node dev\/pack\/main\.ts -o "\$[A-Z_]+\/[^"]*js-prueffactory\.tgz"/,
@@ -88,13 +95,13 @@ test("the job packs with the repository's pack script, outside the work tree and
 test("the job installs the tarball globally from the file, then checks the installed program", () => {
   const install = stepWith("npm install --global");
   assert.match(
-    String(install.run),
+    str(install.run),
     /npm install --global "\$[A-Z_]+\/[^"]*js-prueffactory\.tgz"/,
   );
   const check = stepWith("dev/ci-installed-check.sh");
   assert.ok(index(stepWith("dev/pack/main.ts")) < index(install));
   assert.ok(index(install) < index(check));
-  const run = String(check.run);
+  const run = str(check.run);
   // Not from the work tree: its sources have no installed copy of the program.
   assert.match(run, /cd "\$RUNNER_TEMP"/);
 });
@@ -102,22 +109,22 @@ test("the job installs the tarball globally from the file, then checks the insta
 test("the check names the commit under test, the version of package.json and a test project", () => {
   const check = stepWith("ci-installed-check.sh");
   assert.match(
-    String(object(pack.env).EXPECTED_COMMIT),
+    str(object(pack.env).EXPECTED_COMMIT),
     /github\.event\.pull_request\.head\.sha/,
   );
-  assert.match(String(check.run), /"\$EXPECTED_COMMIT"/);
-  assert.match(String(check.run), /testdata\/projects\/clean-mocha/);
-  assert.match(String(check.run), /package\.json/);
+  assert.match(str(check.run), /"\$EXPECTED_COMMIT"/);
+  assert.match(str(check.run), /testdata\/projects\/clean-mocha/);
+  assert.match(str(check.run), /package\.json/);
 });
 
 test("the installed program is not the one in the work tree", () => {
   const install = stepWith("npm install --global");
-  assert.match(String(install.run), /GITHUB_WORKSPACE/);
+  assert.match(str(install.run), /GITHUB_WORKSPACE/);
 });
 
 test("the job prints the SHA-256 of the tarball and writes SHA256SUMS next to it", () => {
   const sums = stepWith("sha256sum");
-  const run = String(sums.run);
+  const run = str(sums.run);
   assert.match(run, /sha256sum js-prueffactory\.tgz > SHA256SUMS/);
   assert.match(run, /cat SHA256SUMS/);
   assert.ok(index(sums) < index(stepWith("actions/upload-artifact@")));
@@ -127,7 +134,7 @@ test("the tarball and SHA256SUMS are uploaded as one artifact and a missing file
   const upload = stepWith("actions/upload-artifact@");
   const withs = object(upload.with);
   assert.equal(withs.name, "package-tarball");
-  const paths = String(withs.path)
+  const paths = str(withs.path)
     .split("\n")
     .filter((p) => p !== "");
   assert.equal(paths.length, 2);
@@ -138,17 +145,18 @@ test("the tarball and SHA256SUMS are uploaded as one artifact and a missing file
 
 test("every action of the job is pinned by a full commit SHA with a version comment", () => {
   for (const line of text.split("\n")) {
-    const m = /^\s*(?:- )?uses: (\S+)(.*)$/.exec(line);
-    if (m === null) continue;
-    assert.match(m[1] ?? "", /^[\w./-]+@[0-9a-f]{40}$/, line);
-    assert.match(m[2] ?? "", /^ # v\d/, line);
+    const at = line.indexOf("uses: ");
+    if (at < 0 || line.trimStart().startsWith("#")) continue;
+    const [action = "", comment = ""] = line.slice(at + 6).split(" # ");
+    assert.match(action, /^[\w./-]+@[0-9a-f]{40}$/, line);
+    assert.match(comment, /^v\d/, line);
   }
 });
 
 test("no run step of the job puts an expression into its script", () => {
   for (const s of steps) {
     if (typeof s.run === "string") {
-      assert.doesNotMatch(s.run, /\$\{\{/, String(s.name ?? s.run));
+      assert.doesNotMatch(s.run, /\$\{\{/, s.run);
     }
   }
 });
