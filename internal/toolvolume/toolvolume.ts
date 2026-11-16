@@ -21,21 +21,21 @@ import {
   npmManifestBytes,
 } from "../toolset/npmtools.ts";
 import { version as toolsetVersion } from "../toolset/all.ts";
-import { helmChecksumMarker, helmInstallScript, MountPath } from "./helm.ts";
+import {
+  completeMarker,
+  helmChecksumMarker,
+  installEnv,
+  installScript,
+  MountPath,
+} from "../toolset/install_recipe.ts";
 import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { LockBusyError, takeLock, takeLockFor } from "../docker/lock.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
-export { HelmBin, MountPath } from "./helm.ts";
+export { HelmBin, MountPath } from "../toolset/install_recipe.ts";
 
 /** volumePrefix starts the name of every toolset volume. */
 const volumePrefix = "jspf-toolset-";
-/**
- * completeMarker is written as the last step of an install. Its content is
- * the toolset version, so a half-filled volume is never mistaken for a
- * finished one.
- */
-const completeMarker = ".jspf-complete";
 /** installTimeout is the time limit of one install. */
 const installTimeout: Duration = 15n * minute;
 /** ToolBin is the folder that holds the installed tools' packages. */
@@ -227,12 +227,8 @@ async function install(
 ): Promise<void> {
   const ctx = withTimeout(signal, installTimeout);
   try {
-    let npmCI = "npm ci --no-audit --no-fund";
-    if (!installScripts()) {
-      npmCI += " --ignore-scripts";
-    }
     const helm = cfg.helm ?? Helm;
-    const script = `${npmCI} && ${helmInstallScript(helm)} && printf %s "$JSPF_TOOLSET_VERSION" > ${MountPath}/${completeMarker}`;
+    const script = installScript(helm, installScripts());
 
     // The default bridge network: the Preparation phase has outbound access,
     // and this is the only step that needs it for the tools.
@@ -242,10 +238,7 @@ async function install(
         name: "toolset-install",
         image: cfg.image ?? "",
         preparation: true,
-        env: {
-          JSPF_TOOLSET_VERSION: version,
-          NPM_CONFIG_UPDATE_NOTIFIER: "false",
-        },
+        env: { JSPF_TOOLSET_VERSION: version, ...installEnv },
         workDir: MountPath,
         mounts: [{ volume, path: MountPath }],
         files: [

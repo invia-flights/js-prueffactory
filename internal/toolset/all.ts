@@ -13,6 +13,7 @@ import "./eslint.ts";
 import "./gitleaks.ts";
 import "./hadolint.ts";
 import "./helm.ts";
+import "./install_recipe.ts";
 import "./jscpd.ts";
 import "./knip.ts";
 import "./kubeconform.ts";

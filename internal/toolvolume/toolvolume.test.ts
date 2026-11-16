@@ -8,7 +8,7 @@ import { withoutSwapAndLogLimits } from "../docker/limits.testutil.ts";
 import { limitsOf } from "../limits/limits.ts";
 import { Helm } from "../toolset/helm.ts";
 import { version } from "../toolset/all.ts";
-import { helmInstallScript } from "./helm.ts";
+import { helmInstallScript } from "../toolset/install_recipe.ts";
 import { hostname } from "node:os";
 
 import {
