@@ -248,7 +248,7 @@ async function create(
     return undefined;
   }
   throw new Error(
-    `cannot create the lock container ${opts.name}: docker create failed (exit ${String(code)}): ${lastLine(msg)}`,
+    `cannot create the lock container ${opts.name} (exit ${String(code)}): ${lastLine(msg)}`,
   );
 }
 

@@ -28,6 +28,49 @@ const ownedName = /^jspf-[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 export function isOwnedName(name: string): boolean {
   return ownedName.test(name);
 }
+// subcommandGroups are the docker commands that have a subcommand of their
+// own: `network create`, `volume rm`.
+const subcommandGroups = new Set(["network", "volume", "image", "container"]);
+
+const callActions = new Map([
+  ["pull", "pulling the image"],
+  ["image inspect", "looking for the image"],
+  ["create", "creating the container"],
+  ["start", "starting the container"],
+  ["stop", "stopping the container"],
+  ["kill", "stopping the container"],
+  ["wait", "waiting for the container"],
+  ["rm", "removing the container"],
+  ["inspect", "reading the state of the container"],
+  ["exec", "running a command in the container"],
+  ["logs", "reading the output of the container"],
+  ["cp", "copying files to or from the container"],
+  ["ps", "listing the containers"],
+  ["volume create", "creating the volume"],
+  ["volume rm", "removing the volume"],
+  ["volume ls", "listing the volumes"],
+  ["network create", "creating the network"],
+  ["network rm", "removing the network"],
+  ["network ls", "listing the networks"],
+  ["info", "reading the facts of the Docker daemon"],
+  ["version", "reading the version of the Docker daemon"],
+]);
+
+// callWords says in words what a call of the docker CLI does, as the start of
+// an error text: "creating the container", "removing the volume". The error of
+// a call names the action and the kind of resource, never the command, a flag
+// or an argument: an argument can hold a secret (the value of an --env, the
+// name of an image), and the daemon's own line follows the words and says why
+// (spec 25, ticket 18; spec 21, ticket 24).
+export function callWords(args: readonly string[]): string {
+  const [first = "", second = ""] = args;
+  const key =
+    subcommandGroups.has(first) && !second.startsWith("-")
+      ? `${first} ${second}`
+      : first;
+  return callActions.get(key) ?? "calling the Docker CLI";
+}
+
 // aliasName is what a network alias may be: never something that starts like
 // an option.
 export const aliasName = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;

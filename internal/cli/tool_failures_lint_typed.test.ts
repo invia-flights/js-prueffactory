@@ -52,7 +52,7 @@ test("lint.typed without its toolset volume is an infrastructure error that carr
   assert.equal(e.reason_code, "toolset_unavailable");
   assert.equal(
     e.reason,
-    "the toolset volume with ESLint, typescript-eslint and TypeScript 6 could not be prepared: docker volume create failed (exit 1): stand-in: no space left on device",
+    "the toolset volume with ESLint, typescript-eslint and TypeScript 6 could not be prepared: creating the volume failed (exit 1): stand-in: no space left on device",
   );
   assert.deepEqual(findingsOf(lintReport(r), "lint.typed"), []);
   assert.equal(r.code, 2, r.stderr);

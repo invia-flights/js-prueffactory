@@ -168,7 +168,7 @@ test("a helper whose container cannot be created is a tool failure of the Check 
   assert.equal(e.reason_code, "docker_error");
   assert.equal(
     e.reason,
-    "docker create failed (exit 125): Error response from daemon: stand-in cannot start",
+    "creating the container failed (exit 125): Error response from daemon: stand-in cannot start",
   );
   assert.deepEqual(findingsOf(s, "syntax.parse"), []);
   assert.equal(e.gate, 0);

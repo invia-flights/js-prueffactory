@@ -41,6 +41,7 @@ import {
   LabelPIDStart,
   LabelRunID,
   lastLine,
+  callWords,
   LimitedBuffer,
   maxCapture,
   NetworkNone,
@@ -311,7 +312,7 @@ export class ContainerInterrupted extends Error {
   readonly stderr: Buffer;
   constructor(signal: AbortSignal, stdout: Buffer, stderr: Buffer) {
     const ctx = contextError(signal);
-    super(`docker start: ${ctx.message}`, { cause: ctx });
+    super(`running the container: ${ctx.message}`, { cause: ctx });
     this.name = "ContainerInterrupted";
     this.stdout = stdout;
     this.stderr = stderr;
@@ -401,20 +402,6 @@ const errnoText: Readonly<Record<string, string>> = {
   ENOEXEC: "exec format error",
   EPERM: "operation not permitted",
 };
-
-// subcommandGroups are the docker commands that have a subcommand of their
-// own: `network create`, `volume rm`.
-const subcommandGroups = new Set(["network", "volume", "image", "container"]);
-
-// subcommand names a call by its command and, for a group, its subcommand:
-// what an error of the call may say of it. Every other argument can hold a
-// secret (the value of an --env, an image name) and is never repeated.
-function subcommand(args: readonly string[]): string {
-  const [first = "", second = ""] = args;
-  return subcommandGroups.has(first) && !second.startsWith("-")
-    ? `${first} ${second}`
-    : first;
-}
 
 function startError(exe: string, err: NodeJS.ErrnoException): Error {
   const text = err.code === undefined ? undefined : errnoText[err.code];
@@ -653,14 +640,14 @@ export class Driver {
         stderr: (p) => errb.push(p),
       });
     } catch (err) {
-      throw new Error(`docker ${args[0] ?? ""}: ${errorMessage(err)}`, {
+      throw new Error(`${callWords(args)}: ${errorMessage(err)}`, {
         cause: err,
       });
     }
     if (code !== 0) {
       const line = lastLine(Buffer.concat(errb).toString());
       throw new CliFailed(
-        `docker ${subcommand(args)} failed (exit ${String(code)}): ${line}`,
+        `${callWords(args)} failed (exit ${String(code)}): ${line}`,
         line,
       );
     }
@@ -719,7 +706,10 @@ export class Driver {
         `the Docker daemon is not reachable: ${daemonProblem(Buffer.concat(errb).toString())}`,
       );
     }
-    const raw = parseJSONObject(Buffer.concat(out), "docker info");
+    const raw = parseJSONObject(
+      Buffer.concat(out),
+      "the facts of the Docker daemon",
+    );
     const info = {
       serverVersion: stringField(raw, "ServerVersion"),
       apiVersion: "",
@@ -744,7 +734,7 @@ export class Driver {
       );
     }
     info.apiVersion = stringField(
-      parseJSONObject(vout, "docker version"),
+      parseJSONObject(vout, "the version of the Docker daemon"),
       "ApiVersion",
     );
     if (!apiAtLeast(info.apiVersion, MinAPIVersion)) {
@@ -1365,7 +1355,8 @@ function networkArgs(spec: ContainerSpec): string[] {
 }
 
 // parseJSONObject reads the JSON object a --format '{{json …}}' printed. what
-// names the command for the error, as Go's "cannot read `docker info` output".
+// names the answer in words for the error: "cannot read the facts of the Docker
+// daemon".
 function parseJSONObject(data: Buffer, what: string): Record<string, unknown> {
   let v: unknown;
   try {
@@ -1374,7 +1365,7 @@ function parseJSONObject(data: Buffer, what: string): Record<string, unknown> {
     if (what === "") {
       throw err;
     }
-    throw new Error(`cannot read \`${what}\` output: ${errorMessage(err)}`, {
+    throw new Error(`cannot read ${what}: ${errorMessage(err)}`, {
       cause: err,
     });
   }

@@ -101,11 +101,14 @@ export async function exec(
       },
     });
   } catch (err) {
-    throw new Error(`docker exec: ${errorMessage(err)}`, { cause: err });
+    throw new Error(
+      `running a command in the container: ${errorMessage(err)}`,
+      { cause: err },
+    );
   }
   const stderr = errb.bytes();
   if (code !== 0 && stderr.toString().includes("No such container")) {
-    throw new Error(`docker exec: no such container ${container}`);
+    throw new Error(`cannot run a command in ${container}: no such container`);
   }
   return {
     exitCode: code,

@@ -116,21 +116,21 @@ test("a sweep that cannot remove one leftover still removes the rest and says wh
   assert.deepEqual(removed, ["c3"]);
   assert.equal(
     error?.message,
-    "removing leftover container c2: docker rm failed (exit 1): Error response from daemon: cannot remove c2: device busy",
+    "removing leftover container c2: removing the container failed (exit 1): Error response from daemon: cannot remove c2: device busy",
   );
 });
 
 test("a removal that only finds the resource gone counts as done", () => {
   for (const m of [
-    "docker network rm failed (exit 1): Error response from daemon: network abc not found",
-    "docker volume rm failed (exit 1): Error response from daemon: get abc: No such volume: abc",
-    "docker rm failed (exit 1): Error response from daemon: No such container: abc",
+    "removing the network failed (exit 1): Error response from daemon: network abc not found",
+    "removing the volume failed (exit 1): Error response from daemon: get abc: No such volume: abc",
+    "removing the container failed (exit 1): Error response from daemon: No such container: abc",
   ]) {
     assert.equal(goneAlready(new Error(m)), true, m);
   }
   for (const m of [
-    "docker network rm failed (exit 1): Error response from daemon: network abc has active endpoints",
-    "docker volume rm failed (exit 1): Error response from daemon: remove abc: volume is in use",
+    "removing the network failed (exit 1): Error response from daemon: network abc has active endpoints",
+    "removing the volume failed (exit 1): Error response from daemon: remove abc: volume is in use",
   ]) {
     assert.equal(goneAlready(new Error(m)), false, m);
   }
