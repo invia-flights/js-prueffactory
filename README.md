@@ -62,7 +62,23 @@ CI covers these platforms on every pull request and every push to `main` ([`ci.y
 
 ## Installation
 
-Every push to `main` whose commit passed every job of the `ci` workflow (the hooks, the fast tests on every platform, the toolset tests, the Docker tests on amd64 and arm64, the vulnerability scan, the `pack` job and the `readiness` job) replaces the package tarball in the prerelease [`main-latest`](https://github.com/invia-flights/js-prueffactory/releases/tag/main-latest). The last job of that workflow, `publish`, does it: it takes the tarball that the `pack` job built, checks it against `SHA256SUMS`, and uploads those bytes before it moves the tag, so a failed upload leaves the release as it was. A pull request publishes nothing, and neither does a run whose commit is no longer the head of `main`. The URL stays the same:
+There are two ways to install, and they are two kinds of build:
+
+- **The newest `main`** is the prerelease [`main-latest`](https://github.com/invia-flights/js-prueffactory/releases/tag/main-latest), and its tarball changes on every push to `main` that passes. Its version always ends in `-dev` (`0.1.0-dev`). Use it to try the tool.
+- **A versioned build** is a release such as [`v0.2.0`](https://github.com/invia-flights/js-prueffactory/releases/tag/v0.2.0). It holds `js-prueffactory-<version>.tgz` and `SHA256SUMS`, is created once for a tag `v<version>` on a commit of `main` and is never replaced, so the bytes you install today are the bytes you install next week. Its version has no suffix. It stays a prerelease for as long as the Benchmark profile is `benchmark-v2-uncalibrated`; the release notes name the commit and the profile. Use it to compare attempts over days or weeks.
+
+To pin a version, install the tarball of that release and not the URL of `main-latest`:
+
+```sh
+npm install --global https://github.com/invia-flights/js-prueffactory/releases/download/v0.2.0/js-prueffactory-0.2.0.tgz
+js-prueffactory version    # js-prueffactory 0.2.0 <commit>
+```
+
+Attempts are comparable only when the same build checked them: the same `producer.version` and the same `producer.vcs_revision` in `report.json`, next to the same Benchmark fingerprint. With `main-latest` that is not guaranteed from one day to the next. Use the same versioned build for every attempt you want to compare, and in a CI job put the versioned URL in the install step instead of the `main-latest` URL, so that a new commit does not change the tool in the middle of a comparison.
+
+A versioned build fixes the tool and not the advisory database. The database is part of the Benchmark fingerprint (the date of the advisory database) and refreshes daily, so a newer vulnerability database alone can change a score of the same build. Attempts that should be compared must therefore still run on the same day.
+
+Every push to `main` whose commit passed every job of the `ci` workflow (the hooks, the fast tests on every platform, the toolset tests, the Docker tests on amd64 and arm64, the vulnerability scan, the `pack` job and the `readiness` job) replaces the package tarball in the prerelease [`main-latest`](https://github.com/invia-flights/js-prueffactory/releases/tag/main-latest). The last job of that workflow, `publish`, does it: it takes the tarball that the `pack` job built, checks it against `SHA256SUMS`, and uploads those bytes before it moves the tag, so a failed upload leaves the release as it was. A pull request publishes nothing, and neither does a run whose commit is no longer the head of `main` or whose version has no `-dev` suffix (a release commit: its build belongs to its tag). The URL stays the same:
 
 ```sh
 npm install --global https://github.com/invia-flights/js-prueffactory/releases/download/main-latest/js-prueffactory.tgz
@@ -1058,7 +1074,7 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
 
 ```
 .github/workflows/
-  ci.yml            the one workflow: pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests, an osv-scanner scan of package-lock.json, the pack job (packs the tarball, installs it globally, runs the installed program, keeps the tarball and SHA256SUMS as an artifact) and the readiness job for every PR and push to main; on a push to main the publish job runs last, needs every other job and replaces the main-latest prerelease
+  ci.yml            the one workflow: pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests, an osv-scanner scan of package-lock.json, the pack job (packs the tarball, installs it globally, runs the installed program, keeps the tarball and SHA256SUMS as an artifact) and the readiness job for every PR and push to main; on a push to main the publish job runs last, needs every other job and replaces the main-latest prerelease; on a pushed tag v<version> the release job runs last instead and creates the release of that version
 .pre-commit-config.yaml   the hooks that ci.yml runs too
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings
 package.json, package-lock.json   the tool's own dependencies, exactly pinned, and the scripts
@@ -1100,6 +1116,8 @@ dev/
   ci-readiness.sh   installs the packed tarball next to a docker:dind service and checks a Run
   ci-installed-check.sh   what the pack job of ci.yml runs against the installed tarball: version, help, list-checks
   ci-publish.sh     what the publish job of ci.yml runs: checks the tarball of the pack job and replaces the main-latest release (DRY_RUN=1 prints the writing calls instead of making them)
+  ci-release.sh     what the release job of ci.yml runs for a pushed tag v<version>: checks the tag, the commit and the tarball, then creates the release with js-prueffactory-<version>.tgz and SHA256SUMS (never replaces anything)
+  ci-package-lib.sh   the check of the pack job's tarball that ci-publish.sh and ci-release.sh share
   pack/             builds js-prueffactory.tgz, stamped with the commit
   reportcheck/      validates a report folder against schema and rules
   toolsettest/      npm run test:toolset: installs the toolset's lockfile into toolset-install/ (git ignores it) and runs the *.toolset.test.ts files
