@@ -378,12 +378,15 @@ export interface ListedApplicability {
   /**
    * applicability is tool_error when the Check failed while the tool decided
    * whether it applies; reason then says so, followed by the error's class.
+   * It is unsupported when Discovery already decides that the Check ends
+   * unsupported in this Context: reason_code and reason are then the ones the
+   * Run reports, and the reason does not start with the state.
    */
-  applicability: Applicability | typeof ListedToolError;
+  applicability:
+    Applicability | typeof ListedToolError | typeof StatusUnsupported;
   /**
-   * status is "unsupported" when Discovery already decides that the Check ends
-   * unsupported in this Context, and "" when the status is known only while
-   * the Run goes on. reason_code and reason are then the ones the Run reports.
+   * status is "unsupported" exactly when applicability is, and "" when the
+   * status is known only while the Run goes on.
    */
   status: typeof StatusUnsupported | "";
   /** reason_code is the code of the status, or "" when there is none. */
@@ -695,7 +698,12 @@ export function list(
           context_id: p.context.id,
           kind: p.context.kind,
           path: p.context.path,
-          applicability: p.failure === null ? p.applicability : ListedToolError,
+          applicability:
+            p.failure !== null
+              ? ListedToolError
+              : p.unsupported === null
+                ? p.applicability
+                : StatusUnsupported,
           status: p.unsupported === null ? "" : StatusUnsupported,
           reason_code: p.unsupported?.code ?? "",
           reason:

@@ -467,7 +467,7 @@ const corpus: readonly Hostile[] = [
     check: (l) => {
       assert.equal(
         applicabilityAt(l, "security.integrity", "package")[1],
-        "unsupported: the lockfile is larger than 16 MiB",
+        "the lockfile is larger than 16 MiB",
       );
     },
   },
@@ -477,7 +477,7 @@ const corpus: readonly Hostile[] = [
     check: (l) => {
       assert.equal(
         applicabilityAt(l, "lint.existing", "package")[1],
-        "unsupported: " + biome1Reason,
+        biome1Reason,
       );
     },
   },
@@ -495,10 +495,10 @@ const corpus: readonly Hostile[] = [
         "lint.existing",
         "package",
       );
-      assert.equal(applicability, "applicable");
       assert.ok(
-        reason === "" || reason === "unsupported: " + biome1Reason,
-        reason,
+        (applicability === "applicable" && reason === "") ||
+          (applicability === "unsupported" && reason === biome1Reason),
+        `${applicability}: ${reason}`,
       );
     },
   },
@@ -511,7 +511,7 @@ const corpus: readonly Hostile[] = [
     check: (l) => {
       assert.ok(
         applicabilityAt(l, "security.integrity", "package")[1].startsWith(
-          "unsupported: package-lock.json: lockfileVersion 1",
+          "package-lock.json: lockfileVersion 1",
         ),
       );
     },
@@ -525,7 +525,7 @@ const corpus: readonly Hostile[] = [
     check: (l) => {
       assert.equal(
         applicabilityAt(l, "security.integrity", "package")[0],
-        "applicable",
+        "unsupported",
       );
     },
   },
@@ -541,7 +541,7 @@ const corpus: readonly Hostile[] = [
     check: (l) => {
       assert.equal(
         applicabilityAt(l, "package.install", "package")[1],
-        "unsupported: package.json is larger than 16 MiB",
+        "package.json is larger than 16 MiB",
       );
     },
   },
@@ -624,7 +624,7 @@ const corpus: readonly Hostile[] = [
     check: (l) => {
       assert.equal(
         applicabilityAt(l, "package.install", "package", "a/b")[0],
-        "applicable",
+        "unsupported",
       );
     },
   },

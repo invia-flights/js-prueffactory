@@ -6,7 +6,6 @@ import type { TestContext } from "node:test";
 
 import { catalog, type Entry, Planned } from "../checks/catalog.ts";
 import type {
-  ListedApplicability,
   ListedCheck,
   ListedTests,
   Listing,
@@ -66,9 +65,9 @@ export function rowOf(l: ListJSON, id: string): ListedCheck {
 /**
  * applicabilityAt returns the Applicability and reason of a Check in the
  * Context of the given kind and path, failing when there is none. A Check
- * that Discovery decides to be unsupported there (`status`) has the reason
- * `unsupported: ` followed by the Run's reason (the fields `status` and
- * `reason_code` are in the listing itself).
+ * that Discovery decides to be unsupported there has the Applicability
+ * `unsupported` and the Run's reason, without a prefix (the fields `status`
+ * and `reason_code` are in the listing itself).
  */
 export function applicabilityAt(
   l: ListJSON,
@@ -80,15 +79,7 @@ export function applicabilityAt(
     (x) => x.kind === kind && (kind === "project" || x.path === path),
   );
   assert.ok(a, `${id} has no applicability for the ${kind} ${path}`);
-  return [a.applicability, shownReason(a)];
-}
-
-/**
- * shownReason is the reason of a listed Applicability as tests compare it: for
- * a status that Discovery decides, `unsupported: ` and the Run's reason.
- */
-export function shownReason(a: ListedApplicability): string {
-  return a.status === "" ? a.reason : `${a.status}: ${a.reason}`;
+  return [a.applicability, a.reason];
 }
 
 /** projectWith writes files into a new project folder and returns it. */

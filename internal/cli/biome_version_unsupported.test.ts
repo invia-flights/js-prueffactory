@@ -64,8 +64,8 @@ test("list-checks and the Run show lint.existing of a package with Biome 1.x as 
     "lint.existing",
     "package",
   );
-  assert.equal(applicability, "applicable");
-  assert.equal(listed, "unsupported: " + reason);
+  assert.equal(applicability, "unsupported");
+  assert.equal(listed, reason);
 });
 
 test("list-checks shows lint.existing of a package with Biome 2.x as before", async (t) => {

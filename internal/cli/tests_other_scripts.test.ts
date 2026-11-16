@@ -7,12 +7,7 @@ import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import type { ListedTests } from "../checks/listing.ts";
-import {
-  listChecksJSON,
-  projectWith,
-  rowOf,
-  shownReason,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith, rowOf } from "./listchecks.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
 
 const lock = '{"lockfileVersion":3,"packages":{}}';
@@ -53,7 +48,7 @@ async function listed(
     const a = rowOf(l, id).applicability.find((x) => x.kind === "package");
     checks.set(id, [
       a?.applicability ?? "(none)",
-      a === undefined ? "(none)" : shownReason(a),
+      a === undefined ? "(none)" : a.reason,
     ]);
   }
   return { tests, checks };
@@ -70,8 +65,8 @@ async function unsupportedOf(
   assert.ok(tests?.unsupported, "the package reads as having no tests");
   assert.deepEqual(tests.suites, []);
   const want = checks.get("tests.existing");
-  assert.equal(want?.[0], "applicable");
-  assert.equal(want[1], "unsupported: " + tests.unsupported.reason);
+  assert.equal(want?.[0], "unsupported");
+  assert.equal(want[1], tests.unsupported.reason);
   for (const id of dependentChecks) {
     assert.deepEqual(checks.get(id), want, `${id} differs from tests.existing`);
   }

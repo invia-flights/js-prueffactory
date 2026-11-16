@@ -56,8 +56,7 @@ function assertUnreadable(l: ListJSON, path: string, cause: string): void {
     "package",
     path,
   );
-  assert.equal(applicability, "applicable");
-  assert.ok(reason.startsWith("unsupported: "), reason);
+  assert.equal(applicability, "unsupported");
   assert.ok(reason.includes("package.json"), reason);
   assert.ok(reason.includes(cause), reason);
   for (const id of ["tests.existing", "tests.flaky", "runtime.warnings"]) {

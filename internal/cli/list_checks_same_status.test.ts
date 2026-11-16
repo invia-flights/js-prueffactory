@@ -35,7 +35,7 @@ test("a package that needs a build step is unsupported in list-checks, as the Ru
   const row = listed.checks.find((c) => c.id === "syntax.parse");
   const a = row?.applicability.find((x) => x.kind === "package");
   assert.ok(a, "syntax.parse has no applicability for the package");
-  assert.equal(a.applicability, "applicable");
+  assert.equal(a.applicability, "unsupported");
   assert.equal(a.status, "unsupported");
   assert.equal(a.reason_code, "build_step_required");
   assert.ok(a.reason.includes(".babelrc"), a.reason);

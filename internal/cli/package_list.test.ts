@@ -63,7 +63,7 @@ describe("the lockfile Checks", () => {
       "json",
     );
     for (const id of ids) {
-      assert.equal(applicabilityAt(l, id, "package")[0], "applicable", id);
+      assert.equal(applicabilityAt(l, id, "package")[0], "unsupported", id);
     }
   });
 
@@ -98,8 +98,8 @@ describe("the lockfile Checks", () => {
       );
       for (const id of ids) {
         const [got, reason] = applicabilityAt(l, id, "package");
-        assert.equal(got, "applicable", id);
-        assert.ok(reason.includes("unsupported"), `${id}: ${reason}`);
+        assert.equal(got, "unsupported", id);
+        assert.ok(reason.length > 0, id);
       }
     });
   }
@@ -156,8 +156,7 @@ describe("types.javascript", () => {
       "json",
     );
     const [got, reason] = applicabilityAt(l, "types.javascript", "package");
-    assert.equal(got, "applicable");
-    assert.ok(reason.startsWith("unsupported: "), reason);
+    assert.equal(got, "unsupported");
     for (const want of ["build step", "outDir", "src/index.ts"]) {
       assert.ok(reason.includes(want), `${reason} lacks ${want}`);
     }
@@ -294,7 +293,7 @@ describe("package.install and deps.tree", () => {
       for (const id of ["package.install", "deps.tree"]) {
         const a = rowOf(l, id).applicability;
         assert.equal(a.length, 1, id);
-        assert.equal(a[0]?.applicability, "applicable", id);
+        assert.equal(a[0]?.applicability, "unsupported", id);
         assert.equal(a[0].status, "unsupported", id);
         assert.ok(a[0].reason.includes(want), a[0].reason);
       }
