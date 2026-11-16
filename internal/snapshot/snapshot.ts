@@ -226,15 +226,6 @@ export class Snapshot {
     };
   }
 
-  // remove deletes the host-side copy.
-  remove(): void {
-    try {
-      rmSync(this.dir, { recursive: true, force: true });
-    } catch (err) {
-      throw pathError("unlinkat", errPath(err) ?? this.dir, err);
-    }
-  }
-
   // writeTar writes the copy as a tar archive to out and ends out. Entries
   // are owned by root, files have mode 0644 or 0755 and no timestamps, so
   // the archive depends only on what the Snapshot hash covers. This is the

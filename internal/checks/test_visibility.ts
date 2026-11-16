@@ -2,8 +2,7 @@
 import type { Limitation } from "../resultset/types.ts";
 import type { Input } from "./input.ts";
 import type { SuiteEvents } from "./test_events.ts";
-
-const testsExistingID = "tests.existing";
+import { testsExistingID } from "./names.ts";
 
 /**
  * dryRunLimitation is the Limitation for Mocha's dry-run, which the project

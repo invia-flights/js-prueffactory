@@ -12,6 +12,7 @@ import { describe, test, type TestContext } from "node:test";
 import { discover } from "../discovery/discovery.ts";
 import { array, marshal } from "../gocompat/json.ts";
 import { parseLock } from "../lockfile/lockfile.ts";
+import { compareVersions } from "../lockfile/package_versions.ts";
 import {
   type Finding,
   type Limitation,
@@ -32,7 +33,6 @@ import {
 } from "./security_dependencies.ts";
 import {
   type Advisory,
-  compareVersions,
   lockedPackages,
   notCoveredPackages,
   notCoveringLimitation,

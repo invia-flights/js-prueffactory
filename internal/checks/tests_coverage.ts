@@ -44,12 +44,7 @@ import {
   noteFailures,
   testsCoverageID,
 } from "./tests_coverage_report.ts";
-import {
-  runnable,
-  testsExisting,
-  testsExistingID,
-  testsUnsupported,
-} from "./tests_existing.ts";
+import { runnable, testsExisting, testsUnsupported } from "./tests_existing.ts";
 import {
   type RawFile,
   requireShape,
@@ -59,6 +54,7 @@ import {
   outputCut,
   tooLargeSummary,
 } from "./tool_output.ts";
+import { testsExistingID } from "./names.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import {
   coverageNotWritten,

@@ -50,11 +50,10 @@ import {
 } from "./test_events.ts";
 import { atoiOrZero } from "../gocompat/strconv.ts";
 import { ruleTestFileLoadFailed } from "./names.ts";
+import { testsExistingID } from "./names.ts";
 
 const ruleTestFileUnknown = "test_file_unknown";
 import { appendAll } from "../gocompat/append.ts";
-
-const testsExistingID = "tests.existing";
 
 /**
  * SuiteResults is what the events of one suite turn into: the test cases,

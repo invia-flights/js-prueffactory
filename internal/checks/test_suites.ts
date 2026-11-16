@@ -5,7 +5,8 @@
 import type { LeftOutKind, Package } from "../discovery/discovery.ts";
 import { withTimeout } from "../gocompat/context.ts";
 import { toLower, trim } from "../gocompat/strings.ts";
-import { durationString, millisecond } from "../gocompat/time.ts";
+import { durationString } from "../gocompat/time.ts";
+import { suiteRunLimit } from "../limits/limits.ts";
 import { fingerprintWithSuite } from "../resultset/fingerprint.ts";
 import { quote } from "../resultset/quote.ts";
 import {
@@ -29,9 +30,8 @@ import {
 } from "./service_not_started.ts";
 import { sharedCoverage, withCoverageLocation } from "./tests_coverage.ts";
 import { unsupportedTests } from "./tests_existing.ts";
+import { testsExistingID } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
-
-const testsExistingID = "tests.existing";
 
 /** suiteCount is how many suites the package runs. */
 export function suiteCount(p: Package | null): number {
@@ -133,7 +133,7 @@ async function runWithinLimit(
   signal: AbortSignal,
   input: Input,
 ): Promise<Result> {
-  const limit = BigInt(input.limits.suiteRunMs) * millisecond;
+  const limit = suiteRunLimit(input.limits);
   const own = withTimeout(signal, limit);
   let part: Result;
   let ownEnded: boolean;
