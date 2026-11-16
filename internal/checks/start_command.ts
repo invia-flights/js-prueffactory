@@ -20,6 +20,8 @@
 // followed once per command, and a command is cut after maxStartSteps steps.
 // Nothing recurses on depth the project controls.
 import { base, clean } from "../gocompat/path.ts";
+import { nodeOptionTakesValue } from "../discovery/node_options.ts";
+import { parseNpmRun } from "../discovery/npm_run.ts";
 import { envAssignment } from "./quality_unused_mocha.ts";
 
 /** maxStartNesting is how many `sh -c` strings may sit inside each other. */
@@ -73,83 +75,6 @@ export interface StartResult {
    */
   unresolved: boolean;
 }
-
-/**
- * nodeOptionsWithValue are the Node options that take their value as the
- * next word, so that the word is not read as the file. It is the one table of
- * the entry-point parser: the more complete of the two that existed (Q7),
- * with the options of the finding.
- */
-const nodeOptionsWithValue = new Set([
-  "-r",
-  "--require",
-  "--import",
-  "--loader",
-  "--experimental-loader",
-  "--env-file",
-  "--env-file-if-exists",
-  "-C",
-  "--conditions",
-  "--input-type",
-  "--title",
-  "--inspect-port",
-  "--debug-port",
-  "--redirect-warnings",
-  "--watch-path",
-  "--disable-warning",
-  "--max-http-header-size",
-  "--max-old-space-size",
-  "--max-semi-space-size",
-  "--stack-size",
-  "--stack-trace-limit",
-  "--unhandled-rejections",
-  "--dns-result-order",
-  "--openssl-config",
-  "--icu-data-dir",
-  "--tls-cipher-list",
-  "--heapsnapshot-signal",
-  "--diagnostic-dir",
-  "--report-dir",
-  "--report-directory",
-  "--report-filename",
-  "--report-signal",
-  "--cpu-prof-dir",
-  "--cpu-prof-name",
-  "--cpu-prof-interval",
-  "--heap-prof-dir",
-  "--heap-prof-name",
-  "--heap-prof-interval",
-  "--trace-event-categories",
-  "--trace-event-file-pattern",
-  "--secure-heap",
-  "--secure-heap-min",
-  "--experimental-default-type",
-  "--experimental-sea-config",
-  "--experimental-specifier-resolution",
-  "--es-module-specifier-resolution",
-  "--experimental-policy",
-  "--policy-integrity",
-  "--v8-pool-size",
-  "--network-family-autoselection-attempt-timeout",
-  "--localstorage-file",
-  "--allow-fs-read",
-  "--allow-fs-write",
-  "--snapshot-blob",
-  "--experimental-config-file",
-  "--test-reporter",
-  "--test-reporter-destination",
-  "--test-name-pattern",
-  "--test-skip-pattern",
-  "--test-concurrency",
-  "--test-timeout",
-  "--test-shard",
-  "--test-isolation",
-  "--test-coverage-include",
-  "--test-coverage-exclude",
-  "--test-coverage-branches",
-  "--test-coverage-functions",
-  "--test-coverage-lines",
-]);
 
 /** nodeOptionsWithoutFile are the Node options after which Node runs no file of the project: inline code, a syntax check, the REPL, the test runner, the version. */
 const nodeOptionsWithoutFile = new Set([
@@ -353,7 +278,7 @@ export function nodeEntryToken(words: readonly string[]): string | null {
     if (w === "--") {
       return words[i + 1] ?? null;
     }
-    if (nodeOptionsWithValue.has(w)) {
+    if (nodeOptionTakesValue(w)) {
       i++;
       continue;
     }
@@ -370,28 +295,21 @@ export function nodeEntryToken(words: readonly string[]): string | null {
 
 /**
  * npmRunScript returns the script that the words of an npm command run:
- * `run <script>`, `run-script <script>` or `start`. npm may be given with its
- * folder. It returns "" for any other command, also for an npm command with
- * options before the script.
+ * `run <script>`, `run-script <script>` or `start`, read by parseNpmRun (npm
+ * may be given with its folder). It returns "" for any other command, for
+ * `npm test` and for a command that selects another package with a workspace
+ * option.
  */
 export function npmRunScript(words: readonly string[]): string {
   const first = words[0];
   if (first === undefined || base(first) !== "npm") {
     return "";
   }
-  const a0 = words[1];
-  const a1 = words[2];
-  if (a0 === "start") {
-    return "start";
+  const run = parseNpmRun(words, 1);
+  if (run.kind !== "script" || ["test", "t", "tst"].includes(run.command)) {
+    return "";
   }
-  if (
-    a1 !== undefined &&
-    (a0 === "run" || a0 === "run-script") &&
-    !a1.startsWith("-")
-  ) {
-    return a1;
-  }
-  return "";
+  return run.script;
 }
 
 /** skipEnvironment returns the index of the first word from `from` on that is no `NAME=value` assignment. */
