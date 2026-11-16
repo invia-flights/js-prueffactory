@@ -1,5 +1,5 @@
 // Seam B for the re-run command of a Mocha test when a config file of the
-// project sets a filter (spec 17, ticket 10; finding T8): the first run's
+// project sets a filter (spec 17; finding T8): the first run's
 // config event says so, and the commands of tests.flaky and
 // runtime.unhandled-rejections override the filter the way the one of
 // tests.existing does. The real Mocha runs these commands in

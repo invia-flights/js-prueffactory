@@ -1,5 +1,5 @@
 // The Inventory step's file hashes: what gets a hash, what is left out and what
-// the Limitations say (spec 25, ticket 16). The whole-Run proof that no
+// the Limitations say (spec 25). The whole-Run proof that no
 // Selection takes them out is internal/cli/inventory_hashes.test.ts.
 import assert from "node:assert/strict";
 import { chmodSync, symlinkSync } from "node:fs";

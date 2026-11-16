@@ -77,7 +77,7 @@ test("every JSON or YAML file whose top-level $schema names a known draft is a t
   });
 });
 
-// Spec 19, ticket 19 (P16): what looks like a schema and is no target.
+// Spec 19 (P16): what looks like a schema and is no target.
 test("a file that looks like a schema and is no target is listed with its cause", (t) => {
   const proj = tree(t, {
     "a.schema.json": '{"type":"object"}',

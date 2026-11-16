@@ -1,6 +1,6 @@
 // Seam A with the stand-in docker: what quality.unused tells about the
 // project's own Knip configuration, about the ignore file of the project and
-// about a config file that Knip cannot load (spec 19, ticket 14; findings Q10
+// about a config file that Knip cannot load (spec 19; findings Q10
 // and Q4). The answers of Knip are recorded from the pinned Knip 6.43.0 on
 // the test projects named in each test.
 import assert from "node:assert/strict";

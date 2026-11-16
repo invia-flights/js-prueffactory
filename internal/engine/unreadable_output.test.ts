@@ -1,5 +1,5 @@
 // A tool whose output cannot be read, through the engine and the renderers
-// (spec "Trustworthy gates", ticket 04): the Check ends tool_error with the
+// (spec "Trustworthy gates"): the Check ends tool_error with the
 // reason code tool_output_unreadable, makes no Finding and no Gate, keeps the
 // raw output as artifacts that the Report lists with their SHA-256, redacts a
 // secret in them, and report.md shows the reason with the artifact's path.

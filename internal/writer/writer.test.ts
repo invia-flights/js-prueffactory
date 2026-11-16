@@ -176,9 +176,9 @@ test("a Report with a negative duration is refused, for the Run and for an execu
   assert.match(err2.message, /duration_ms: minimum: got -1, want 0/);
 });
 
-// Spec 20, ticket 10: a NaN cannot be encoded as JSON. The rules run first and
-// name the field, so the Report fails its own validation (exit code 3) and the
-// encoder's message does not replace it.
+// Spec 20: a NaN cannot be encoded as JSON. The rules run first and name the
+// field, so the Report fails its own validation (exit code 3) and the encoder's
+// message does not replace it.
 test("a NaN Metric is refused by the validator, which names the field, before the writer encodes", (t) => {
   const s = minimal();
   const first = s.contexts[0];

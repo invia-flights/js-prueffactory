@@ -31,8 +31,8 @@ const path = require("node:path");
 const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "jscpd-"));
 
-// The start of an unreadable report that goes to the Go side, which redacts it
-// and keeps less.
+// The start of an unreadable report goes to the Check outside the container,
+// which redacts it and keeps less.
 const maxRawReport = 4 * 1024 * 1024;
 
 const minTokens = 50;

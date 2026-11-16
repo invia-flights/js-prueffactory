@@ -763,6 +763,31 @@ test("a process that the reporter ended after its 30 seconds is the same Finding
   );
 });
 
+test("the seconds in the message of a process that did not exit are those of the limits of the Run", (t) => {
+  const input = warningInput(t);
+  input.limits = limitsOf({ reporterQuietMs: 7_000, exitGraceMs: 12_000 });
+  const end = `{"ev":"end","resources":["TCPServerWrap"]}`;
+
+  const byHost = suiteHealthFindings(
+    input,
+    parseTestEvents(lines(foundAdd, passedAdd, end)),
+    true,
+  );
+  const byReporter = suiteHealthFindings(
+    input,
+    parseTestEvents(
+      lines(foundAdd, passedAdd, end, `{"ev":"forced_exit","resources":[]}`),
+    ),
+    true,
+  );
+
+  assert.ok(byHost[0]?.message.includes("12 seconds"), byHost[0]?.message);
+  assert.ok(
+    byReporter[0]?.message.includes("7 seconds"),
+    byReporter[0]?.message,
+  );
+});
+
 test("a hung node:test suite names no resources because none are collected", (t) => {
   const input = warningInput(t);
   const ev = parseTestEvents(lines(foundAdd, passedAdd, `{"ev":"end"}`));

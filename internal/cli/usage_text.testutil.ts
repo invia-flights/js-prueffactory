@@ -1,8 +1,8 @@
 // The usage text that `help`, `--help` and `-h` print, stated here word for
 // word. It replaced the answer of the Go build (testdata/go-usage.json) under
-// spec 22 ticket 14, finding C7: the old text said that `--fast` skips the
-// slow Checks, named no `help` command and no defaults. A change of the text
-// edits this file and the usage text of cli.ts together.
+// spec 22, finding C7: the old text said that `--fast` skips the slow Checks,
+// named no `help` command and no defaults. A change of the text edits this file
+// and the usage text of cli.ts together.
 
 export const usageText = `usage:
   js-prueffactory test <path> [--format json|markdown|json,markdown] [--output-dir <dir>]

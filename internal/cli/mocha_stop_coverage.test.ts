@@ -9,7 +9,7 @@ import type { ContainerAnswer } from "../testkit/docker.testutil.ts";
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker (spec 17, ticket 04; finding T3): a Mocha
+// Seam A with the stand-in docker (spec 17; finding T3): a Mocha
 // process that does not exit is ended by the reporter, and coverage that Node
 // could not write reads as not measured, never as 0 %. The reporter's own
 // timer is tested at the helper seam (test_events_mocha_stop.test.ts) and by

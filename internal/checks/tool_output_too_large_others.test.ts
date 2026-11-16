@@ -1,8 +1,8 @@
-// Spec "Survive hostile input", ticket 17: the Checks that read container
-// output with a harness of their own. Each is handed a container result whose
-// parsed stream is flagged as cut (the Docker wrapper keeps 32 MiB), and the
-// test says what the user sees. tool_output_too_large.test.ts has the table
-// of the Checks that run through the shared harness.
+// Spec "Survive hostile input": the Checks that read container output with a
+// harness of their own. Each is handed a container result whose parsed stream
+// is flagged as cut (the Docker wrapper keeps 32 MiB), and the test says what
+// the user sees. tool_output_too_large.test.ts has the table of the Checks that
+// run through the shared harness.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 

@@ -1,9 +1,9 @@
 // api.lint and a file whose name has a glob character or a comma (spec 19,
-// ticket 22, finding P17), without Docker. Redocly expands an argument that
-// has glob characters, so `api[v1].yaml` beside `apiv.yaml` makes it lint
-// `apiv.yaml` (seen with the pinned version, see the ticket). The Check
-// gives Redocly a link with a plain name in the tree of links to the
-// Snapshot, and the Findings still name the file that was committed.
+// finding P17), without Docker. Redocly expands an argument that has glob
+// characters, so `api[v1].yaml` beside `apiv.yaml` makes it lint `apiv.yaml`
+// (seen with the pinned version). The Check gives Redocly a
+// link with a plain name in the tree of links to the Snapshot, and the Findings
+// still name the file that was committed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

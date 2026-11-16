@@ -1,6 +1,6 @@
 package checks
 
-// Generator of testdata/security-oracle.json (TypeScript port, ticket 19).
+// Generator of testdata/security-oracle.json (TypeScript port).
 // The Go code is frozen, so this file is kept as text: copy it to
 // internal/checks/zz_security_oracle_test.go, run
 //

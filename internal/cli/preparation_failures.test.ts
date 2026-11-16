@@ -127,7 +127,7 @@ test("a Working copy that cannot be made gives every container Check an infrastr
   );
 
   // The secret scan runs before the Working copy is made and needs none: it
-  // completes (spec 21, ticket 09). Every other container Check fails.
+  // completes (spec 21). Every other container Check fails.
   assertPreparationFailed(
     r,
     containerChecks.filter((id) => id !== "security.secrets"),

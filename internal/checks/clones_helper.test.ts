@@ -1,5 +1,5 @@
 // js/clones.js and js/depcruise.js against a stand-in for the tool that writes
-// the report a test states (spec checks-find-what-they-say, ticket 15, finding
+// the report a test states (spec checks-find-what-they-say, finding
 // Q6): a report that is no JSON, or JSON of another shape, is not turned into a
 // group error. The helper says so (`unreadable`) and hands the raw report on,
 // so that the Check ends tool_output_unreadable. No Docker and no toolset
@@ -94,7 +94,7 @@ void test("jscpd's report is read when it has the documented shape", (t) => {
   assert.equal((source.clones as unknown[]).length, 1);
 });
 
-// Spec report-contract, ticket 20, finding Q15: the thresholds are ours, so a
+// Spec report-contract, finding Q15: the thresholds are ours, so a
 // new jscpd release cannot change them silently.
 void test("the helper passes jscpd the four thresholds itself: 50 tokens, 5 lines, mode mild, files above 1 MiB skipped", (t) => {
   const { jscpdArgs } = runClonesHelper(t, goodReport);

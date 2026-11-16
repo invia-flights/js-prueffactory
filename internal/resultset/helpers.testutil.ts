@@ -159,7 +159,7 @@ export function handMade(): Set {
       finding("k3", "a.js", "gate a", true, "error"),
     ],
   });
-  // The Selection names the Check of every execution (spec 22, ticket 03).
+  // The Selection names the Check of every execution (spec 22).
   set.selection.effective_checks = ["syntax.parse"];
   return set;
 }

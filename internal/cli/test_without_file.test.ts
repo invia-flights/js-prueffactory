@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 16, ticket 12; M4): a test the
+// Seam A with the stand-in docker (spec 16; M4): a test the
 // reporter reports without a test file, such as one that a `--require` file
 // adds to Mocha's root suite while the Suite runs. Its event has an empty file
 // name, and the Inventory's test file list may not hold an empty name (the

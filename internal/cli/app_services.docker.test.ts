@@ -1,6 +1,6 @@
 // Seam A with a real Docker daemon: the compose file of app-services has a
 // Postgres Service, an app service, a worker, a test service and a migrate
-// service the Run does not start (spec honest-test-results, ticket 14,
+// service the Run does not start (spec honest-test-results,
 // finding G1). Only migrate is an Init service. The root package names
 // postgres as a host in its env file, so its Suite is marked and its failing
 // test is no Gate; the package `other` names nothing, so its Suite is not

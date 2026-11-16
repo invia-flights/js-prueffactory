@@ -187,7 +187,7 @@ test("symlinks inside are kept and outside links are left out as a Limitation", 
   assertNothingLeft(r);
 });
 
-// Spec 25, ticket 19 (finding E15). Not run on the machine that wrote it: no
+// Spec 25 (finding E15). Not run on the machine that wrote it: no
 // Docker daemon was available.
 test("a link that leaves, a link loop and an unreadable link have their own codes", async (t) => {
   const original = copyProject(t, "symlink-limits");

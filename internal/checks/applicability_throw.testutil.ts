@@ -1,5 +1,5 @@
 // A Check whose applicability function throws, for the tests of the guard
-// around applicability (spec 15, ticket 01).
+// around applicability (spec 15).
 import type { TestContext } from "node:test";
 
 import type { Context } from "../discovery/discovery.ts";

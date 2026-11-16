@@ -623,7 +623,7 @@ test("a project file that cannot be read is named in the reason only as trusted 
   }
 });
 
-// Spec 19, ticket 26 (finding P16): needs, extends and !reference that
+// Spec 19 (finding P16): needs, extends and !reference that
 // GitLab rejects. Three native rules, errors without a Gate.
 describe("references that GitLab rejects", () => {
   const stagesHead = "stages: [build, test, deploy]\n";

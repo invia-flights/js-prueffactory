@@ -1,6 +1,6 @@
 // Seam A with a real Docker daemon and the toolset volume: Knip does not apply
 // the project's ignore file, uses the project's own knip.json and says so
-// (spec 19, ticket 14; finding Q10). The fast version of the Knip parts, with
+// (spec 19; finding Q10). The fast version of the Knip parts, with
 // recorded answers, is unused_knip_config.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";

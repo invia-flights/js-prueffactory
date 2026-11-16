@@ -79,9 +79,9 @@ for (const c of fixture.cases) {
   });
 }
 
-// Spec 21, ticket 24 (finding D9): an error of a docker call never repeats the
+// Spec 21 (finding D9): an error of a docker call never repeats the
 // call's arguments, so the Go build's "docker version --format failed" is now
-// "docker version failed". Spec 25, ticket 18 (finding D15): the text says it in
+// "docker version failed". Spec 25 (finding D15): the text says it in
 // words, "reading the version of the Docker daemon failed", with no command.
 // The recorded case "version unreadable" is dropped from go-preflight.json and
 // its result is stated here.
@@ -111,7 +111,7 @@ test("a daemon whose version cannot be read says in words what failed, with the 
   );
 });
 
-test("a proxy password that the failing docker call echoes is not on stderr (spec 22, review of ticket 21)", async (t) => {
+test("a proxy password that the failing docker call echoes is not on stderr (spec 22)", async (t) => {
   const proxy =
     "http://builder:sk_prod_pxy9f3a7c1d5e8b2@proxy.example.invalid:3128";
   const docker = standInDocker(t, {

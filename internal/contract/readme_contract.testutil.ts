@@ -1,4 +1,4 @@
-// The contract of the README against the code (spec 22, ticket 21). Each
+// The contract of the README against the code (spec 22). Each
 // function reads the README text it is given and returns what disagrees with
 // the code, one sentence per difference, or an empty list. The test
 // (readme_contract.test.ts) runs them on the README and on README texts that
@@ -204,7 +204,7 @@ function checkTable(readme: string): string[] {
 
 /**
  * fileClassTable compares the README's table of the File classes that each
- * Check leaves out with `skippedFileClasses` (spec 25, ticket 03, finding
+ * Check leaves out with `skippedFileClasses` (spec 25, finding
  * P19): every implemented Check has a row, and the classes of a row are the
  * ones of the table in the code. A cell is `none`, `all` (the Check picks no
  * file by class) or the code spans of the classes.
@@ -804,7 +804,7 @@ export function layoutBlock(
 }
 
 // ---------------------------------------------------------------------------
-// The comparisons that the smaller tests of earlier tickets made.
+// The comparisons that the smaller tests of earlier times made.
 
 /**
  * trustMarkTable compares the README's table of fields marked as project text

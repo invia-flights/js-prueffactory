@@ -1,5 +1,5 @@
 // A YAML file that does not parse is still an API description when a line at
-// column 0 holds `openapi` or `swagger` with a version (spec 19, ticket 17,
+// column 0 holds `openapi` or `swagger` with a version (spec 19,
 // story 37): api.lint then reports the file as unparseable instead of leaving
 // it out. The rule is deliberate, so that a broken description is not silent.
 import assert from "node:assert/strict";

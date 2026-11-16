@@ -33,7 +33,7 @@
 //	         left out.
 //
 // The cases belong to four places where the port differed from Go (spec 19,
-// ticket 30, finding N5): a timestamp with two spaces between date and time,
+// finding N5): a timestamp with two spaces between date and time,
 // map keys that are equal as numbers, a scalar tagged !!map or !!seq in a type
 // error, and (in the JSON oracle of internal/gocompat) the first error in
 // document order.

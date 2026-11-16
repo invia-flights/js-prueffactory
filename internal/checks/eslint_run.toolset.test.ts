@@ -85,7 +85,7 @@ test("deps.engines: a call that the configured Node version lacks becomes a warn
   assert.match(
     hit?.message ?? "",
     /22\.0\.0/,
-    "the version it is judged by: the lower bound of engines.node (spec 19, ticket 16)",
+    "the version it is judged by: the lower bound of engines.node (spec 19)",
   );
 });
 

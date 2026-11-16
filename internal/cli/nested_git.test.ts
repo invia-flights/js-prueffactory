@@ -1,6 +1,6 @@
 // Seam A without Docker: a project that keeps a nested repository (a test
 // fixture) or a submodule has the same packages and Checks as the project
-// without it (spec 22, ticket 11, finding E11). The Snapshot leaves out every
+// without it (spec 22, finding E11). The Snapshot leaves out every
 // `.git` folder and file at any depth (internal/snapshot/snapshot.test.ts).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

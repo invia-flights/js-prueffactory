@@ -300,7 +300,7 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
       command = again;
     } else {
       // The first report, corrected as far as it goes, is still true.
-      // What Knip printed last says why it failed (spec 25, ticket 17, finding
+      // What Knip printed last says why it failed (spec 25, finding
       // Q14): its end goes into the message as one redacted line, and the whole
       // output is kept as the artifacts of the call.
       let why = "";

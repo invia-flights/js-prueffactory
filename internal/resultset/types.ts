@@ -264,7 +264,7 @@ export const PartProjectFault = "project_fault";
 /** PartUnknown: the Run did not measure the part; the range widens. */
 export const PartUnknown = "unknown";
 
-/** FingerprintV1 is the only fingerprint algorithm of milestone 1. */
+/** FingerprintV1 is the only fingerprint algorithm. */
 export const FingerprintV1 = "v1";
 
 /** Set is the whole Report of one Run. */
@@ -757,7 +757,7 @@ export interface Fingerprint {
 /** Location says where in the project a Finding points. */
 export interface Location {
   role: LocationRole;
-  /** path_base is always "project_root" in milestone 1. */
+  /** path_base is always "project_root". */
   path_base: string;
   path: string;
   start: Position | null;

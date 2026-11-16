@@ -9,7 +9,7 @@ import {
 } from "./common.ts";
 
 // One table per function that the Driver and the Service code share (spec 25,
-// ticket 09, finding D15). Each holds the cases of the former copies.
+// finding D15). Each holds the cases of the former copies.
 
 test("a name is owned when it is jspf- and a word that cannot start like an option", () => {
   const cases: { name: string; want: boolean }[] = [

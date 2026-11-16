@@ -1,4 +1,4 @@
-// A reader for the Markdown tables of the README (spec 22, ticket 21). The
+// A reader for the Markdown tables of the README (spec 22). The
 // contract test finds a table by the heading it stands under and by its header
 // row, never by its position or by a sentence around it, so a reworded
 // sentence does not break it and a missing row does.

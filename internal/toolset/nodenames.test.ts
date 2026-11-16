@@ -1,4 +1,4 @@
-// The table of the names that stand for a Node major (spec 19, ticket 05)
+// The table of the names that stand for a Node major (spec 19)
 // cannot point at a major the toolset does not pin.
 import assert from "node:assert/strict";
 import { test } from "node:test";

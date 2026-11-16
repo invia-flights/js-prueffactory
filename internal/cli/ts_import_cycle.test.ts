@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec checks-find-what-they-say, ticket 11,
+// Seam A with the stand-in docker (spec checks-find-what-they-say,
 // finding Q5): modules.cycles gives the TypeScript files of a package to
 // dependency-cruiser, and a TypeScript file that it could not parse ends the
 // Check `partial` in the Report, with the Limitation naming the file.

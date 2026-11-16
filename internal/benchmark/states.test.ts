@@ -164,7 +164,7 @@ describe("a Run failure makes a part unknown and the range covers both ends", ()
       "cancelled",
       (p) => {
         // The engine always gives a cancelled execution the code cancelled
-        // (spec 22, ticket 03).
+        // (spec 22).
         p.status("tests.existing", StatusCancelled, "cancelled");
       },
       "cancelled: cancelled",

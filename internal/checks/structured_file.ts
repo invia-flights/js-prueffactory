@@ -1,5 +1,5 @@
-// The one reader of a JSON or YAML candidate (spec 19, ticket 17, finding
-// P14; spec 25, ticket 03). Four places used to decide alone what such a file
+// The one reader of a JSON or YAML candidate (spec 19, finding
+// P14; spec 25). Four places used to decide alone what such a file
 // is, and they disagreed about a UTF-8 byte order mark: artifacts.structured
 // accepted a file that begins with one, while the choice of the targets of
 // api.lint and schema.compile and the reader of schema.drift each had their

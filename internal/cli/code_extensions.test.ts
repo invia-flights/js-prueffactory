@@ -1,4 +1,4 @@
-// Spec 25, ticket 08 (finding Q14): quality.clones, quality.unused and
+// Spec 25 (finding Q14): quality.clones, quality.unused and
 // quality.size read one list of JavaScript and TypeScript extensions. A
 // project with one file of each extension, and some files of other kinds,
 // shows which files each of the three looks at.

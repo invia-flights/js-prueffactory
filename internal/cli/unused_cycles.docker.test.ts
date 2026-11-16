@@ -154,8 +154,8 @@ void test("file names that look like options or globs are never acted on", async
   );
 });
 
-// Spec gates-only-for-real-defects, ticket 15, finding Q2. Not run in the
-// ticket's session (no Docker daemon there).
+// Spec gates-only-for-real-defects, finding Q2. Not run in the
+// session that wrote it (no Docker daemon there).
 void test("module-requires-itself: a module that imports itself is one Finding and the ring of two is kept", async (t) => {
   const original = copyProject(t, "module-requires-itself");
 
@@ -244,8 +244,8 @@ void test("a dev script may use devDependencies but code the entry point reaches
   assertNothingLeft(r);
 });
 
-// Spec checks-find-what-they-say, ticket 13, finding Q7. Not run in the
-// ticket's session (no Docker daemon there); a fast test with the stand-in
+// Spec checks-find-what-they-say, finding Q7. Not run in the
+// session that wrote it (no Docker daemon there); a fast test with the stand-in
 // docker, `entry_point_sources.test.ts`, states the same on this project.
 void test("entry-point-compose: the entry point of a compose command is found and its devDependency import is reported", async (t) => {
   const original = copyProject(t, "entry-point-compose");
@@ -274,8 +274,8 @@ void test("entry-point-compose: the entry point of a compose command is found an
   assertNothingLeft(r);
 });
 
-// Spec checks-find-what-they-say, ticket 12, finding Q7. Not run in the
-// ticket's session (no Docker daemon there); a fast test with the stand-in
+// Spec checks-find-what-they-say, finding Q7. Not run in the
+// session that wrote it (no Docker daemon there); a fast test with the stand-in
 // docker, `start_command_entry_points.test.ts`, states the same on this project.
 void test("entry-point-wrappers: the entry point behind tini in the Dockerfile's CMD is found", async (t) => {
   const original = copyProject(t, "entry-point-wrappers");
@@ -419,8 +419,8 @@ void test("without an entry point every Source file counts as production code", 
   assert.equal(l.path, "package.json", "the package the Limitation is about");
 });
 
-// Spec checks-find-what-they-say, ticket 11, finding Q5. Not run in the
-// ticket's session (no Docker daemon there); a toolset test
+// Spec checks-find-what-they-say, finding Q5. Not run in the
+// session that wrote it (no Docker daemon there); a toolset test
 // (`modules_cycles_typescript.toolset.test.ts`) states the same on the files
 // of this project with the pinned dependency-cruiser.
 void test("ts-import-cycle: the circular import between two TypeScript files is a Finding that names both, and the cycle of type-only imports is not", async (t) => {
@@ -443,8 +443,8 @@ void test("ts-import-cycle: the circular import between two TypeScript files is 
   assertNothingLeft(r);
 });
 
-// Spec checks-find-what-they-say, ticket 11, finding Q3. Not run in the
-// ticket's session (no Docker daemon there); the toolset test of the same
+// Spec checks-find-what-they-say, finding Q3. Not run in the
+// session that wrote it (no Docker daemon there); the toolset test of the same
 // file states the rule on a package that is a peer dependency and a
 // devDependency.
 void test("plugin-peer-dev: a package that is a peer dependency and a devDependency is not reported as only a devDependency", async (t) => {

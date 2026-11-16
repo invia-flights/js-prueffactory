@@ -1,4 +1,4 @@
-// api.lint locates a problem in the file Redocly names (spec 19, ticket 18,
+// api.lint locates a problem in the file Redocly names (spec 19,
 // finding P6), without Docker. Redocly prints the file of each location as
 // `source.ref`, relative to the folder it runs in, which is the folder of the
 // entry file (seen with the pinned 2.70.0: `paths/a.yaml` for a file that the

@@ -1,5 +1,5 @@
 // Seam A with a real Docker daemon: a package.json that only marks the module
-// type is no package (spec 19, ticket 02, finding G13). The project
+// type is no package (spec 19, finding G13). The project
 // marker-manifest has a root package and `src/esm/package.json` with
 // `{"type": "module"}`. The Report has one package Context and one install,
 // and syntax.parse reads the file with `import` syntax below the marker as an

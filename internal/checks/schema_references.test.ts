@@ -1,4 +1,4 @@
-// The references schema.compile follows on the host (spec 19, ticket 19, P8):
+// The references schema.compile follows on the host (spec 19, P8):
 // which files a target reaches, and where the caps stop it. What the helper
 // does with them is in schema_references.toolset.test.ts.
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// Helper seam (spec 17, ticket 11, finding T8): the node:test reporter, run for
+// Helper seam (spec 17, finding T8): the node:test reporter, run for
 // real, says which tests are subtests of a test, which tests failed only
 // because a subtest failed, and the reader counts the tests that share a name.
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// Seam A with a real Docker daemon (spec 19, ticket 03, finding G7): a compose
+// Seam A with a real Docker daemon (spec 19, finding G7): a compose
 // file that only adds starts the Service the base pair lacks, and changes none
 // that the base pair defines. Not run on the machines that wrote it: no Docker
 // daemon was available there.

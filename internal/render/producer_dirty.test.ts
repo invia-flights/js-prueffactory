@@ -1,5 +1,5 @@
 // Seam B: producer.vcs_dirty in report.json and the mark in report.md (spec 24,
-// ticket 02, finding C13).
+// finding C13).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

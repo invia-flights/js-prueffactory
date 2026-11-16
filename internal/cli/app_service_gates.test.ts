@@ -1,7 +1,7 @@
 // Seam A with the stand-in docker: a compose file with an ordinary app service
 // does not switch the Gates off, and a compose service that might prepare a
 // Service while the tool could not tell is named in the Report (spec
-// honest-test-results, ticket 14, finding G1). The project is clean-mocha with
+// honest-test-results, finding G1). The project is clean-mocha with
 // one failing test and a compose file of the test's own: `db` is a Service the
 // Run starts, `app` is the service under test.
 import assert from "node:assert/strict";

@@ -133,7 +133,7 @@ test("the Benchmark has a compose part that counts invalid sets", async (t) => {
 });
 
 // The tests below were written without a Docker daemon and are not run on the
-// machine that wrote them (spec 19, ticket 24, finding P13). The project
+// machine that wrote them (spec 19, finding P13). The project
 // `compose-sets` has a base file, an override file and docker-compose.dev.yml,
 // and the last two only add ports to the Service of the base file.
 

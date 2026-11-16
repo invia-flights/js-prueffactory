@@ -1,4 +1,4 @@
-// The files a JSON Schema reaches through `$ref` (spec 19, ticket 19, P8).
+// The files a JSON Schema reaches through `$ref` (spec 19, P8).
 // schema.compile gives the helper only the schemas that name a draft in their
 // `$schema`; a schema that points at a sibling file without `$schema` got an
 // `unresolved-ref` error for a file that exists. This module follows the

@@ -3,7 +3,7 @@
 // time.Parse(time.RFC3339) refuses, and what it leaves in the value. It
 // imports only the standard library, so it needs no Go sources of the freeze
 // commit (ADR-0005, "The oracle rule"). The cases are a batch of their own: no
-// entry of the older oracle files is edited. Spec 19, ticket 30, finding N5.
+// entry of the older oracle files is edited. Spec 19, finding N5.
 //
 // Kept as text. Build it in a module of its own, outside the repository tree:
 //

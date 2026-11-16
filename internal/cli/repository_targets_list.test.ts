@@ -1,6 +1,6 @@
 // Seam A without Docker: which files repository.dockerfile and repository.shell
 // examine, and that no Check that reads content looks into Build output (spec
-// 19, ticket 23; findings P12 and P16). Every test is a project of a few files
+// 19; findings P12 and P16). Every test is a project of a few files
 // and `list-checks --format json`.
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";

@@ -1,4 +1,4 @@
-// Where a Redocly problem is (spec 19, ticket 18, finding P6). Redocly prints
+// Where a Redocly problem is (spec 19, finding P6). Redocly prints
 // the file of each location as `source.ref`, relative to the folder it runs
 // in. api.lint runs it in the folder of the entry file, so a problem in a file
 // that the entry file reaches with `$ref` names that file, and its line is a

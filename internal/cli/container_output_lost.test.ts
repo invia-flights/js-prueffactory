@@ -9,7 +9,7 @@ import { reasonOf, standInRun } from "./standin_run.testutil.ts";
 // lost (a remote daemon, a TCP reset). The attach of `docker start --attach`
 // ends with an error after half of the output, and the container goes on. The
 // Check must not read half an output as the whole of it (spec "Clean end on
-// every path", ticket 14, story 36).
+// every path", story 36).
 
 // What ShellCheck printed before the connection ended: one comment.
 const halfOutput = JSON.stringify({

@@ -1,4 +1,4 @@
-// The Inventory step of a Run: the Inventory's file hashes (spec 25, ticket 16).
+// The Inventory step of a Run: the Inventory's file hashes (spec 25).
 import { inventoryFileHashes } from "../checks/inventory_hashes.ts";
 import type { Project } from "../discovery/discovery.ts";
 import { appendAll } from "../gocompat/append.ts";

@@ -85,7 +85,7 @@ test("classifyInstall: the lines of stdout decide nothing", () => {
   assert.equal(v.npmCode, "1");
 });
 
-test("classifyInstall: a failed command in the folder of a dependency is judged by what the script printed (ticket 13), and with no folder known the code of the block decides", () => {
+test("classifyInstall: a failed command in the folder of a dependency is judged by what the script printed, and with no folder known the code of the block decides", () => {
   const dep = ownFolder
     .replace("code 1", "code E503")
     .replace("path /work", "path /work/node_modules/dep");

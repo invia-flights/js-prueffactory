@@ -1,5 +1,5 @@
 // Projects with many files, for the tests that show Discovery and the target
-// scan react to an interrupt while they work (spec 15, ticket 09).
+// scan react to an interrupt while they work (spec 15).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 

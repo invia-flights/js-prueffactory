@@ -1,5 +1,5 @@
 // The way a Check hands a long list of project files to a command line tool of
-// the toolset (spec 15, ticket 16; Q8, L16). One argument per file would put
+// the toolset (spec 15; Q8, L16). One argument per file would put
 // the length of the `docker create` line, and of the command inside the
 // container, in the project's hands: with 25,000 files a container fails with
 // "argument list too long". The list is a file of the container's /jspf that

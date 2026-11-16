@@ -49,8 +49,8 @@ function byteOrder(a: string, b: string): number {
 // writeTreeTar writes root as Go's Snapshot.WriteTar writes a Snapshot: entries
 // in lexical order, folders 0755, files 0644 or 0755 by the owner's execute
 // bit, links with their target, and links that resolve outside root left out
-// (the Snapshot does not take them). It stands in for the Snapshot's own
-// writer, which ticket 08 of the port brings.
+// (the Snapshot does not take them). Tests compare the Snapshot's own
+// writeTar with it.
 export async function writeTreeTar(root: string, w: Writable): Promise<void> {
   const realRoot = realpathSync(root);
   const tw = new TarWriter(w);

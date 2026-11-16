@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 17, ticket 11; finding T8): the
+// Seam A with the stand-in docker (spec 17; finding T8): the
 // command that re-runs a failing node:test test runs it or says what it runs,
 // and a failing subtest is one Gate. The events are the ones the real
 // reporter writes for real test files, run on the host's Node; the stand-in

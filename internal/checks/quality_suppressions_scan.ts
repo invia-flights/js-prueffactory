@@ -1,4 +1,4 @@
-// The comment scanner of quality.suppressions (spec 19, ticket 29, finding L9).
+// The comment scanner of quality.suppressions (spec 19, finding L9).
 //
 // In a JavaScript or TypeScript file a Suppression is a directive that starts a
 // comment. The scanner walks the text once and tells comments from string,

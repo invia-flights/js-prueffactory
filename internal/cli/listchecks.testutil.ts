@@ -14,7 +14,7 @@ export type ListJSON = Listing;
 
 /**
  * plannedCheck is a Check ID that is planned for as long as the test runs,
- * so that the tests of planned Checks name no Check a ticket implements.
+ * so that the tests of planned Checks name a Check that has no implementation.
  */
 export const plannedCheck = "api.dast";
 

@@ -1,4 +1,4 @@
-// The one reader of JSON and YAML candidates (spec 19, ticket 17, finding
+// The one reader of JSON and YAML candidates (spec 19, finding
 // P14): artifacts.structured, the targets of api.lint, the targets of
 // schema.compile and schema.drift give the same answer for a byte order mark,
 // comments, an empty file, a file over the size cap and invalid UTF-8.

@@ -1,4 +1,4 @@
-// Seam A against a Docker daemon (spec 17, ticket 05; finding T2): a node:test
+// Seam A against a Docker daemon (spec 17; finding T2): a node:test
 // project whose first test file leaves a server open. `node --test` waits for
 // the file's process, so before this fix the Suite ended `timed_out` after 30
 // minutes. Now the reporter ends the run 30 seconds after the last test and

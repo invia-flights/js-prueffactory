@@ -1,5 +1,5 @@
 // A tool that printed more than the Docker wrapper keeps (spec "Survive
-// hostile input", ticket 17, finding D7): every Check that parses captured
+// hostile input", finding D7): every Check that parses captured
 // container output is handed a container result whose stream the parse reads
 // is flagged as cut, and ends tool_error with the reason code
 // tool_output_too_large, the reason "the tool printed more than 32 MiB" and
@@ -9,7 +9,7 @@
 //
 // Not in this table, because they read their result from a file copied out
 // of the container and not from captured output: the test event file of
-// tests.existing and the repeat runs (ticket 18 changes it to a copy), and
+// tests.existing and the repeat runs, and
 // the ones with a harness of their own in tool_output_too_large_*.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";

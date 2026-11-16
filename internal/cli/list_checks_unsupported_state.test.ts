@@ -1,7 +1,7 @@
 // Seam A: list-checks shows `unsupported` as a state of its own (spec 25,
-// ticket 20, finding G14). A Check the Run cannot support is not `applicable`
-// with a reason that starts with `unsupported:`: its state is `unsupported`
-// and the reason is the Run's own words.
+// finding G14). A Check the Run cannot support is not `applicable` with a
+// reason that starts with `unsupported:`: its state is `unsupported` and the
+// reason is the Run's own words.
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";

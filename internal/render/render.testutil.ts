@@ -152,7 +152,7 @@ export function handMade(): Set {
         selected: false,
         applicability: Applicable,
         status: StatusNotStarted,
-        // What deselectedResult writes (spec 22, ticket 03).
+        // What deselectedResult writes (spec 22).
         reason_code: "deselected",
         reason: "left out by --only or --exclude",
       }),

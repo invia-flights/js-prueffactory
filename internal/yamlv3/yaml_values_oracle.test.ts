@@ -1,8 +1,7 @@
 // Four places where the port differed from gopkg.in/yaml.v3 v3.0.1 (spec 19,
-// ticket 30, finding N5): a timestamp with two spaces between date and time,
-// map keys that are equal as numbers, a scalar tagged !!map or !!seq in a type
-// error, and (in internal/gocompat/unmarshal_order.test.ts) the first error in
-// document order.
+// finding N5): a timestamp with two spaces between date and time, map keys that
+// are equal as numbers, a scalar tagged !!map or !!seq in a type error, and (in
+// internal/gocompat/unmarshal_order.test.ts) the first error in document order.
 //
 // The cases are testdata/go-oracle-values.json, a batch of its own: the
 // standalone program that records it (go-oracle-values.go.txt) needs only the

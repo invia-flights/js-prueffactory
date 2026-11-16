@@ -8,7 +8,7 @@ import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
 import { full } from "./suites.testutil.ts";
 
-// Seam A with the stand-in docker (spec 17, ticket 10; finding T8, the Mocha
+// Seam A with the stand-in docker (spec 17; finding T8, the Mocha
 // part): `native_command` of a failing Mocha test is what a coding agent runs
 // to check its fix. Mocha refuses --grep next to the --fgrep that the command
 // adds, so the project's own filter is left out of it. The helper seam

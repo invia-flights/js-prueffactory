@@ -1,5 +1,5 @@
-// Seam A without Docker: the help text (spec 22 ticket 14, finding C7). The
-// README's flag table is compared with it in the contract test
+// Seam A without Docker: the help text (spec 22, finding C7). The README's flag
+// table is compared with it in the contract test
 // (internal/contract/readme_contract.test.ts).
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

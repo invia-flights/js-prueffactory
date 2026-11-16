@@ -1,6 +1,6 @@
 // Files whose names a tool does not read literally, end to end with a real
-// Docker daemon (spec 19, ticket 22, finding P17). Both cases were suspected
-// in the audit, and the ticket's two first runs showed them: Redocly CLI
+// Docker daemon (spec 19, finding P17). Both cases were suspected
+// in the audit, and two runs showed them: Redocly CLI
 // expands the argument `api[v1].yaml` as a glob pattern, and Helm reads the
 // value of `-f` as a CSV list, so a values file below a folder with a comma
 // is a path it cannot open. The project `special-file-names` holds the files;

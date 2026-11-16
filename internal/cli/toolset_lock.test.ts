@@ -35,7 +35,7 @@ import {
   type StandInRun,
 } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker of the test kit (spec 16, ticket 17; D5, D4):
+// Seam A with the stand-in docker of the test kit (spec 16; D5, D4):
 // the lock of the toolset volume is a container in the Docker daemon, so that
 // every Run on one daemon sees it. Two Runs of one process stand for two Runs
 // on one daemon: they share the stand-in docker, which is the daemon's state.

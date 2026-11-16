@@ -1,5 +1,5 @@
 // What makes a JSON or YAML file a description of an API for api.lint (spec 19,
-// ticket 17, finding P9): its root is a map, and the key `openapi` or
+// finding P9): its root is a map, and the key `openapi` or
 // `swagger` holds a string or a number that reads as a version. `2.0` is the
 // version of `swagger`; `openapi` takes `3.` and a minor version. A config
 // file with `swagger: {enabled: true}` is no description, and Redocly never

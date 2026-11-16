@@ -1,6 +1,6 @@
 // What quality.unused tells about an error of Knip: the first error line of
-// its stderr, and the config file that Knip could not load (spec 19, ticket
-// 14; finding Q4). The text is the project's or the tool's, so it is redacted
+// its stderr, and the config file that Knip could not load (spec 19;
+// finding Q4). The text is the project's or the tool's, so it is redacted
 // as a whole before a line is taken, and the line goes into a Report only as
 // a code span of at most 300 bytes.
 import { clean, isAbs, join } from "../gocompat/path.ts";

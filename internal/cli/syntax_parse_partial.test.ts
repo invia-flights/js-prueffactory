@@ -12,7 +12,7 @@ import {
   type StandInRun,
 } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker (spec 15, ticket 14; L10): syntax.parse
+// Seam A with the stand-in docker (spec 15; L10): syntax.parse
 // writes one line per file as it goes. A container that is still checking
 // when the Check's time limit or the Budget ends has its lines kept: the Check
 // is partial, the Findings of the files it checked are in the Report, and the

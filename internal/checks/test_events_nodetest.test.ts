@@ -1,4 +1,4 @@
-// Helper seam for node:test (spec 23, ticket 04; R5, T15): the reporter
+// Helper seam for node:test (spec 23; R5, T15): the reporter
 // js/node-test-reporter.js runs under the host's Node in a small project that
 // the test writes, and the real reader (parseTestEvents) reads the event file
 // it wrote. The other tests of the reader feed it lines written by hand;

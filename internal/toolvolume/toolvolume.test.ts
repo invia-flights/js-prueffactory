@@ -225,7 +225,7 @@ for (const want of oracle.cases) {
       error = (err as Error).message;
     }
     assert.equal(error, want.error);
-    // The lock is a container of the daemon now (spec 16, ticket 17; finding
+    // The lock is a container of the daemon now (spec 16; finding
     // D5): its first progress line names the lock and no longer a folder, and
     // its calls are new. The test states both itself, below and in the tests
     // of the lock, and keeps comparing every other line and every other call.

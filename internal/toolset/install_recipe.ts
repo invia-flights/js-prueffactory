@@ -3,7 +3,7 @@
 // environment it runs with. It lives here, and not with the code that starts
 // the container, so that the toolset version can cover it: a volume is named
 // after the version and reused by every Run that finds it complete, so a
-// change of the recipe has to change the version (spec 25, ticket 18; Go:
+// change of the recipe has to change the version (spec 25; Go:
 // helm.go for the Helm part).
 import { createHash } from "node:crypto";
 

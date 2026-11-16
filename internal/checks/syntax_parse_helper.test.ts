@@ -1,9 +1,8 @@
-// Helper seam for syntax.parse (spec 23, ticket 05; R5, T14; spec 15, ticket
-// 14; L10, L11): the helper js/syntax-parse.js runs under the host's Node on
-// files that the test prepares, and the Check's own reader reads what it
-// printed. The helper needs nothing but Node. Its output lines and each of its
-// limits are pinned here; the Docker tests run it in the package's own Node
-// image.
+// Helper seam for syntax.parse (spec 23; R5, T14; spec 15; L10, L11): the
+// helper js/syntax-parse.js runs under the host's Node on files that the test
+// prepares, and the Check's own reader reads what it printed. The helper needs
+// nothing but Node. Its output lines and each of its limits are pinned here;
+// the Docker tests run it in the package's own Node image.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

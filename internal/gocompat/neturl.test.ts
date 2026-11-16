@@ -147,9 +147,8 @@ test("url.Parse is linear on long hostile input", () => {
   assert.ok(performance.now() - start < 2000);
 });
 
-// What Go's url.Parse said for the inputs of go-oracle-url.json (ticket 20's
-// lockfile `resolved` values and hosts; the JSON Schema formats of ticket 5 and
-// 18 use the same module): whether it parses, Go's error text, scheme and host.
+// What Go's url.Parse said for the inputs of go-oracle-url.json (the lockfile
+// `resolved` values and hosts and the JSON Schema formats use the same module): whether it parses, Go's error text, scheme and host.
 interface TextRow {
   in: string;
   ok: boolean;

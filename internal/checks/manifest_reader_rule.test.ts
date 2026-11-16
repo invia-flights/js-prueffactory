@@ -1,4 +1,4 @@
-// One reader of package.json (spec 25, ticket 02, finding G6): a module that
+// One reader of package.json (spec 25, finding G6): a module that
 // reads a file named package.json with the guarded reader's own functions has
 // its own rules for the size, the byte order mark, the links and the
 // comments, and two modules then see two manifests. readManifest of

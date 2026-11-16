@@ -1,6 +1,6 @@
-// Shared by the tests of the cut before the redaction (spec 21, tickets 07 and
-// 08): the invented secret, texts that put it across the point where a Check
-// cuts, and the assertion that no readable part of it is in the report folder.
+// Shared by the tests of the cut before the redaction (spec 2108): the invented
+// secret, texts that put it across the point where a Check cuts, and the
+// assertion that no readable part of it is in the report folder.
 import assert from "node:assert/strict";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

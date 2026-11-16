@@ -1,4 +1,4 @@
-// How types.strictness starts type-coverage (spec 20, ticket 05): through the
+// How types.strictness starts type-coverage (spec 20): through the
 // helper that switches off the tool's ignore comments, with the stand-in
 // container. What the helper does to a real type-coverage is shown by
 // type_coverage_run.toolset.test.ts, and the Type coverage of two real

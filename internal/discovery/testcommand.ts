@@ -5,7 +5,7 @@ import { skipNPMOptions } from "./npm_run.ts";
 import type { LeftOutStep } from "./testchain.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
-// TestRunner is a test runner milestone 1 can run.
+// TestRunner is a test runner the tool can run.
 export type TestRunner = "mocha" | "node:test";
 
 export const RunnerMocha: TestRunner = "mocha";

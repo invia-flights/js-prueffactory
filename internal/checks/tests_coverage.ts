@@ -188,10 +188,10 @@ export interface CoverageRun {
 }
 
 /**
- * ReportFailure is what is known of a c8 report that failed (spec 25,
- * ticket 17): its exit code, whether it ran into its time limit, and what it
- * printed until then. The text is the tool's, so it reaches the Report only
- * through the Redactor's cuts (see reportFailureReason).
+ * ReportFailure is what is known of a c8 report that failed: its exit code,
+ * whether it ran into its time limit, and what it printed until then. The text
+ * is the tool's, so it reaches the Report only through the Redactor's cuts (see
+ * reportFailureReason).
  */
 export interface ReportFailure {
   /** exitCode is the exit code of c8, null when it did not end by itself. */
@@ -248,9 +248,9 @@ function unavailable(why: string, code: ReasonCode | "" = ""): CoverageRun {
  * to be measured: Node itself writes it, into the package's one coverage
  * volume (see withCoverageLocation), when its process ends by itself. No c8
  * stands around the runner, so nothing but the project's process runs
- * between the end of the runner and the end of the container (ticket 09,
- * finding T12). It returns the spec to run with what the run needs to
- * remember (null when the run is not measured).
+ * between the end of the runner and the end of the container (finding T12). It
+ * returns the spec to run with what the run needs to remember (null when the
+ * run is not measured).
  */
 export function addCoverage(
   input: Input,
@@ -808,7 +808,7 @@ export function coverageResult(input: Input, suite: Result): Result {
 /**
  * reportFailureReason adds what is known of a failed `c8 report` to the
  * reason of tests.coverage: its exit code or its time limit, and the end of
- * what it printed as one redacted line (spec 25, ticket 17, finding T16). The
+ * what it printed as one redacted line (spec 25, finding T16). The
  * whole output is kept as the two artifacts of the call, and the reason names
  * them.
  */
@@ -855,7 +855,7 @@ function notWrittenReason(suites: readonly string[]): string {
 
 /**
  * c8Tool is the Tool of the Check: c8 and its version, because c8 builds
- * the report the Metrics come from. No c8 wraps the runner (ticket 09), so
+ * the report the Metrics come from. No c8 wraps the runner, so
  * its exit_code is not one of c8's: it is the exit code of the test runner of
  * the package's first Suite (the Tool of the shared run), null when that run
  * has none. The README says so next to the c8 report.

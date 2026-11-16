@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec checks-find-what-they-say, ticket 15,
+// Seam A with the stand-in docker (spec checks-find-what-they-say,
 // finding Q9): which lines of tsc's output are diagnostics. A line is a new
 // diagnostic when it holds the position and code form that tsc prints
 // (`path(line,column): error TSnnnn: message`), wherever the path starts, and

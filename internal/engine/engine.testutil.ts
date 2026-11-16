@@ -205,7 +205,7 @@ export async function runProject(
  * selection is a hand-built Selection; name only what the test needs. Like
  * the real Selection (checks/selection.ts) it puts every implemented Check in
  * effective or in deselected: one the test names nowhere is deselected, so the
- * Report's `selection` agrees with its executions (spec 22, ticket 03).
+ * Report's `selection` agrees with its executions (spec 22).
  */
 export function selection(fields: Partial<Selection>): Selection {
   const sel: Selection = {

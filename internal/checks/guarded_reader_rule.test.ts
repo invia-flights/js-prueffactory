@@ -1,8 +1,8 @@
-// One reader of project files (spec 21, finding E1, ticket 20; spec 25,
-// ticket 01): a module that reads a project file, or looks at what kind of file
-// it is, with Node's file functions instead of the guarded reader of
-// readcap.ts has its own guard, and the guards of the same files then differ.
-// This test reads the sources of the whole tool and names such a module.
+// One reader of project files (spec 21, finding E1; spec 25): a module that
+// reads a project file, or looks at what kind of file it is, with Node's file
+// functions instead of the guarded reader of readcap.ts has its own guard, and
+// the guards of the same files then differ. This test reads the sources of the
+// whole tool and names such a module.
 //
 // Two kinds of call are looked for. A read opens a file or takes its content
 // (readFileSync, openSync, readSync, createReadStream, opendirSync,

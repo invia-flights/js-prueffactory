@@ -120,7 +120,7 @@ test("targets of a nested package are relative to its folder and leave out the o
   ]);
 });
 
-test("a marker manifest decides the source type of the .js files below it (spec 19, ticket 02)", (t) => {
+test("a marker manifest decides the source type of the .js files below it (spec 19)", (t) => {
   const input = inputAt(t, {
     "package.json": '{"name":"x"}',
     "src/a.js": "1;\n",

@@ -131,8 +131,8 @@ test("selecting a planned Check is refused without naming a milestone", async (t
 });
 
 // The texts a seam test reaches only through Docker: no string literal in the
-// tool's non-test TypeScript code names a milestone. Comments may, because
-// they explain history.
+// tool's non-test TypeScript code names a milestone. The comments are checked
+// by dev/stale_comment_words.test.ts.
 test("no text in the tool's source names a milestone", () => {
   const repo = fileURLToPath(new URL("../../", import.meta.url));
   for (const root of ["internal", "cmd", "bin"]) {

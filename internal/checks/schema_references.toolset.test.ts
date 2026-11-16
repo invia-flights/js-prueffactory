@@ -1,5 +1,5 @@
 // schema.compile follows `$ref` to files of the project and says which schemas
-// it did not examine (spec 19, ticket 19, P8 and P16): js/schema-compile.js
+// it did not examine (spec 19, P8 and P16): js/schema-compile.js
 // executed on the host with the toolset's Ajv at the pinned version, no
 // Docker, with the references the Check found. Needs `npm run test:toolset`.
 import assert from "node:assert/strict";

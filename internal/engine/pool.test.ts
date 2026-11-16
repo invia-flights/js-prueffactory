@@ -318,8 +318,8 @@ test(
 );
 
 test("a container job with `early` waits for the first part of the Preparation only", async () => {
-  // Spec 21, ticket 09: the secret scan starts when the first part of the
-  // Preparation phase ended, the other container jobs when the whole has.
+  // Spec 21: the secret scan starts when the first part of the Preparation
+  // phase ended, the other container jobs when the whole has.
   let releaseEarly = (): void => undefined;
   const earlyReady = new Promise<void>((resolve) => {
     releaseEarly = resolve;

@@ -1,4 +1,4 @@
-// Helper seam for schema.drift (spec 23, ticket 05; R5, P18): the helper
+// Helper seam for schema.drift (spec 23; R5, P18): the helper
 // js/schema-drift.js runs under the host's Node on folders that the test
 // prepares, and the Check's own reader reads what it printed. The helper needs
 // nothing but Node. Its output shape and each of its limits are pinned here;
@@ -361,7 +361,7 @@ test("a changed file over 4 MiB is reported without its content, and one of exac
   assert.equal(compared.changed[1]?.content, undefined);
 });
 
-// Spec 19, ticket 21 (P11): the answer carries the two limits it applied, so
+// Spec 19 (P11): the answer carries the two limits it applied, so
 // that the Check states what the helper did and not a number of its own.
 test("a changed file of 5 MiB is flagged without content and the answer states the limits of 4 MiB and 12 MiB", (t) => {
   const { compared } = drift(t, {
@@ -547,7 +547,7 @@ test("the Check reports a changed file that is too large to compare as a Limitat
   );
 });
 
-// Spec 19, ticket 17 (P14): the helper reads a manifest that begins with a byte
+// Spec 19 (P14): the helper reads a manifest that begins with a byte
 // order mark.
 test("the compare step reads a manifest that begins with a byte order mark", (t) => {
   const copy = tempDir(t);

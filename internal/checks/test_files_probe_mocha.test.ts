@@ -1,4 +1,4 @@
-// Helper seam for the Mocha probe (spec 23, ticket 05; R5, T14): js/mocha-probe.js
+// Helper seam for the Mocha probe (spec 23; R5, T14): js/mocha-probe.js
 // runs on a small project that the test writes, with the real Mocha, the
 // development dependency of the repository, and the real reader
 // (parseMochaProbe, then testFiles) reads what it printed. The probe runs in

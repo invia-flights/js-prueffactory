@@ -1,6 +1,6 @@
 // repository.dockerfile, repository.shell and repository.helm end to end (Go:
 // repository_files_docker_test.go). The Go tests run the default Selection,
-// which needs api.lint and Checks of later tickets; these select the
+// which needs api.lint and more Checks; these select the
 // deployment Checks, and the api.lint parts move with that Check.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -53,9 +53,9 @@ test("repository files are linted with their standard tools and errors are no Ga
     warned ||= !f.gate && f.severity === "warning";
   }
   assert.ok(warned, "hadolint warnings are non-Gate warnings");
-  // Spec 19, ticket 23: `Containerfile` is a Dockerfile (hadolint warns about
-  // its unpinned apk package), `Dockerfile.md` is not (its WORKDIR error is
-  // never reported) and a Dockerfile of Build output is not examined.
+  // Spec 19: `Containerfile` is a Dockerfile (hadolint warns about its unpinned
+  // apk package), `Dockerfile.md` is not (its WORKDIR error is never reported)
+  // and a Dockerfile of Build output is not examined.
   const dockerPaths = new Set(
     findingsOf(s, "repository.dockerfile").map((f) => f.locations[0]?.path),
   );
@@ -76,9 +76,9 @@ test("repository files are linted with their standard tools and errors are no Ga
     }
   }
   assert.ok(globFolderChecked, "the script in `tools [x]` was not checked");
-  // Spec 19, ticket 23: a file without extension with a ksh shebang is
-  // checked; a `.sh` file with a zsh shebang is not (its parse error, which
-  // the keys above would show, is never reported).
+  // Spec 19: a file without extension with a ksh shebang is checked; a `.sh`
+  // file with a zsh shebang is not (its parse error, which the keys above would
+  // show, is never reported).
   const shellPaths = new Set(
     findingsOf(s, "repository.shell").map((f) => f.locations[0]?.path),
   );

@@ -1,5 +1,5 @@
 // A comment or a doc that sends a reader to a file the repository does not
-// have is a gap that no ticket tracks. Nine comments once cited a list of known
+// have is a gap that nothing tracks. Nine comments once cited a list of known
 // Go bugs, "for a later spec", that was never added; the open gaps live in the
 // issue tracker, and the code says in its own words what a gap is. This test
 // fails on any source or doc that names that file again.

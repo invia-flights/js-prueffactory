@@ -1,8 +1,8 @@
 // How schema.drift compares a committed file with a generated one (spec 19,
-// ticket 21, finding P15): JSON and YAML files as parsed values, every other
-// file as text with CRLF and LF alike, a binary file byte for byte. The
-// answers are what a user reads: whether the files differ, how they were
-// compared and what the diff shows.
+// finding P15): JSON and YAML files as parsed values, every other file as text
+// with CRLF and LF alike, a binary file byte for byte. The answers are what a
+// user reads: whether the files differ, how they were compared and what the
+// diff shows.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

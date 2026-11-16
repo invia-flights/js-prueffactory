@@ -1,11 +1,10 @@
-// Helper seam for the stop of a Mocha process that does not exit (spec 17,
-// ticket 04; finding T3): the reporter js/mocha-reporter.js runs in the real
-// Mocha, the development dependency of the repository, on a project whose test
-// file leaves a server open. The reporter's timer is shortened through
-// the settings file that the Run writes beside the reporter
-// (reporter-settings.json, the limit reporterQuietMs); without a readable
-// file the reporter's own default is 30 seconds. No environment variable
-// changes it.
+// Helper seam for the stop of a Mocha process that does not exit (spec 17;
+// finding T3): the reporter js/mocha-reporter.js runs in the real Mocha, the
+// development dependency of the repository, on a project whose test file leaves
+// a server open. The reporter's timer is shortened through the settings file
+// that the Run writes beside the reporter (reporter-settings.json, the limit
+// reporterQuietMs); without a readable file the reporter's own default is 30
+// seconds. No environment variable changes it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";

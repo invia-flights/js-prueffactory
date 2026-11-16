@@ -27,7 +27,7 @@
 # Environment:
 #   ONLY        Checks to run, passed as --only, one argument, whatever it
 #               holds (default: a full Run with the default Selection, which
-#               passes on clean-mocha and valkey-service, ticket 26).
+#               passes on clean-mocha and valkey-service).
 #   KEEP=1      leave the containers, the volume and the network behind for
 #               inspection
 #

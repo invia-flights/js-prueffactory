@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 18, ticket 05; P3): artifacts.structured
+// Seam A with the stand-in docker (spec 18; P3): artifacts.structured
 // reads a YAML file that starts with the directive of the current YAML version,
 // and a parse error on the first line of a file has line 1. go-yaml refused
 // %YAML 1.2 and named no line for an error on the first line; the Gate of a

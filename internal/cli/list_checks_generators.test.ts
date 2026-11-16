@@ -1,5 +1,5 @@
 // Seam A without Docker: which scripts schema.drift runs, and that
-// list-checks shows them (spec 19, ticket 20, finding P11). A generator
+// list-checks shows them (spec 19, finding P11). A generator
 // script has a written definition (README, "Generator scripts") that errs on
 // the safe side: a script that serves, validates, migrates or publishes is
 // never run.

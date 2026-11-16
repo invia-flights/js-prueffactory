@@ -11,7 +11,7 @@ import { at } from "../resultset/helpers.testutil.ts";
 import { fileCount, part, score } from "./benchmark.testutil.ts";
 import { apply } from "./score.ts";
 
-// Spec 20 (score cannot be moved), ticket 10, story 31: a value out of bounds
+// Spec 20 (score cannot be moved), story 31: a value out of bounds
 // is a defect in a Check. The validator rejects the Report and names the field
 // by its JSON Pointer, so the Run ends with an internal error (exit code 3,
 // see the writer test) and not with an odd score. The scorer does not clamp.

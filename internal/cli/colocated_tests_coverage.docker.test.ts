@@ -2,8 +2,8 @@
 // loads out and still counts the Source code next to it (the tests.coverage
 // part of TestFilesTheRunnerLoadsAreTestCode... in
 // colocated_tests_docker_test.go). The other parts of that test are in
-// colocated_tests.docker.test.ts and belong to the tickets of their Checks;
-// this one has its own file so that those tickets do not meet here.
+// colocated_tests.docker.test.ts; this one has its own file so that the tests
+// of different Checks do not meet here.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

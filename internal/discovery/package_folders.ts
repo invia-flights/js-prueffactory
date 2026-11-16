@@ -1,4 +1,4 @@
-// Which package.json files are packages (spec 19, ticket 02, finding G13).
+// Which package.json files are packages (spec 19, finding G13).
 //
 // A package.json that only marks the module type, such as
 // `src/esm/package.json` with `{"type": "module"}`, is a marker, not a

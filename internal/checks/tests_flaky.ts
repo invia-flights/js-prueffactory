@@ -632,7 +632,7 @@ function flakyFinding(
       case TestNeverRun: {
         failedIn.push(String(n));
         // What the events show: a failure, a failed hook (named) or a test
-        // that was listed and has no result (spec 25, ticket 17).
+        // that was listed and has no result (spec 25).
         const how =
           o.outcome === TestFailed
             ? "failed"

@@ -1,4 +1,4 @@
-// The test kit's rule on trusted fields (spec 21, ticket 15): a Check that
+// The test kit's rule on trusted fields (spec 21): a Check that
 // writes project text into a title, message, reason or Limitation message
 // makes the engine repair the field and count it in
 // report_completeness.trusted_text_repaired. The Report stays valid, so only

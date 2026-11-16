@@ -1,5 +1,5 @@
 // The test project `templated-yaml` through the real program and a real Docker
-// daemon (spec 19, ticket 27, finding P16). artifacts.structured is native, so
+// daemon (spec 19, finding P16). artifacts.structured is native, so
 // this is the confirmation that the Run around it ends as the fast test of
 // templated_yaml.test.ts says: one Gate (the error on a line without a
 // marker), the templated files as warnings, and the chart's templates folder

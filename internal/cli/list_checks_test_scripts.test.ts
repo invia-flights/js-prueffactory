@@ -168,7 +168,7 @@ test("a chain drops the wrapper of each step", async (t) => {
   );
 });
 
-// Spec 17, ticket 18, finding G5: the Go build read `c8 npm run a` as a
+// Spec 17, finding G5: the Go build read `c8 npm run a` as a
 // wrapper around something else and refused it. The oracle entry of that
 // script (go-oracle.json) was dropped; this test states the answer.
 test("a wrapper around an npm step resolves the script", async (t) => {

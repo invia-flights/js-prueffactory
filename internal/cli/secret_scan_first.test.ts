@@ -1,5 +1,5 @@
 // Seam A with the stand-in docker: the secret scan and every registration of
-// a value finish before another Check writes text (spec 21, ticket 09;
+// a value finish before another Check writes text (spec 21;
 // findings S5 and E3). A value that only the secret scan knows, and one that
 // only the project's .npmrc holds, are across the point where a Check cuts the
 // output of a Suite: no half of either is in any file of the report folder.

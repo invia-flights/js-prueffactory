@@ -277,7 +277,7 @@ void test("an entry point that only a deployment file starts narrows the devDepe
     ),
     dev[0].message,
   );
-  // The value before deployment files counted, and before ticket 06: the
+  // The value from before deployment files counted: the
   // SHA-256 of "modules.cycles\0dev-dependency-in-production\0dev/job-mock.js\0mocha\0".
   // The fingerprint leaves the entry point out.
   assert.equal(
@@ -581,7 +581,7 @@ void test("the rule file has exactly the two rules and nothing from the project"
   }
 });
 
-// A module that imports itself (spec gates-only-for-real-defects, ticket 15,
+// A module that imports itself (spec gates-only-for-real-defects,
 // finding Q2): the Go build threw for a cycle of one member and so did this
 // build. The three views below are what dependency-cruiser prints for
 // `require('./service')` inside service.js, for `import './service.js'` inside
@@ -723,7 +723,7 @@ void test("the helper's output is decoded as Go's json.Unmarshal decodes it", ()
 });
 
 // TypeScript files that dependency-cruiser could not parse (spec
-// checks-find-what-they-say, ticket 11): the Limitation lists 20 of them with
+// checks-find-what-they-say): the Limitation lists 20 of them with
 // their project paths, says how many more there are, and the Check is partial
 // with the reason files_not_parsed.
 void test("the Limitation of the TypeScript files that could not be parsed lists 20 and counts the rest, also past the helper's own cap", () => {

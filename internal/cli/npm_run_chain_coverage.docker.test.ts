@@ -1,8 +1,8 @@
 // Seam A with a real Docker daemon: the Coverage and the open handles of a
 // chain of npm scripts (Go: TestCoverageOfAChainIsTheUnionOverItsSuites...
 // in npm_run_chain_docker_test.go). The rest of that file's tests are in
-// npm_run_chain.docker.test.ts; this one has its own file so that the
-// tickets that extend that file do not meet here.
+// npm_run_chain.docker.test.ts; this one has its own file so that changes to
+// that file do not meet here.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

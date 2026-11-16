@@ -8,7 +8,7 @@ import { copyProject } from "./realrun.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
 
 // Seam A with the stand-in docker: how many Checks run at once follows the
-// daemon's CPUs and its memory (spec "Clean end on every path", ticket 20,
+// daemon's CPUs and its memory (spec "Clean end on every path",
 // stories 48 and 49, finding E16).
 
 const GiB = 1024 ** 3;

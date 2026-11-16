@@ -13,7 +13,7 @@ import { newRedactor, npmrcValues, Placeholder } from "./redact.ts";
 // Values that are not UTF-8. Go keeps them in strings and replaces them in
 // every string field and artifact. The TypeScript build holds them as bytes:
 // they are replaced as bytes in artifacts, and in the texts they reach after
-// decoding, in both ways a decoder spells them (ticket 12).
+// decoding, in both ways a decoder spells them.
 
 // A made-up password with a stray byte and a cut-off three-byte sequence:
 // Go's decoders write three U+FFFD, TextDecoder writes two.

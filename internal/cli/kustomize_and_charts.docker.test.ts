@@ -1,13 +1,13 @@
 // Kustomize patches, library charts, subcharts and extra values files, end to
-// end with a real Docker daemon (spec 19, ticket 25, finding P13). The audit
+// end with a real Docker daemon (spec 19, finding P13). The audit
 // reproduced which files the Checks pick and only suspected the errors that
 // follow: kubeconform failing a patch that is a partial Deployment, `helm lint`
 // or `helm template` failing a library chart and a chart vendored under
 // another chart's `charts` folder, and Helm reading `values.schema.yaml` as a
 // values file. The project `kustomize-and-charts` holds one of each. These
 // tests were written without a Docker daemon and have not been run; the first
-// run on a machine with Docker records in the ticket which of the suspected
-// errors the old build gave (the tests state the behaviour after the fix).
+// run on a machine with Docker shows which of the suspected errors the old
+// build gave (the tests state the behaviour after the fix).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

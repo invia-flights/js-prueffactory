@@ -238,8 +238,8 @@ void test("a Dockerfile command belongs to the package that contains it and othe
   ]);
 });
 
-// Ticket 12 of spec checks-find-what-they-say (Q7): a command through `sh -c`,
-// a chain and a redirection is read, where the first build ignored it.
+// Spec checks-find-what-they-say (Q7): a command through `sh -c`, a chain and a
+// redirection is read, where the first build ignored it.
 void test("a command through a shell is opened and its node step starts a file", (t) => {
   const got = startedEntries(
     t,
@@ -412,8 +412,8 @@ void test("YAML commands are listed inner mappings first and deep documents are 
   );
 });
 
-// Ticket 12 of spec checks-find-what-they-say: a command that starts nothing
-// the parser can resolve is returned with its file and the line of its key.
+// Spec checks-find-what-they-say: a command that starts nothing the parser can
+// resolve is returned with its file and the line of its key.
 void test("an unresolved command of a values file and of a Dockerfile has its line", (t) => {
   const manifest = `{"name": "svc"}`;
   const files = {
@@ -444,8 +444,7 @@ void test("an unresolved command of a values file and of a Dockerfile has its li
   ]);
 });
 
-// Compose, Procfile and the WORKDIR rule (spec checks-find-what-they-say,
-// ticket 13).
+// Compose, Procfile and the WORKDIR rule (spec checks-find-what-they-say).
 
 /** packageStarts returns what the package at pkgPath of a made-up project starts. */
 function packageStarts(

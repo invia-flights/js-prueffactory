@@ -1,5 +1,5 @@
 // Three rules about references that GitLab rejects and the schema cannot see
-// (spec 19, ticket 26, finding P16): `needs` that names a hidden job, a job of
+// (spec 19, finding P16): `needs` that names a hidden job, a job of
 // a later stage or the job itself, `extends` that closes a ring, and
 // `!reference` that names a job or a key that does not exist. Every rule is an
 // error without a Gate, and a note in Test data. A job that may come from an

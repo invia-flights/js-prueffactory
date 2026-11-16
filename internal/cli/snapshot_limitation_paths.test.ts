@@ -1,6 +1,6 @@
 // Seam A without Docker: a link with an instruction in its name (spec 21,
-// ticket 11, finding E5). The Limitation that says the link was left out names
-// it in the path field only; its message and report.md hold no line of it.
+// finding E5). The Limitation that says the link was left out names it in the
+// path field only; its message and report.md hold no line of it.
 import assert from "node:assert/strict";
 import { readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -41,7 +41,7 @@ test("a link named like an instruction is left out with the placeholder in the m
   assert.match(line, /\(path with unusual characters\)/);
 });
 
-// Spec 25, ticket 19 (finding E15): the Report gives a link loop and an
+// Spec 25 (finding E15): the Report gives a link loop and an
 // unreadable link their own codes, and the Report passes its schema with them.
 test("a link loop and a link through a file are Limitations of their own codes in the Report", async (t) => {
   const dir = projectWith(t, { "package.json": '{"name":"demo"}' });

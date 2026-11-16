@@ -1,5 +1,5 @@
 // js/type-coverage-run.js executed on the host with the toolset's type-coverage
-// at the pinned version, no Docker (spec 20, ticket 05): the comments
+// at the pinned version, no Docker (spec 20): the comments
 // `type-coverage:ignore-line` and `type-coverage:ignore-next-line` do not change
 // what the tool measures, and the tool's own options and output stay as they
 // are. Needs `npm run test:toolset`.

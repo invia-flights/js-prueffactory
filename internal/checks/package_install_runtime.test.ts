@@ -1,9 +1,8 @@
 // A package Context without a Node runtime and without a reason for it is a
 // state Discovery does not produce (a Node version it cannot run gives both
 // `node: null` and an `installUnsupported`), but package.install must not end
-// "unsupported" without a reason code: the Report's validation (spec 22,
-// ticket 03) refuses that. The Run and list-checks give the same code and
-// words.
+// "unsupported" without a reason code: the Report's validation (spec 22)
+// refuses that. The Run and list-checks give the same code and words.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

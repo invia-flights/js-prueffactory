@@ -1,5 +1,5 @@
 // Helper seam: which events `node --test` forwards from the file processes
-// (spec 17, ticket 05; finding T2). The reporter's stop of a process that does
+// (spec 17; finding T2). The reporter's stop of a process that does
 // not exit relies on them, so this test records them for the four situations
 // that matter: a passing file, a file with a slow test, a file that fails to
 // load and a file that keeps a server open.

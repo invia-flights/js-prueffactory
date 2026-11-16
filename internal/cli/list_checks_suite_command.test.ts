@@ -1,4 +1,4 @@
-// Seam A (spec 22, ticket 17; finding G12): list-checks shows, per Suite, the
+// Seam A (spec 22; finding G12): list-checks shows, per Suite, the
 // command that the Run starts in the Suite's container, as an argument list in
 // JSON and as a code span in Markdown, and a Run's Suite container gets exactly
 // that command.

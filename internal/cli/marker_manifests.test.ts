@@ -1,6 +1,6 @@
 // Seam A without Docker: a package.json that only marks the module type is no
-// package, and the File classes follow the role of a folder (spec 19,
-// ticket 02, finding G13).
+// package, and the File classes follow the role of a folder (spec 19, finding
+// G13).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

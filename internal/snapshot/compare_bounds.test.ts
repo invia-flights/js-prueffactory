@@ -1,9 +1,9 @@
-// The final comparison of the Snapshot with the Original (Snapshot.compare)
-// on a project of hostile size (spec 22, review of ticket 21; rules 2 and 3 of
-// AGENTS.md): its work grows with the number of paths and with their length,
-// never with the square of the depth, and it gives the event loop a turn and
-// watches the signal of the Run while it works. The Snapshot is built by hand:
-// a real project of this size would cost minutes to make.
+// The final comparison of the Snapshot with the Original (Snapshot.compare) on
+// a project of hostile size (spec 22; rules 2 and 3 of AGENTS.md): its work
+// grows with the number of paths and with their length, never with the square
+// of the depth, and it gives the event loop a turn and watches the signal of
+// the Run while it works. The Snapshot is built by hand: a real project of this
+// size would cost minutes to make.
 import assert from "node:assert/strict";
 import { chmodSync } from "node:fs";
 import { join } from "node:path";

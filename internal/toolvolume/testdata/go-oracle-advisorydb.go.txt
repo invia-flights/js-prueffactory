@@ -1,7 +1,7 @@
 package toolvolume
 
-// Generator of testdata/go-oracle-advisorydb.json (TypeScript port, ticket
-// 19). The Go code is frozen, so this file is kept as text: copy it to
+// Generator of testdata/go-oracle-advisorydb.json (TypeScript port). The
+// Go code is frozen, so this file is kept as text: copy it to
 // internal/toolvolume/zz_oracle_advisorydb_test.go, run
 //
 //	go test ./internal/toolvolume -run TestZZOracleAdvisoryDB -count=1

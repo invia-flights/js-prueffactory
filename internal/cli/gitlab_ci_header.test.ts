@@ -1,9 +1,8 @@
 // Seam A with the stand-in docker: repository.gitlab-ci reads every YAML
 // document of a CI file (spec 18, P4). A first document whose only top-level
 // key is `spec` is the header and the second document is the pipeline
-// configuration; any other further document is ignored with a Limitation.
-// The header is not judged against the editor schema: see
-// gitlab_ci_inputs.test.ts (ticket 17).
+// configuration; any other further document is ignored with a Limitation. The
+// header is not judged against the editor schema: see gitlab_ci_inputs.test.ts.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 

@@ -186,11 +186,11 @@ describe("Redactor.apply", () => {
     assert.equal(set.checks[0].reason, "it [REDACTED]");
   });
 
-  // Spec 20, ticket 04: `.env` holds AUTH_LEVEL=high and KEY_ROTATION=critical.
-  // The words are registered, and the advisory severity and the dependency
-  // scope of a Finding, whose values the schema fixes, stay as they are with
-  // add, with addTextOnly and with a value of the scope's word. The Evidence
-  // text is a text field and is replaced.
+  // Spec 20: `.env` holds AUTH_LEVEL=high and KEY_ROTATION=critical. The words
+  // are registered, and the advisory severity and the dependency scope of a
+  // Finding, whose values the schema fixes, stay as they are with add, with
+  // addTextOnly and with a value of the scope's word. The Evidence text is a
+  // text field and is replaced.
   test("leaves advisory_severity and dependency_scope alone, also when a registered value equals the word", () => {
     const r = newRedactor();
     r.add("high");

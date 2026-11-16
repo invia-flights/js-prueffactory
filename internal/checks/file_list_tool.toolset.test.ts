@@ -1,5 +1,5 @@
 // js/file-list-tool.js executed on the host with the toolset's ESLint and
-// type-coverage at the pinned versions, no Docker (spec 15, ticket 16): a tool
+// type-coverage at the pinned versions, no Docker (spec 15): a tool
 // that the helper starts with the names of a file as its arguments answers as
 // it does when a shell passes the same names. Needs `npm run test:toolset`.
 import assert from "node:assert/strict";

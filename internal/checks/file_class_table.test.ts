@@ -1,4 +1,4 @@
-// The table of File classes (spec 19, ticket 23; spec 25, ticket 03, finding
+// The table of File classes (spec 19; spec 25, finding
 // P19): one value says which File classes each Check leaves out, and the
 // Checks read it. The README's copy of the table is compared with it by the
 // contract test (internal/contract/readme_contract.test.ts).

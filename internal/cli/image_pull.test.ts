@@ -13,7 +13,7 @@ import {
   type StandInRun,
 } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker (spec 16, ticket 13; D2): every tool image is
+// Seam A with the stand-in docker (spec 16; D2): every tool image is
 // pulled on its own, with up to three attempts, and an image that cannot be
 // pulled costs only the executions that need it. Every test runs the Checks of
 // typed-js-handlers that sit on different images next to one that needs none:

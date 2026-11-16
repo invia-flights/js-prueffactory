@@ -13,7 +13,7 @@ import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 import { full, type Full, type Execution } from "./suites.testutil.ts";
 
-// Seam A with the stand-in docker (spec 17, ticket 06; findings E8, T2): every
+// Seam A with the stand-in docker (spec 17; findings E8, T2): every
 // Suite run has its own time limit, and a Suite whose first run ended
 // `timed_out` is not run again. npm-run-chain has two Mocha Suites,
 // `test:unit` and `test:api`. The test container of the first Suite is

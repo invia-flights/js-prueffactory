@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker for schema.drift (spec 19, ticket 21;
+// Seam A with the stand-in docker for schema.drift (spec 19;
 // finding P11 and P15): what a Run says about generated files that were not
 // compared, how the files are compared, and a generator that does not end.
 // The stand-in plays the helper steps (manifest and compare) and the

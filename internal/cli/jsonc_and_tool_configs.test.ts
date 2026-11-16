@@ -12,7 +12,7 @@ import {
   structuredRun,
 } from "./structured_run.testutil.ts";
 
-// Seam A with the stand-in docker (spec 18, ticket 04, finding P2): a file
+// Seam A with the stand-in docker (spec 18, finding P2): a file
 // that ends in .jsonc is a target of artifacts.structured, and the commented
 // config file of a tool the table does not know is a warning, not a Gate.
 

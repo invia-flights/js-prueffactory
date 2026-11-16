@@ -93,7 +93,7 @@ test("the helper reports the clone above the threshold of two prepared files and
   );
 });
 
-// --- The thresholds the helper passes (spec report-contract, ticket 20,
+// --- The thresholds the helper passes (spec report-contract,
 // finding Q15). Each one at work against the real jscpd. The mode is the one
 // of the four with no test of its own here: jscpd 5.4.2 finds the same clones
 // for JavaScript in mild, weak and strict mode (blank lines, comments and

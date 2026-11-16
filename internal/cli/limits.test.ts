@@ -286,7 +286,7 @@ test(
       executionOf(r, "syntax.parse")?.reason_code,
       "budget_exhausted",
     );
-    // The secret scan runs before every other Check (spec 21, ticket 09), so
+    // The secret scan runs before every other Check (spec 21), so
     // it is not one of those behind the hung one: it finished first.
     assert.equal(executionOf(r, "security.secrets")?.status, "completed");
     const behind = ended.find((c) => c.check_id !== "syntax.parse");

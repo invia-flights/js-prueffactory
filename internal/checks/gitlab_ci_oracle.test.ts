@@ -3,22 +3,22 @@
 // Findings, Limitations and Context tool as the Go build recorded in
 // testdata/gitlab-ci-oracle.json (generator gitlab-ci-oracle.go.txt). The
 // Findings are compared as JSON, with every field: rule, location, Gate,
-// severity, message, Evidence text and fingerprint. The Go build knew
-// Gates for this Check; under execution-v2 there are none, so the recorded
-// Gate flags are read as false (see withoutGates). It knew no in_documentation
-// either: the engine sets it, so the Check's own Findings carry false.
-// Spec 18 (finding P5) changed the sentence of gitlab-ci.schema: the Go build
-// said "so GitLab rejects the pipeline", the Check now says what it checked.
-// For those Findings the test states the new sentence itself and no longer
-// compares the fingerprint, which is made from the sentence (see restated);
-// everything else of the Finding is still compared as recorded. The entry
-// spec-inputs is dropped (spec 18, ticket 17): the Go build judged the header
-// of a file against the editor schema and read no configuration; the Check
-// judges no header and reads the jobs. cli/gitlab_ci_inputs.test.ts states
-// the answer for the same header. The entry reference-tags is dropped (spec 19,
-// ticket 26, finding P16): its !reference tags name a key and two jobs that do
-// not exist, and the Check now reports them as gitlab-ci.unknown-reference;
-// repository_gitlab_ci.test.ts states the answer for the same file.
+// severity, message, Evidence text and fingerprint. The Go build knew Gates for
+// this Check; under execution-v2 there are none, so the recorded Gate flags are
+// read as false (see withoutGates). It knew no in_documentation either: the
+// engine sets it, so the Check's own Findings carry false. Spec 18 (finding P5)
+// changed the sentence of gitlab-ci.schema: the Go build said "so GitLab
+// rejects the pipeline", the Check now says what it checked. For those Findings
+// the test states the new sentence itself and no longer compares the
+// fingerprint, which is made from the sentence (see restated); everything else
+// of the Finding is still compared as recorded. The entry spec-inputs is
+// dropped (spec 18): the Go build judged the header of a file against the
+// editor schema and read no configuration; the Check judges no header and reads
+// the jobs. cli/gitlab_ci_inputs.test.ts states the answer for the same header.
+// The entry reference-tags is dropped (spec 19, finding P16): its !reference
+// tags name a key and two jobs that do not exist, and the Check now reports
+// them as gitlab-ci.unknown-reference; repository_gitlab_ci.test.ts states the
+// answer for the same file.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -131,7 +131,7 @@ function normalise(v: unknown): unknown {
 // what the Go build recorded: the Check fires no Gate any more, and every
 // Finding has the flag in_documentation, which only the engine sets. Every
 // error stays an error and every note a note; only these two flags move, and
-// the two fields of the schema 0.10.0 (spec 20, ticket 04) are null on a
+// the two fields of the schema 0.10.0 (spec 20) are null on a
 // Finding of this Check, so the rest of each record is still compared as
 // recorded.
 function withoutGates(findings: unknown): unknown {

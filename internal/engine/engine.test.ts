@@ -51,7 +51,7 @@ test("deselected Checks are reported and do not change the exit code", async (t)
   assert.equal(s.is_standard_scope, false);
   assert.deepEqual(s.only, ["package.manifest"]);
   assert.deepEqual(s.exclude, ["syntax"]);
-  // Every implemented Check is in one of the two lists (spec 22, ticket 03).
+  // Every implemented Check is in one of the two lists (spec 22).
   assert.ok(s.deselected_checks.includes("syntax.parse"));
   assert.deepEqual(s.effective_checks, ["package.manifest"]);
   assert.deepEqual(

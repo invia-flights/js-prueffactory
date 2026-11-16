@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec 17, ticket 12; finding T13): tests.smells
+// Seam A with the stand-in docker (spec 17; finding T13): tests.smells
 // judges a focused test by the Suite that loads its file. A focused node:test
 // test hides other tests only when the Suite's command has --test-only, so
 // without the flag it is the warning focused-test-without-effect and no Gate.

@@ -14,7 +14,7 @@ import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 import { full, type Full, limitationOf } from "./suites.testutil.ts";
 
-// Seam A with the stand-in docker (spec 17, ticket 01; findings T1, T9): a
+// Seam A with the stand-in docker (spec 17; findings T1, T9): a
 // Suite is `completed` only when the events and the way the test process
 // ended agree. The test container of the node-test project is tests-c-0002,
 // and the event file is what the stand-in copies out of the events volume.

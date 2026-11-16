@@ -1,11 +1,11 @@
 // Seam A without a Docker daemon: lint.existing on the layouts that projects
-// have (spec 23, L15; ticket 17). list-checks shows what the Check will do
-// with each project, and the stand-in docker answers the linters' containers
-// for the Reports of the layouts where the tool's own mapping decides the
-// result: a linter that is configured and not installed, and an ESLint whose
-// configuration throws. The layouts where the real linter decides (both
-// linters in one package, a configuration in a parent folder, `eslintConfig`
-// in package.json) are in lint_existing_layouts.docker.test.ts.
+// have (spec 23, L15). list-checks shows what the Check will do with each
+// project, and the stand-in docker answers the linters' containers for the
+// Reports of the layouts where the tool's own mapping decides the result: a
+// linter that is configured and not installed, and an ESLint whose
+// configuration throws. The layouts where the real linter decides (both linters
+// in one package, a configuration in a parent folder, `eslintConfig` in
+// package.json) are in lint_existing_layouts.docker.test.ts.
 //
 // The text of ESLint 9.39.5 for a configuration that throws was recorded by
 // running `node node_modules/eslint/bin/eslint.js --format json .` in a copy

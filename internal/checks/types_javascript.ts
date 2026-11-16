@@ -206,10 +206,9 @@ function typesUnsupported(
 }
 
 // --- what lint.typed shares with types.javascript (Go: types_javascript.go) ---
-// The Check's own run and its interpretation arrive with ticket 22; these are
-// the parts lint.typed needs: the files, the generated tsconfig, the reading of
-// tsc's output and the rules about errors that a missing project tsconfig
-// causes.
+// These are the parts lint.typed needs: the files, the generated tsconfig, the
+// reading of tsc's output and the rules about errors that a missing project
+// tsconfig causes. The Check's own run follows below.
 
 /** typesConfigPath is where the generated tsconfig lies in the container. */
 export const typesConfigPath = "/jspf/tsconfig.json";

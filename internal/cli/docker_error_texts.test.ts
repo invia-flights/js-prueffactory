@@ -1,4 +1,4 @@
-// Spec 25, ticket 18 (finding D15): an error text of the Docker wrapper says
+// Spec 25 (finding D15): an error text of the Docker wrapper says
 // in words what failed, which image could not be pulled and which kind of
 // resource could not be made, and never the command line of the `docker`
 // program. A reader of the Report has no use for `docker pull --quiet`; the

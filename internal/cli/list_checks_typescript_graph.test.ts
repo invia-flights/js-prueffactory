@@ -1,4 +1,4 @@
-// Seam A without Docker (spec checks-find-what-they-say, ticket 11, finding
+// Seam A without Docker (spec checks-find-what-they-say, finding
 // Q5): modules.cycles examines a package of TypeScript files. A package that
 // holds only `.ts` files, which Node runs directly, was "not applicable" with
 // the words "no JavaScript files in Source code".

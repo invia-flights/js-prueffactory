@@ -1,4 +1,4 @@
-// Seam A with the stand-in docker (spec checks-find-what-they-say, ticket 12,
+// Seam A with the stand-in docker (spec checks-find-what-they-say,
 // finding Q7): modules.cycles takes the production entry points from the start
 // commands of the package, behind Node options and wrappers, and names every
 // start command that did not resolve.

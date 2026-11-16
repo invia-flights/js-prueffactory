@@ -1,8 +1,8 @@
 // Seam A with a real Docker daemon: a test script that chains two npm scripts
 // runs as two suites, every suite runs although the second one fails, and the
-// Report names the suite everywhere, and Knip reports nothing false for it
-// (Go: npm_run_chain_docker_test.go). The Go file's other test reads the
-// Coverage and runtime.warnings of the chain (ticket 15), which adds it.
+// Report names the suite everywhere, and Knip reports nothing false for it (Go:
+// npm_run_chain_docker_test.go). The Go file's other test reads the Coverage
+// and runtime.warnings of the chain, which adds it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

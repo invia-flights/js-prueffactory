@@ -1,7 +1,7 @@
 // Seam A without Docker: a project file with a backslash in its name that gets
-// a Finding (spec 22, ticket 04 review). The location rule of the Report
-// forbids a backslash, so the Report writes it as %5C and the Run ends as it
-// would without the backslash.
+// a Finding (spec 22). The location rule of the Report forbids a backslash, so
+// the Report writes it as %5C and the Run ends as it would without the
+// backslash.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

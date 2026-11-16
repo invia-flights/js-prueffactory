@@ -94,7 +94,7 @@ test("the helper with the Check's rules finds a cycle and an import of a package
   assert.match(unresolved?.message ?? "", /left-pad-not-declared/);
 });
 
-// A module that imports itself (spec gates-only-for-real-defects, ticket 15,
+// A module that imports itself (spec gates-only-for-real-defects,
 // finding Q2): the pinned cruiser reports a cycle of one member for the
 // CommonJS, the ES module and the folder-index form, the stored fixture is
 // what it prints today, and the Check's reader returns one Finding for each

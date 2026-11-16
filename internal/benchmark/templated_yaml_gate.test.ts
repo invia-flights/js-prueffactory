@@ -1,4 +1,4 @@
-// Seam B without Docker (spec 19, ticket 27, finding P16): a hand-built result
+// Seam B without Docker (spec 19, finding P16): a hand-built result
 // set whose only Finding of artifacts.structured is `templated-yaml` has no
 // Gate from that Check and the exit code of a Run without Gates, while a
 // Finding of `invalid-yaml` with its Gate fails the Run.

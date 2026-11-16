@@ -1,4 +1,4 @@
-// The one reader of package.json (spec 25, ticket 02, finding G6): one table
+// The one reader of package.json (spec 25, finding G6): one table
 // holds the cases of the four readers it replaced (the one that took 16 MiB
 // and refused a byte order mark, the one that stopped at 1 MiB and refused
 // links, the one that trimmed the mark and followed links, and the one that

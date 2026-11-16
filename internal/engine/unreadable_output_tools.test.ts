@@ -1,5 +1,5 @@
 // The Checks that share one tool run, through the engine (spec "Trustworthy
-// gates", ticket 05): when the combined ESLint run printed something that
+// gates"): when the combined ESLint run printed something that
 // cannot be read, every Check that reads it ends tool_error with
 // tool_output_unreadable, each keeps the raw output as artifacts of its own,
 // the Report has no Finding and no Gate, and a secret in the output is

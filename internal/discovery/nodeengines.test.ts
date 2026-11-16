@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { parseNodeRange } from "./nodeengines.ts";
 
-// lowest is the version deps.engines judges a package against (spec 19,
-// ticket 16): the lowest version the range of engines.node allows.
+// lowest is the version deps.engines judges a package against (spec 19): the
+// lowest version the range of engines.node allows.
 
 function lowestOf(range: string): string | null {
   const r = parseNodeRange(range);

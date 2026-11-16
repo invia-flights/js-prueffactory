@@ -149,7 +149,7 @@ export class Project {
     if (reasonCode !== "") {
       e.reason_code = reasonCode as ReasonCode;
     }
-    // An execution that did not complete always says why (spec 22, ticket 03):
+    // An execution that did not complete always says why (spec 22):
     // a scenario that gives no code takes the engine's code for the status
     // (reasonFor in schedule.ts) and every scenario gets a reason text.
     e.reason_code ??= engineCodeOf(status);

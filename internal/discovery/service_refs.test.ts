@@ -128,8 +128,8 @@ test("credentials in front of the host do not hide it", () => {
 });
 
 // Evidence that a package uses a Service as a host (spec honest-test-results,
-// ticket 15, findings T6 and G2): a value that only equals the name under
-// another variable is none.
+// findings T6 and G2): a value that only equals the name under another variable
+// is none.
 
 test("a value that only equals the name under a variable that is no host variable is no reference", () => {
   const p = project({

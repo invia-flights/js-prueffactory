@@ -32,7 +32,7 @@ const path = require("node:path");
 const { createRequire } = require("node:module");
 
 // readJSON reads a JSON file as the Checks do: a UTF-8 byte order mark at its
-// start is no part of the text (spec 19, ticket 17).
+// start is no part of the text (spec 19).
 const readJSON = (file) =>
   JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
 

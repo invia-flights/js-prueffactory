@@ -1,4 +1,4 @@
-// Helper seam for the two test reporters (spec 17, ticket 02; T1, T10): a
+// Helper seam for the two test reporters (spec 17; T1, T10): a
 // project's own code can make a write to the event file fail for a while, as
 // a file system mock does between its beforeEach and afterEach, or replace
 // process.env. The reporter must still deliver every event, in order, and

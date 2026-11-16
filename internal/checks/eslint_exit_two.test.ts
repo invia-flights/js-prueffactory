@@ -1,4 +1,4 @@
-// The list of ESLint's messages for exit code 2 (spec 18, ticket 08), against
+// The list of ESLint's messages for exit code 2 (spec 18), against
 // the stderr of real ESLint 8.57.1, 9.39.5 and 10.13.0 in testdata/eslint. The
 // whole Run's answer to each cause is in cli/lint_existing_exit_two.test.ts.
 import assert from "node:assert/strict";

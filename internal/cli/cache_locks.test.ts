@@ -32,7 +32,7 @@ import {
   type StandInRun,
 } from "./standin_run.testutil.ts";
 
-// Seam A with the stand-in docker of the test kit (spec 16, ticket 18; D4, D5,
+// Seam A with the stand-in docker of the test kit (spec 16; D4, D5,
 // C9): the locks of the advisory database volume and of the Kubernetes schema
 // volume are containers in the Docker daemon, like the lock of the toolset
 // volume, and the Run needs no folder of its own for them. Two Runs of one

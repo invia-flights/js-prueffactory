@@ -81,7 +81,7 @@ test("the Kubernetes schemas are fetched once and verified before use", async (t
 });
 
 test("two Runs that fetch at the same time on one daemon take the lock in turn and fetch once", async (t) => {
-  // Spec 16, ticket 18 (D5): the lock is a container of the daemon, so two
+  // Spec 16 (D5): the lock is a container of the daemon, so two
   // Runs exclude each other whatever their host. Each Run has its own driver
   // and so its own run ID.
   const kind = testKind(t);

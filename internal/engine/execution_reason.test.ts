@@ -11,7 +11,7 @@ import {
   runState,
 } from "./engine.testutil.ts";
 
-// Spec 22, ticket 03 (finding M5): an execution that did not complete has a
+// Spec 22 (finding M5): an execution that did not complete has a
 // reason code and a reason, or the Report is invalid. A Check that gives a code
 // and no text (the Check's own words are optional) gets the sentence of the
 // code from the list of reason codes, so the Run does not end as an invalid

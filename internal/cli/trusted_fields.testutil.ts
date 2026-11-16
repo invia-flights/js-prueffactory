@@ -1,5 +1,5 @@
 // The trusted fields of a Report, for the tests that look for project text in
-// them (spec 21, ticket 15): a Finding's title and message, the reason of an
+// them (spec 21): a Finding's title and message, the reason of an
 // execution and of a Service, and the message of a Limitation.
 
 /** TrustedField is one trusted field with where it is in the Report. */

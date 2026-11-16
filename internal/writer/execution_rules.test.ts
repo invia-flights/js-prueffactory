@@ -20,7 +20,7 @@ import { validate as validateSchema } from "../schema/schema.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
 import { InvalidReportError, write } from "./writer.ts";
 
-// Spec 22, ticket 03, finding M5: a Check or the engine that writes an
+// Spec 22, finding M5: a Check or the engine that writes an
 // inconsistent execution is found by the validator, and the Report never
 // reaches the user as report.json. Each test builds one result set that breaks
 // exactly one rule (Seam B), drives it through the writer and reads what the

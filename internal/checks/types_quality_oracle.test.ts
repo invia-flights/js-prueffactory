@@ -224,9 +224,9 @@ function norm(v: unknown): unknown {
 }
 
 /**
- * cutStatus is the status that spec 25 (ticket 08, finding Q14) gives a Check
- * that cut its Findings at the cap: partial with the reason code findings_cut,
- * for types.javascript and types.strictness alike. The oracle recorded the Go
+ * cutStatus is the status that spec 25 (finding Q14) gives a Check that cut its
+ * Findings at the cap: partial with the reason code findings_cut, for
+ * types.javascript and types.strictness alike. The oracle recorded the Go
  * build's answers for three cases that cut. The test states these three fields
  * itself and compares the rest of each entry (Limitations, Findings, Metrics)
  * as recorded.
@@ -460,18 +460,18 @@ describe("quality.size and quality.suppressions on a tree of files", () => {
         );
         let got = resultOf(res);
         if (id === "quality.size") {
-          // Spec report-contract ticket 20, finding Q15: quality.size adds the
-          // Metric files_left_out, which the Go build did not know. The
-          // comparison stops at that one Metric and the test states its value.
+          // Spec report-contract, finding Q15: quality.size adds the Metric
+          // files_left_out, which the Go build did not know. The comparison
+          // stops at that one Metric and the test states its value.
           const metrics = got.metrics as { name: string; value: unknown }[];
           const left = metrics.find((m) => m.name === "files_left_out");
           assert.equal(left?.value, filesLeftOut[c.name] ?? 0, c.name);
           got = { ...got, metrics: metrics.filter((m) => m !== left) };
         }
         if (id === "quality.suppressions") {
-          // Spec 25 ticket 16, finding L16: the Run writes the file hashes
-          // and the Check's Inventory holds none. The comparison goes on with
-          // the hashes the Inventory step makes for the same project.
+          // Spec 25, finding L16: the Run writes the file hashes and the
+          // Check's Inventory holds none. The comparison goes on with the
+          // hashes the Inventory step makes for the same project.
           assert.deepEqual(res.inventory?.file_hashes, [], c.name);
           const step = await inventoryFileHashes(
             new AbortController().signal,

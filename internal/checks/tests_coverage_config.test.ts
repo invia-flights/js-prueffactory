@@ -169,11 +169,10 @@ test("the config document is Go's: keys in sorted order, one line", () => {
   ]);
 });
 
-// Spec 17, ticket 01 (T9): c8 fails a run of its own only when it checks
+// Spec 17 (T9): c8 fails a run of its own only when it checks
 // coverage. The tool's configuration never sets a check or a threshold, so
-// that the report step cannot end non-zero for a green run. (Since ticket 09
-// no c8 stands around a suite's runner, so the runner's exit code is the
-// container's.)
+// that the report step cannot end non-zero for a green run. (No c8 stands
+// around a suite's runner, so the runner's exit code is the container's.)
 test("the c8 configuration sets no coverage check and no threshold", () => {
   const pkg = new Package(".");
   const doc = JSON.parse(

@@ -1,5 +1,5 @@
 // Seam A without Docker: list-checks and an interrupt or a closed stdout
-// (spec 16, ticket 02). The process-seam tests of the same behaviour are in
+// (spec 16). The process-seam tests of the same behaviour are in
 // cmd/js-prueffactory/list_checks.process.test.ts.
 import assert from "node:assert/strict";
 import { Writable } from "node:stream";

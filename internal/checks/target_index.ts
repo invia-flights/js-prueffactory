@@ -111,7 +111,7 @@ interface ReadFacts {
   schema: SchemaFacts | null;
   /**
    * unexamined says why a file that looks like a JSON Schema is no target
-   * of schema.compile (spec 19, ticket 19), or null.
+   * of schema.compile (spec 19), or null.
    */
   unexamined: SchemaNotExamined | null;
   /**

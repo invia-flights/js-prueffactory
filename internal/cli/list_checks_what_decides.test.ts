@@ -1,4 +1,4 @@
-// Seam A without Docker (spec 22, ticket 17; finding G12): list-checks shows
+// Seam A without Docker (spec 22; finding G12): list-checks shows
 // what Discovery holds and what will decide the Run: a compose file that could
 // not be read, a Service that is blocked by a variable nothing answers, the
 // File classes and the Services of a package, and the Suites that the blocked

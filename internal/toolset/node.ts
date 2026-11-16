@@ -9,7 +9,7 @@ export const DefaultNodeMajor = 24;
 
 // nodeImages holds the Node images per supported major and variant, keyed
 // "<major>/<variant>". Digests were taken from the official Docker Hub index on
-// 2026-10-26. `go run ./dev/toolsetupdate` refreshes them.
+// 2026-10-26. `node dev/toolsetupdate/main.ts` refreshes them.
 const nodeImages = new Map<string, Image>([
   [
     "22/debian",

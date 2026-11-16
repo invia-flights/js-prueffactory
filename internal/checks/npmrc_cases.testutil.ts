@@ -1,4 +1,4 @@
-// The shared table of .npmrc cases (spec 25, ticket 05). The tool has one
+// The shared table of .npmrc cases (spec 25). The tool has one
 // parser (`parseNpmrc` of internal/redact/npmrc.ts). The registry helper that
 // runs in the container (internal/checks/js/registry-data.js) cannot import
 // it and reads the same text with its own code. Both are tested against this

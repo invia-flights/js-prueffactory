@@ -1,5 +1,5 @@
 // The files that hold a start command besides the Dockerfile and the manifests
-// of a deployment (spec checks-find-what-they-say, ticket 13, finding Q7): the
+// of a deployment (spec checks-find-what-they-say, finding Q7): the
 // lines of a `Procfile` and the apps of a JSON or YAML pm2 file. These readers
 // turn a file into words; the parser of start_command.ts reads the words, and
 // modules_entrypoints_deploy.ts decides which package a command belongs to.

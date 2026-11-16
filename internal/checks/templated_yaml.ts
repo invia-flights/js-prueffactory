@@ -1,4 +1,4 @@
-// Templated YAML (spec 19, ticket 27, finding P16). A Jinja or Ansible file
+// Templated YAML (spec 19, finding P16). A Jinja or Ansible file
 // with a `.yaml` name is not valid YAML until the template engine has run, so
 // the parser stops at a marker: `{% if production %}` is a character that
 // cannot start a token, and `msg: {{ a }}-{{ b }}` is a flow mapping that is

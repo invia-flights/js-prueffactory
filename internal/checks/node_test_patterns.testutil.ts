@@ -1,5 +1,5 @@
 // What `node --test --test-name-pattern` selects, recorded at the helper seam
-// (spec 17, ticket 11, finding T8). The fast test runs it with the Node that
+// (spec 17, finding T8). The fast test runs it with the Node that
 // runs the tests; the Docker test runs the same probe on the oldest Node
 // major a project may run. The tool writes a name pattern only in a form
 // that this probe has shown to run the test.

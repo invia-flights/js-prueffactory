@@ -1,12 +1,12 @@
-// Seam A with the stand-in docker, on the project hostile-names (spec 21,
-// ticket 15; findings E5, X11, T11, P19): the names, scripts, titles, job
-// names and Service names of the project carry a marker sentence, a line
-// break, backticks, a Markdown heading and a bidi control character. The
-// marker may stand in the Report only in Evidence marked untrusted, in path
-// fields and in the fields that are project text by definition. It stands in
-// no title, message, reason or Limitation message, and no trusted field
-// needed the repair of the engine (the kit fails a test whose Report counts
-// one). The Checks that need their tools are in hostile_names.docker.test.ts.
+// Seam A with the stand-in docker, on the project hostile-names (spec 21;
+// findings E5, X11, T11, P19): the names, scripts, titles, job names and
+// Service names of the project carry a marker sentence, a line break,
+// backticks, a Markdown heading and a bidi control character. The marker may
+// stand in the Report only in Evidence marked untrusted, in path fields and in
+// the fields that are project text by definition. It stands in no title,
+// message, reason or Limitation message, and no trusted field needed the repair
+// of the engine (the kit fails a test whose Report counts one). The Checks that
+// need their tools are in hostile_names.docker.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -148,7 +148,7 @@ test("tests.existing on hostile-names: a failing test with the marker in its tit
 
   const raw = rawOf(r.reportDir, r.stderr);
   // The title and the message of the Finding quote the title and the start of
-  // the error on one line (spec 21, ticket 13); no other trusted field has
+  // the error on one line (spec 21); no other trusted field has
   // the marker.
   const owners = new Set<string>();
   for (const f of trustedFields(raw)) {

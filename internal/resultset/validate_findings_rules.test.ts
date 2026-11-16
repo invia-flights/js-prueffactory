@@ -6,7 +6,7 @@ import { at, evidence, handMade } from "./helpers.testutil.ts";
 import type { Set } from "./types.ts";
 import { validate } from "./validate.ts";
 
-// Spec 22, ticket 04 (finding M5): the rules about the Findings of a Report.
+// Spec 22 (finding M5): the rules about the Findings of a Report.
 // Each case is one valid result set with exactly one thing broken. The Go
 // build knew none of these rules, so no oracle entry states them and the
 // messages are asserted here.
@@ -130,7 +130,7 @@ describe("Findings are in the documented order", () => {
 describe("an artifact that Evidence names is in the list", () => {
   // The rule and its message are the Go build's (oracle case "unknown evidence
   // artifact and execution artifact"); the case is here so that all rules of
-  // this ticket are in one place.
+  // this kind are in one place.
   test("a Finding names an artifact that is not listed", () => {
     const s = valid();
     const f = at(s.findings, 1);

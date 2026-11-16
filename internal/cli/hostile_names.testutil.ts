@@ -1,4 +1,4 @@
-// What the tests of the project hostile-names share (spec 21, ticket 15): the
+// What the tests of the project hostile-names share (spec 21): the
 // marker sentence, the files that git does not hold on every platform, and
 // the two rules that every Report of the project must keep.
 //

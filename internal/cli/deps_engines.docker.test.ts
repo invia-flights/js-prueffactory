@@ -1,5 +1,5 @@
 // Seam A for deps.engines on the made-up project `engines-lower-bound`
-// (spec 19, ticket 16; finding Q12): `engines.node` is `>=22` and the code
+// (spec 19; finding Q12): `engines.node` is `>=22` and the code
 // reads process.features.typescript, which came with Node 24.12. The package
 // runs on Node 26 in this Run, where the API exists; the plugin judges against
 // 22.0.0, the lowest version the range allows, and reports it.

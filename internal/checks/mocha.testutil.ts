@@ -1,6 +1,6 @@
 // Fast tests that run the helpers of the Mocha runner (js/mocha-reporter.js and
 // js/mocha-probe.js) with the real Mocha, which is a development dependency of
-// the repository (spec 23, ticket 05). The Docker tests run them in the Mocha
+// the repository (spec 23). The Docker tests run them in the Mocha
 // majors a project may have; these tests run the newest one and need no
 // daemon.
 import { spawnSync } from "node:child_process";

@@ -1,5 +1,5 @@
 // The one parser for the commands that start a package (spec checks-find-what-
-// they-say, ticket 12, finding Q7). A start command comes from the `start`
+// they-say, finding Q7). A start command comes from the `start`
 // script of package.json or from a deployment file: the `CMD` and
 // `ENTRYPOINT` of a Dockerfile and the `command` and `args` of a Helm values
 // file or a Kubernetes manifest. The parser finds the files the command runs

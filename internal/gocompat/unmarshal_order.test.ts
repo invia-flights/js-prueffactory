@@ -1,5 +1,5 @@
 // Which error json.Unmarshal returns when a document holds both a type error
-// and a time that time.Parse refuses (spec 19, ticket 30, finding N5): the
+// and a time that time.Parse refuses (spec 19, finding N5): the
 // first in document order, and the decoding goes on after it. The cases are
 // testdata/go-oracle-json-order.json, recorded by a standalone program of the
 // standard library (go-oracle-json-order.go.txt); only dev/reportcheck reads

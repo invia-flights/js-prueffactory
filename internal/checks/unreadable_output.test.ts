@@ -1,5 +1,5 @@
 // A tool whose output cannot be read is a tool problem (spec "Trustworthy
-// gates", ticket 04). Every adapter of the description, pipeline and
+// gates"). Every adapter of the description, pipeline and
 // deployment Checks gets a changed JSON shape, truncated output and plain text
 // where it expects its tool's documented output. Each case ends tool_error (or
 // partial when other files could be read) with the reason code

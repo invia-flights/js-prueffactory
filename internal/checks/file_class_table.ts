@@ -1,5 +1,5 @@
-// The table of the File classes that each Check leaves out (spec 19, ticket 23,
-// finding P16; spec 25, ticket 03, finding P19). The README's File class table
+// The table of the File classes that each Check leaves out (spec 19,
+// finding P16; spec 25, finding P19). The README's File class table
 // says what a class means; this table is where each Check is held to it, and
 // the one place that says it: a Check that picks files by class asks
 // examinesFileClass, and no Check keeps a list of classes of its own. Its type

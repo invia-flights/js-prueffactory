@@ -1,4 +1,4 @@
-// One copy of each test helper (spec 25, ticket 10, finding C12): a contributor
+// One copy of each test helper (spec 25, finding C12): a contributor
 // who writes a test finds a helper in the test kit (internal/testkit) by its
 // name and uses it. A test file or a test utility file that declares a function
 // or constant with the name of something the test kit exports is a second copy

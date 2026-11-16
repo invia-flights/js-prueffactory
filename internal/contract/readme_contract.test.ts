@@ -1,4 +1,4 @@
-// The contract test (spec 22, ticket 21, findings R8 and M8): one fast test
+// The contract test (spec 22, findings R8 and M8): one fast test
 // that fails when the README's tables and the code disagree. It reads the
 // tables by their header rows (readme_tables.testutil.ts), so a reworded
 // sentence does not break it and a missing row does, and it compares
@@ -15,10 +15,9 @@
 //   - the `report.json` field table with the schema's top-level properties;
 //   - the layout with the folders of the tool's sources;
 //
-// and keeps the smaller comparisons of earlier tickets: the report.md sections
-// (ticket 09), the Checks that run the install first (ticket 13), the
-// extensions of the lint rows (ticket 19), the marked fields (ticket 06) and
-// the help text's lines (ticket 14).
+// and keeps the smaller comparisons of earlier tests: the report.md sections,
+// the Checks that run the install first, the extensions of the lint rows, the
+// marked fields and the help text's lines.
 //
 // Each comparison is run on the README and on README texts that were changed
 // on purpose: a difference of the kind the comparison exists for must fail it

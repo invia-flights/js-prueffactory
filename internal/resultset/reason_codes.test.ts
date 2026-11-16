@@ -96,7 +96,7 @@ test("the schema's enum of reason codes is the list", () => {
 
 test("every reason_code field of the schema is an enum of the list", () => {
   const all = reasonCodeFields(schema);
-  // The conditions of an execution (`allOf`, spec 22 ticket 03) narrow the
+  // The conditions of an execution (`allOf`, spec 22) narrow the
   // field to the codes of one state; the next test holds them to the list.
   const fields = all.filter(([at]) => !at.includes("/allOf/"));
   // Limitations and executions.

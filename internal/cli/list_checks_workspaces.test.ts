@@ -1,4 +1,4 @@
-// Seam A without Docker (spec 17, ticket 19, finding G3): every member of a
+// Seam A without Docker (spec 17, finding G3): every member of a
 // pnpm or Yarn workspace is reported as `unsupported` with the name of its
 // package manager, and a package outside the workspace stays an npm package.
 import assert from "node:assert/strict";

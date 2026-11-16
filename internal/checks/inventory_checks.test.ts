@@ -276,7 +276,7 @@ test("size ignores binary files", async (t) => {
   );
 });
 
-// Spec report-contract, ticket 20, finding Q15: the files that quality.size
+// Spec report-contract, finding Q15: the files that quality.size
 // leaves out are counted, so the line counts can be checked by hand.
 test("size reports the number of files it left out: a binary file and a link each count one", async (t) => {
   const root = project(t, {
@@ -363,7 +363,7 @@ test("suppressions say that config file suppressions are not counted", async () 
 });
 
 test("the Inventory holds hashes of Test code, config files, manifests and lockfiles", async () => {
-  // Spec 25 ticket 16 (finding L16): the Run writes the hashes, not a Check.
+  // Spec 25 (finding L16): the Run writes the hashes, not a Check.
   const res = await runNativeCheck("quality.suppressions", suppressionsProject);
   assert.deepEqual(inventoryOf(res).file_hashes, []);
   const got = await inventoryFileHashes(

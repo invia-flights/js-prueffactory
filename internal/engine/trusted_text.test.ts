@@ -40,7 +40,7 @@ import { repairTrustedText } from "./trusted_text.ts";
 
 // What a coding agent can rely on in the trusted fields of report.json,
 // whatever a Check wrote into them: title, message, an execution's reason, a
-// Service's reason and a Limitation's message (spec 21, ticket 10).
+// Service's reason and a Limitation's message (spec 21).
 
 const bidi = "\u{202e}";
 const zeroWidth = "\u{200b}";
