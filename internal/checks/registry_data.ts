@@ -3,7 +3,7 @@
 // fetched and read is in registry_fetch.ts and registry_answers.ts.
 import { compareBytes, utf8Length } from "../gocompat/strings.ts";
 import { parseText } from "../gocompat/neturl.ts";
-import { classifyEntries } from "../lockfile/classify.ts";
+import { downloadedEntries } from "../lockfile/classify.ts";
 import { Entry, type Lock } from "../lockfile/lockfile.ts";
 import type { Manifest } from "../lockfile/manifest.ts";
 import { compareVersions, packageName } from "./security_dependencies_osv.ts";
@@ -39,14 +39,10 @@ export interface LockedVersion {
   resolvedHost: string;
 }
 
-function sortedKeys(lock: Lock): string[] {
-  return [...lock.packages.keys()].sort(compareBytes);
-}
-
 /**
  * lockedVersions lists the registry packages of a lockfile, one row per
  * name and version, in name and version order. Links, local packages (the
- * project's own folders, see classifyEntries) and entries that do not come
+ * project's own folders, see downloadedEntries) and entries that do not come
  * from an http(s) registry (git and file sources) are left out: the registry
  * knows nothing about them, a public package of the same name tells nothing
  * about them, and they are no unknowns.
@@ -60,19 +56,10 @@ export function lockedVersions(
   manifest: Manifest | null,
 ): LockedVersion[] {
   const direct = directFolders(lock, manifest);
-  const classes = classifyEntries(lock);
   const rows = new Map<string, LockedVersion>();
   const order: LockedVersion[] = [];
-  for (const key of sortedKeys(lock)) {
-    const e = lock.packages.get(key);
-    if (
-      e === undefined ||
-      key === "" ||
-      e.link ||
-      e.version === "" ||
-      classes.get(key) === "local" ||
-      !fromRegistry(e)
-    ) {
+  for (const { key, entry: e } of downloadedEntries(lock)) {
+    if (e.version === "" || !fromRegistry(e)) {
       continue;
     }
     const name = packageName(key, e);
@@ -197,15 +184,8 @@ export function rejectedDirectVersions(
 
 function rejected(lock: Lock, direct: Set<string> | null): string[] {
   const seen = new Set<string>();
-  const classes = classifyEntries(lock);
-  for (const [key, e] of lock.packages) {
-    if (
-      key === "" ||
-      e.link ||
-      e.version === "" ||
-      classes.get(key) === "local" ||
-      !fromRegistry(e)
-    ) {
+  for (const { key, entry: e } of downloadedEntries(lock)) {
+    if (e.version === "" || !fromRegistry(e)) {
       continue;
     }
     if (direct !== null) {

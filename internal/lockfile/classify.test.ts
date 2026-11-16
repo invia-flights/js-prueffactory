@@ -4,7 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classifyEntries, linkTarget, localFolders } from "./classify.ts";
+import {
+  classifyEntries,
+  dependencyEntries,
+  downloadedEntries,
+  isDownloaded,
+  linkTarget,
+  localFolders,
+} from "./classify.ts";
 import { parseLock } from "./lockfile.ts";
 
 function classesOf(
@@ -262,4 +269,49 @@ test("localFolders holds the folders of the project and never an entry below nod
     "../outside",
     "libs/shared-lib",
   ]);
+});
+
+const mixed = {
+  "": { name: "x" },
+  "node_modules/b": { version: "1.0.0", resolved: "https://h/b/-/b-1.0.0.tgz" },
+  "libs/lib": { version: "1.0.0" },
+  "node_modules/lib": { resolved: "libs/lib", link: true },
+  "node_modules/a": registry,
+  "node_modules/g": {
+    version: "1.0.0",
+    resolved: "git+ssh://git@github.com/acme/g.git#0123456789abcdef",
+  },
+};
+
+test("dependencyEntries lists every entry but the root and the links, in byte order, with its class", () => {
+  const lock = parseLock(
+    Buffer.from(JSON.stringify({ lockfileVersion: 3, packages: mixed })),
+  );
+
+  assert.deepEqual(
+    dependencyEntries(lock).map((d) => [d.key, d.class, d.entry.version]),
+    [
+      ["libs/lib", "local", "1.0.0"],
+      ["node_modules/a", "registry", "1.0.0"],
+      ["node_modules/b", "registry", "1.0.0"],
+      ["node_modules/g", "git-or-url", "1.0.0"],
+    ],
+  );
+  assert.equal(dependencyEntries(lock), dependencyEntries(lock));
+});
+
+test("downloadedEntries leaves out the local packages: npm ci fetches what is left", () => {
+  const lock = parseLock(
+    Buffer.from(JSON.stringify({ lockfileVersion: 3, packages: mixed })),
+  );
+
+  assert.deepEqual(
+    downloadedEntries(lock).map((d) => d.key),
+    ["node_modules/a", "node_modules/b", "node_modules/g"],
+  );
+  assert.equal(isDownloaded("registry"), true);
+  assert.equal(isDownloaded("git-or-url"), true);
+  assert.equal(isDownloaded("local"), false);
+  assert.equal(isDownloaded("link"), false);
+  assert.equal(isDownloaded(undefined), false);
 });

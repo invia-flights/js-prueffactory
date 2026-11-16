@@ -1,6 +1,7 @@
 // The class of every lockfile entry. The Checks that read the lockfile ask
 // here whether an entry is a package that npm downloaded or the project's
 // own code, so that all of them answer alike.
+import { compareBytes } from "../gocompat/strings.ts";
 import type { Entry, Lock } from "./lockfile.ts";
 
 /**
@@ -96,6 +97,71 @@ export function localFolders(lock: Lock): Set<string> {
     }
   }
   return out;
+}
+
+/**
+ * DependencyEntry is a lockfile entry that is a dependency: its key, the
+ * entry and its class.
+ */
+export interface DependencyEntry {
+  key: string;
+  entry: Entry;
+  class: "registry" | "git-or-url" | "local";
+}
+
+const dependencies = new WeakMap<Lock, readonly DependencyEntry[]>();
+const downloaded = new WeakMap<Lock, readonly DependencyEntry[]>();
+
+/**
+ * dependencyEntries is the one rule for which lockfile entries are
+ * dependencies: every entry but the root package and the links, in byte order
+ * of the key. A local package (the folder of a `file:` dependency or of a
+ * workspace member) is a dependency of the project, and its class says so; a
+ * link is only npm's pointer to it. Every step that reads the lockfile takes
+ * its entries from here and adds its own conditions on the entry's fields
+ * only. The answer for a Lock is kept, so callers must not change it.
+ */
+export function dependencyEntries(lock: Lock): readonly DependencyEntry[] {
+  const known = dependencies.get(lock);
+  if (known !== undefined) {
+    return known;
+  }
+  const classes = classifyEntries(lock);
+  const out: DependencyEntry[] = [];
+  for (const [key, entry] of lock.packages) {
+    const class_ = classes.get(key);
+    if (class_ !== undefined && class_ !== "link") {
+      out.push({ key, entry, class: class_ });
+    }
+  }
+  out.sort((a, b) => compareBytes(a.key, b.key));
+  dependencies.set(lock, out);
+  return out;
+}
+
+/**
+ * downloadedEntries is the dependency entries that npm downloads: the
+ * dependencyEntries without the local packages, which are the project's own
+ * code. A step about what was fetched (integrity, registry answers, the
+ * SBOM's count of incomplete entries) reads these.
+ */
+export function downloadedEntries(lock: Lock): readonly DependencyEntry[] {
+  const known = downloaded.get(lock);
+  if (known !== undefined) {
+    return known;
+  }
+  const out = dependencyEntries(lock).filter((d) => isDownloaded(d.class));
+  downloaded.set(lock, out);
+  return out;
+}
+
+/**
+ * isDownloaded says whether npm downloads an entry of this class, for a step
+ * that walks every key of the lockfile and has a use for the links too. An
+ * entry without a class is the root package.
+ */
+export function isDownloaded(class_: EntryClass | undefined): boolean {
+  return class_ === "registry" || class_ === "git-or-url";
 }
 
 /**
