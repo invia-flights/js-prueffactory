@@ -2,7 +2,6 @@
 // repository.kubernetes validates as they are, next to what the Helm charts
 // render.
 import type { Project } from "../discovery/discovery.ts";
-import { BuildOutput } from "../discovery/discovery.ts";
 import { ext } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import * as yaml from "../yamlv3/yaml.ts";
@@ -114,10 +113,7 @@ export function visitKubernetesManifests(
   const index = targetIndex(p);
   const templates = charts.map(templatesPrefix);
   const tooLarge: string[] = [];
-  for (const f of candidates(p)) {
-    if (f.class === BuildOutput) {
-      continue;
-    }
+  for (const f of candidates(p, "repository.kubernetes")) {
     const e = ext(f.path);
     if (e !== ".yaml" && e !== ".yml") {
       continue;

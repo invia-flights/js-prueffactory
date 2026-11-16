@@ -1,5 +1,5 @@
 // sbom.generate (Go: sbom_generate.go).
-import { join } from "../gocompat/path.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import { compareBytes, toLower } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
@@ -21,8 +21,7 @@ import type { Redactor } from "../redact/redact.ts";
 import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Result } from "./input.ts";
-import { npmEnv } from "./package_install.ts";
-import { maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { npmEnv } from "./install_support.ts";
 import {
   metric,
   registryDataApplicability,
@@ -123,17 +122,13 @@ export const sbomGenerate: Check = {
 
     // npm names the root component after the folder it runs in and reads
     // its metadata from package.json. A package.json that cannot be read
-    // gives an SBOM of the lockfile alone.
-    let manifest: Uint8Array = Buffer.from("{}");
-    try {
-      manifest = readCapped(
-        input.snapshotDir,
-        join(input.context.package?.path ?? ".", "package.json"),
-        maxProjectFileBytes,
-      );
-    } catch {
-      // keep "{}"
-    }
+    // gives an SBOM of the lockfile alone. One that is no strict JSON goes to
+    // npm as it is: npm says what is wrong with it.
+    const read = readManifest(
+      input.snapshotDir,
+      input.context.package?.path ?? ".",
+    );
+    const manifest: Uint8Array = "data" in read ? read.data : Buffer.from("{}");
     let c;
     try {
       c = await drv.runContainer(signal, {

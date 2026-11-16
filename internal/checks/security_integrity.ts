@@ -1,3 +1,4 @@
+import { readManifest } from "../discovery/manifest.ts";
 import { fields, toLower } from "../gocompat/strings.ts";
 import { parse, toByteString, URL as GoURL } from "../gocompat/neturl.ts";
 import {
@@ -21,8 +22,6 @@ import {
   manifestLineKey,
   scanManifestLines,
 } from "./manifest_lines.ts";
-import { maxProjectFileBytes, readCapped } from "./readcap.ts";
-import { withoutBOM } from "./structured_parse.ts";
 import { join } from "../gocompat/path.ts";
 import { shownIntegrity, shownURL, shownWord } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";
@@ -231,7 +230,6 @@ async function localFileDependencies(
   const lines = await manifestLines(
     signal,
     l,
-    file,
     new Set(found.map((f) => f.name)),
   );
   for (const f of found) {
@@ -262,17 +260,17 @@ async function localFileDependencies(
 async function manifestLines(
   signal: AbortSignal,
   l: PackageLockfile,
-  file: string,
   names: ReadonlySet<string>,
 ): Promise<ReadonlyMap<string, readonly [number, number]>> {
-  let raw: Uint8Array;
-  try {
-    raw = readCapped(l.input.snapshotDir, file, maxProjectFileBytes);
-  } catch {
+  const read = readManifest(
+    l.input.snapshotDir,
+    l.input.context.package?.path ?? ".",
+  );
+  if (read.kind !== "ok") {
     return new Map();
   }
   const turns = new Turns(signal);
-  const scan = scanManifestLines(withoutBOM(raw), names);
+  const scan = scanManifestLines(read.data, names);
   for (let step = scan.next(); ; step = scan.next()) {
     if (step.done === true) {
       return step.value;

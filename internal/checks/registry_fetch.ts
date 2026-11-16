@@ -14,6 +14,7 @@ import { unsupportedResult } from "./check.ts";
 import { readFileSync } from "node:fs";
 
 import type { Context, Project } from "../discovery/discovery.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import type { Unsupported } from "../discovery/testcommand.ts";
 import { deadline } from "../gocompat/context.ts";
 import * as gojson from "../gocompat/json.ts";
@@ -48,8 +49,8 @@ import { redactedShorten } from "./cut_redacted.ts";
 import { cutList } from "./cut_text.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { npmEnv, packageInstallID } from "./package_install.ts";
-import { maxProjectFileBytes, readCapped } from "./readcap.ts";
+import { npmEnv, packageInstallID } from "./install_support.ts";
+import { readCapped } from "./readcap.ts";
 import {
   type LockedVersion,
   lockedVersions,
@@ -655,14 +656,15 @@ export function projectNPMRC(input: Input): string {
 
 /** manifestOfPackage reads the package's package.json, or returns null. */
 export function manifestOfPackage(input: Input): Manifest | null {
+  const read = readManifest(
+    input.snapshotDir,
+    input.context.package?.path ?? ".",
+  );
+  if (read.kind !== "ok") {
+    return null;
+  }
   try {
-    return parseManifest(
-      readCapped(
-        input.snapshotDir,
-        join(input.context.package?.path ?? ".", "package.json"),
-        maxProjectFileBytes,
-      ),
-    );
+    return parseManifest(read.data);
   } catch {
     return null;
   }

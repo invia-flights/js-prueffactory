@@ -1,5 +1,4 @@
 // package.install (Go: package_install.go).
-import type { Context, Package } from "../discovery/discovery.ts";
 import { type ContainerResult, NetworkNone } from "../docker/driver.ts";
 import { join } from "../gocompat/path.ts";
 import { toLower, trimSpace, utf8Length } from "../gocompat/strings.ts";
@@ -30,6 +29,14 @@ import {
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
+  nodeImages,
+  npmEnv,
+  packageInstallID,
+  producedLockfileKey,
+  workMount,
+  workPath,
+} from "./install_support.ts";
+import {
   classifyInstall,
   classifyLifecycleScripts,
   detailLines,
@@ -47,11 +54,8 @@ import {
 } from "./test_files_probe.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export const packageInstallID = "package.install";
-
 // Where things are mounted in the install container, and the name of the
 // cache volume that keeps npm's downloads between Runs.
-export const workMount = "/work";
 const npmCacheMount = "/npm-cache";
 const npmCacheKind = "npm";
 /**
@@ -167,51 +171,6 @@ export const packageInstall: Check = {
 };
 
 register(packageInstallID, packageInstall);
-
-/**
- * nodeImages is the images answer of Checks that run npm in the package's
- * image: none for a package that cannot be installed.
- */
-export function nodeImages(c: Context): string[] {
-  if (
-    c.package === null ||
-    c.node === null ||
-    c.package.installUnsupported != null
-  ) {
-    return [];
-  }
-  return [c.node.image];
-}
-
-/** workPath is the folder of a package in the Working copy. */
-export function workPath(pkg: Package): string {
-  return pkg.path === "." ? workMount : workMount + "/" + pkg.path;
-}
-
-/**
- * npmEnv is the only environment of an npm container. Nothing of the host's
- * environment gets in. The log is written at level http so that what the
- * install fetched is recorded.
- */
-export function npmEnv(
-  extra: Readonly<Record<string, string>> = {},
-): Record<string, string> {
-  return {
-    npm_config_update_notifier: "false",
-    npm_config_progress: "false",
-    npm_config_loglevel: "http",
-    ...extra,
-  };
-}
-
-/**
- * producedLockfileKey is where package.install leaves the lockfile it
- * produced for a package without one, for security.dependencies (Go: in
- * security_dependencies.go).
- */
-export function producedLockfileKey(contextID: string): string {
-  return "npm-lockfile/" + contextID;
-}
 
 async function install(signal: AbortSignal, input: Input): Promise<Result> {
   const pkg = input.context.package;

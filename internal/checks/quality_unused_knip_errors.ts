@@ -6,7 +6,7 @@
 import { clean, isAbs, join } from "../gocompat/path.ts";
 import { goString } from "../gocompat/utf8.ts";
 import type { Input } from "./input.ts";
-import { workPath } from "./package_install.ts";
+import { workPath } from "./install_support.ts";
 import { redactedQuotedTitle, redacted } from "./cut_redacted.ts";
 import { shownPath } from "./shown_text.ts";
 

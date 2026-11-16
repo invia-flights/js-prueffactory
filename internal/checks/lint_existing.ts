@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Package } from "../discovery/discovery.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import { dir as pathDir } from "../gocompat/path.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import { Applicable, NotApplicable } from "../resultset/types.ts";
@@ -10,9 +11,8 @@ import { lockedBiomeUnsupported } from "./biome_version.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { lintExistingID } from "./lint_existing_parse.ts";
 import { runLintExisting } from "./lint_existing_run.ts";
-import { nodeImages, packageInstallID } from "./package_install.ts";
-import { readPrefix, regularSize } from "./readcap.ts";
-import { withoutBOM } from "./structured_parse.ts";
+import { nodeImages, packageInstallID } from "./install_support.ts";
+import { regularSize } from "./readcap.ts";
 
 export { lintExistingID };
 
@@ -230,9 +230,6 @@ function legacyConfigAbove(folders: Folders, pkg: Package): string {
   return "";
 }
 
-/** maxLintManifestBytes caps the package.json that is read to find the linters. */
-const maxLintManifestBytes = 1 << 20;
-
 const rawMap = (type: string): Schema => ({
   kind: "map",
   type,
@@ -279,17 +276,13 @@ export function lintersOf(root: string, pkg: Package): Linters {
   if (!flat) {
     l.legacyESLint = legacyConfigIn(folders, pkg.path);
   }
-  const rel = join(pkg.path, "package.json");
-  const size = regularSize(root, rel);
-  if (size === undefined || size > maxLintManifestBytes) {
+  const read = readManifest(root, pkg.path);
+  if (read.kind !== "ok") {
     return l;
   }
   let m: LintManifest;
   try {
-    m = unmarshal(
-      withoutBOM(readPrefix(root, rel, size + 1)),
-      lintManifest,
-    ) as LintManifest;
+    m = unmarshal(read.data, lintManifest) as LintManifest;
   } catch {
     return l;
   }

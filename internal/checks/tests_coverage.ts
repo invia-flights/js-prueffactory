@@ -21,7 +21,7 @@ import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import type { Input, Result } from "./input.ts";
-import { workMount, workPath } from "./package_install.ts";
+import { workMount, workPath } from "./install_support.ts";
 import { selected } from "./selection.ts";
 import { shownWord } from "./shown_text.ts";
 import { Shared } from "./shared.ts";

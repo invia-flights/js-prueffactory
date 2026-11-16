@@ -8,11 +8,11 @@ import { ext } from "../gocompat/path.ts";
 import { atoiClamped } from "../gocompat/strconv.ts";
 import { checkValid } from "../gocompat/unmarshal.ts";
 import {
-  hasTopLevelCompilerOptions,
   isToolConfigFile,
   type JSONAllows,
   jsonFileEntryOf,
 } from "./json_comments.ts";
+import { jsonKind } from "./json_kind.ts";
 import { decodeRune } from "../gocompat/utf8.ts";
 import { ruleJSONWithComments, ruleTemplatedYAML } from "./names.ts";
 import { errorLineHoldsMarker } from "./templated_yaml.ts";
@@ -193,45 +193,24 @@ function firstDisallowedYAMLChar(data: Uint8Array): [number, number] {
 }
 
 /**
- * withoutBOM returns the bytes after a UTF-8 byte order mark, or data itself
- * when it begins with none. Every reader of a JSON or YAML file starts here
- * (see structured_file.ts).
- */
-export function withoutBOM(data: Uint8Array): Uint8Array {
-  return data.length >= 3 &&
-    data[0] === 0xef &&
-    data[1] === 0xbb &&
-    data[2] === 0xbf
-    ? data.subarray(3)
-    : data;
-}
-
-/**
  * parseJSON checks a document with encoding/json and turns its byte offset
  * into a line and a column counted in characters.
  */
 function parseJSON(rel: string, data: Uint8Array): ParseError | null {
-  data = withoutBOM(data);
-  const entry = jsonFileEntryOf(rel);
-  const allows = entry?.allows ?? "strict";
-  const err = checkValid(withoutExtras(data, allows));
+  // The one function that says what the file may hold and whether it is
+  // valid for that (json_kind.ts).
+  const kind = jsonKind(rel, data);
+  data = kind.body;
+  const err = kind.error;
   if (err === undefined) {
     return null;
   }
-  // A file no entry names may still be a TypeScript configuration file under
-  // another name: the table reads that from its content, and only when the
-  // file does not parse as strict JSON.
-  if (entry === null && hasTopLevelCompilerOptions(data)) {
-    return null;
-  }
+  const entry = jsonFileEntryOf(rel);
+  const allows = entry?.allows ?? "strict";
   // The config file of a tool the table does not know: the file is valid JSON
   // once its comments are removed, and the tool does not know whether the
   // reader of that tool accepts them. A trailing comma still fails it.
-  if (
-    entry === null &&
-    isToolConfigFile(rel) &&
-    checkValid(stripJSONC(data, false)) === undefined
-  ) {
+  if (entry === null && isToolConfigFile(rel) && kind.kind === "jsonc") {
     return commentsWarning(data);
   }
   let offset = data.length;

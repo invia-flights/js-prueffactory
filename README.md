@@ -254,7 +254,7 @@ Also not supported: more than one Node version per package, registry credentials
 
 Every `package.json` outside `node_modules`, Test data and Build output is a package with its own install, Context and Suites, with one exception: a marker manifest. A `package.json` is a marker, not a package, when it has no `name`, no `scripts`, no `workspaces`, no dependency section (`dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`, `bundleDependencies`) and no lockfile beside it, such as `src/esm/package.json` with `{"type": "module"}`. Its files belong to the enclosing package, and it costs no install and no Context. It stays in the Snapshot, so its `type` still decides how Node and `syntax.parse` read the files below it. A marker with no package around it stays a package, and so does a manifest that cannot be read. Its package manager comes from its lockfiles and its `packageManager` field. A member of a workspace is `unsupported` and the reason names the workspace's package manager ("member of the Yarn workspace of …"). A package is a member of a pnpm workspace when the `pnpm-workspace.yaml` of an enclosing folder names it in `packages`, or when its `package.json` has a `workspace:` dependency; one of an npm or Yarn workspace when the `workspaces` field of an enclosing package names it. A `pnpm-workspace.yaml` that is not valid YAML or has no list of globs in `packages` names nothing. A package outside the globs, with its own npm lockfile, stays an npm package.
 
-Discovery reads every `package.json` through one function, so the test script, the Node version, the install and the build-step detection always see the same manifest. It reads the file as npm does: a UTF-8 byte order mark is removed, the text must be strict JSON (comments and trailing commas make it unreadable) and the file may be at most 16 MiB. A symbolic link that stays inside the project is followed; one that leaves it is refused. A manifest that cannot be read gives the package the Limitation `package_json_unreadable` with the cause `not_json`, `too_large`, `link_outside_project` or `not_readable`, and its Suite Checks are `unsupported` with that reason, never "no test script".
+Discovery and every Check that looks into a `package.json` (the lockfile Checks, `lint.existing`, the module type that ESLint is given, `quality.unused`, `modules.cycles`, `package.install-scripts`, `security.integrity` and `sbom.generate`) read it through one function (`readManifest` in [`internal/discovery/manifest.ts`](internal/discovery/manifest.ts); a test fails for a module that reads a `package.json` in another way), so the test script, the Node version, the install and every Check always see the same manifest. It reads the file as npm does: a UTF-8 byte order mark is removed, the text must be strict JSON (comments and trailing commas make it unreadable) and the file may be at most 16 MiB. A symbolic link that stays inside the project is followed; one that leaves it is refused. A manifest that cannot be read gives the package the Limitation `package_json_unreadable` with the cause `not_json`, `too_large`, `link_outside_project` or `not_readable`, and its Suite Checks are `unsupported` with that reason, never "no test script".
 
 The first source that answers decides a package's Node version:
 
@@ -382,6 +382,8 @@ Every file belongs to one class. The class decides which Checks look at it and h
 
 Folder names match without regard to case: `Test/` is Test code like `test/`, `Docs/` is Documentation like `docs/`. `dist`, `build` and `coverage` mean Build output only directly in a package's folder, so `src/build/x.js` and `scripts/build/run.js` are Source code, while `dist/bundle.js` in the package's folder and `dist/lib/x.js` below it are Build output. A package's folder is the folder of a package (see "Packages and Node versions"); the project's root folder counts as one even without a `package.json`.
 
+The table "Leaves out" under [What gets checked](#what-gets-checked) lists, for each Check, the classes it does not examine.
+
 When a file fits several classes, the first of these wins: Test data, Build output, Documentation, Test code, Source code. A broken fixture under `fixtures/docs/` stays Test data, a Markdown file under `dist/` stays Build output, and a Markdown file in a `test` folder is Documentation, because no runner loads it. After the install, the tool asks the project's own Mocha which files it loads, so a spec next to the code counts as Test code and a Source file with a test-like name stays Source code. Only Source code moves to Test code this way: Documentation never does.
 
 ## What gets checked
@@ -440,6 +442,53 @@ A Gate means that the service itself is broken: it does not install, its Source 
 Secret Findings have severity `error`. A vulnerability is an `error` when its advisory says critical or high, a `warning` for moderate or no stated severity, and a `note` for low. Neither is ever a Gate. Packages from a registry other than the public npm registry (`registry.npmjs.org`, or `registry.yarnpkg.com`, its second official host name) are reported as not covered by advisory data, never as clean. A lockfile entry without `resolved` counts as one of them when the project's `.npmrc` maps its scope (`@acme:registry=...`) to another registry than the public one; under no such scope, or under one that `.npmrc` maps to the public registry, it counts as public.
 
 `types.javascript` and `types.strictness` generate their own TypeScript config and never read the project's `tsconfig.json`. If at least 3 and at least half of all type errors are "cannot find module", or at least 20 are whatever their share, the Report adds the Limitation `project_tsconfig_not_used`, because path aliases from the project's own config are the likely cause. `lint.typed` gives the same hint by the same rule. The numbers are `tsconfigHintMin`, `tsconfigHintShare` and `tsconfigHintFlood` in [`internal/checks/types_javascript.ts`](internal/checks/types_javascript.ts).
+
+Which File classes each Check leaves out is one table in the code, [`skippedFileClasses` in `file_class_table.ts`](internal/checks/file_class_table.ts), and no Check keeps a list of its own. This table repeats it, and a test fails when the two differ. A Check that picks no project file by class, because its files come from the lockfile, a registry, the project's own runner or linter or a fixed path, leaves out `all` classes: the class decides nothing for it. `none` means the Check examines every class. A Check that reads only JavaScript and TypeScript lists `documentation` as left out, although no such file is Documentation (JavaScript and TypeScript below `docs/` stay Source code).
+
+| Check | Leaves out |
+|---|---|
+| `package.manifest` | `all` |
+| `artifacts.structured` | `build_output` |
+| `syntax.parse` | `build_output` |
+| `security.secrets` | none |
+| `security.dependencies` | `all` |
+| `package.install` | `all` |
+| `tests.existing` | `all` |
+| `lint.existing` | `all` |
+| `lint.correctness` | `test_data`, `build_output`, `documentation` |
+| `tests.coverage` | `test_code`, `test_data`, `build_output` |
+| `tests.smells` | `source`, `test_data`, `build_output`, `documentation` |
+| `runtime.warnings` | `all` |
+| `types.javascript` | `test_code`, `test_data`, `build_output`, `documentation` |
+| `quality.unused` | `test_data`, `build_output` |
+| `modules.cycles` | `test_data`, `build_output` |
+| `quality.clones` | `test_data`, `build_output`, `documentation` |
+| `quality.metrics` | `test_code`, `test_data`, `build_output`, `documentation` |
+| `quality.size` | none |
+| `quality.suppressions` | `test_data`, `build_output` |
+| `security.integrity` | `all` |
+| `security.licenses` | `all` |
+| `package.install-scripts` | `all` |
+| `deps.tree` | `all` |
+| `deps.engines` | `test_data`, `build_output`, `documentation` |
+| `repository.dockerfile` | `test_data`, `build_output` |
+| `repository.shell` | `test_data`, `build_output` |
+| `repository.helm` | `test_data`, `build_output` |
+| `api.lint` | `test_data`, `build_output` |
+| `schema.compile` | `build_output` |
+| `tests.flaky` | `all` |
+| `runtime.unhandled-rejections` | `all` |
+| `types.strictness` | `test_data`, `build_output`, `documentation` |
+| `lint.typed` | `test_data`, `build_output`, `documentation` |
+| `security.patterns` | `test_code`, `test_data`, `build_output`, `documentation` |
+| `deps.outdated` | `all` |
+| `deps.deprecated` | `all` |
+| `repository.gitlab-ci` | `all` |
+| `repository.kubernetes` | `test_data`, `build_output` |
+| `repository.github-actions` | `all` |
+| `repository.compose` | `all` |
+| `schema.drift` | `all` |
+| `sbom.generate` | `all` |
 
 ### Generator scripts
 

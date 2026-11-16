@@ -3,8 +3,11 @@
 // schema.compile and schema.drift give the same answer for a byte order mark,
 // comments, an empty file, a file over the size cap and invalid UTF-8.
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { testdataProject } from "../cli/listchecks.testutil.ts";
 import { projectContext, runCheck, tree } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
 import { maxProjectFileBytes } from "./readcap.ts";
@@ -12,12 +15,8 @@ import { openAPITargets } from "./repo_targets.ts";
 import { driftDiff } from "./schema_drift_results.ts";
 import { Turns } from "./turns.ts";
 import { schemaTargets } from "./schema_compile.ts";
-import {
-  readStructuredBytes,
-  structuredText,
-  strictJSON,
-  withoutBOM,
-} from "./structured_file.ts";
+import { jsonKind, withoutBOM } from "./json_kind.ts";
+import { readStructuredBytes, structuredText } from "./structured_file.ts";
 
 const doc =
   '{"$schema":"http://json-schema.org/draft-07/schema#","openapi":"3.0.3","paths":{},"title":"T"}';
@@ -108,6 +107,7 @@ const notJSON: Answers = {
 };
 
 const rows: [string, () => Uint8Array, Answers][] = [
+  ["a trailing comma", () => bytes(doc.slice(0, -1), ",}"), notJSON],
   ["plain JSON", () => bytes(doc), plain],
   ["a byte order mark", () => bytes(bomBytes, doc), plain],
   [
@@ -183,8 +183,8 @@ test("the mark is removed once and only at the start", () => {
     [...withoutBOM(bytes(bomBytes, bomBytes, "a"))],
     [...bomBytes, 0x61],
   );
-  assert.equal(strictJSON(bytes(bomBytes, bomBytes, "1")), undefined);
-  assert.deepEqual([...(strictJSON(bytes(bomBytes, "1")) ?? [])], [0x31]);
+  assert.equal(jsonKind("a.json", bytes(bomBytes, bomBytes, "1")).kind, "none");
+  assert.deepEqual([...jsonKind("a.json", bytes(bomBytes, "1")).body], [0x31]);
 });
 
 test("a file over the cap is not read", (t) => {
@@ -196,4 +196,43 @@ test("a file over the cap is not read", (t) => {
     kind: "unreadable",
     message: "no such file or directory",
   });
+});
+
+/** jsonFiles lists the JSON files of a folder, with "/" separators. */
+function jsonFiles(root: string, rel = ""): string[] {
+  const out: string[] = [];
+  for (const e of readdirSync(join(root, rel), { withFileTypes: true })) {
+    const path = rel === "" ? e.name : `${rel}/${e.name}`;
+    if (e.isDirectory()) {
+      out.push(...jsonFiles(root, path));
+    } else if (/\.jsonc?$/.test(e.name) && path !== "package.json") {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+test("on the test project with broken structured files, every file gets the answer of jsonKind from all four callers, with and without a byte order mark", async (t) => {
+  const root = testdataProject("broken-structured-files");
+  const files = jsonFiles(root);
+  assert.ok(files.length >= 8, files.join(", "));
+  for (const rel of files) {
+    const content = readFileSync(join(root, rel));
+    const kind = jsonKind(rel, content);
+    // artifacts.structured judges by what the name allows, the targets of
+    // api.lint and schema.compile and the comparison of schema.drift by strict
+    // JSON; none of the files is an OpenAPI description or a schema.
+    const want: Answers = {
+      structured: kind.parses ? "valid" : "invalid",
+      api: "no target",
+      schema: "no target",
+      drift: kind.kind === "json" ? "json" : "bytes",
+    };
+    assert.deepEqual(await answersFor(t, rel, content), want, rel);
+    assert.deepEqual(
+      await answersFor(t, rel, bytes(bomBytes, content)),
+      want,
+      `${rel} with a byte order mark`,
+    );
+  }
 });
