@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join as osJoin } from "node:path";
 
 import type { Context } from "../discovery/discovery.ts";
-import { Source, TestCode } from "../discovery/discovery.ts";
+import { type FileClass, TestCode } from "../discovery/discovery.ts";
 import { readManifest } from "../discovery/manifest.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { appendAll } from "../gocompat/append.ts";
@@ -64,12 +64,8 @@ import {
 } from "./modules_entrypoints_deploy.ts";
 import type { UnresolvedStart } from "./start_command.ts";
 import { redactedQuotedTitle } from "./cut_redacted.ts";
-import { packageInstallID, workPath } from "./package_install.ts";
-import {
-  workingCopyToolContainer,
-  toolImage,
-  toolRun,
-} from "./quality_unused.ts";
+import { packageInstallID, workPath } from "./install_support.ts";
+import { workingCopyToolContainer, toolRun } from "./quality_unused.ts";
 import { regularSize } from "./readcap.ts";
 import {
   requireShape,
@@ -81,6 +77,8 @@ import {
 } from "./tool_output.ts";
 import { ruleCircularImport } from "./names.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { examinesFileClass } from "./file_class_table.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 
 export const cyclesID = "modules.cycles";
 
@@ -140,7 +138,7 @@ function cyclesImages(c: Context): string[] {
   if (targets.length + held.length === 0) {
     return [];
   }
-  return [toolImage()];
+  return [defaultNodeImageRef()];
 }
 
 /** isJavaScript says whether a file name has a JavaScript extension. */
@@ -171,11 +169,12 @@ export function isTypeScript(rel: string): boolean {
 }
 
 /** cruiseClass says whether a file of the File class is cruised. */
-function cruiseClass(fileClass: string, rel: string): boolean {
-  if (isTypeScript(rel)) {
-    return fileClass === Source || fileClass === TestCode;
+function cruiseClass(fileClass: FileClass, rel: string): boolean {
+  if (!examinesFileClass(cyclesID, fileClass)) {
+    return false;
   }
-  return fileClass === Source && isJavaScript(rel);
+  // JavaScript test code is not production code (see cruiseTargets).
+  return isTypeScript(rel) || (fileClass !== TestCode && isJavaScript(rel));
 }
 
 /**

@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 
 import type { FileClass, Project } from "../discovery/discovery.ts";
-import { BuildOutput, TestData } from "../discovery/discovery.ts";
+import { TestData } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { ext } from "../gocompat/path.ts";
@@ -31,9 +31,8 @@ import {
   type ToolRef,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
-import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { tooDeepLimitation } from "./document_depth.ts";
@@ -48,6 +47,7 @@ import { inNodeModules } from "./repo_targets.ts";
 import { draftOf, type SchemaNotExamined } from "./schema_drafts.ts";
 import { schemaReferences, type ReferenceSet } from "./schema_references.ts";
 import { shownPath, shownURL, shownWord } from "./shown_text.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 import { targetIndex } from "./target_index.ts";
 import {
   requireShape,
@@ -85,7 +85,7 @@ export const schemaCompile: Check = {
   },
 
   images(c) {
-    return c.package !== null ? [] : [schemaCompileImage()];
+    return c.package !== null ? [] : [defaultNodeImageRef()];
   },
 
   /** usesToolset says that Ajv comes from the toolset volume. */
@@ -144,7 +144,7 @@ export function schemaTargets(
     const e = ext(f.path);
     if (
       (e !== ".json" && e !== ".yaml" && e !== ".yml") ||
-      f.class === BuildOutput ||
+      !examinesFileClass("schema.compile", f.class) ||
       inNodeModules(f.path)
     ) {
       continue;
@@ -188,14 +188,6 @@ export function schemaTargets(
 export interface UnexaminedSchema {
   path: string;
   cause: SchemaNotExamined;
-}
-
-function schemaCompileImage(): string {
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  if (img === undefined) {
-    throw new Error("the toolset has no default Node image");
-  }
-  return imageRef(img);
 }
 
 /** SchemaProblem is one way a compile failed. */
@@ -447,7 +439,7 @@ async function runSchemaCompile(
   try {
     container = await docker.runContainer(signal, {
       name: "schema-compile",
-      image: schemaCompileImage(),
+      image: defaultNodeImageRef(),
       cmd: res.command,
       workDir: "/jspf",
       network: input.network,

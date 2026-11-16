@@ -1,8 +1,9 @@
 import type { Package } from "../discovery/discovery.ts";
-import { isTypeScript, Source } from "../discovery/discovery.ts";
+import { isTypeScript } from "../discovery/discovery.ts";
 import { base, ext } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
-import { eslintCandidate } from "./eslint_run.ts";
+import { examinesFileClass } from "./file_class_table.ts";
+import { isJavaScript } from "./javascript_files.ts";
 
 // What security.patterns scans: its ID, where the scan folder lies, the size
 // limit, the files that are given to the scanners, and how their bytes are read.
@@ -45,7 +46,7 @@ export function patternsCandidate(rel: string): boolean {
     return false;
   }
   return (
-    eslintCandidate(rel) ||
+    isJavaScript(rel) ||
     ext(rel) === ".jsx" ||
     isTypeScript(rel) ||
     patternsTemplateExtensions.has(ext(rel))
@@ -59,7 +60,11 @@ export function patternsCandidate(rel: string): boolean {
 export function patternsFiles(pkg: Package): string[] {
   return sortStrings(
     pkg.files
-      .filter((f) => f.class === Source && patternsCandidate(f.packageRel))
+      .filter(
+        (f) =>
+          examinesFileClass("security.patterns", f.class) &&
+          patternsCandidate(f.packageRel),
+      )
       .map((f) => f.packageRel),
   );
 }

@@ -325,6 +325,45 @@ describe("each comparison fails for the difference it exists for", () => {
       "tests.smells",
       (r) => change(r, "`tests.smells`, ", ""),
     ],
+    [
+      "a row removed from the table of File classes that each Check leaves out",
+      "the File classes each Check leaves out",
+      "quality.size",
+      (r) => editLine(r, "| `quality.size` | none |", () => null),
+    ],
+    [
+      "a File class that the table in the code does not leave out",
+      "the File classes each Check leaves out",
+      "the README has documentation",
+      (r) =>
+        change(
+          r,
+          "| `syntax.parse` | `build_output` |",
+          "| `syntax.parse` | `build_output`, `documentation` |",
+        ),
+    ],
+    [
+      "a File class that the README does not list for a Check",
+      "the File classes each Check leaves out",
+      "has build_output, the README does not",
+      (r) =>
+        change(
+          r,
+          "| `schema.compile` | `build_output` |",
+          "| `schema.compile` | none |",
+        ),
+    ],
+    [
+      "a File class row for a Check that is not in the Catalog",
+      "the File classes each Check leaves out",
+      "made-up.check",
+      (r) =>
+        change(
+          r,
+          "| `quality.size` | none |",
+          "| `quality.size` | none |\n| `made-up.check` | none |",
+        ),
+    ],
   ];
 
   for (const [what, name, mention, mutate] of failures) {
@@ -392,6 +431,11 @@ describe("a change that is no difference leaves each comparison quiet", () => {
       "the Check table upside down",
       "the Check table",
       (r) => reordered(r, "What gets checked"),
+    ],
+    [
+      "the table of File classes that each Check leaves out upside down",
+      "the File classes each Check leaves out",
+      (r) => reordered(r, "What gets checked", "| Check | Leaves out |"),
     ],
     [
       "the reason code table upside down",

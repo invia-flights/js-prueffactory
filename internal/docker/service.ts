@@ -2,16 +2,15 @@ import { quote } from "../gocompat/fmt.ts";
 import { ServiceCPUs, ServiceMemoryMB } from "../toolset/services.ts";
 import {
   aliasName,
-  byteOrder,
-  containerName,
-  envKey,
+  clampLimits,
+  environmentFlags,
   fastLookupFailure,
   hardening,
+  isOwnedName,
   LimitedBuffer,
   maxCapture,
   resourceLimits,
   trimSpace,
-  volumeName,
 } from "./common.ts";
 import type { ContainerResult, Driver } from "./driver.ts";
 import { goneAlready } from "./sweep.ts";
@@ -44,7 +43,7 @@ export async function startService(
       `refusing to start a Service under the name ${quote(spec.alias)}`,
     );
   }
-  if (!volumeName.test(spec.network)) {
+  if (!isOwnedName(spec.network)) {
     throw new Error(
       `refusing to start a Service on ${quote(spec.network)}: not a run-owned network`,
     );
@@ -55,32 +54,12 @@ export async function startService(
   appendAll(args, hardening());
   args.push("--network", spec.network, "--network-alias", spec.alias);
   appendAll(args, fastLookupFailure());
-  let cpus = spec.cpus ?? 0;
-  let memoryMB = spec.memoryMB ?? 0;
-  if (cpus <= 0 || cpus > ServiceCPUs) {
-    cpus = ServiceCPUs;
-  }
-  if (memoryMB <= 0 || memoryMB > ServiceMemoryMB) {
-    memoryMB = ServiceMemoryMB;
-  }
-  appendAll(args, resourceLimits(cpus, memoryMB));
-  const envs = spec.env ?? {};
-  const keys = Object.keys(envs);
-  for (const k of keys) {
-    if (!envKey.test(k)) {
-      throw new Error(
-        `refusing to pass the environment variable ${quote(k)} to a Service`,
-      );
-    }
-    if ((envs[k] ?? "").includes("\0")) {
-      throw new Error(
-        `refusing to pass the environment variable ${quote(k)} to a Service: its value holds a NUL byte`,
-      );
-    }
-  }
-  for (const k of keys.sort(byteOrder)) {
-    args.push("--env", k + "=" + (envs[k] ?? ""));
-  }
+  const limits = clampLimits(spec, {
+    cpus: ServiceCPUs,
+    memoryMB: ServiceMemoryMB,
+  });
+  appendAll(args, resourceLimits(limits.cpus, limits.memoryMB));
+  appendAll(args, environmentFlags(spec.env, "Service"));
   args.push(spec.image);
   await d.output(signal, args);
   try {
@@ -104,7 +83,7 @@ export async function exec(
   container: string,
   cmd: readonly string[],
 ): Promise<ContainerResult> {
-  if (!containerName.test(container)) {
+  if (!isOwnedName(container)) {
     throw new Error(
       `refusing to run a command in ${quote(container)}: not a run-owned container`,
     );
@@ -146,7 +125,7 @@ export async function running(
   signal: AbortSignal,
   container: string,
 ): Promise<boolean> {
-  if (!containerName.test(container)) {
+  if (!isOwnedName(container)) {
     return false;
   }
   try {
@@ -170,7 +149,7 @@ export async function logs(
   signal: AbortSignal,
   container: string,
 ): Promise<string> {
-  if (!containerName.test(container)) {
+  if (!isOwnedName(container)) {
     return "";
   }
   const out = new LimitedBuffer(64 << 10);
@@ -195,7 +174,7 @@ export async function removeService(
   d: Driver,
   container: string,
 ): Promise<void> {
-  if (!containerName.test(container)) {
+  if (!isOwnedName(container)) {
     throw new Error(
       `refusing to remove ${quote(container)}: not a run-owned container`,
     );
@@ -218,7 +197,7 @@ export async function removeService(
 // removeNetwork removes a network of this Run. Remove the containers on it
 // first. It ignores the caller's cancellation and has a limit of 60 seconds.
 export async function removeNetwork(d: Driver, network: string): Promise<void> {
-  if (!volumeName.test(network)) {
+  if (!isOwnedName(network)) {
     throw new Error(
       `refusing to remove ${quote(network)}: not a run-owned network`,
     );

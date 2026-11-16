@@ -12,17 +12,14 @@ import type { Input, Result } from "./input.ts";
 import { shownPath } from "./shown_text.ts";
 import type { SuiteEvents } from "./test_events.ts";
 import { testFile } from "./test_report.ts";
-import {
-  containerText,
-  stopFinding,
-  testsExistingID,
-} from "./tests_existing.ts";
+import { containerText, stopFinding } from "./tests_existing.ts";
 import {
   finishSuite,
   launchSuite,
   nativeEnvPrefix,
   overrideLimitations,
 } from "./tests_existing_suite.ts";
+import { testsExistingID } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /**

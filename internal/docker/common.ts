@@ -2,7 +2,8 @@
 // state and import nothing of the driver, so driver.ts, cache.ts, service.ts
 // and sweep.ts can all use them without import cycles.
 
-import { trimSpace } from "../gocompat/strings.ts";
+import { quote } from "../gocompat/fmt.ts";
+import { compareBytes, trimSpace } from "../gocompat/strings.ts";
 
 // Label keys stamped on every run-owned resource.
 export const LabelRunID = "js-prueffactory.run-id";
@@ -19,16 +20,65 @@ export const LabelPIDNamespace = "js-prueffactory.pid-namespace";
 export const LabelLock = "js-prueffactory.lock";
 export const LabelLockTaken = "js-prueffactory.lock-taken";
 
-// volumeName is a resource this tool names: jspf-<run-id>-<suffix> or a cache
-// volume. Mounts, networks and tar targets must match it, so no host path and
-// no foreign network ever reaches the docker CLI.
-export const volumeName = /^jspf-[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-// containerName is a container this Driver created: jspf-<run-id>-<suffix>.
-export const containerName = /^jspf-[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+// ownedName is a resource this tool names: jspf-<run-id>-<suffix> for a
+// container, a volume or a network of a Run, or a cache volume. Mounts,
+// networks, containers and tar targets must match it, so no host path and no
+// foreign network or container ever reaches the docker CLI.
+const ownedName = /^jspf-[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+export function isOwnedName(name: string): boolean {
+  return ownedName.test(name);
+}
 // aliasName is what a network alias may be: never something that starts like
 // an option.
 export const aliasName = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
-export const envKey = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// envKey is what an environment variable of a container may be called.
+const envKey = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+// environmentFlags checks the environment of a container (who is "container"
+// or "Service") and returns its --env flags in byte order of the names. A name
+// outside letters, digits and the underscore (it could hold an equals sign or
+// start like an option) and a value with a NUL byte are refused before
+// anything is called; the error names the variable and never its value.
+export function environmentFlags(
+  env: Readonly<Record<string, string>> | undefined,
+  who: "container" | "Service",
+): string[] {
+  const envs = env ?? {};
+  const keys = Object.keys(envs);
+  for (const k of keys) {
+    if (!envKey.test(k)) {
+      throw new Error(
+        `refusing to pass the environment variable ${quote(k)} to a ${who}`,
+      );
+    }
+    if ((envs[k] ?? "").includes("\0")) {
+      throw new Error(
+        `refusing to pass the environment variable ${quote(k)} to a ${who}: its value holds a NUL byte`,
+      );
+    }
+  }
+  const flags: string[] = [];
+  for (const k of keys.sort(compareBytes)) {
+    flags.push("--env", k + "=" + (envs[k] ?? ""));
+  }
+  return flags;
+}
+
+// clampLimits is what a container is limited to: the CPUs and the memory it
+// asked for, or the most the Driver allows when it asked for nothing, for zero
+// or less, or for more.
+export function clampLimits(
+  want: { readonly cpus?: number; readonly memoryMB?: number },
+  most: { readonly cpus: number; readonly memoryMB: number },
+): { cpus: number; memoryMB: number } {
+  const cpus = want.cpus ?? 0;
+  const memoryMB = want.memoryMB ?? 0;
+  return {
+    cpus: cpus <= 0 || cpus > most.cpus ? most.cpus : cpus,
+    memoryMB:
+      memoryMB <= 0 || memoryMB > most.memoryMB ? most.memoryMB : memoryMB,
+  };
+}
 
 // maxCapture is the most a container's stdout or stderr is kept of: 32 MiB.
 export const maxCapture = 32 << 20;

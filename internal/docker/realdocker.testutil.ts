@@ -6,8 +6,7 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { TestContext } from "node:test";
 
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
-import { imageRef } from "../toolset/toolset.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 import { Driver, env, locate, rfc3339 } from "./driver.ts";
 import { ownProcessStart, processNamespace } from "./procid.ts";
 
@@ -30,14 +29,6 @@ export function docker(...args: string[]): {
   const r = spawnSync("docker", args, { encoding: "utf8" });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
-
-export const nodeRef = (): string => {
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  if (img === undefined) {
-    throw new Error("no Node image");
-  }
-  return imageRef(img);
-};
 
 // realDriver returns a Driver with a unique Run ID and the pinned Node image,
 // pulled. When the test ends, the Run's resources are removed and the test
@@ -62,7 +53,7 @@ export async function realDriver(
     await d.removeRunResources();
     assertGone(runID);
   });
-  const image = nodeRef();
+  const image = defaultNodeImageRef();
   await base.pull(signal, image);
   return { d, image, runID };
 }

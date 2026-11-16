@@ -6,15 +6,10 @@
 // one Check never removes them.
 import { createHash } from "node:crypto";
 
-import {
-  BuildOutput,
-  type Project,
-  TestCode,
-  TestData,
-} from "../discovery/discovery.ts";
+import { type Project, TestCode } from "../discovery/discovery.ts";
 import { base } from "../gocompat/path.ts";
 import { compareBytes } from "../gocompat/strings.ts";
-import type { FileHash, Limitation } from "../resultset/types.ts";
+import type { FileClass, FileHash, Limitation } from "../resultset/types.ts";
 import { cutList } from "./cut_text.ts";
 import { isKnipConfigName } from "./knip_config_names.ts";
 import {
@@ -90,6 +85,14 @@ export function configRole(rel: string): string {
   return "";
 }
 
+/**
+ * unhashedClasses are the File classes whose files get no hash: Test data may
+ * hold copies of config files on purpose, and generated files are not the
+ * project's own choice. The step is no Check, so the table of
+ * file_class_table.ts, which holds a row per Check, does not apply.
+ */
+const unhashedClasses: readonly FileClass[] = ["test_data", "build_output"];
+
 /** reasonNotHashed is the Limitation code for files the Inventory could not read. */
 export const reasonNotHashed = "read_failed";
 
@@ -113,7 +116,7 @@ export async function inventoryFileHashes(
 
   for (const f of project.files) {
     await turns.next();
-    if (f.class === TestData || f.class === BuildOutput) {
+    if (unhashedClasses.includes(f.class)) {
       continue;
     }
     let role = configRole(f.path);

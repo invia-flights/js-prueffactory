@@ -10,12 +10,12 @@
 // charts that repository.helm examines are skipped and listed.
 import type { File, Project } from "../discovery/discovery.ts";
 import {
-  BuildOutput,
   classifierOf,
   Documentation,
   TestData,
 } from "../discovery/discovery.ts";
 import { base, dir } from "../gocompat/path.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
@@ -343,7 +343,7 @@ export function structuredTargets(
       helm.set(folder, (helm.get(folder) ?? 0) + 1);
       continue;
     }
-    if (f.class === BuildOutput) {
+    if (!examinesFileClass("artifacts.structured", f.class)) {
       build.push(f);
       continue;
     }
@@ -361,7 +361,7 @@ export function structuredTargets(
  */
 function helmTemplateFolders(p: Project): string[] {
   const out: string[] = [];
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "repository.helm")) {
     if (base(f.path) !== "Chart.yaml") {
       continue;
     }

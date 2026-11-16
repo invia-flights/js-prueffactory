@@ -5,9 +5,9 @@ import { quote } from "../gocompat/fmt.ts";
 import {
   byteOrder,
   fields,
+  isOwnedName,
   lastLine,
   trimSpace,
-  volumeName,
 } from "./common.ts";
 import type { Driver } from "./driver.ts";
 
@@ -25,7 +25,7 @@ export async function createCacheVolume(
   name: string,
   labels: Readonly<Record<string, string>>,
 ): Promise<void> {
-  if (!volumeName.test(name)) {
+  if (!isOwnedName(name)) {
     throw new Error(
       `refusing to create volume ${quote(name)}: not a js-prueffactory name`,
     );
@@ -128,7 +128,7 @@ export async function hold(
   volume: string,
   mountPath: string,
 ): Promise<void> {
-  if (!volumeName.test(volume)) {
+  if (!isOwnedName(volume)) {
     throw new Error(
       `refusing to hold ${quote(volume)}: not a js-prueffactory volume`,
     );

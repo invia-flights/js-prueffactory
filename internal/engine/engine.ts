@@ -160,7 +160,6 @@ export class RunState {
   // Docker state of the Execution phase.
   volume = "";
   network = "";
-  dockerReady = false;
   /**
    * pullFailures are the images the Preparation phase could not pull, by
    * reference, with the daemon's last line. An execution that needs one of
@@ -407,7 +406,6 @@ async function perform(r: RunState, signal: AbortSignal): Promise<Result> {
         r.log.print(applicabilityWarning(p.entry.id, p.context.id, p.failure));
       }
     }
-    r.shared = new Shared();
     await executeAll(r, signal);
     await recordFileHashes(r, signal, snap.dir, proj);
     await verifyOriginal(r, snap, signal);

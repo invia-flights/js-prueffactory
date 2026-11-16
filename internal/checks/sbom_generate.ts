@@ -21,7 +21,7 @@ import type { Redactor } from "../redact/redact.ts";
 import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Result } from "./input.ts";
-import { npmEnv } from "./package_install.ts";
+import { npmEnv } from "./install_support.ts";
 import {
   metric,
   registryDataApplicability,
@@ -31,7 +31,7 @@ import {
   unknownList,
 } from "./registry_fetch.ts";
 import { dependencyLockfile } from "./security_dependencies.ts";
-import { packageName } from "./security_dependencies_osv.ts";
+import { packageName } from "../lockfile/package_versions.ts";
 import {
   UnreadableOutput,
   unreadableResult,

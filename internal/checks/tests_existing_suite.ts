@@ -23,7 +23,8 @@ import { newFinding } from "../resultset/zero.ts";
 import { ContainerMemoryMB } from "../toolset/toolset.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
-import { commandLogArtifact, workMount, workPath } from "./package_install.ts";
+import { commandLogArtifact } from "./package_install.ts";
+import { workMount, workPath } from "./install_support.ts";
 import { addWarningsEnv, recordSuiteRun } from "./runtime_warnings.ts";
 import { startServices } from "./services.ts";
 import { stoppedByTheTool } from "./test_agreement.ts";
@@ -42,10 +43,10 @@ import {
   eventsMount,
   outputText,
   readEvents,
-  testsExistingID,
 } from "./tests_existing.ts";
 import { testArtifactCheck, testLogPath, testLogStem } from "./tests_repeat.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { testsExistingID } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /**

@@ -13,6 +13,7 @@ import type { ContainerResult } from "../docker/driver.ts";
 import { AreaTests, lookup, PerPackage } from "./catalog.ts";
 import { packageContext } from "./checks.testutil.ts";
 import { Input } from "./input.ts";
+import { testsExistingID } from "./names.ts";
 import { suiteCount, testLogName } from "./test_suites.ts";
 import {
   endOfSuite,
@@ -28,7 +29,6 @@ import {
   loadFailure,
   mochaBin,
   testsExisting,
-  testsExistingID,
   mochaKnowsDryRun,
   planMochaArgs,
   supportedMochaVersion,

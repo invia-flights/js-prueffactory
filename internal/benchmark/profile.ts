@@ -34,6 +34,7 @@ import {
   ruleExclusiveTests,
   ruleJSONWithComments,
   ruleTemplatedYAML,
+  testsExistingID,
 } from "../checks/names.ts";
 import { checkFlaky, measureFlakyTests } from "./parts_flaky.ts";
 import { checkSchemaDrift, measureSchemaDrift } from "./parts_schema_drift.ts";
@@ -181,7 +182,7 @@ const checkSecrets = "security.secrets";
 const checkDependencies = "security.dependencies";
 const checkIntegrity = "security.integrity";
 const checkPatterns = "security.patterns";
-const checkTests = "tests.existing";
+const checkTests = testsExistingID;
 const checkSmells = "tests.smells";
 const checkLintCorrect = "lint.correctness";
 const checkLintExisting = "lint.existing";

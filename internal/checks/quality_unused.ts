@@ -5,12 +5,6 @@
 // files, exports and dependencies are notes, because dynamic loading and a
 // public API can use code that Knip cannot see. It never fires a Gate.
 import type { Context, FileClass } from "../discovery/discovery.ts";
-import {
-  BuildOutput,
-  Source,
-  TestCode,
-  TestData,
-} from "../discovery/discovery.ts";
 import type { ContainerResult, ContainerSpec, File } from "../docker/driver.ts";
 import { clean, ext, isAbs, join } from "../gocompat/path.ts";
 import { compareBytes, toLower } from "../gocompat/strings.ts";
@@ -33,9 +27,8 @@ import {
   StatusToolError,
 } from "../resultset/types.ts";
 import { newArtifact, newFinding, newLimitation } from "../resultset/zero.ts";
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
-import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
@@ -43,7 +36,7 @@ import { cutList } from "./cut_text.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { shownIdentifier, shownPath, shownSpecifier } from "./shown_text.ts";
-import { packageInstallID, workMount, workPath } from "./package_install.ts";
+import { packageInstallID, workMount, workPath } from "./install_support.ts";
 import {
   knipErrorText,
   type KnipErrorText,
@@ -74,6 +67,7 @@ import {
   ruleUnusedDevDependency,
   ruleUnusedOptionalPeerDependency,
 } from "./names.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 
 export const unusedID = "quality.unused";
 
@@ -82,19 +76,6 @@ export const unusedID = "quality.unused";
  * that uses almost none of its exports cannot flood the Report.
  */
 export const unusedMaxFindings = 2000;
-
-/**
- * toolImage is the pinned Node image of the toolset's own tools that read the
- * installed dependencies. Knip and dependency-cruiser need a newer Node than
- * an old package may run on, and they only read the Working copy.
- */
-export function toolImage(): string {
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  if (img === undefined) {
-    throw new Error("the default Node image is not in the toolset");
-  }
-  return imageRef(img);
-}
 
 /**
  * isScannableSource says whether a file is JavaScript or TypeScript that the
@@ -122,8 +103,7 @@ export function isScannableSource(rel: string): boolean {
 export function hasCodeToExamine(c: Context): boolean {
   return (c.package?.files ?? []).some(
     (f) =>
-      (f.class === Source || f.class === TestCode) &&
-      isScannableSource(f.packageRel),
+      examinesFileClass(unusedID, f.class) && isScannableSource(f.packageRel),
   );
 }
 
@@ -135,7 +115,7 @@ export function toolImages(c: Context): string[] {
   if (c.package?.installUnsupported !== null || !hasCodeToExamine(c)) {
     return [];
   }
-  return [toolImage()];
+  return [defaultNodeImageRef()];
 }
 
 export const unused: Check = {
@@ -197,7 +177,7 @@ export function workingCopyToolContainer(
   }
   return {
     name: name + "-" + toLower(input.context.id),
-    image: toolImage(),
+    image: defaultNodeImageRef(),
     cmd,
     // Config loaders cache compiled files next to the project by default.
     env: {
@@ -571,7 +551,7 @@ export function interpretKnip(
   let found: Finding[] = [];
   const add = (file: string, k: KnipKind, items: readonly KnipItem[]): void => {
     const cl = classOf.get(file);
-    if (cl === BuildOutput || cl === TestData) {
+    if (cl !== undefined && !examinesFileClass(unusedID, cl)) {
       return;
     }
     for (const it of items) {

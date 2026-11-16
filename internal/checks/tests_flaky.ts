@@ -74,7 +74,7 @@ import {
   testKeyInSuite,
 } from "./tests_repeat.ts";
 import { ruleFlakyTest } from "./names.ts";
-import { testsExistingID } from "./tests_existing.ts";
+import { testsExistingID } from "./names.ts";
 import { eventGapText } from "./test_visibility.ts";
 import {
   type ReasonCode,

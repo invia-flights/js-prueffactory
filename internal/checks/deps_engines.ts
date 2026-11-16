@@ -17,7 +17,7 @@ import {
 import { eslintApplicability } from "./eslint_run.ts";
 import type { Input, Result } from "./input.ts";
 import { newLimitation } from "../resultset/zero.ts";
-import { eslintHitsResult } from "./lint_correctness.ts";
+import { eslintHitsResult } from "./eslint_hits.ts";
 
 export const depsEnginesID = "deps.engines";
 

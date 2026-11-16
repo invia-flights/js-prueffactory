@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import type { Project } from "../discovery/discovery.ts";
-import { Source, TestCode } from "../discovery/discovery.ts";
+import { TestCode } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { ext } from "../gocompat/path.ts";
@@ -38,7 +38,6 @@ import {
 } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
-import { toolImage } from "./quality_unused.ts";
 import { shownPath } from "./shown_text.ts";
 import {
   requireShape,
@@ -49,6 +48,8 @@ import {
   unreadableResult,
 } from "./tool_output.ts";
 import { metricDuplicationPercentPrefix } from "./names.ts";
+import { examinesFileClass } from "./file_class_table.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 
 export const clonesID = "quality.clones";
 
@@ -68,7 +69,7 @@ export const clones: Check = {
 
   /** images tells the engine which image run will use. */
   images() {
-    return [toolImage()];
+    return [defaultNodeImageRef()];
   },
 
   /** usesToolset says that jscpd comes from the toolset volume. */
@@ -108,11 +109,11 @@ export function cloneTargets(p: Project): [source: string[], test: string[]] {
     if (!isCloneCandidate(f.path)) {
       continue;
     }
-    if (f.class === Source) {
-      source.push(f.path);
-    } else if (f.class === TestCode) {
-      test.push(f.path);
+    if (!examinesFileClass(clonesID, f.class)) {
+      continue;
     }
+    // The files of Test code are scanned apart from the others.
+    (f.class === TestCode ? test : source).push(f.path);
   }
   return [source, test];
 }
@@ -349,7 +350,7 @@ async function runClones(signal: AbortSignal, input: Input): Promise<Result> {
   try {
     container = await docker.runContainer(signal, {
       name: "clones",
-      image: toolImage(),
+      image: defaultNodeImageRef(),
       cmd: res.command,
       workDir: "/snapshot",
       network: input.network,

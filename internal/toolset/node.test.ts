@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  DefaultNodeMajor,
+  defaultNodeImageRef,
   nodeImage,
   nodeVersion,
   SupportedNodeMajors,
@@ -31,4 +33,11 @@ test("the Node version of an image leaves out the variant suffix", () => {
   assert.equal(nodeVersion(24, VariantAlpine), "24.22.1");
   assert.equal(nodeVersion(24, VariantDebian), "24.22.1");
   assert.equal(nodeVersion(20, VariantDebian), undefined);
+});
+
+test("the default Node image of the toolset is the pinned Debian image of the default major, by digest", () => {
+  const img = nodeImage(DefaultNodeMajor, VariantDebian);
+  assert.ok(img);
+  assert.equal(defaultNodeImageRef(), `node@${img.digest}`);
+  assert.match(defaultNodeImageRef(), /^node@sha256:[0-9a-f]{64}$/);
 });

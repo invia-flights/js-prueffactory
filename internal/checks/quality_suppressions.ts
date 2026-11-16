@@ -1,10 +1,4 @@
-import {
-  BuildOutput,
-  type FileClass,
-  Source,
-  TestCode,
-  TestData,
-} from "../discovery/discovery.ts";
+import { type FileClass, Source, TestCode } from "../discovery/discovery.ts";
 import { ext as pathExt } from "../gocompat/path.ts";
 import { toLower } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
@@ -30,6 +24,7 @@ import {
 import { shownPath } from "./shown_text.ts";
 import { countCommentSuppressions } from "./quality_suppressions_scan.ts";
 import { Turns } from "./turns.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 
 export const qualitySuppressionsID = "quality.suppressions";
 
@@ -218,7 +213,7 @@ async function runSuppressions(
 
   for (const f of input.project.files) {
     await turns.next();
-    if (f.class === TestData || f.class === BuildOutput) {
+    if (!examinesFileClass("quality.suppressions", f.class)) {
       continue;
     }
     let data: Uint8Array;

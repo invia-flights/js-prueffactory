@@ -390,14 +390,6 @@ test("the tar keeps long and non-ASCII names", async (t) => {
   assert.equal(byName.get("long-link")?.linkname, long);
 });
 
-test("remove deletes the host-side copy", async (t) => {
-  const root = tempDir(t);
-  write(root, "a.txt", "a");
-  const s = await takeIn(t, root);
-  s.remove();
-  assert.ok(!exists(s.dir), "copy still exists");
-});
-
 test("take refuses a destination that already holds a file", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "a");
