@@ -7,6 +7,7 @@ TypeScript CLI (Node 24 or newer) that benchmarks a JavaScript project by runnin
 ```sh
 npm ci --ignore-scripts                    # once per clone, and after a change of package-lock.json
 npm test                                   # fast tests, no Docker, a few minutes
+npm run check                              # before a push: lint, format check, type check and the fast tests, in this order; stops at the first failure and returns its exit code
 npm run test:coverage                      # the fast tests with Node's coverage of the tool's sources: prints the table, writes coverage/lcov.info (git ignores it), fails below 98 % lines, 93 % branches, 98 % functions; CI runs it on Linux with Node 24
 npm run test:toolset                       # the helpers that need the pinned toolset packages (ESLint, Ajv, dependency-cruiser, jscpd), no Docker: installs internal/toolset/npm's lockfile with `npm ci --ignore-scripts` into toolset-install/ (git ignores it; the install is reused until the lockfile changes; the first run needs network), then runs the `*.toolset.test.ts` files; CI runs it on Node 24
 npm run test:docker                        # Docker tests, need a Docker daemon; the internal/cli ones alone take ~15 min; `*.serial.docker.test.ts` run afterwards, one at a time
@@ -17,8 +18,9 @@ npm run test:golden-update                 # after a renderer change; then revie
 node dev/reportcheck/main.ts <report-folder>   # validate a whole report folder: report.json, schema file, artifacts, report.md (-json-only for --format json, -markdown-only for --format markdown)
 node dev/toolsetupdate/main.ts -dry-run    # after bumping a tag in internal/toolset/; drop -dry-run to rewrite
 npm run pack:tarball                       # js-prueffactory.tgz, stamped with the current commit; refuses uncommitted changes unless `-- --allow-dirty`; plain `npm pack` at the root refuses too
+dev/ci-readiness.sh [--tarball <file>]     # needs a Docker daemon: installs the tarball (the one given, or one packed from HEAD) in a Node container next to a docker:dind service, runs the tool on testdata/projects/clean-mocha and checks the Report and the leftovers; its Docker CLI, dind and Node images are the toolset's pins, by digest (dev/ci_readiness.test.ts fails on drift)
 node bin/js-prueffactory.js <command>      # run the sources without packing
-pre-commit install                         # once per clone: file hygiene, actionlint, zizmor, ESLint, Prettier, tsc, lockfile check
+pre-commit install                         # once per clone: file hygiene, actionlint, zizmor, shellcheck, ESLint, Prettier, tsc, lockfile check
 pre-commit run --all-files                 # every hook on every file, as CI runs it
 ```
 

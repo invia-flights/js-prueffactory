@@ -211,6 +211,7 @@ list_kind() {
       echo "$out$rest"
     elif [ "$quiet" = 1 ] && [ "$kind" != v ]; then
       # A container or network ID: twelve hex digits that are not the name.
+      # shellcheck disable=SC2046 # cksum prints two words; $1 is the first
       set -- $(printf '%s' "$n" | cksum)
       printf '%012x\n' "$1"
     else
@@ -225,6 +226,7 @@ list_kind() {
 for f in "$A"/calls/*; do
   [ -d "$f" ] || continue
   read -r pat <"$f/match"
+  # shellcheck disable=SC2254 # a scenario's match pattern is a glob on purpose
   case "$*" in
   $pat)
     # An answer for the first N calls only: mkdir takes one of N tokens atomically.
@@ -448,6 +450,7 @@ create)
   for f in "$A"/containers/*; do
     [ -d "$f" ] || continue
     read -r pat <"$f/match"
+    # shellcheck disable=SC2254 # a scenario's match pattern is a glob on purpose
     case "$rest" in $pat)
       ans=$f
       break
