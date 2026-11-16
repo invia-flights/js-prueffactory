@@ -169,6 +169,22 @@ test("a link to a file is not followed", async (t) => {
   assert.deepEqual(refs.targets.get("a.schema.json")?.loaded, []);
 });
 
+test("a link to a file outside the Snapshot is not followed and its content is not read", async (t) => {
+  const outside = writeTree(t, { "secret.json": '{"type":"string"}' });
+  const refs = await reach(
+    t,
+    {
+      "a.schema.json": `{${draft07},"properties":{"x":{"$ref":"out.json"}}}`,
+    },
+    undefined,
+    (dir) => {
+      symlinkSync(join(outside, "secret.json"), join(dir, "out.json"));
+    },
+  );
+  assert.deepEqual(refs.targets.get("a.schema.json")?.loaded, []);
+  assert.deepEqual([...refs.files.keys()], []);
+});
+
 test("a schema with many references is followed in one pass and stops when the signal ends", async (t) => {
   const many: Record<string, string> = {};
   const props: string[] = [];
