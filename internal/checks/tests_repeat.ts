@@ -11,11 +11,8 @@
 // any other run is left out of every comparison.
 import { isDeadline, withTimeout } from "../gocompat/context.ts";
 import { join } from "../gocompat/path.ts";
-import {
-  type Duration,
-  durationString,
-  millisecond,
-} from "../gocompat/time.ts";
+import { type Duration, durationString } from "../gocompat/time.ts";
+import { suiteRunLimit } from "../limits/limits.ts";
 import { ContainerMemoryMB } from "../toolset/toolset.ts";
 import { fingerprintWithSuite } from "../resultset/fingerprint.ts";
 import {
@@ -38,7 +35,7 @@ import type { SuiteEvents, TestRecord } from "./test_events.ts";
 import { explainNeverRun } from "./test_report.ts";
 import { testLogName } from "./test_suites.ts";
 import { testResultsIncomplete } from "../resultset/reason_codes.ts";
-import { testsExistingID } from "./tests_existing.ts";
+import { testsExistingID } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /**
@@ -48,7 +45,7 @@ import { appendAll } from "../gocompat/append.ts";
  * Budget.
  */
 export function repeatRunLimit(input: Input): Duration {
-  return BigInt(input.limits.suiteRunMs) * millisecond;
+  return suiteRunLimit(input.limits);
 }
 
 /** RepeatRun says what a further run of a suite differs in. */

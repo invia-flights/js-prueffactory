@@ -1,6 +1,9 @@
 // How the event file is read, beyond the Go tests: Go reads it with
 // bufio.Scanner and json.Unmarshal into a struct, and the port keeps their
-// rules (traps.md, "Test events").
+// rules. A known gap follows from them: a line that does not decode (a field
+// of the wrong type, as in `"id":"two"`) is skipped without a count and
+// without a Limitation, so a test it announced, or the result of one, is
+// missing from the Run without a word in the Report.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

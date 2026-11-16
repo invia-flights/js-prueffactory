@@ -48,11 +48,6 @@ export function compareBytes(a: string, b: string): number {
   return j < b.length ? -1 : 0;
 }
 
-/** byteLess is Go's `a < b` on strings. */
-export function byteLess(a: string, b: string): boolean {
-  return compareBytes(a, b) < 0;
-}
-
 /** sortStrings sorts in place as Go's sort.Strings does, and returns the list. */
 export function sortStrings(list: string[]): string[] {
   return list.sort(compareBytes);

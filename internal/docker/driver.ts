@@ -76,7 +76,11 @@ import { TarFileStream } from "./tarread.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { appendAll } from "../gocompat/append.ts";
 import { isDeadline, withTimeout } from "../gocompat/context.ts";
-import { durationString, millisecond } from "../gocompat/time.ts";
+import {
+  durationString,
+  formatRFC3339,
+  millisecond,
+} from "../gocompat/time.ts";
 import { defaultLimits } from "../limits/limits.ts";
 
 /**
@@ -523,7 +527,7 @@ export class Driver {
       "--label",
       `${LabelPID}=${String(this.scope.pid)}`,
       "--label",
-      LabelDeadline + "=" + rfc3339(deadline),
+      LabelDeadline + "=" + formatRFC3339(deadline),
     ];
     if (this.scope.pidStart !== undefined) {
       args.push("--label", LabelPIDStart + "=" + this.scope.pidStart);
@@ -1298,11 +1302,6 @@ async function feed(w: Writable, stdin: Stdin): Promise<void> {
   } finally {
     w.end();
   }
-}
-
-// rfc3339 formats a time as Go's time.RFC3339 in UTC: whole seconds and "Z".
-export function rfc3339(t: Date): string {
-  return t.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
 // apiAtLeast compares "major.minor" API versions. An unreadable version is

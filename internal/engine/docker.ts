@@ -109,5 +109,4 @@ export async function prepareTheRest(
   await prepareToolset(r, signal);
   await prepareAdvisoryDB(r, signal);
   await prepareKubernetesSchemas(r, signal);
-  r.dockerReady = true;
 }

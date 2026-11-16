@@ -1,7 +1,8 @@
 // Time limits of the Check executions, the reserve for the Report and the
 // number of executions that run at once (Go: budget.go).
 import { type Duration, millisecond } from "../gocompat/time.ts";
-import { defaultLimits, type Limits } from "../limits/limits.ts";
+import { testsExistingID } from "../checks/names.ts";
+import { defaultLimits, type Limits, suiteRunLimit } from "../limits/limits.ts";
 import {
   type ExecStatus,
   StatusBudgetExhausted,
@@ -14,12 +15,10 @@ import { ContainerMemoryMB } from "../toolset/toolset.ts";
 // the Budget. The values are in internal/limits/limits.ts, which is also the
 // table a test can shorten.
 export const installTimeout: Duration = ms(defaultLimits.installMs);
-/** testSuiteTimeout is the limit of one test suite run (Go: checks.SuiteRunTimeout). */
-export const testSuiteTimeout: Duration = ms(defaultLimits.suiteRunMs);
 export const checkTimeout: Duration = ms(defaultLimits.checkMs);
 /**
  * repeatRunsTimeout is the limit of a Check that runs suites several times,
- * such as tests.flaky. Each of its runs has testSuiteTimeout, which the Check
+ * such as tests.flaky. Each of its runs has suiteRunLimit, which the Check
  * applies itself; the execution as a whole has only the Budget.
  */
 export const repeatRunsTimeout: Duration = ms(defaultLimits.repeatRunsMs);
@@ -48,7 +47,7 @@ function kindOf(checkID: string): LimitKind {
   switch (checkID) {
     case "package.install":
       return "install";
-    case "tests.existing":
+    case testsExistingID:
     case "tests.coverage":
     case "runtime.warnings":
       // runtime.warnings may be the one that starts the suite both read.
@@ -80,7 +79,7 @@ export function timeLimit(
     case "install":
       return ms(limits.installMs);
     case "suite":
-      return ms(limits.suiteRunMs) * BigInt(Math.max(1, suites));
+      return suiteRunLimit(limits) * BigInt(Math.max(1, suites));
     case "repeat":
       return ms(limits.repeatRunsMs);
     case "registry":

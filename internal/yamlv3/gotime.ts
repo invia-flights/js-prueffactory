@@ -50,12 +50,6 @@ export class GoTime {
   }
 }
 
-// formatRFC3339Nano is Format(time.RFC3339Nano).
-export function formatRFC3339Nano(t: GoTime): string {
-  const zone = t.offset === null ? "Z" : numericZone(t.offset, true);
-  return `${t.date()}T${t.clock()}${fraction(t.nanosecond)}${zone}`;
-}
-
 // fraction is ".999999999": the nanoseconds without trailing zeros, nothing
 // when they are zero.
 function fraction(ns: number): string {

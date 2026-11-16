@@ -48,6 +48,7 @@ import {
 import type { Input, Result } from "./input.ts";
 import { shownName } from "./shown_text.ts";
 import { redactedOneLine } from "./cut_redacted.ts";
+import { testsExistingID } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 export const serviceNotStarted = "service_not_started";
@@ -93,8 +94,6 @@ function reasonCodesOf(needs: readonly ServiceNeed[]): string[] {
 export function shownService(name: string): string {
   return shownName(name, "Service name");
 }
-
-const testsExistingID = "tests.existing";
 
 /** ServiceMark says why a suite may need a Service the Run did not start. */
 export interface ServiceMark {

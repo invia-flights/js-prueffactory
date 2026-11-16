@@ -2,7 +2,7 @@
 // output as they were; the port decodes them first, and every invalid byte
 // becomes U+FFFD, which takes three bytes. The Report then records a larger
 // size than the tool wrote and cuts a text that Go kept whole. This file pins
-// what happens today; spec 25 decides what becomes of it.
+// what happens today, so that a change to it shows.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

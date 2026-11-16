@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import { Driver } from "../docker/driver.ts";
 import { withoutSwapAndLogLimits } from "../docker/limits.testutil.ts";
-import { formatTime } from "../gocompat/json.ts";
 import { quote } from "../gocompat/fmt.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 import {
   advisoryLockName,
   ensureAdvisoryDB,
@@ -105,7 +105,7 @@ for (const want of oracle.cases) {
         now: () => new Date(want.now),
         logf: (s) => logs.push(s),
       });
-      result = `${db.name} ${formatTime(db.date)} refreshed=${String(db.refreshed)} warning=${quote(db.warning)}`;
+      result = `${db.name} ${formatRFC3339(db.date, { fraction: true })} refreshed=${String(db.refreshed)} warning=${quote(db.warning)}`;
     } catch (err) {
       error = (err as Error).message;
     }
@@ -151,7 +151,7 @@ test("Go parity: the date file is read as Go's time.Parse(time.RFC3339) reads it
     if (got !== null) {
       // A Date holds milliseconds; Go keeps nanoseconds.
       assert.equal(
-        formatTime(got),
+        formatRFC3339(got, { fraction: true }),
         c.utc.replace(/(\.\d{3})\d+Z$/, "$1Z"),
         c.in,
       );

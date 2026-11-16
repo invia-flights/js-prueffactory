@@ -9,13 +9,13 @@ import { takeLockFor } from "../docker/lock.ts";
 import type { ContainerResult, Driver, Mount } from "../docker/driver.ts";
 import { NetworkNone } from "../docker/driver.ts";
 import { isDeadline, withTimeout } from "../gocompat/context.ts";
-import { formatRFC3339 } from "../gocompat/json.ts";
 import { trimSpace } from "../gocompat/strings.ts";
 import {
-  daysIn,
   durationString,
+  formatRFC3339,
   hour,
   minute,
+  parseRFC3339,
   type Duration,
 } from "../gocompat/time.ts";
 import { goString } from "../gocompat/utf8.ts";
@@ -94,9 +94,6 @@ export function formatDBDate(t: Date): string {
   return formatRFC3339(t);
 }
 
-const rfc3339 =
-  /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{1,2}):([0-9]{2}):([0-9]{2})(?:[.,]([0-9]+))?(Z|[+-][0-9]{2}:[0-9]{2})$/;
-
 /**
  * parseDBDate reads the content of the date file as Go's
  * time.Parse(time.RFC3339, ...) after strings.TrimSpace, or returns null. A
@@ -104,40 +101,11 @@ const rfc3339 =
  * to the millisecond.
  */
 export function parseDBDate(s: string): Date | null {
-  const m = rfc3339.exec(trimSpace(s));
-  if (m === null) {
+  try {
+    return parseRFC3339(trimSpace(s));
+  } catch {
     return null;
   }
-  const [, y, mo, d, h, mi, sec, frac, zone] = m;
-  const year = Number(y);
-  const month = Number(mo);
-  const day = Number(d);
-  if (
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > daysIn(month, year) ||
-    Number(h) > 23 ||
-    Number(mi) > 59 ||
-    Number(sec) > 59
-  ) {
-    return null;
-  }
-  let offset = 0;
-  if (zone !== undefined && zone !== "Z") {
-    const zh = Number(zone.slice(1, 3));
-    const zm = Number(zone.slice(4, 6));
-    if (zh > 24 || zm > 60) {
-      return null;
-    }
-    offset = (zone.startsWith("-") ? -1 : 1) * (zh * 60 + zm);
-  }
-  const ms = frac === undefined ? 0 : Number((frac + "00").slice(0, 3));
-  // setUTCFullYear, unlike Date.UTC, keeps the years 0 to 99.
-  const date = new Date(0);
-  date.setUTCFullYear(year, month - 1, day);
-  date.setUTCHours(Number(h), Number(mi), Number(sec), ms);
-  return new Date(date.getTime() - offset * 60_000);
 }
 
 /**

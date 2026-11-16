@@ -6,7 +6,7 @@
 
 import type { Writable } from "node:stream";
 
-import { formatRFC3339 } from "../gocompat/json.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 export class Logger {
   readonly #w: Writable;

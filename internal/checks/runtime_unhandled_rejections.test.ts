@@ -42,7 +42,8 @@ import {
   suiteInput,
   twoSuiteInput,
 } from "./test_report.testutil.ts";
-import { testsExisting, testsExistingID } from "./tests_existing.ts";
+import { testsExistingID } from "./names.ts";
+import { testsExisting } from "./tests_existing.ts";
 import { testsFlakyID } from "./tests_flaky.ts";
 import {
   checkOf,

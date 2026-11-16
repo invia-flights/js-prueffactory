@@ -54,7 +54,7 @@ import {
   twoSuiteInput,
 } from "./test_report.testutil.ts";
 import { testsCoverageID, sharedSuite } from "./tests_coverage.ts";
-import { testsExistingID } from "./tests_existing.ts";
+import { testsExistingID } from "./names.ts";
 import { checkOf, ruleOf, runCheck } from "./tests_flaky.testutil.ts";
 
 const bufferDeprecation = `(node:7) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.

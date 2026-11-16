@@ -51,10 +51,10 @@ import {
   testRunApplicability,
   testsUnsupported,
   testsExisting,
-  testsExistingID,
   shownUnsupportedTests,
 } from "./tests_existing.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { testsExistingID } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 

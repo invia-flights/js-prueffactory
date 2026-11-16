@@ -210,7 +210,7 @@ test("the mocha key of package.json names the test files like a Mocha config fil
 
 // Go reads the Mocha config with a plain os.ReadFile (testfiles.go:268),
 // which follows every link. The port follows a link that stays inside the
-// project, refuses one that leaves it and a file over 16 MiB; see traps.md.
+// project, refuses one that leaves it and a file over 16 MiB.
 test("a Mocha config linked out of the project or over 16 MiB names no files, one linked inside is read", () => {
   const config = "spec:\n  - 'lib/**/*.js'\n";
   const outside = tempFolder();
