@@ -333,3 +333,21 @@ test("the script needs the repository, the commit and a folder", (t) => {
   assert.equal(none.status, 2);
   assert.ok(existsSync(script));
 });
+
+test("a version that is not a plain semantic version is refused before anything is written, and its text is not echoed raw", (t) => {
+  for (const version of [
+    "0.1.0\n::error::injected",
+    "::error::x",
+    "../x",
+    "0.1.0 ",
+    "1.0",
+    "v1.0.0",
+  ]) {
+    const r = publish(t, { stamp: { version } });
+    assert.equal(r.code, 1, `${JSON.stringify(version)}: ${r.out}`);
+    assert.match(r.out, /is not a semantic version/);
+    assert.doesNotMatch(r.out, /^::/m, "no workflow command can be injected");
+    assert.doesNotMatch(r.out, /\.\.\/x/, "a path is not echoed");
+    assert.deepEqual(r.writes, [], JSON.stringify(version));
+  }
+});
