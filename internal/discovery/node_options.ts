@@ -1,0 +1,83 @@
+// The one table of the options of `node` that take their value as the next
+// word. Every reader of a `node` command line (the test chain, the arguments
+// of `node --test`, the Init services, the start command) asks it, so that the
+// same script is read the same way everywhere. It lists the options of Node's
+// documentation that take a value and are written in front of a file or of
+// `--test`; an option with the value joined by `=` is never in question.
+const nodeOptionsWithValue: ReadonlySet<string> = new Set([
+  "-r",
+  "--require",
+  "--import",
+  "--loader",
+  "--experimental-loader",
+  "--env-file",
+  "--env-file-if-exists",
+  "-C",
+  "--conditions",
+  "--input-type",
+  "--title",
+  "--inspect-port",
+  "--debug-port",
+  "--redirect-warnings",
+  "--watch-path",
+  "--disable-warning",
+  "--max-http-header-size",
+  "--max-old-space-size",
+  "--max-semi-space-size",
+  "--stack-size",
+  "--stack-trace-limit",
+  "--unhandled-rejections",
+  "--dns-result-order",
+  "--openssl-config",
+  "--icu-data-dir",
+  "--tls-cipher-list",
+  "--heapsnapshot-signal",
+  "--diagnostic-dir",
+  "--report-dir",
+  "--report-directory",
+  "--report-filename",
+  "--report-signal",
+  "--cpu-prof-dir",
+  "--cpu-prof-name",
+  "--cpu-prof-interval",
+  "--heap-prof-dir",
+  "--heap-prof-name",
+  "--heap-prof-interval",
+  "--trace-event-categories",
+  "--trace-event-file-pattern",
+  "--secure-heap",
+  "--secure-heap-min",
+  "--experimental-default-type",
+  "--experimental-sea-config",
+  "--experimental-specifier-resolution",
+  "--es-module-specifier-resolution",
+  "--experimental-policy",
+  "--policy-integrity",
+  "--v8-pool-size",
+  "--network-family-autoselection-attempt-timeout",
+  "--localstorage-file",
+  "--allow-fs-read",
+  "--allow-fs-write",
+  "--snapshot-blob",
+  "--experimental-config-file",
+  "--test-reporter",
+  "--test-reporter-destination",
+  "--test-name-pattern",
+  "--test-skip-pattern",
+  "--test-concurrency",
+  "--test-timeout",
+  "--test-shard",
+  "--test-isolation",
+  "--test-coverage-include",
+  "--test-coverage-exclude",
+  "--test-coverage-branches",
+  "--test-coverage-functions",
+  "--test-coverage-lines",
+]);
+
+// nodeOptionTakesValue says whether the word is an option of `node` that takes
+// the next word as its value: the word is written as in the script, with its
+// dashes, and has no `=` (`--require=x` carries its value already).
+export function nodeOptionTakesValue(word: string): boolean {
+  return nodeOptionsWithValue.has(word);
+}

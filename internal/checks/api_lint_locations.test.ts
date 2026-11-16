@@ -167,6 +167,22 @@ test("a source reference that is not a regular file of the Snapshot puts the Fin
   assert.equal(res.status, "completed");
 });
 
+test("a source reference that is a link to a file outside the Snapshot puts the Finding at the entry file without a line", async (t) => {
+  const outside = writeTree(t, { "secret.yaml": pathFile });
+  const res = await lint(
+    t,
+    split,
+    () => report(problem("paths/out.yaml", 42)),
+    { "api/paths/out.yaml": join(outside, "secret.yaml") },
+  );
+  const f = found(res)[0];
+  assert.ok(f);
+  assert.deepEqual(placed(f), {
+    primary: ["api/openapi.yaml", undefined],
+    related: [],
+  });
+});
+
 test("a source reference with control characters or of 10,000 characters does not reach the Report, and the Finding is at the entry file", async (t) => {
   const long = "p/".repeat(5000);
   const hostile = [

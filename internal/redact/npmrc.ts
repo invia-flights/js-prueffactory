@@ -92,6 +92,56 @@ const equals = 0x3d;
 const colon = 0x3a;
 
 /**
+ * NpmrcLine is one `key=value` line of an .npmrc, as bytes (a file is not
+ * always UTF-8, and Go reads it as bytes).
+ */
+export interface NpmrcLine {
+  /** key is the text before the first "=", trimmed. */
+  key: Buffer;
+  /** raw is the text after the first "=", trimmed. A note after the value is still in it. */
+  raw: Buffer;
+  /** value is raw without the quotes around it. */
+  value: Buffer;
+}
+
+/**
+ * parseNpmrc is the one reader of .npmrc text in the tool: the redaction of
+ * credentials and the lockfile Checks both read their lines through it. A line
+ * is cut at "\n" and trimmed; an empty line, a line that starts with "#" or ";"
+ * and a line without "=" are no setting. Nothing is interpolated: a value with
+ * ${NAME} stays as written. The registry helper in the container cannot import
+ * this function; internal/checks/npmrc_cases.testutil.ts holds the table of
+ * cases that both are tested against.
+ */
+export function parseNpmrc(data: Uint8Array | string): NpmrcLine[] {
+  const buf =
+    typeof data === "string"
+      ? Buffer.from(data, "utf8")
+      : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  const out: NpmrcLine[] = [];
+  let from = 0;
+  for (;;) {
+    const nl = buf.indexOf(newline, from);
+    const line = trimSpace(buf.subarray(from, nl < 0 ? buf.length : nl));
+    from = nl + 1;
+    const first = line[0];
+    const eq = line.indexOf(equals);
+    if (first !== undefined && first !== 0x23 && first !== 0x3b && eq >= 0) {
+      const raw = trimSpace(line.subarray(eq + 1));
+      out.push({
+        key: trimSpace(line.subarray(0, eq)),
+        raw,
+        value: trimBytes(raw, `"'`),
+      });
+    }
+    if (nl < 0) {
+      break;
+    }
+  }
+  return out;
+}
+
+/**
  * npmrcValues returns the secret values in the text of an .npmrc (spec 21,
  * finding S4):
  *
@@ -110,25 +160,14 @@ const colon = 0x3a;
  * Go reads it, so a value that is not UTF-8 comes back as its bytes.
  */
 export function npmrcValues(data: Uint8Array | string): NpmrcValue[] {
-  const buf =
-    typeof data === "string"
-      ? Buffer.from(data, "utf8")
-      : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   const out: NpmrcValue[] = [];
   const add = (v: Buffer): void => {
     if (v.length > 0) {
       out.push(valueOf(v));
     }
   };
-  let from = 0;
-  for (;;) {
-    const nl = buf.indexOf(newline, from);
-    const line = trimSpace(buf.subarray(from, nl < 0 ? buf.length : nl));
-    from = nl + 1;
+  for (const line of parseNpmrc(data)) {
     entry(line, add);
-    if (nl < 0) {
-      break;
-    }
   }
   return out;
 }
@@ -154,19 +193,8 @@ function isReference(v: Buffer): boolean {
   return v.includes("${");
 }
 
-// entry adds the secret values of one trimmed line.
-function entry(line: Buffer, add: (v: Buffer) => void): void {
-  const first = line[0];
-  if (first === undefined || first === 0x23 || first === 0x3b) {
-    return; // empty, "#" or ";"
-  }
-  const eq = line.indexOf(equals);
-  if (eq < 0) {
-    return;
-  }
-  const key = trimSpace(line.subarray(0, eq));
-  const raw = trimSpace(line.subarray(eq + 1));
-  const value = trimBytes(raw, `"'`);
+// entry adds the secret values of one line.
+function entry({ key, raw, value }: NpmrcLine, add: (v: Buffer) => void): void {
   if (value.length === 0) {
     return;
   }

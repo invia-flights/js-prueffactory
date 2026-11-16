@@ -21,7 +21,11 @@ import {
 } from "../gocompat/unmarshal.ts";
 import { parseText } from "../gocompat/neturl.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
-import { classifyEntries } from "../lockfile/classify.ts";
+import {
+  type DependencyEntry,
+  dependencyEntries,
+  isDownloaded,
+} from "../lockfile/classify.ts";
 import type { Lock } from "../lockfile/lockfile.ts";
 import type { Entry } from "../lockfile/lockfile.ts";
 import type { Limitation } from "../resultset/types.ts";
@@ -564,11 +568,7 @@ function pairKey(name: string, version: string): string {
 /** scopeIndex sorts the entries of the lockfile into lists by package version, without the root package and links. */
 export function scopeIndex(lock: Lock): ScopeIndex {
   const out = new Map<string, [string, Entry][]>();
-  for (const k of sortStrings([...lock.packages.keys()])) {
-    const e = lock.packages.get(k);
-    if (e === undefined || k === "" || e.link) {
-      continue;
-    }
+  for (const { key: k, entry: e } of dependencyEntries(lock)) {
     const id = pairKey(packageName(k, e), e.version);
     const same = out.get(id);
     if (same === undefined) {
@@ -701,6 +701,9 @@ export function scannableLockfile(
     } catch {
       continue;
     }
+    // This reads the raw JSON that osv-scanner reads, not the Lock: what a
+    // link is for the scan is only that it names no download. Which keys are
+    // the project's own code comes from the one rule, through `leave`.
     if (e.link || e.resolved === "") {
       continue;
     }
@@ -798,8 +801,8 @@ export function compactJSON(v: Uint8Array): Buffer {
  */
 export function lockedPackages(lock: Lock): Set<string> {
   const seen = new Set<string>();
-  for (const [key, e] of lock.packages) {
-    if (key === "" || e.link || e.version === "") {
+  for (const { key, entry: e } of dependencyEntries(lock)) {
+    if (e.version === "") {
       continue;
     }
     seen.add(packageName(key, e) + "@" + e.version);
@@ -842,32 +845,36 @@ export function notCoveredPackages(
   lock: Lock,
   scopes: ScopeRegistries = noScopeRegistries,
 ): string[] {
-  const out: string[] = [];
-  for (const key of lock.packages.keys()) {
-    if (sourceHost(lock, key, scopes) !== undefined) {
-      out.push(key);
+  return notCovered(lock, scopes).map((n) => n.key);
+}
+
+/** notCovered is notCoveredPackages with the host that each entry comes from. */
+function notCovered(
+  lock: Lock,
+  scopes: ScopeRegistries,
+): { key: string; host: string }[] {
+  const out: { key: string; host: string }[] = [];
+  for (const d of dependencyEntries(lock)) {
+    const host = sourceHost(d, scopes);
+    if (host !== undefined) {
+      out.push({ key: d.key, host });
     }
   }
-  return sortStrings(out);
+  return out;
 }
 
 /**
- * sourceHost is where the advisory data does not reach for a lockfile entry:
- * the host name that its `resolved` address or its scope's registry names, ""
- * when that names no host, or undefined for an entry that is covered or is
- * no registry package.
+ * sourceHost is where the advisory data does not reach for a dependency
+ * entry: the host name that its `resolved` address or its scope's registry
+ * names, "" when that names no host, or undefined for an entry that is
+ * covered or is no registry package.
  */
 function sourceHost(
-  lock: Lock,
-  key: string,
+  { key, entry: e, class: cls }: DependencyEntry,
   scopes: ScopeRegistries,
 ): string | undefined {
-  const e = lock.packages.get(key);
-  if (e === undefined || key === "" || e.link) {
-    return undefined;
-  }
   if (e.resolved === "") {
-    if (classifyEntries(lock).get(key) !== "registry") {
+    if (!isDownloaded(cls)) {
       return undefined;
     }
     return scopes.get(packageScope(packageName(key, e)));
@@ -893,18 +900,15 @@ export function notCoveringLimitation(
   checkID: string,
   scopes: ScopeRegistries = noScopeRegistries,
 ): Limitation | null {
-  const keys = notCoveredPackages(lock, scopes);
+  const keys = notCovered(lock, scopes);
   if (keys.length === 0) {
     return null;
   }
   const hosts = new Set<string>();
-  for (const key of keys) {
-    const host = sourceHost(lock, key, scopes);
+  for (const { host } of keys) {
     // The host is the project's; "other sources" is ours.
     hosts.add(
-      host === undefined || host === ""
-        ? "other sources"
-        : shownWord(shownByteString(host), "host"),
+      host === "" ? "other sources" : shownWord(shownByteString(host), "host"),
     );
   }
   const noun = keys.length === 1 ? "package" : "packages";

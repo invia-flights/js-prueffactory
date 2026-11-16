@@ -6,6 +6,7 @@
 // package. The files are read from the Snapshot through the guarded readers,
 // and only when a 404 happened.
 import { join } from "../gocompat/path.ts";
+import { downloadedEntries } from "../lockfile/classify.ts";
 import { type Input } from "./input.ts";
 import { loadPackage, lowerByteString, readNpmrc } from "./lockfile_support.ts";
 import type { RegistryFacts } from "./package_install_npm.ts";
@@ -48,7 +49,9 @@ export function projectRegistry(input: Input): RegistryFacts {
     const m = new Map<string, Set<string>>();
     hostsOfLock = m;
     const lock = loadPackage(input).lock;
-    for (const [key, e] of lock?.packages ?? []) {
+    for (const { key, entry: e } of lock === null
+      ? []
+      : downloadedEntries(lock)) {
       const host = hostOf(e.resolved);
       const name = e.name !== "" ? e.name : nameOfKey(key);
       if (host !== "" && name !== "") {

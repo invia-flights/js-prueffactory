@@ -1,5 +1,5 @@
 import { compareBytes } from "../gocompat/strings.ts";
-import { classifyEntries } from "../lockfile/classify.ts";
+import { dependencyEntries } from "../lockfile/classify.ts";
 import { StatusCompleted } from "../resultset/types.ts";
 import { newMetric } from "../resultset/zero.ts";
 import { type Check, register } from "./check.ts";
@@ -28,7 +28,7 @@ export const securityLicensesID = "security.licenses";
  *
  * The root package and `link` entries are not dependencies and are not
  * counted. A `bundled` entry is, so it is counted too. A local package (see
- * classifyEntries: an entry that is not below a `node_modules` folder and
+ * dependencyEntries: an entry that is not below a `node_modules` folder and
  * records no download) is the project's own code, not a downloaded package: it is not counted under a license but in the one
  * Metric `local_packages`, which is there only when the lockfile has one.
  */
@@ -47,15 +47,9 @@ export const securityLicenses: Check = {
     const turns = new Turns(signal);
     turns.stop();
     const counts = new Map<string, number>();
-    const classes = classifyEntries(lock.lock);
     let local = 0;
-    for (const key of lock.keys()) {
+    for (const { entry: e, class: cls } of dependencyEntries(lock.lock)) {
       await turns.next();
-      const e = lock.packages.get(key);
-      const cls = classes.get(key);
-      if (e === undefined || cls === "link") {
-        continue;
-      }
       if (cls === "local") {
         local++;
         continue;

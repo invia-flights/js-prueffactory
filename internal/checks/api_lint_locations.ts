@@ -6,10 +6,9 @@
 // that stays inside the Snapshot and names a regular file of it; any other
 // reference puts the Finding at the entry file without a line, so that no
 // location is invented.
-import { lstatSync } from "node:fs";
-
 import { dir, join } from "../gocompat/path.ts";
 import type { Input } from "./input.ts";
+import { plainFileSize } from "./readcap.ts";
 
 /**
  * RefPlace is where a reference puts a problem: in the entry file, at the
@@ -68,12 +67,9 @@ export function placeOfRef(
 
 /**
  * isRegular says whether the path of a file of the project is a regular
- * file in the Snapshot, not a link or a special file.
+ * file in the Snapshot, by the rules of the guarded reader: a link and a
+ * special file are not.
  */
 function isRegular(input: Input, rel: string): boolean {
-  try {
-    return lstatSync(join(input.project.root, rel)).isFile();
-  } catch {
-    return false;
-  }
+  return plainFileSize(input.project.root, rel) !== undefined;
 }
