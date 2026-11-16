@@ -481,8 +481,8 @@ export function globTooLarge(tokens: readonly GlobToken[]): boolean {
  * Go's panic ended the Check, which the engine reported as a tool_error "the
  * Check panicked: ...", and its text held the whole regexp, that is the
  * project's glob, up to megabytes, in a trusted field. Here the glob appears
- * as shownGlob shows it (hardening beyond Go, see traps.md); everything else
- * is Go's text.
+ * as shownGlob shows it (a hardening beyond Go); everything else is Go's
+ * text.
  */
 export function globCompileFailure(pattern: string): string | undefined {
   if (!globTooLarge(globTokens(Buffer.from(pattern, "utf8")))) {
