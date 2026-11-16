@@ -13,6 +13,10 @@
 # the readiness job: it installs that tarball in a Node container next to a
 # docker:dind service, runs the tool on a test project and fails on an invalid
 # Report or a leftover container, network or volume (dev/ci-readiness.sh).
+# On a push to main, and only there, the publish job runs last: it needs every
+# other job, so the prerelease main-latest gets the tarball of `pack` (the same
+# bytes, checked against SHA256SUMS) only for a commit that passed all of them.
+# This is the only workflow of the repository.
 name: ci
 
 on:
@@ -24,7 +28,10 @@ permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels the older run of a pull request, never a run on main:
+  # that run ends in a publish, and an older commit is either published or
+  # superseded by the publish job's own check of the head of main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pre-commit:
@@ -299,3 +306,49 @@ jobs:
           fi
       - name: Run the readiness script with the tarball
         run: dev/ci-readiness.sh --tarball "$RUNNER_TEMP/package/js-prueffactory.tgz"
+
+  # Replaces the tarball of the prerelease main-latest with the bytes that
+  # `pack` built, for a push to main only, and only when every other job of
+  # this workflow passed (a job that fails, is cancelled or is skipped skips
+  # this one). `needs` lists every other job; dev/ci_publish_job.test.ts fails
+  # when a job is missing there. The order inside dev/ci-publish.sh: stop
+  # without an error when a newer commit is the head of main, check the
+  # tarball (SHA256SUMS, the commit stamp, no dirty flag), upload it, move the
+  # tag, edit the notes. Two pushes publish one after the other, never
+  # together.
+  publish:
+    name: publish (replace main-latest)
+    needs:
+      - pre-commit
+      - test
+      - toolset-test
+      - docker-test
+      - osv-scanner
+      - pack
+      - readiness
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: publish-main-latest
+      cancel-in-progress: false
+    permissions:
+      contents: write # check out the repository, move the tag and replace the release assets
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EXPECTED_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download the tarball of the pack job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-tarball
+          path: ${{ runner.temp }}/package
+      # Checks SHA256SUMS, the commit stamp and the dirty flag again, then
+      # uploads, moves the tag and edits the notes (see the script's header).
+      - name: Publish
+        run: dev/ci-publish.sh "$RUNNER_TEMP/package"
