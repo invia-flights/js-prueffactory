@@ -307,7 +307,7 @@ test("a stderr of several lines is one line in the reason of a failed Knip run",
   assert.doesNotMatch(r.stderr, /repaired trusted text/);
 });
 
-test("a second Knip run that fails keeps its first error line in the Limitation", async (t) => {
+test("a second Knip run that fails keeps the end of its output in the Limitation and the whole output in an artifact", async (t) => {
   const original = copyProject(t, "mocha-config-unused");
 
   const r = await standInRun(
@@ -329,7 +329,11 @@ test("a second Knip run that fails keeps its first error line in the Limitation"
         {
           match: { name: "knip-mocha-c-0002" },
           exit: 2,
-          stderr: "knip: stand-in second run failed\nmore text\n",
+          // The cause is at the end: a banner and long progress text come first.
+          stderr:
+            "knip 6.43.0 starting\n" +
+            "reading the project\n".repeat(30) +
+            "error: stand-in second run failed\nin /work/knip.json\n",
         },
       ],
     },
@@ -340,11 +344,24 @@ test("a second Knip run that fails keeps its first error line in the Limitation"
     (l) => l.reason_code === "knip_second_run_failed",
   );
   assert.equal(limits.length, 1, JSON.stringify(s.limitations));
+  const message = limits[0]?.message ?? "";
   assert.match(
-    limits[0]?.message ?? "",
-    /Its first error line: `knip: stand-in second run failed`\.$/,
+    message,
+    /The end of its output: \.\.\.[^\n]*error: stand-in second run failed in \/work\/knip\.json\. The raw stdout and stderr are in /,
   );
-  assert.ok(!(limits[0]?.message ?? "").includes("more text"));
+  assert.ok(!message.includes("knip 6.43.0 starting"), message);
+  assert.ok(!message.includes("\n"), "one line");
+  // The whole output is kept as the Evidence of the call.
+  const raw = JSON.parse(
+    readFileSync(join(r.reportDir, "report.json"), "utf8"),
+  ) as { artifacts: { check_id: string; path: string }[] };
+  const kept = raw.artifacts.filter(
+    (a) => a.check_id === "quality.unused" && a.path.includes("knip-mocha"),
+  );
+  assert.equal(kept.length, 2, JSON.stringify(raw.artifacts));
+  for (const a of kept) {
+    assert.ok(message.includes(a.path), `${message} names ${a.path}`);
+  }
   assert.equal(oneExecution(s, "quality.unused").status, "completed");
 });
 

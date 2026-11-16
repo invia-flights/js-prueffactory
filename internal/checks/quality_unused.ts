@@ -12,6 +12,7 @@ import { compareBytes, toLower } from "../gocompat/strings.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   Applicable,
+  type Artifact,
   type Confidence,
   ConfidenceLikely,
   ConfidenceSuspected,
@@ -60,7 +61,10 @@ import {
   tooLargeResult,
   outputCut,
   maxRawOutputBytes,
+  rawOutputArtifacts,
 } from "./tool_output.ts";
+import { redactedOneLineTail } from "./cut_redacted.ts";
+import { quote } from "../resultset/quote.ts";
 import {
   ruleUnusedFile,
   ruleUnusedExport,
@@ -263,6 +267,7 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
   let exitCode = c.exitCode;
   let command = res.command ?? [];
   const second: Limitation[] = [];
+  let secondArtifacts: Artifact[] = [];
   // Files that Mocha loads are invisible to Knip. Run it again with them as
   // entry files, unless the project's own config is in charge.
   const cfg = knipSecondRunConfig(input, stdout);
@@ -295,15 +300,36 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
       command = again;
     } else {
       // The first report, corrected as far as it goes, is still true.
-      const cause =
-        c2 === undefined ? "" : knipErrorText(input, c2.stderr, c2.stdout).line;
+      // What Knip printed last says why it failed (spec 25, ticket 17, finding
+      // Q14): its end goes into the message as one redacted line, and the whole
+      // output is kept as the artifacts of the call.
+      let why = "";
+      if (c2 !== undefined) {
+        const end = redactedOneLineTail(
+          input.redactor,
+          Buffer.from(c2.stderr.length > 0 ? c2.stderr : c2.stdout).toString(
+            "utf8",
+          ),
+          knipSecondRunTailBytes,
+        );
+        const kept = rawOutputArtifacts(
+          unusedID,
+          input.context.id,
+          "knip-mocha",
+          c2,
+        );
+        secondArtifacts = kept;
+        why =
+          (end === "" ? "" : ` The end of its output: ${end}.`) +
+          ` The raw stdout and stderr are in ${kept.map((a) => quote(a.path)).join(" and ")}.`;
+      }
       second.push(
         newLimitation({
           reason_code: "knip_second_run_failed",
           check_id: unusedID,
           message:
             "Knip's second run, with the files that Mocha loads as entry files, did not finish, so files that only those files import may be reported as unused." +
-            (cause === "" ? "" : ` Its first error line: ${cause}.`),
+            why,
         }),
       );
     }
@@ -311,11 +337,17 @@ async function runKnip(signal: AbortSignal, input: Input): Promise<Result> {
   const out = interpretKnip(input, stdout, stderr);
   out.command = command;
   out.limitations = [...(out.limitations ?? []), ...second];
+  if (secondArtifacts.length > 0) {
+    out.artifacts = [...(out.artifacts ?? []), ...secondArtifacts];
+  }
   if (out.status !== StatusToolError) {
     noteConfigNotLoaded(input, out, stdout, stderr, exitCode);
   }
   return out;
 }
+
+/** knipSecondRunTailBytes is the most of the end of a failed second run's output that its Limitation shows. */
+const knipSecondRunTailBytes = 300;
 
 /** knipNoIgnoreFile is Knip's flag that switches off its reading of the project's ignore file; it is the one named in the help of the pinned Knip (6.43.0). */
 const knipNoIgnoreFile = "--no-git" + "ignore";

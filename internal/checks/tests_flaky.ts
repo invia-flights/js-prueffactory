@@ -40,6 +40,7 @@ import {
   configFilterOf,
   locate,
   nativeTestRerun,
+  neverRanWords,
   projectFrames,
   relativeStack,
   runnerName,
@@ -613,6 +614,7 @@ function flakyFinding(
   const evidence: string[] = [];
   const passedIn: string[] = [];
   const failedIn: string[] = [];
+  const failedHow = new Map<string, string[]>();
   const retried: string[] = [];
   let failing: TestErr | null = null;
   for (const [i, o] of obs.entries()) {
@@ -627,17 +629,30 @@ function flakyFinding(
         }
         break;
       case TestFailed:
-      case TestNeverRun:
+      case TestNeverRun: {
         failedIn.push(String(n));
+        // What the events show: a failure, a failed hook (named) or a test
+        // that was listed and has no result (spec 25, ticket 17).
+        const how =
+          o.outcome === TestFailed
+            ? "failed"
+            : neverRanWords(input.redactor, o.rec);
+        const runs = failedHow.get(how) ?? [];
+        runs.push(String(n));
+        failedHow.set(how, runs);
         if (o.outcome === TestFailed && failing === null) {
           failing = o.rec?.err ?? null;
         }
+      }
     }
   }
 
   let message: string;
   if (failedIn.length > 0) {
-    message = `The test ${redactedQuotedTitle(input.redactor, title)} passed in run ${passedIn.join(", ")} and failed, or never ran because of a failed hook, in run ${failedIn.join(", ")}, of ${String(obs.length)} runs of the same Snapshot. `;
+    const failures = [...failedHow]
+      .map(([how, runs]) => `${how} in run ${runs.join(", ")}`)
+      .join(" and ");
+    message = `The test ${redactedQuotedTitle(input.redactor, title)} passed in run ${passedIn.join(", ")} and ${failures}, of ${String(obs.length)} runs of the same Snapshot. `;
   } else {
     message = `The test ${redactedQuotedTitle(input.redactor, title)} only passed after Mocha retried it, in run ${retried.join(", ")}. `;
   }

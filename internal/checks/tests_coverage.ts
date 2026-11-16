@@ -1,8 +1,8 @@
 // tests.coverage (Go: tests_coverage.go) and the one run of a package's
 // suites that it shares with tests.existing.
 import type { ContainerSpec } from "../docker/driver.ts";
-import { NetworkNone } from "../docker/driver.ts";
-import { withTimeout } from "../gocompat/context.ts";
+import { ContainerInterrupted, NetworkNone } from "../docker/driver.ts";
+import { isDeadline, withTimeout } from "../gocompat/context.ts";
 import { minute, second } from "../gocompat/time.ts";
 import {
   NotApplicable,
@@ -52,8 +52,11 @@ import {
   ToolOutputs,
   UnreadableOutput,
   outputCut,
+  rawOutputArtifacts,
   tooLargeSummary,
 } from "./tool_output.ts";
+import { redactedErrorText, redactedOneLineTail } from "./cut_redacted.ts";
+import { quote } from "../resultset/quote.ts";
 import { testsExistingID } from "./names.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import {
@@ -177,6 +180,28 @@ export interface CoverageRun {
    * Building it can take minutes, and the Report must be written at once.
    */
   notBuilt?: "interrupt" | "budget";
+  /**
+   * reportFailure is set when `c8 report` itself failed: it exited with an
+   * error, ran into its time limit or could not be run. summary is null then.
+   */
+  reportFailure?: ReportFailure;
+}
+
+/**
+ * ReportFailure is what is known of a c8 report that failed (spec 25,
+ * ticket 17): its exit code, whether it ran into its time limit, and what it
+ * printed until then. The text is the tool's, so it reaches the Report only
+ * through the Redactor's cuts (see reportFailureReason).
+ */
+export interface ReportFailure {
+  /** exitCode is the exit code of c8, null when it did not end by itself. */
+  readonly exitCode: number | null;
+  /** timedOut is true when c8 was stopped at coverageReportTimeout. */
+  readonly timedOut: boolean;
+  readonly stdout: Uint8Array;
+  readonly stderr: Uint8Array;
+  /** error is the text of the error that kept the container from running, "" when it ran. */
+  readonly error: string;
 }
 
 /** CutFile is a file of c8 that was read beyond the limit: its name and the part kept. */
@@ -359,13 +384,17 @@ export async function sharedCoverage(
       notWritten,
     };
   }
-  const [summary, perFile, cut] = await hooks.buildReport(signal, input);
+  const [summary, perFile, cut, reportFailure] = await hooks.buildReport(
+    signal,
+    input,
+  );
   return {
     unavailable: "",
     unavailableCode: "",
     summary,
     perFile,
     ...(cut === undefined ? {} : { cut }),
+    ...(reportFailure === undefined ? {} : { reportFailure }),
   };
 }
 
@@ -376,11 +405,20 @@ export async function sharedCoverage(
  */
 export interface CoverageHooks {
   createVolume: (signal: AbortSignal, input: Input) => Promise<string>;
-  buildReport: (
-    signal: AbortSignal,
-    input: Input,
-  ) => Promise<readonly [Uint8Array | null, Uint8Array | null, CutFile?]>;
+  buildReport: (signal: AbortSignal, input: Input) => Promise<BuiltReport>;
 }
+
+/**
+ * BuiltReport is what building the report left: c8's two files (null when it
+ * wrote none), the file that was too large to keep whole, and what is known
+ * of a report that failed.
+ */
+type BuiltReport = readonly [
+  Uint8Array | null,
+  Uint8Array | null,
+  (CutFile | undefined)?,
+  ReportFailure?,
+];
 
 const hooks: CoverageHooks = {
   createVolume: createCoverageVolume,
@@ -430,7 +468,7 @@ export const coverageReportTimeout = 5n * minute;
 async function buildCoverageReport(
   _signal: AbortSignal,
   input: Input,
-): Promise<readonly [Uint8Array | null, Uint8Array | null, CutFile?]> {
+): Promise<BuiltReport> {
   const pkg = input.context.package;
   const node = input.context.node;
   const drv = input.docker;
@@ -461,10 +499,39 @@ async function buildCoverageReport(
       ],
     });
     if (c.exitCode !== 0) {
+      return [
+        null,
+        null,
+        undefined,
+        {
+          exitCode: c.exitCode,
+          timedOut: false,
+          stdout: c.stdout,
+          stderr: c.stderr,
+          error: "",
+        },
+      ];
+    }
+  } catch (err) {
+    // The Run's own end (the user's interrupt, the Budget) is not a failure
+    // of c8: sharedCoverage does not start a report after it, and the engine
+    // words a Check that it cuts short.
+    if (input.budgetSignal.aborted) {
       return [null, null];
     }
-  } catch {
-    return [null, null];
+    const kept = err instanceof ContainerInterrupted;
+    return [
+      null,
+      null,
+      undefined,
+      {
+        exitCode: null,
+        timedOut: isDeadline(r.signal),
+        stdout: kept ? err.stdout : new Uint8Array(),
+        stderr: kept ? err.stderr : new Uint8Array(),
+        error: kept ? "" : errorMessage(err),
+      },
+    ];
   } finally {
     r.cancel();
   }
@@ -686,6 +753,9 @@ export function coverageResult(input: Input, suite: Result): Result {
       res.status = StatusToolError;
       res.reasonCode = "no_coverage_output";
       res.reason = reason + " although the test run finished";
+      if (cov.reportFailure !== undefined) {
+        reportFailureReason(input, res, cov.reportFailure);
+      }
     }
     res.metrics = unmeasuredCoverage(reason);
     return res;
@@ -733,6 +803,40 @@ export function coverageResult(input: Input, suite: Result): Result {
     }),
   ];
   return res;
+}
+
+/**
+ * reportFailureReason adds what is known of a failed `c8 report` to the
+ * reason of tests.coverage: its exit code or its time limit, and the end of
+ * what it printed as one redacted line (spec 25, ticket 17, finding T16). The
+ * whole output is kept as the two artifacts of the call, and the reason names
+ * them.
+ */
+function reportFailureReason(
+  input: Input,
+  res: Result,
+  failed: ReportFailure,
+): void {
+  const what = failed.timedOut
+    ? `c8 report ran into its time limit of ${String(coverageReportTimeout / minute)} minutes and was stopped`
+    : failed.exitCode === null
+      ? `c8 report could not be run: ${redactedErrorText(input.redactor, failed.error, 200)}`
+      : `c8 report exited with code ${String(failed.exitCode)}`;
+  const outputText = Buffer.from(
+    failed.stderr.length > 0 ? failed.stderr : failed.stdout,
+  ).toString("utf8");
+  const end = redactedOneLineTail(input.redactor, outputText, 300);
+  const artifacts = rawOutputArtifacts(
+    testsCoverageID,
+    input.context.id,
+    "c8-report",
+    { stdout: failed.stdout, stderr: failed.stderr },
+  );
+  res.artifacts = [...(res.artifacts ?? []), ...artifacts];
+  res.reason =
+    `${res.reason ?? ""}. ${what}` +
+    (end === "" ? "." : `; the end of its output: ${end}.`) +
+    ` The raw stdout and stderr are in ${artifacts.map((a) => quote(a.path)).join(" and ")}.`;
 }
 
 /**
