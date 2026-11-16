@@ -23,7 +23,7 @@ import type { ReasonCode } from "./reason_codes.ts";
 /** FormatID is the report format identifier. */
 export const FormatID = "js-prueffactory.report";
 /** SchemaVersion is the version of the report contract. */
-export const SchemaVersion = "0.12.0";
+export const SchemaVersion = "0.13.0";
 
 /**
  * ReasonDeselectedByFast is the reason code of a Check that --fast left out of
@@ -295,6 +295,12 @@ export interface Producer {
   name: string;
   version: string;
   vcs_revision: string | null;
+  /**
+   * True when the tarball was packed with --allow-dirty from a tree that
+   * differed from vcs_revision, so the commit does not describe the code that
+   * wrote the Report. False for a clean build and for a run from the sources.
+   */
+  vcs_dirty: boolean;
 }
 
 /** Run describes the invocation. */
@@ -982,6 +988,7 @@ export const ProducerShape = object<Producer>([
   ["name", string, "vocabulary"],
   ["version", string],
   ["vcs_revision", nullable(string)],
+  ["vcs_dirty", bool],
 ]);
 
 export const HostShape = object<Host>([

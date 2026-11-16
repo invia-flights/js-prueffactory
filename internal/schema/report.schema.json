@@ -12,14 +12,15 @@
   ],
   "properties": {
     "format": { "const": "js-prueffactory.report" },
-    "schema_version": { "const": "0.12.0" },
+    "schema_version": { "const": "0.13.0" },
     "producer": {
       "type": "object", "additionalProperties": false,
-      "required": ["name", "version", "vcs_revision"],
+      "required": ["name", "version", "vcs_revision", "vcs_dirty"],
       "properties": {
         "name": { "type": "string" },
         "version": { "type": "string" },
-        "vcs_revision": { "type": ["string", "null"] }
+        "vcs_revision": { "type": ["string", "null"] },
+        "vcs_dirty": { "type": "boolean" }
       }
     },
     "run": {

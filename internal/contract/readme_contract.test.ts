@@ -469,7 +469,7 @@ describe("a change that is no difference leaves each comparison quiet", () => {
       (r) =>
         change(
           r,
-          "Format ID, schema version, tool version and `vcs_revision`",
+          "Format ID, schema version, tool version, `vcs_revision` and `vcs_dirty`",
           "What produced the file",
         ),
     ],

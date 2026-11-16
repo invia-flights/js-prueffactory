@@ -35,7 +35,12 @@ export function minimal(): Set {
   const s = newSet({
     format: FormatID,
     schema_version: SchemaVersion,
-    producer: { name: "js-prueffactory", version: "test", vcs_revision: null },
+    producer: {
+      name: "js-prueffactory",
+      version: "test",
+      vcs_revision: null,
+      vcs_dirty: false,
+    },
     run: newRun({
       id: "20261025T101500Z-demo-aaaa",
       command: "test",

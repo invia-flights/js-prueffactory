@@ -612,6 +612,7 @@ test("producer names the package version and no revision when run from the sourc
     name: "js-prueffactory",
     version: "0.1.0-dev",
     vcs_revision: null,
+    vcs_dirty: false,
   });
 });
 

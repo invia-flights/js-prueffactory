@@ -7,7 +7,8 @@
 // command of a test has no native_command_scope (spec 17, ticket 11): the Go
 // build ran one test with it, the summary has no planned_catalog_entries
 // (spec 20, ticket 12), and report_completeness still has missing_artifacts,
-// which no producer ever filled (spec 22, ticket 04, finding M3). Its recorded
+// which no producer ever filled (spec 22, ticket 04, finding M3), and the
+// producer has no vcs_dirty (spec 24, ticket 02, schema 0.13.0). Its recorded
 // answers (oracle files that may not be
 // edited) hold Reports of that shape. The oracle tests read them through
 // these helpers, so that everything else a recording says is still compared
@@ -90,6 +91,11 @@ export function asGoReport(json: string): string {
       .replace(/,\n *"parallel_checks": \d+\n/, "\n")
       // trusted_text_repaired is the last field of report_completeness.
       .replace(/,\n *"trusted_text_repaired": \d+\n/, "\n")
+      // vcs_dirty is the last field of the producer.
+      .replace(
+        /(\n *"vcs_revision": (?:null|"[^"\n]*")),\n *"vcs_dirty": (?:true|false)\n/,
+        "$1\n",
+      )
       // missing_artifacts followed truncated_evidence_items, always empty.
       .replace(
         /^( *)"truncated_evidence_items": (\d+),\n/m,
@@ -120,6 +126,15 @@ export function upgradeGoDocument(doc: unknown): unknown {
   const report = doc as Record<string, unknown>;
   if (report.schema_version === goSchemaVersion) {
     report.schema_version = schemaVersion;
+  }
+  const producer = report.producer;
+  if (
+    typeof producer === "object" &&
+    producer !== null &&
+    !Array.isArray(producer)
+  ) {
+    // The Go build did not say whether its tree was dirty.
+    (producer as Record<string, unknown>).vcs_dirty ??= false;
   }
   const run = report.run;
   if (typeof run === "object" && run !== null && !Array.isArray(run)) {
@@ -356,6 +371,14 @@ export function upgradeGoText(text: string): UpgradedText {
       add: `,\n${m[1] ?? ""}"native_command_scope": "test"`,
     });
   }
+  // vcs_revision is the last field of the producer: vcs_dirty follows it,
+  // after a comma (schema 0.13.0, spec 24, ticket 02).
+  for (const m of text.matchAll(/^( *)"vcs_revision": (?:null|"[^"\n]*")$/gm)) {
+    inserts.push({
+      at: m.index + m[0].length,
+      add: `,\n${m[1] ?? ""}"vcs_dirty": false`,
+    });
+  }
   // memory_bytes is the last field of the Docker facts: the new one follows
   // its number, after a comma.
   for (const m of text.matchAll(/^( *)"memory_bytes": \d+$/gm)) {
@@ -453,6 +476,14 @@ export function shiftOfCurrentGolden(
       at: truncated.index + truncated[0].length,
       length: -(indent + `"missing_artifacts": [],\n`.length),
     });
+  }
+  const dirty =
+    /^( *"vcs_revision": (?:null|"[^"\n]*"))(,\n *"vcs_dirty": (?:true|false))$/m.exec(
+      text,
+    );
+  if (dirty !== null) {
+    const length = (dirty[2] ?? "").length;
+    added.push({ at: dirty.index + dirty[0].length - length, length });
   }
   const planned = /^ *"planned_catalog_entries": \d+,\n/m.exec(text);
   if (planned !== null) {

@@ -1,10 +1,11 @@
 {
   "format": "js-prueffactory.report",
-  "schema_version": "0.12.0",
+  "schema_version": "0.13.0",
   "producer": {
     "name": "js-prueffactory",
     "version": "test",
-    "vcs_revision": null
+    "vcs_revision": null,
+    "vcs_dirty": false
   },
   "run": {
     "id": "20261025T101500Z-demo-aaaa",

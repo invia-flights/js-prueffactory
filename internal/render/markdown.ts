@@ -285,6 +285,14 @@ export class Md {
       `- Budget: ${durationOf(s.run.budget_seconds, second)} (${text(s.run.budget_source)})`,
     );
     this.line(`- \`--fast\`: ${yesNo(s.selection.fast)}`);
+    // A tarball packed from a tree with uncommitted changes (--allow-dirty)
+    // names a commit that did not write the code: say so next to the commit.
+    // A clean build says nothing.
+    if (s.producer.vcs_dirty) {
+      this.line(
+        `- Tool build: ${code(s.producer.version)} at ${code(s.producer.vcs_revision ?? "source")}, dirty: packed from a tree with uncommitted changes, so the commit does not describe the code that wrote this report`,
+      );
+    }
     if (s.run.registry_data_date !== null) {
       this.line(`- Registry data fetched: ${code(s.run.registry_data_date)}`);
     }

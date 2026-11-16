@@ -44,6 +44,7 @@ export function populated(): Set {
       name: "js-prueffactory",
       version: "0.1.0",
       vcs_revision: "abc",
+      vcs_dirty: false,
     },
     run: newRun({
       id: "20261025T101500Z-x-aaaa",

@@ -59,6 +59,29 @@ test("a written Report is accepted", (t) => {
   assert.deepEqual(check(writeReport(t)), []);
 });
 
+// Spec 24, ticket 02 (schema 0.13.0): producer.vcs_dirty is a boolean.
+describe("producer.vcs_dirty", () => {
+  test("a Report of a dirty build is accepted", (t) => {
+    const dir = writeReport(t);
+    replaceInReport(dir, `"vcs_dirty": false`, `"vcs_dirty": true`);
+    assert.deepEqual(check(dir), []);
+  });
+
+  for (const bad of [`"true"`, `1`, `null`]) {
+    test(`${bad} is rejected`, (t) => {
+      const dir = writeReport(t);
+      replaceInReport(dir, `"vcs_dirty": false`, `"vcs_dirty": ${bad}`);
+      assert.notDeepEqual(check(dir), []);
+    });
+  }
+
+  test("a Report without it is rejected", (t) => {
+    const dir = writeReport(t);
+    replaceInReport(dir, `,\n    "vcs_dirty": false`, ``);
+    assert.notDeepEqual(check(dir), []);
+  });
+});
+
 // Go: TestMissingReportFilesAreProblems.
 test("missing report files are problems", (t) => {
   const dir = writeReport(t);

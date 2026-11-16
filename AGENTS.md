@@ -16,7 +16,7 @@ npm run typecheck                          # tsc, no emit
 npm run test:golden-update                 # after a renderer change; then review git diff internal/writer/testdata/golden
 node dev/reportcheck/main.ts <report-folder>   # validate a whole report folder: report.json, schema file, artifacts, report.md (-json-only for --format json, -markdown-only for --format markdown)
 node dev/toolsetupdate/main.ts -dry-run    # after bumping a tag in internal/toolset/; drop -dry-run to rewrite
-npm run pack:tarball                       # js-prueffactory.tgz, stamped with the current commit; refuses uncommitted changes unless `-- --allow-dirty`; plain `npm pack` at the root refuses too
+npm run pack:tarball                       # js-prueffactory.tgz, stamped with the current commit; refuses uncommitted changes unless `-- --allow-dirty`, which marks the tarball `dirty` (`version` says so, `producer.vcs_dirty` is true); plain `npm pack` at the root refuses too
 node bin/js-prueffactory.js <command>      # run the sources without packing
 pre-commit install                         # once per clone: file hygiene, actionlint, zizmor, ESLint, Prettier, tsc, lockfile check
 pre-commit run --all-files                 # every hook on every file, as CI runs it
