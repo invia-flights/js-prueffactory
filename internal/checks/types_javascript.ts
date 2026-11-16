@@ -33,7 +33,8 @@ import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { cutList, tail } from "./cut_text.ts";
-import { eslintCandidate, packageFolder } from "./eslint_run.ts";
+import { packageFolder } from "./eslint_run.ts";
+import { isJavaScript } from "./javascript_files.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import {
@@ -116,7 +117,7 @@ export function typesIsDeclaration(rel: string): boolean {
  * and declaration files. JSX in .jsx files is not given.
  */
 export function typesCandidate(rel: string): boolean {
-  return typesIsDeclaration(rel) || eslintCandidate(rel) || isTypeScript(rel);
+  return typesIsDeclaration(rel) || isJavaScript(rel) || isTypeScript(rel);
 }
 
 /**

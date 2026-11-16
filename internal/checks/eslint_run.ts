@@ -18,6 +18,7 @@ import {
   NotApplicable,
 } from "../resultset/types.ts";
 import type { Input } from "./input.ts";
+import { isJavaScript } from "./javascript_files.ts";
 import { lstatRegular, readUpTo } from "./readcap.ts";
 import { snapshotMount } from "./repo_tools.ts";
 
@@ -35,7 +36,7 @@ export function eslintApplicability(c: Context): [Applicability, string] {
   for (const f of c.package.files) {
     if (
       (f.class === Source || f.class === TestCode) &&
-      eslintCandidate(f.packageRel)
+      isJavaScript(f.packageRel)
     ) {
       return [Applicable, ""];
     }
@@ -58,7 +59,7 @@ export function eslintSourceApplicability(c: Context): [Applicability, string] {
     ];
   }
   for (const f of c.package.files) {
-    if (f.class === Source && eslintCandidate(f.packageRel)) {
+    if (f.class === Source && isJavaScript(f.packageRel)) {
       return [Applicable, ""];
     }
   }
@@ -80,22 +81,11 @@ export function eslintTestApplicability(c: Context): [Applicability, string] {
     ];
   }
   for (const f of c.package.files) {
-    if (f.class === TestCode && eslintCandidate(f.packageRel)) {
+    if (f.class === TestCode && isJavaScript(f.packageRel)) {
       return [Applicable, ""];
     }
   }
   return [NotApplicable, "the package has no .js, .cjs or .mjs Test code"];
-}
-
-/** eslintCandidate says whether the combined run lints a file. */
-export function eslintCandidate(rel: string): boolean {
-  switch (ext(rel)) {
-    case ".js":
-    case ".cjs":
-    case ".mjs":
-      return true;
-  }
-  return false;
 }
 
 // Limits for what the run reads from the project.
@@ -222,7 +212,7 @@ export function eslintTargets(input: Input): ESLintFile[] {
   for (const f of pkg.files) {
     if (
       (f.class !== Source && f.class !== TestCode) ||
-      !eslintCandidate(f.packageRel)
+      !isJavaScript(f.packageRel)
     ) {
       continue;
     }

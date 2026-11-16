@@ -2,7 +2,7 @@ import type { Package } from "../discovery/discovery.ts";
 import { isTypeScript, Source } from "../discovery/discovery.ts";
 import { base, ext } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
-import { eslintCandidate } from "./eslint_run.ts";
+import { isJavaScript } from "./javascript_files.ts";
 
 // What security.patterns scans: its ID, where the scan folder lies, the size
 // limit, the files that are given to the scanners, and how their bytes are read.
@@ -45,7 +45,7 @@ export function patternsCandidate(rel: string): boolean {
     return false;
   }
   return (
-    eslintCandidate(rel) ||
+    isJavaScript(rel) ||
     ext(rel) === ".jsx" ||
     isTypeScript(rel) ||
     patternsTemplateExtensions.has(ext(rel))
