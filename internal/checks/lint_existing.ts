@@ -12,7 +12,7 @@ import { lintExistingID } from "./lint_existing_parse.ts";
 import { runLintExisting } from "./lint_existing_run.ts";
 import { nodeImages, packageInstallID } from "./package_install.ts";
 import { readPrefix, regularSize } from "./readcap.ts";
-import { withoutBOM } from "./structured_parse.ts";
+import { withoutBOM } from "./json_kind.ts";
 
 export { lintExistingID };
 

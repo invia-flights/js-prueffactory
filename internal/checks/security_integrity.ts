@@ -18,7 +18,7 @@ import {
   scanManifestLines,
 } from "./manifest_lines.ts";
 import { maxProjectFileBytes, readCapped } from "./readcap.ts";
-import { withoutBOM } from "./structured_parse.ts";
+import { withoutBOM } from "./json_kind.ts";
 import { join } from "../gocompat/path.ts";
 import { shownIntegrity, shownURL, shownWord } from "./shown_text.ts";
 import type { Input, Result } from "./input.ts";

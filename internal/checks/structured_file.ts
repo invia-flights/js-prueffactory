@@ -1,21 +1,22 @@
 // The one reader of a JSON or YAML candidate (spec 19, ticket 17, finding
-// P14). Four places used to decide alone what such a file is, and they
-// disagreed about a UTF-8 byte order mark: artifacts.structured accepted a
-// file that begins with one, while the choice of the targets of api.lint and
-// schema.compile and the reader of schema.drift each had their own rule.
+// P14; spec 25, ticket 03). Four places used to decide alone what such a file
+// is, and they disagreed about a UTF-8 byte order mark: artifacts.structured
+// accepted a file that begins with one, while the choice of the targets of
+// api.lint and schema.compile and the reader of schema.drift each had their
+// own rule.
 //
 // readStructuredBytes reads the file through the guarded reader with the size
-// cap and says why a file was not read. structuredText takes the bytes,
-// removes the byte order mark and says whether the text is JSON, JSON with
-// comments, YAML or none of these. The target index (target_index.ts) runs
-// both once per file for artifacts.structured, api.lint, schema.compile and
-// repository.kubernetes; schema.drift compares committed and generated files
-// through strictJSON. The helpers that run in containers remove the mark as
-// well wherever they read JSON (internal/checks/js).
-import { stripJSONC } from "../discovery/jsonc.ts";
+// cap and says why a file was not read. structuredText takes the bytes and
+// says whether the text is JSON, JSON with comments, YAML or none of these; for
+// JSON it is jsonKind (json_kind.ts), the one function that decides it. The
+// target index (target_index.ts) runs both once per file for
+// artifacts.structured, api.lint, schema.compile and repository.kubernetes;
+// schema.drift compares committed and generated files through the same
+// answer. The helpers that run in containers remove the mark as well wherever
+// they read JSON (internal/checks/js).
 import { readFailure } from "../gocompat/os.ts";
-import { checkValid } from "../gocompat/unmarshal.ts";
 import type * as yaml from "../yamlv3/yaml.ts";
+import { jsonKind, withoutBOM } from "./json_kind.ts";
 import {
   errNotRegular,
   errTooLarge,
@@ -26,10 +27,7 @@ import {
   decodeYAMLDocuments,
   type ParseError,
   structuredKindOf,
-  withoutBOM,
 } from "./structured_parse.ts";
-
-export { withoutBOM };
 
 /**
  * TextKind says what a structured file holds: strict JSON, JSON that is valid
@@ -54,38 +52,23 @@ export interface StructuredText {
 }
 
 /**
- * strictJSON returns the text of data without a byte order mark when it is
- * one valid JSON value, and undefined otherwise.
- */
-export function strictJSON(data: Uint8Array): Uint8Array | undefined {
-  const body = withoutBOM(data);
-  return checkValid(body) === undefined ? body : undefined;
-}
-
-/**
  * structuredText removes the byte order mark of a file with a name that
  * structuredKindOf knows (or any other name, which can only be JSON) and says
  * what its text is. A YAML file is decoded here, once; its documents are in
  * the answer.
  */
 export function structuredText(rel: string, data: Uint8Array): StructuredText {
-  const body = withoutBOM(data);
-  const hadBOM = body !== data;
   if (structuredKindOf(rel) === "yaml") {
+    const body = withoutBOM(data);
     const decoded = decodeYAMLDocuments(body);
     return {
       kind: decoded.error === null ? "yaml" : "none",
       body,
-      hadBOM,
+      hadBOM: body !== data,
       yaml: decoded,
     };
   }
-  let kind: TextKind = "none";
-  if (checkValid(body) === undefined) {
-    kind = "json";
-  } else if (checkValid(stripJSONC(body, false)) === undefined) {
-    kind = "jsonc";
-  }
+  const { kind, body, hadBOM } = jsonKind(rel, data);
   return { kind, body, hadBOM, yaml: null };
 }
 

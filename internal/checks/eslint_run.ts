@@ -19,7 +19,7 @@ import {
 } from "../resultset/types.ts";
 import type { Input } from "./input.ts";
 import { readPrefix, regularSize } from "./readcap.ts";
-import { withoutBOM } from "./structured_parse.ts";
+import { withoutBOM } from "./json_kind.ts";
 import { snapshotMount } from "./repo_tools.ts";
 
 /**
