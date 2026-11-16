@@ -38,10 +38,11 @@ import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { cutList } from "./cut_text.ts";
 import { redactedTail } from "./cut_redacted.ts";
-import { eslintCandidate, packageRel } from "./eslint_run.ts";
+import { packageRel } from "./eslint_run.ts";
+import { isJavaScript } from "./javascript_files.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { packageInstallID, workMount, workPath } from "./package_install.ts";
+import { packageInstallID, workMount, workPath } from "./install_support.ts";
 import { regularSize } from "./readcap.ts";
 import { rawJSON, repoFinding } from "./repo_findings.ts";
 import { unreadableResult, tooLargeResult } from "./tool_output.ts";
@@ -119,7 +120,7 @@ export function typesIsDeclaration(rel: string): boolean {
  * and declaration files. JSX in .jsx files is not given.
  */
 export function typesCandidate(rel: string): boolean {
-  return typesIsDeclaration(rel) || eslintCandidate(rel) || isTypeScript(rel);
+  return typesIsDeclaration(rel) || isJavaScript(rel) || isTypeScript(rel);
 }
 
 /**

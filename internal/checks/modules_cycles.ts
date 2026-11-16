@@ -64,7 +64,7 @@ import {
 } from "./modules_entrypoints_deploy.ts";
 import type { UnresolvedStart } from "./start_command.ts";
 import { redactedQuotedTitle } from "./cut_redacted.ts";
-import { packageInstallID, workPath } from "./package_install.ts";
+import { packageInstallID, workPath } from "./install_support.ts";
 import {
   workingCopyToolContainer,
   toolImage,

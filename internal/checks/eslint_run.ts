@@ -21,6 +21,7 @@ import {
 import type { CheckId } from "./catalog.ts";
 import { examinesFileClass } from "./file_class_table.ts";
 import type { Input } from "./input.ts";
+import { isJavaScript } from "./javascript_files.ts";
 import { regularSize } from "./readcap.ts";
 import { snapshotMount } from "./repo_tools.ts";
 
@@ -53,7 +54,7 @@ export function eslintApplicability(c: Context): [Applicability, string] {
     ];
   }
   for (const f of c.package.files) {
-    if (examinedByRun(f.class) && eslintCandidate(f.packageRel)) {
+    if (examinedByRun(f.class) && isJavaScript(f.packageRel)) {
       return [Applicable, ""];
     }
   }
@@ -77,7 +78,7 @@ export function eslintSourceApplicability(c: Context): [Applicability, string] {
   for (const f of c.package.files) {
     if (
       examinesFileClass("quality.metrics", f.class) &&
-      eslintCandidate(f.packageRel)
+      isJavaScript(f.packageRel)
     ) {
       return [Applicable, ""];
     }
@@ -102,23 +103,12 @@ export function eslintTestApplicability(c: Context): [Applicability, string] {
   for (const f of c.package.files) {
     if (
       examinesFileClass("tests.smells", f.class) &&
-      eslintCandidate(f.packageRel)
+      isJavaScript(f.packageRel)
     ) {
       return [Applicable, ""];
     }
   }
   return [NotApplicable, "the package has no .js, .cjs or .mjs Test code"];
-}
-
-/** eslintCandidate says whether the combined run lints a file. */
-export function eslintCandidate(rel: string): boolean {
-  switch (ext(rel)) {
-    case ".js":
-    case ".cjs":
-    case ".mjs":
-      return true;
-  }
-  return false;
 }
 
 // Limits for what the run reads from the project.
@@ -248,7 +238,7 @@ export function eslintTargets(input: Input): ESLintFile[] {
   const types = new ModuleTypes(input);
   const out: ESLintFile[] = [];
   for (const f of pkg.files) {
-    if (!examinedByRun(f.class) || !eslintCandidate(f.packageRel)) {
+    if (!examinedByRun(f.class) || !isJavaScript(f.packageRel)) {
       continue;
     }
     if (regularSize(input.snapshotDir, f.path) === undefined) {

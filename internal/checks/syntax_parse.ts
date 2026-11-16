@@ -23,7 +23,6 @@ import {
   type ContainerResult,
 } from "../docker/driver.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
-import { ext } from "../gocompat/path.ts";
 import {
   compareBytes,
   sortStrings,
@@ -53,6 +52,7 @@ import type { Redactor } from "../redact/redact.ts";
 import { redactedAroundColumn } from "./cut_redacted.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
+import { isJavaScript } from "./javascript_files.ts";
 import { shownPath } from "./shown_text.ts";
 import {
   requireShape,
@@ -125,16 +125,6 @@ export const syntaxParse: Check = {
 };
 
 register(syntaxParseID, syntaxParse);
-
-export function isJavaScript(rel: string): boolean {
-  switch (ext(rel)) {
-    case ".js":
-    case ".cjs":
-    case ".mjs":
-      return true;
-  }
-  return false;
-}
 
 /**
  * parseTargets returns the package's JavaScript files that are checked, and

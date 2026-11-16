@@ -15,7 +15,7 @@ import {
 } from "./eslint_exec.ts";
 import { eslintSourceApplicability } from "./eslint_run.ts";
 import type { Input, Result } from "./input.ts";
-import { eslintHitsResult } from "./lint_correctness.ts";
+import { eslintHitsResult } from "./eslint_hits.ts";
 import { metricFunctionsAbovePrefix } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
 

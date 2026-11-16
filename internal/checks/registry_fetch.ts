@@ -49,7 +49,7 @@ import { redactedShorten } from "./cut_redacted.ts";
 import { cutList } from "./cut_text.ts";
 import { failedToRun, helperFailed } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
-import { npmEnv, packageInstallID } from "./package_install.ts";
+import { npmEnv, packageInstallID } from "./install_support.ts";
 import { readCapped } from "./readcap.ts";
 import {
   type LockedVersion,

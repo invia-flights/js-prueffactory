@@ -37,7 +37,7 @@ import {
 } from "./cut_redacted.ts";
 import { shownPath } from "./shown_text.ts";
 import { type Input, type SuiteTestCase, untrusted } from "./input.ts";
-import { workMount } from "./package_install.ts";
+import { workMount } from "./install_support.ts";
 import {
   errorText,
   errText,

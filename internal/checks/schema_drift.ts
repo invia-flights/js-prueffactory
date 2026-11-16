@@ -31,7 +31,7 @@ import {
   packageInstallID,
   workMount,
   workPath,
-} from "./package_install.ts";
+} from "./install_support.ts";
 import {
   type DriftCompareOutput,
   type DriftFailure,
