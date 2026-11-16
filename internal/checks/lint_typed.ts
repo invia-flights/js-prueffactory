@@ -37,7 +37,6 @@ import { marshalAny } from "../gocompat/marshal_any.ts";
 import { clean, dir as pathDir, join } from "../gocompat/path.ts";
 import { sortStrings, toLower } from "../gocompat/strings.ts";
 import { goString } from "../gocompat/utf8.ts";
-import { type GoSlice, type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import {
   type Finding,
   type Limitation,
@@ -60,6 +59,7 @@ import {
   packageFolder,
   readPackageFacts,
 } from "./eslint_run.ts";
+import { decodeESLintJSON } from "./eslint_json.ts";
 import { failedToRun, toolsetUnavailable } from "./helper_result.ts";
 import type { Input, Result } from "./input.ts";
 import { eslintMaxFindings, plural } from "./lint_correctness.ts";
@@ -88,11 +88,8 @@ import {
   tscProblem,
   typesTestTargets,
 } from "./types_strictness.ts";
-import { errorMessage } from "../gocompat/errors.ts";
 import {
   type RawCall,
-  requireShape,
-  shape,
   UnreadableOutput,
   unreadableResult,
 } from "./tool_output.ts";
@@ -396,62 +393,6 @@ export interface TypedLintMessage {
   fatal: boolean;
 }
 
-const str: Schema = { kind: "string" };
-const int: Schema = { kind: "int" };
-const messageType =
-  'struct { RuleID *string "json:\\"ruleId\\""; Message string "json:\\"message\\""; Line int "json:\\"line\\""; Column int "json:\\"column\\""; Fatal bool "json:\\"fatal\\"" }';
-const fileType = `struct { FilePath string "json:\\"filePath\\""; Messages []${messageType} "json:\\"messages\\"" }`;
-const outputSchema: Schema = {
-  kind: "slice",
-  type: "[]" + fileType,
-  elem: {
-    kind: "struct",
-    type: fileType,
-    fields: [
-      { name: "filePath", schema: str },
-      {
-        name: "messages",
-        schema: {
-          kind: "slice",
-          type: "[]" + messageType,
-          elem: {
-            kind: "struct",
-            type: messageType,
-            fields: [
-              { name: "ruleId", schema: { kind: "pointer", elem: str } },
-              { name: "message", schema: str },
-              { name: "line", schema: int },
-              { name: "column", schema: int },
-              { name: "fatal", schema: { kind: "bool" } },
-            ],
-          },
-        },
-      },
-    ],
-  },
-};
-
-/** typedLintOutputShape is the JSON that `eslint --format json` documents. */
-const typedLintOutputShape = shape.array(
-  shape.object(
-    {
-      filePath: shape.string,
-      messages: shape.array(
-        shape.object(
-          { message: shape.string },
-          {
-            ruleId: shape.nullable(shape.string),
-            line: shape.number,
-            column: shape.number,
-            fatal: shape.boolean,
-          },
-        ),
-      ),
-    },
-    {},
-  ),
-);
-
 /**
  * parseTypedLintOutput reads `eslint --format json`: an array of one entry per
  * file with absolute paths below folder. It throws for output that is not that.
@@ -460,32 +401,14 @@ export function parseTypedLintOutput(
   out: Uint8Array,
   folder: string,
 ): TypedLintMessage[] {
-  let files: {
-    filePath: string;
-    messages: GoSlice | null;
-  }[];
-  try {
-    files = ((unmarshal(out, outputSchema) as GoSlice | null)?.items() ??
-      []) as typeof files;
-  } catch (err) {
-    throw new Error(
-      `ESLint did not print its JSON document: ${errorMessage(err)}`,
-      { cause: err },
-    );
-  }
+  const files = decodeESLintJSON(out, { requireSeverity: false });
   const prefix = folder.replace(/\/$/, "") + "/";
   const msgs: TypedLintMessage[] = [];
   for (const f of files) {
     const rel = f.filePath.startsWith(prefix)
       ? f.filePath.slice(prefix.length)
       : f.filePath;
-    for (const m of (f.messages?.items() ?? []) as {
-      ruleId: string | null;
-      message: string;
-      line: bigint;
-      column: bigint;
-      fatal: boolean;
-    }[]) {
+    for (const m of f.messages) {
       msgs.push({
         path: rel,
         rule_id: m.ruleId ?? "",
@@ -853,7 +776,6 @@ async function runLintTyped(
   } else {
     try {
       run.messages = parseTypedLintOutput(container.stdout, workPath(pkg));
-      requireShape("ESLint", container.stdout, typedLintOutputShape);
     } catch (err) {
       // Exit 0 or 1 with output that is not ESLint's JSON says nothing about
       // the project: a tool problem, with the raw output kept.

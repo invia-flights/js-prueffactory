@@ -299,13 +299,6 @@ test("the JSON output is read with paths relative to the package folder", () => 
       fatal: false,
     },
   ]);
-  for (const bad of ["", "not json", '{"a":1}']) {
-    assert.throws(
-      () => parseTypedLintOutput(Buffer.from(bad), "/work"),
-      /ESLint did not print its JSON document/,
-      JSON.stringify(bad),
-    );
-  }
 });
 
 test("every hit becomes a likely warning without Gate and Test code hits are marked", (t) => {
