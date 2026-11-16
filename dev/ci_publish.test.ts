@@ -127,6 +127,7 @@ function publish(t: test.TestContext, setup: Setup = {}): Outcome {
     env: {
       PATH: `${bin}:${process.env.PATH ?? ""}`,
       HOME: dir,
+      GITHUB_ACTIONS: "true",
       GH_REPO: "acme/prueffactory-demo",
       EXPECTED_COMMIT: commit,
       STUB_HEAD: setup.head ?? commit,
@@ -350,4 +351,17 @@ test("a version that is not a plain semantic version is refused before anything 
     assert.doesNotMatch(r.out, /\.\.\/x/, "a path is not echoed");
     assert.deepEqual(r.writes, [], JSON.stringify(version));
   }
+});
+
+test("a real run outside GitHub Actions is refused before any call, and a dry run is not", (t) => {
+  for (const actions of ["", "false", "1"]) {
+    const r = publish(t, { env: { GITHUB_ACTIONS: actions } });
+    assert.equal(r.code, 2, `GITHUB_ACTIONS=${actions}: ${r.out}`);
+    assert.match(r.out, /GITHUB_ACTIONS/);
+    assert.match(r.out, /DRY_RUN=1/);
+    assert.deepEqual(r.calls, [], "not even a read");
+  }
+  const dry = publish(t, { dryRun: true, env: { GITHUB_ACTIONS: "" } });
+  assert.equal(dry.code, 0, dry.out);
+  assert.deepEqual(dry.writes, []);
 });

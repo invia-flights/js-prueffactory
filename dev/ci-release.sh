@@ -18,6 +18,8 @@
 #   TAG             the pushed tag (required), v plus the version in package.json
 #   GH_TOKEN        the token of `gh` (the job sets it; contents: write)
 #   BRANCH          the branch the commit must be on (default: main)
+#   GITHUB_ACTIONS  true in a job of GitHub Actions (GitHub sets it). Required
+#                   unless DRY_RUN is set, so that a local run cannot write
 #   DRY_RUN=1       read what is needed, check everything, print the `gh` call
 #                   that would write instead of making it
 #
@@ -63,6 +65,12 @@ folder="$1"
 branch="${BRANCH:-main}"
 tag="$TAG"
 dry_run="${DRY_RUN:-}"
+# A run that writes belongs to GitHub Actions: a maintainer with a logged-in
+# `gh` must not publish from a laptop by accident. GitHub sets GITHUB_ACTIONS.
+if [ -z "$dry_run" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
+	echo "ci-release: this script writes to the repository and runs only in GitHub Actions (GITHUB_ACTIONS=true); to check a package folder on your machine, set DRY_RUN=1" >&2
+	exit 2
+fi
 for tool in gh node tar; do
 	command -v "$tool" >/dev/null 2>&1 || { echo "ci-release: $tool not found" >&2; exit 2; }
 done

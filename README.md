@@ -1115,8 +1115,8 @@ internal/
 dev/
   ci-readiness.sh   installs the packed tarball next to a docker:dind service and checks a Run
   ci-installed-check.sh   what the pack job of ci.yml runs against the installed tarball: version, help, list-checks
-  ci-publish.sh     what the publish job of ci.yml runs: checks the tarball of the pack job and replaces the main-latest release (DRY_RUN=1 prints the writing calls instead of making them)
-  ci-release.sh     what the release job of ci.yml runs for a pushed tag v<version>: checks the tag, the commit and the tarball, then creates the release with js-prueffactory-<version>.tgz and SHA256SUMS (never replaces anything)
+  ci-publish.sh     what the publish job of ci.yml runs: checks the tarball of the pack job and replaces the main-latest release (writes only in GitHub Actions; DRY_RUN=1 prints the writing calls instead of making them and works anywhere)
+  ci-release.sh     what the release job of ci.yml runs for a pushed tag v<version>: checks the tag, the commit and the tarball, then creates the release with js-prueffactory-<version>.tgz and SHA256SUMS (never replaces anything; writes only in GitHub Actions, DRY_RUN=1 works anywhere)
   ci-package-lib.sh   the check of the pack job's tarball that ci-publish.sh and ci-release.sh share
   pack/             builds js-prueffactory.tgz, stamped with the commit
   reportcheck/      validates a report folder against schema and rules
