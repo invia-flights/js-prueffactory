@@ -81,9 +81,11 @@ for (const c of fixture.cases) {
 
 // Spec 21, ticket 24 (finding D9): an error of a docker call never repeats the
 // call's arguments, so the Go build's "docker version --format failed" is now
-// "docker version failed". The recorded case "version unreadable" is dropped
-// from go-preflight.json and its result is stated here.
-test("a daemon whose version cannot be read names the subcommand and the exit code, not the arguments", async (t) => {
+// "docker version failed". Spec 25, ticket 18 (finding D15): the text says it in
+// words, "reading the version of the Docker daemon failed", with no command.
+// The recorded case "version unreadable" is dropped from go-preflight.json and
+// its result is stated here.
+test("a daemon whose version cannot be read says in words what failed, with the exit code and not the arguments", async (t) => {
   const docker = standInDocker(t, {
     calls: [
       {
@@ -105,7 +107,7 @@ test("a daemon whose version cannot be read names the subcommand and the exit co
   assert.equal(got, 3);
   assert.equal(
     out.text(),
-    "js-prueffactory: the Docker daemon is not reachable: docker version failed (exit 1): Error response from daemon: client version 1.52 is too new. Maximum supported API version is 1.40\n",
+    "js-prueffactory: the Docker daemon is not reachable: reading the version of the Docker daemon failed (exit 1): Error response from daemon: client version 1.52 is too new. Maximum supported API version is 1.40\n",
   );
 });
 

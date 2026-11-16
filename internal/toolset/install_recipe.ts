@@ -1,12 +1,31 @@
-// The Helm binary of the toolset volume (Go: helm.go).
+// The install recipe of the toolset volume: what the install container runs
+// (`npm ci`, the Helm download, the marker of a finished install) and the
+// environment it runs with. It lives here, and not with the code that starts
+// the container, so that the toolset version can cover it: a volume is named
+// after the version and reused by every Run that finds it complete, so a
+// change of the recipe has to change the version (spec 25, ticket 18; Go:
+// helm.go for the Helm part).
+import { createHash } from "node:crypto";
+
 import { quote } from "../gocompat/fmt.ts";
 import { sortStrings } from "../gocompat/strings.ts";
-import type { HelmBinary } from "../toolset/helm.ts";
+import { Helm, type HelmBinary } from "./helm.ts";
+import { record } from "./toolset.ts";
 
 /** MountPath is where Checks mount the toolset volume. */
 export const MountPath = "/toolset";
 /** HelmBin is the Helm binary the install downloads. It is a static binary that runs in the pinned Alpine image. */
 export const HelmBin = MountPath + "/bin/helm";
+/**
+ * completeMarker is written as the last step of an install. Its content is
+ * the toolset version, so a half-filled volume is never mistaken for a
+ * finished one.
+ */
+export const completeMarker = ".jspf-complete";
+/** installEnv is the environment of the install container, besides the toolset version. */
+export const installEnv: Readonly<Record<string, string>> = {
+  NPM_CONFIG_UPDATE_NOTIFIER: "false",
+};
 
 /**
  * helmChecksumMarker is what the install script prints when the downloaded
@@ -57,3 +76,34 @@ export function helmInstallScript(h: HelmBinary): string {
   b += `install -m 0755 "/tmp/helm/linux-$ARCH/helm" ${HelmBin} && rm -rf /tmp/helm /tmp/helm.tar.gz`;
   return b;
 }
+
+/**
+ * installScript is the shell script of the install container: the npm tools
+ * from the lockfile, the pinned Helm, and the marker that says the volume is
+ * whole. runScripts is true when a tool of the table needs its lifecycle
+ * scripts; the install runs without them otherwise.
+ */
+export function installScript(helm: HelmBinary, runScripts: boolean): string {
+  let npmCI = "npm ci --no-audit --no-fund";
+  if (!runScripts) {
+    npmCI += " --ignore-scripts";
+  }
+  return `${npmCI} && ${helmInstallScript(helm)} && printf %s "$JSPF_TOOLSET_VERSION" > ${MountPath}/${completeMarker}`;
+}
+
+// The toolset version hashes the recipe: the script of both kinds of install
+// with the pinned Helm, and the environment. The files that the container gets
+// are the manifest and the lockfile, which the table records through the
+// lockfile's hash.
+record(
+  "install/recipe",
+  createHash("sha256")
+    .update(
+      [
+        installScript(Helm, false),
+        installScript(Helm, true),
+        JSON.stringify(installEnv),
+      ].join("\n"),
+    )
+    .digest("hex"),
+);

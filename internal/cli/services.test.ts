@@ -464,7 +464,7 @@ test("a Service container that the daemon cannot create ends its Suite as an inf
   assert.equal(suite.reason_code, "docker_error");
   assert.equal(
     suite.reason,
-    "docker create failed (exit 1): Error response from daemon: No such image: valkey/valkey",
+    "creating the container failed (exit 1): Error response from daemon: No such image: valkey/valkey",
   );
   // The Suite's own container never started; the network of the Services was
   // made and is removed.

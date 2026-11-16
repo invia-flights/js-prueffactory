@@ -113,7 +113,7 @@ export async function removeVolumeIfUnused(
     return true;
   }
   throw new Error(
-    `docker volume rm ${name} failed (exit ${String(code)}): ${lastLine(msg)}`,
+    `removing the volume ${name} failed (exit ${String(code)}): ${lastLine(msg)}`,
   );
 }
 

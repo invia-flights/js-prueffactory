@@ -91,7 +91,7 @@ test("removing a cache volume tells in use, already gone and failed apart", asyn
   assert.equal(await d.removeVolumeIfUnused(never, "jspf-gone-lower"), true);
   await assert.rejects(d.removeVolumeIfUnused(never, "jspf-bad"), {
     message:
-      "docker volume rm jspf-bad failed (exit 2): Error response from daemon: disk on fire",
+      "removing the volume jspf-bad failed (exit 2): Error response from daemon: disk on fire",
   });
 });
 

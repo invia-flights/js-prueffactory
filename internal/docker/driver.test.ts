@@ -154,7 +154,7 @@ test("labels carry the deadline as RFC 3339 in UTC without fractions", () => {
   );
 });
 
-test("a failing call names the subcommand, the exit code and the last stderr line", async (t) => {
+test("a failing call says in words what it did, with the exit code and the last stderr line", async (t) => {
   const { d } = standInDriver(t, {
     calls: [
       {
@@ -166,14 +166,15 @@ test("a failing call names the subcommand, the exit code and the last stderr lin
   });
   await assert.rejects(d.createVolume(never, "data"), {
     message:
-      "docker volume create failed (exit 4): Error response from daemon: boom",
+      "creating the volume failed (exit 4): Error response from daemon: boom",
   });
 });
 
 // The arguments of a docker call can hold a secret: the value of an --env, the
-// name of an image. An error of the call names the subcommand and the exit
-// code and never repeats the arguments (spec 21, ticket 24; finding D9).
-test("the error of a failed docker call holds the subcommand and the exit code and none of the arguments", async (t) => {
+// name of an image. An error of the call says in words what it did (spec 25,
+// ticket 18) and names the exit code and never repeats the arguments (spec 21,
+// ticket 24; finding D9).
+test("the error of a failed docker call holds the action in words and the exit code and none of the arguments", async (t) => {
   const secret = "sk_prod_driver_a41c7e90";
   const { d } = standInDriver(t, {
     calls: [{ match: "create *", exit: 125, stderr: "Error: boom\n" }],
@@ -187,18 +188,21 @@ test("the error of a failed docker call holds the subcommand and the exit code a
       network: "jspf-net",
     }),
     (err: Error) => {
-      assert.equal(err.message, "docker create failed (exit 125): Error: boom");
+      assert.equal(
+        err.message,
+        "creating the container failed (exit 125): Error: boom",
+      );
       return true;
     },
   );
 });
 
-test("a failed call of a network or a volume names the group and the subcommand", async (t) => {
+test("a failed call of a network or a volume names the kind of resource and the action", async (t) => {
   const { d } = standInDriver(t, {
     calls: [{ match: "network *", exit: 1, stderr: "gone\n" }],
   });
   await assert.rejects(d.removeNetwork("jspf-net-secretish"), {
-    message: "docker network rm failed (exit 1): gone",
+    message: "removing the network failed (exit 1): gone",
   });
 });
 
@@ -208,7 +212,10 @@ test("an argument with a NUL byte fails the call without a word of the argument"
   await assert.rejects(
     d.output(never, ["create", "--env", `K=${secret}\0tail`]),
     (err: Error) => {
-      assert.equal(err.message, "docker create: an argument holds a NUL byte");
+      assert.equal(
+        err.message,
+        "creating the container: an argument holds a NUL byte",
+      );
       assert.ok(!JSON.stringify(err.cause ?? "").includes(secret));
       assert.ok(
         !(err.cause instanceof Error && err.cause.message.includes(secret)),
@@ -265,12 +272,12 @@ test("a container is refused like a Service when a value of its environment hold
 test("a call on an ended signal fails as a cancelled Go context", async (t) => {
   const { d, rec } = standInDriver(t);
   await assert.rejects(d.createVolume(AbortSignal.abort(), "data"), {
-    message: "docker volume: context canceled",
+    message: "creating the volume: context canceled",
   });
   const timedOut = AbortSignal.timeout(0);
   await new Promise((r) => setTimeout(r, 5));
   await assert.rejects(d.createVolume(timedOut, "data"), {
-    message: "docker volume: context deadline exceeded",
+    message: "creating the volume: context deadline exceeded",
   });
   assert.deepEqual(rec.calls(), []);
 });

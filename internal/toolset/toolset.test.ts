@@ -40,6 +40,8 @@ const kinds: Record<string, RegExp> = {
   ),
   // the checksum of the lockfile of the npm tools
   lockfile: new RegExp(`^${sha256}$`),
+  // the checksum of the install recipe (spec 25, ticket 18)
+  recipe: new RegExp(`^${sha256}$`),
   limits: /^\d+(\.\d+)? cpus, \d+ MB$/,
 };
 
@@ -48,6 +50,7 @@ function kindOf(key: string): string {
   if (key === "kubernetes-schemas") return "files";
   if (key.startsWith("npm-tool/")) return "npm";
   if (key === "npm/lockfile") return "lockfile";
+  if (key === "install/recipe") return "recipe";
   if (key === "limits" || key === "services/limits") return "limits";
   return "image";
 }
@@ -89,6 +92,7 @@ test("the table holds the entries the Checks run, each once and in order", () =>
     "docker-cli",
     "gitleaks",
     "helm",
+    "install/recipe",
     "kubernetes-schemas",
     "limits",
     "npm/lockfile",

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clampLimits, environmentFlags, isOwnedName } from "./common.ts";
+import {
+  callWords,
+  clampLimits,
+  environmentFlags,
+  isOwnedName,
+} from "./common.ts";
 
 // One table per function that the Driver and the Service code share (spec 25,
 // ticket 09, finding D15). Each holds the cases of the former copies.
@@ -155,4 +160,52 @@ test("a valid environment becomes --env flags in byte order of the names", () =>
       "b=2",
     ],
   );
+});
+
+test("a call is told in words: the action and the kind of resource, no command, flag or argument", () => {
+  const cases: { args: string[]; want: string }[] = [
+    {
+      args: ["pull", "--quiet", "alpine@sha256:abc"],
+      want: "pulling the image",
+    },
+    {
+      args: ["image", "inspect", "--format", "{{.Id}}", "x"],
+      want: "looking for the image",
+    },
+    {
+      args: ["create", "--name", "jspf-x", "--env", "K=sk_prod_a1b2c3d4"],
+      want: "creating the container",
+    },
+    { args: ["start", "--attach", "jspf-x"], want: "starting the container" },
+    {
+      args: ["rm", "--force", "--volumes", "jspf-x"],
+      want: "removing the container",
+    },
+    { args: ["volume", "create", "jspf-v"], want: "creating the volume" },
+    {
+      args: ["volume", "rm", "--force", "jspf-v"],
+      want: "removing the volume",
+    },
+    {
+      args: ["network", "create", "--internal", "jspf-n"],
+      want: "creating the network",
+    },
+    { args: ["network", "rm", "jspf-n"], want: "removing the network" },
+    {
+      args: ["cp", "-", "jspf-x:/"],
+      want: "copying files to or from the container",
+    },
+    {
+      args: ["version", "--format", "{{json .Server}}"],
+      want: "reading the version of the Docker daemon",
+    },
+    // a call that has no words of its own is still no command
+    { args: ["system", "df"], want: "calling the Docker CLI" },
+    { args: [], want: "calling the Docker CLI" },
+    // a flag where a group's subcommand would be is no subcommand
+    { args: ["volume", "--help"], want: "calling the Docker CLI" },
+  ];
+  for (const c of cases) {
+    assert.equal(callWords(c.args), c.want, c.args.join(" "));
+  }
 });

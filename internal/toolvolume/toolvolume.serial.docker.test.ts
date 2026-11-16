@@ -26,7 +26,7 @@ import {
 } from "../docker/realdocker.testutil.ts";
 import { Alpine, Helm, type HelmDownload } from "../toolset/helm.ts";
 import { imageRef } from "../toolset/toolset.ts";
-import { HelmBin, MountPath } from "./helm.ts";
+import { HelmBin, MountPath } from "../toolset/install_recipe.ts";
 import { ensure, toolsetVolumeName } from "./toolvolume.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
 import { defaultNodeImageRef } from "../toolset/node.ts";
