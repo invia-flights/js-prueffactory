@@ -192,8 +192,8 @@ export function shownCommand(command: string): string {
  * shownProblem is a problem line of `npm ls` when it looks like one, and
  * otherwise a placeholder; the line itself is always in the Finding's
  * untrusted Evidence and its fingerprint. Go writes the line raw into the
- * message: a plain line stays byte for byte the same here (hardening beyond
- * Go; traps.md, Go bug for a later spec, untrusted text in trusted field).
+ * message: a plain line stays byte for byte the same here (a hardening
+ * beyond Go).
  */
 export function shownProblem(text: string): string {
   return shownProblemPattern.test(text)

@@ -344,8 +344,10 @@ function parseLayout(s: string, sep: string, zone: boolean): GoTime | null {
   }
   if (c.s !== "") return null;
   if (day < 1 || day > daysIn(mo, y)) return null;
-  // An offset of zero is the UTC location when the local zone is UTC; the
-  // Go build ran with whatever zone the host had (see traps.md).
+  // An offset of zero is always the UTC location here. Go's time.Parse gave
+  // a written +00:00 the host's local zone when that zone had no offset at
+  // that moment, and a nameless fixed zone otherwise, so the Go build's answer
+  // for such a time depended on the host (a known gap).
   if (offset === 0) offset = null;
   return new GoTime(y, mo, day, hour, min, sec, nsec, offset);
 }
