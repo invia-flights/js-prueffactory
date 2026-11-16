@@ -19,7 +19,7 @@ const testdataProjects = fileURLToPath(
 );
 
 /** testdataPath is the folder of a project under testdata/projects. */
-export function testdataPath(name: string): string {
+function testdataPath(name: string): string {
   return join(testdataProjects, name);
 }
 
@@ -48,7 +48,7 @@ export function packageInput(proj: Project, c: Context, dir: string): Input {
 }
 
 /** copyTestdata copies a project under testdata/projects to a new folder, so a test may change it. */
-export function copyTestdata(
+function copyTestdata(
   t: TestContext,
   name: string,
   edit?: (dir: string) => void,

@@ -42,7 +42,7 @@ export interface WholeFinding {
   };
 }
 
-export interface WholeExecution {
+interface WholeExecution {
   id: string;
   check_id: string;
   context_id: string;

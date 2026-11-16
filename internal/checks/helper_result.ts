@@ -50,7 +50,7 @@ export function contextErrorIn(
  * or the errors it wraps: a container whose attach ended while it still ran,
  * so that its output is incomplete.
  */
-export function outputLostIn(err: unknown): ContainerOutputLost | undefined {
+function outputLostIn(err: unknown): ContainerOutputLost | undefined {
   for (let e: unknown = err, depth = 0; depth < 32; depth++) {
     if (e instanceof ContainerOutputLost) {
       return e;

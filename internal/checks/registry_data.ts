@@ -114,7 +114,7 @@ const packageNameGrammar =
 const versionGrammar =
   /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 
-export function validPackageName(s: string): boolean {
+function validPackageName(s: string): boolean {
   return utf8Length(s) <= 214 && packageNameGrammar.test(s);
 }
 
@@ -209,7 +209,7 @@ function rejected(lock: Lock, direct: Set<string> | null): string[] {
  * source. An entry without a `resolved` value counts: npm leaves it out of
  * some registry entries.
  */
-export function fromRegistry(e: Entry): boolean {
+function fromRegistry(e: Entry): boolean {
   if (e.resolved === "") {
     return true;
   }
@@ -241,10 +241,7 @@ function resolvedHostOf(e: Entry): string {
  * of the package depends on, from the lockfile's root entry and the
  * manifest.
  */
-export function directFolders(
-  lock: Lock,
-  manifest: Manifest | null,
-): Set<string> {
+function directFolders(lock: Lock, manifest: Manifest | null): Set<string> {
   const out = new Set<string>();
   const add = (m: ReadonlyMap<string, string>): void => {
     for (const name of m.keys()) out.add(name);
@@ -279,7 +276,7 @@ export interface RegistryRequestPackage {
 }
 
 /** LockedIdentity is how the script tells whether a registry lists the package a lockfile locks. */
-export interface LockedIdentity {
+interface LockedIdentity {
   version: string;
   /** integrity is the lockfile's hash, "" when the entry has none. */
   integrity: string;

@@ -11,7 +11,7 @@ import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** needsAdvisoryDB says whether any execution that will run scans with the advisory database. */
-export function needsAdvisoryDB(r: RunState): boolean {
+function needsAdvisoryDB(r: RunState): boolean {
   return r.planned.some(
     (p) => runnable(p) && p.check.usesAdvisoryDB?.(p.context) === true,
   );

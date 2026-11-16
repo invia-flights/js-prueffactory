@@ -6,7 +6,7 @@ import type { CIResolution } from "./gitlab_ci_includes.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /** ciKeywords are the top-level keys that are not jobs. */
-export const ciKeywords = new Set([
+const ciKeywords = new Set([
   "spec",
   "image",
   "services",

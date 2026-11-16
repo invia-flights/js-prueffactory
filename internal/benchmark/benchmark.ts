@@ -3,5 +3,4 @@
 // benchmark.compute, benchmark.apply and benchmark.ProfileID. The modules
 // beside it mirror the Go files.
 
-export { ProfileID } from "./profile.ts";
-export { apply, compute, measure } from "./score.ts";
+export { apply, measure } from "./score.ts";

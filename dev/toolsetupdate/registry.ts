@@ -16,7 +16,7 @@ import { errorMessage } from "../../internal/gocompat/errors.ts";
 const requiredPlatforms = ["arm64", "amd64"];
 
 /** maxBody is the most the command reads of a registry answer (4 MiB). */
-export const maxBody = 4 << 20;
+const maxBody = 4 << 20;
 
 const indexAccept =
   "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json";

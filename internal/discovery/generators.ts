@@ -86,7 +86,7 @@ const excludedArguments = ["--publish", "--force", "--watch", "--serve"];
 // none of the words is in excludedWords. Words are compared whole, so
 // `genesis` and `schemas` are neither. A name that fits no point is refused:
 // the rule errs on the safe side (spec 19, finding P11).
-export function generatorName(name: string): boolean {
+function generatorName(name: string): boolean {
   const words = generatorNameWords(name);
   const first = words[0];
   if (first === undefined) return false;

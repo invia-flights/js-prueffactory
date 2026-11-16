@@ -117,7 +117,7 @@ function scannable(c: Context): boolean {
  * are no Gates. Packages that the advisory data cannot cover are counted in
  * a metric and never reported as clean.
  */
-export const securityDependencies: Check = {
+const securityDependencies: Check = {
   applicability(_p, c) {
     if (c.package === null) {
       return [
@@ -438,7 +438,7 @@ function osvUnreadable(exit: number, report: Uint8Array): string {
 }
 
 /** ScanFailure says why a scan cannot be trusted at all. */
-export interface ScanFailure {
+interface ScanFailure {
   status: ExecStatus;
   code: ReasonCode;
   reason: string;
@@ -756,7 +756,7 @@ export function dependencyLockfile(
  * primaryAdvisoryID is the ID that names an advisory: the first that is not
  * a CVE alias, because CVE IDs name the same problem in other databases.
  */
-export function primaryAdvisoryID(ids: readonly string[]): string {
+function primaryAdvisoryID(ids: readonly string[]): string {
   return ids.find((id) => !id.startsWith("CVE-")) ?? firstID(ids);
 }
 
@@ -782,7 +782,7 @@ function advisorySeverity(level: string): Severity {
  * anything else, so that a word the advisory data adds or renames never
  * reaches the Report and never counts as another severity by chance.
  */
-export function advisorySeverityField(level: string): string {
+function advisorySeverityField(level: string): string {
   switch (level) {
     case AdvisorySeverityCritical:
     case AdvisorySeverityHigh:
@@ -794,7 +794,7 @@ export function advisorySeverityField(level: string): string {
 }
 
 /** dependencyScopeField is the closed value of a Finding's dependency_scope. */
-export function dependencyScopeField(scope: string): string {
+function dependencyScopeField(scope: string): string {
   return scope === DependencyScopeProd || scope === DependencyScopeDev
     ? scope
     : FieldUnknown;

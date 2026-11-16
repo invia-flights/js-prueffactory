@@ -96,7 +96,7 @@ export function shownService(name: string): string {
 }
 
 /** ServiceMark says why a suite may need a Service the Run did not start. */
-export interface ServiceMark {
+interface ServiceMark {
   service: string;
   /** notStarted is why the Run did not start it, from the compose file. */
   notStarted: string;
@@ -233,7 +233,7 @@ export function suiteFailed(res: Result): boolean {
  * runtime ones for the Services not already marked, then one mark per Init
  * service whose Service the suite may use.
  */
-export function serviceMarks(input: Input, res: Result): ServiceMark[] {
+function serviceMarks(input: Input, res: Result): ServiceMark[] {
   return [...notStartedMarks(input, res), ...initServiceMarks(input)];
 }
 
@@ -390,7 +390,7 @@ function needOf(m: ServiceMark): ServiceNeed {
  * the Check checkID. where says in which run a runtime mark was seen, empty
  * for the first run, and effect what the mark does to the Check's results.
  */
-export function serviceLimitation(
+function serviceLimitation(
   input: Input,
   checkID: string,
   m: ServiceMark,
@@ -496,7 +496,7 @@ export function servicesOfRuns(
  * it may need and the Run did not start. what names the Finding: "failure",
  * "warning", "note".
  */
-export function serviceNote(
+function serviceNote(
   suite: string,
   needs: readonly ServiceNeed[],
   what: string,

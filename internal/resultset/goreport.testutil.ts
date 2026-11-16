@@ -39,7 +39,7 @@ const goAbsentFindingFields = [
 ];
 
 /** GoFindingShape is FindingShape as the Go build wrote a Finding. */
-export const GoFindingShape: ObjectShape = {
+const GoFindingShape: ObjectShape = {
   kind: "object",
   fields: FindingShape.fields.filter(
     (f) => !goAbsentFindingFields.includes(f.key),

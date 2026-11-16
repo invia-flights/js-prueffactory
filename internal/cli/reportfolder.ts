@@ -36,7 +36,7 @@ export interface Holder {
 }
 
 /** markerText is the content of the marker of a Run. */
-export function markerText(h: Holder): string {
+function markerText(h: Holder): string {
   return [
     `run_id: ${h.runID}`,
     `host: ${h.host}`,

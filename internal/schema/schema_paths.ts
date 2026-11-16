@@ -9,7 +9,7 @@ const maxSchemaDepth = 64;
 
 export type JSONObject = Record<string, unknown>;
 
-export function isObject(v: unknown): v is JSONObject {
+function isObject(v: unknown): v is JSONObject {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 

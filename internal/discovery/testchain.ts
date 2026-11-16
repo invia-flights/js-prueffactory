@@ -90,12 +90,6 @@ export function resolveTestScript(scripts: Scripts): TestSetup {
   };
 }
 
-// parseTestScript resolves a package whose only script is `scripts.test`.
-// See resolveTestScript. (Go keeps it in testcommand.go.)
-export function parseTestScript(script: string): TestSetup {
-  return resolveTestScript(new Map([["test", script]]));
-}
-
 interface StepProblem {
   code: ReasonCode;
   reason: string;

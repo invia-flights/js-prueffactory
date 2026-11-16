@@ -20,7 +20,7 @@ import type { ToolOutputs } from "./tool_output.ts";
 export const filesPerContainer = 100;
 
 /** maxRecordedFiles bounds the file arguments shown in a recorded command. */
-export const maxRecordedFiles = 20;
+const maxRecordedFiles = 20;
 
 /** snapshotMount is where the Snapshot volume is mounted in tool containers. */
 export const snapshotMount = "/snapshot";

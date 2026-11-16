@@ -10,7 +10,7 @@ import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** RegistryVersion is what the registry says about one version. */
-export interface RegistryVersion {
+interface RegistryVersion {
   /** deprecated is the author's deprecation text, empty when there is none. */
   deprecated: string;
   /**

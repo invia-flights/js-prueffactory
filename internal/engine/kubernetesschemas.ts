@@ -10,7 +10,7 @@ import { errorMessage } from "../gocompat/errors.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 /** needsKubernetesSchemas says whether any execution that will run validates with the Kubernetes schemas. */
-export function needsKubernetesSchemas(r: RunState): boolean {
+function needsKubernetesSchemas(r: RunState): boolean {
   return r.planned.some(
     (p) => runnable(p) && p.check.usesKubernetesSchemas?.(p.context) === true,
   );

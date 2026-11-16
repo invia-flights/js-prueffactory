@@ -33,7 +33,7 @@ import { decodeYAMLDocuments } from "./structured_parse.ts";
 import type { Turns } from "./turns.ts";
 
 /** reasonKustomizePatches is the Limitation code for the patches left out. */
-export const reasonKustomizePatches = "kustomize_patches_not_validated";
+const reasonKustomizePatches = "kustomize_patches_not_validated";
 
 /** KustomizeFiles is what the kustomization files of a project name. */
 export interface KustomizeFiles {
@@ -67,7 +67,7 @@ const listKeys: ReadonlySet<string> = new Set([
 ]);
 
 /** isKustomizationFile says whether a project-relative path names one. */
-export function isKustomizationFile(rel: string): boolean {
+function isKustomizationFile(rel: string): boolean {
   const name = base(rel);
   return name === "kustomization.yaml" || name === "kustomization.yml";
 }

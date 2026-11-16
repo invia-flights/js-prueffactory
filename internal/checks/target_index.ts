@@ -68,7 +68,7 @@ import {
 } from "./structured_parse.ts";
 
 /** SchemaFacts say that a file is a JSON Schema of a known draft. */
-export interface SchemaFacts {
+interface SchemaFacts {
   draft: string;
   /** tooDeep says the schema nests deeper than the depth guard allows. */
   tooDeep: boolean;
@@ -84,7 +84,7 @@ export interface SchemaFacts {
  * OpenAPIFacts say that a file describes an API: its root is a map and
  * `openapi` or `swagger` holds a version (openapi_version.ts).
  */
-export interface OpenAPIFacts {
+interface OpenAPIFacts {
   /** remoteRef says the file has a `$ref` to an http or https URL. */
   remoteRef: boolean;
   /**
@@ -95,7 +95,7 @@ export interface OpenAPIFacts {
 }
 
 /** ReadFacts are what the index knows about a file it read. */
-export interface ReadFacts {
+interface ReadFacts {
   kind: "read";
   /** size is the length of the file in bytes. */
   size: number;
@@ -141,7 +141,7 @@ const noHeavy: Heavy = { docs: null, schemaJson: null, fragment: null };
  * retainBudgetBytes is how many bytes of source files the index keeps the
  * Heavy part of: parsed documents are many times the size of their text.
  */
-export const retainBudgetBytes = 32 << 20;
+const retainBudgetBytes = 32 << 20;
 
 /**
  * FileFacts is what the index says about one YAML or JSON file: the facts of

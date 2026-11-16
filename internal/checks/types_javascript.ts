@@ -49,7 +49,7 @@ import { atoiClamped } from "../gocompat/strconv.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { examinesFileClass } from "./file_class_table.ts";
 
-export const typesJavascriptID = "types.javascript";
+const typesJavascriptID = "types.javascript";
 
 // typesJavascript lets TypeScript 7 check the JavaScript of a package, in the
 // basic profile: JSDoc and inference, with `strict` and `noImplicitAny` off. It
@@ -118,7 +118,7 @@ export function typesIsDeclaration(rel: string): boolean {
  * JavaScript, TypeScript (.tsx parses because the generated config sets jsx)
  * and declaration files. JSX in .jsx files is not given.
  */
-export function typesCandidate(rel: string): boolean {
+function typesCandidate(rel: string): boolean {
   return typesIsDeclaration(rel) || isJavaScript(rel) || isTypeScript(rel);
 }
 
@@ -181,7 +181,7 @@ export function typesCheckUnsupported(
  * emits next to TypeScript sources); a tsconfig.json only for the editor does
  * not.
  */
-export function typesUnsupported(
+function typesUnsupported(
   pkg: Package,
 ): [code: ReasonCode | "", reason: string] {
   if (pkg.buildStepReason === "") {
@@ -221,9 +221,9 @@ export const typesConfigPath = "/jspf/tsconfig.json";
 // tsconfigHintShare of all type errors, or when at least tsconfigHintFlood of
 // them are resolution errors whatever their share. The README states the rule
 // with these numbers.
-export const tsconfigHintMin = 3;
-export const tsconfigHintShare = 2;
-export const tsconfigHintFlood = 20;
+const tsconfigHintMin = 3;
+const tsconfigHintShare = 2;
+const tsconfigHintFlood = 20;
 
 /**
  * typesResolutionCodes are the TS codes of errors that a missing project

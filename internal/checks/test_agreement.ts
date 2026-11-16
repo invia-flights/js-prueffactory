@@ -25,7 +25,7 @@ export type Judgement = "results_lost" | "exited_early" | "as_before";
  * failureRecorded says whether the events hold a failure: a failed test, a
  * failed hook or a test file that failed as a whole.
  */
-export function failureRecorded(ev: SuiteEvents): boolean {
+function failureRecorded(ev: SuiteEvents): boolean {
   return (
     ev.hooks.length > 0 ||
     ev.files.length > 0 ||

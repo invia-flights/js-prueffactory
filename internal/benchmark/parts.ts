@@ -325,7 +325,7 @@ export const measureCompose: Measure = (input) =>
   measurement({ raw: input.findings.filter(isError).length });
 
 /** dir is the part of a path before its last slash, or "." without one. */
-export function dir(p: string): string {
+function dir(p: string): string {
   const i = p.lastIndexOf("/");
   return i < 0 ? "." : p.slice(0, i);
 }

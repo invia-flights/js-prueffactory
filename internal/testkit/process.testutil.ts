@@ -18,7 +18,7 @@ import type { TestContext } from "node:test";
 import type { StandInDocker } from "./docker.testutil.ts";
 
 /** entryScript is the installed command, as a file path. */
-export const entryScript = fileURLToPath(
+const entryScript = fileURLToPath(
   new URL("../../bin/js-prueffactory.js", import.meta.url),
 );
 

@@ -87,7 +87,7 @@ import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { examinesFileClass } from "./file_class_table.ts";
 import { defaultNodeImageRef } from "../toolset/node.ts";
 
-export const cyclesID = "modules.cycles";
+const cyclesID = "modules.cycles";
 
 const cruiseScript = readFileSync(new URL("js/depcruise.js", import.meta.url));
 const cruiseRules = readFileSync(
@@ -164,7 +164,7 @@ function isJavaScript(rel: string): boolean {
  * isTypeScript says whether a file name has a TypeScript extension:
  * dependency-cruiser reads these files with the TypeScript of the toolset.
  */
-export function isTypeScript(rel: string): boolean {
+function isTypeScript(rel: string): boolean {
   switch (ext(rel)) {
     case ".ts":
     case ".mts":
@@ -217,7 +217,7 @@ export function cruiseTargets(c: Context): [targets: string[], held: string[]] {
 // The helper's output.
 
 /** CruiseViolation is one hit of a rule. */
-export interface CruiseViolation {
+interface CruiseViolation {
   rule: string;
   from: string;
   to: string;
@@ -226,7 +226,7 @@ export interface CruiseViolation {
 }
 
 /** CruiseUnresolved is an import the cruiser could not resolve. */
-export interface CruiseUnresolved {
+interface CruiseUnresolved {
   from: string;
   module: string;
 }
@@ -797,7 +797,7 @@ function entryPointsUnknownMessage(
  * inProject turns a path relative to the package into one relative to the
  * project, or "" when it leaves the project.
  */
-export function inProject(pkgPath: string, rel: string): string {
+function inProject(pkgPath: string, rel: string): string {
   const p = join(pkgPath, rel);
   if (p === ".." || p.startsWith("../") || p.startsWith("/")) {
     return "";

@@ -17,13 +17,6 @@ export const mochaBin = fileURLToPath(
   new URL("../../node_modules/mocha/bin/mocha.js", import.meta.url),
 );
 
-/** mochaVersion is the version of the installed Mocha. */
-export const mochaVersion = (
-  JSON.parse(readFileSync(mochaDir + "/package.json", "utf8")) as {
-    version: string;
-  }
-).version;
-
 /** mochaReporterSource and mochaProbeSource are the helpers as they are in the repository. */
 export const mochaReporterSource = readFileSync(
   new URL("js/mocha-reporter.js", import.meta.url),

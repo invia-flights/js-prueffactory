@@ -159,7 +159,7 @@ export function eslintHitsResult(
  * what is missing from a Check, and a non-empty list makes the Check partial.
  * It appends to limits and returns the new left.
  */
-export function eslintSharedLimitations(
+function eslintSharedLimitations(
   input: ChecksInput,
   run: ESLintRun,
   checkID: string,
@@ -206,7 +206,7 @@ export function eslintSharedLimitations(
  * files or only the Source code files when the group is limited to one of
  * them.
  */
-export function unparsedInScope(
+function unparsedInScope(
   input: ChecksInput,
   run: ESLintRun,
   g: ESLintGroup,
@@ -235,7 +235,7 @@ export function unparsedInScope(
  * The config's hash is the digest, which is how the Benchmark fingerprint sees
  * it.
  */
-export function eslintContextTools(run: ESLintRun): ToolRef[] {
+function eslintContextTools(run: ESLintRun): ToolRef[] {
   const refs: ToolRef[] = [];
   const tool = npmTool("eslint");
   if (tool !== undefined) {

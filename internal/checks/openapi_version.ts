@@ -12,7 +12,7 @@ const openAPIVersion = /^3\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z.+-]*)?$/;
 const swaggerVersion = /^2\.0$/;
 
 /** isVersionOf says whether the text of a value reads as a version of the key. */
-export function isVersionOf(key: string, text: string): boolean {
+function isVersionOf(key: string, text: string): boolean {
   return (key === "swagger" ? swaggerVersion : openAPIVersion).test(text);
 }
 

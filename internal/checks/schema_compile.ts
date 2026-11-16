@@ -44,7 +44,7 @@ import {
 import { type Input, type Result, untrusted } from "./input.ts";
 import { tooLargeLimitation } from "./readcap.ts";
 import { inNodeModules } from "./repo_targets.ts";
-import { draftOf, type SchemaNotExamined } from "./schema_drafts.ts";
+import { type SchemaNotExamined } from "./schema_drafts.ts";
 import { schemaReferences, type ReferenceSet } from "./schema_references.ts";
 import { shownPath, shownURL, shownWord } from "./shown_text.ts";
 import { examinesFileClass } from "./file_class_table.ts";
@@ -60,13 +60,13 @@ import { compareBytes } from "../gocompat/strings.ts";
 import { cutList } from "./cut_text.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export const schemaCompileID = "schema.compile";
+const schemaCompileID = "schema.compile";
 
 const schemaCompileScript = readFileSync(
   new URL("js/schema-compile.js", import.meta.url),
 );
 
-export const schemaCompile: Check = {
+const schemaCompile: Check = {
   applicability(p, c) {
     if (c.package !== null) {
       return [
@@ -101,8 +101,6 @@ register(schemaCompileID, schemaCompile);
 // maxSchemaFiles and maxSchemaTotalBytes bound what one container gets.
 const maxSchemaFiles = 1000;
 const maxSchemaTotalBytes = 32 << 20;
-
-export { draftOf };
 
 /** SchemaTarget is a JSON Schema file with the draft it names. */
 export interface SchemaTarget {
@@ -191,7 +189,7 @@ export interface UnexaminedSchema {
 }
 
 /** SchemaProblem is one way a compile failed. */
-export interface SchemaProblem {
+interface SchemaProblem {
   kind: string;
   message: string;
 }
@@ -320,7 +318,7 @@ const escapes: Readonly<Record<number, string>> = {
  * value without white space between tokens, with <, >, & and U+2028, U+2029
  * escaped inside strings and every other byte kept. data is valid JSON.
  */
-export function compactJSON(data: Uint8Array): Buffer {
+function compactJSON(data: Uint8Array): Buffer {
   const out: number[] = [];
   const push = (text: string) => {
     for (let k = 0; k < text.length; k++) out.push(text.charCodeAt(k));

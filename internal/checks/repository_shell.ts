@@ -27,9 +27,9 @@ import {
 import { ToolOutputs } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export const shellID = "repository.shell";
+const shellID = "repository.shell";
 
-export const shellCheck: Check = {
+const shellCheck: Check = {
   applicability(p, c) {
     if (c.package !== null) {
       return [

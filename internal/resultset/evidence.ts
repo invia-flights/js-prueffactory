@@ -81,7 +81,7 @@ export function capEvidence(s: Set): void {
 }
 
 /** capText applies the frame limit and the byte cap. */
-export function capText(kind: string, text: string): string {
+function capText(kind: string, text: string): string {
   if (kind === evidenceKindStackTrace) {
     text = capFrames(text);
   }

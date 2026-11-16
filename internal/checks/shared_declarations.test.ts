@@ -82,8 +82,10 @@ test("version comparison and package names are in the lockfile module, and no Ch
   const checks = sources(join(root, "internal", "checks"));
   const lockfile = join(root, "internal", "lockfile", "package_versions.ts");
   const text = readFileSync(lockfile, "utf8");
+  // entryName is used inside the module only (Knip, spec 25 ticket 15), so
+  // the module may declare it without exporting it.
   for (const name of shared) {
-    assert.match(text, new RegExp(`export function ${name}\\(`), name);
+    assert.match(text, new RegExp(`(?:export )?function ${name}\\(`), name);
   }
   const wrong = checks.flatMap((f) =>
     codeLines(f)

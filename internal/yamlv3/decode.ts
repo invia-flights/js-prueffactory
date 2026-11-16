@@ -87,7 +87,7 @@ export class AnyMap extends Map<unknown, unknown> {
   }
 }
 
-export interface Field {
+interface Field {
   // The yaml name: the struct tag, or the lower-cased field name.
   readonly name: string;
   readonly schema: Schema;
@@ -194,8 +194,8 @@ type Step = Generator<Request, Result, Result>;
 // one message per pair of equal keys, which is quadratic in the keys of a
 // mapping (spec 15, N1 and N2); here a later occurrence of a key is reported
 // once, against the first one.
-export const maxDuplicateKeyMessages = 10;
-export const maxErrorMessages = 100;
+const maxDuplicateKeyMessages = 10;
+const maxErrorMessages = 100;
 
 export class Decoder {
   // terrors holds the messages kept, at most maxErrorMessages.
@@ -790,7 +790,7 @@ function compareKeys(a: unknown, b: unknown): number {
 // goSyntax is fmt's %#v of a decoded value, as yaml.v3 prints an invalid
 // map key, cut at 20 levels and 200 bytes when the value is a mapping or a
 // sequence.
-export function goSyntax(v: Value, inInterface = false): string {
+function goSyntax(v: Value, inInterface = false): string {
   const p = goSyntaxPart(v, inInterface, 0);
   return isContainer(v) ? printed(p) : p.text;
 }

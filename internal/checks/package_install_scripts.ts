@@ -16,7 +16,7 @@ import {
 import { metricInstallScripts } from "./names.ts";
 import { Turns } from "./turns.ts";
 
-export const packageInstallScriptsID = "package.install-scripts";
+const packageInstallScriptsID = "package.install-scripts";
 
 /**
  * packageInstallScripts lists the lockfile entries that have
@@ -31,7 +31,7 @@ export const packageInstallScriptsID = "package.install-scripts";
  * (1 when a policy is declared, otherwise 0) and one `install_script:<entry>`
  * with value 1 for each lockfile entry that has the script.
  */
-export const packageInstallScripts: Check = {
+const packageInstallScripts: Check = {
   applicability(_p, c) {
     return lockfileApplicability(packageInstallScriptsID, c);
   },

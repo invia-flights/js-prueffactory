@@ -10,7 +10,7 @@ import { unescapePointerToken } from "../gocompat/jsonpointer.ts";
  * maxCINodes bounds the nodes one file expands to, so that nested aliases
  * cannot grow without limit.
  */
-export const maxCINodes = 1 << 20;
+const maxCINodes = 1 << 20;
 
 /** CIPos is a position in a CI file, 1-based. */
 export interface CIPos {

@@ -2,7 +2,7 @@
 // folders, command lines and times (generator: testdata/go-oracle.go.txt).
 import { readFileSync } from "node:fs";
 
-export interface FileOp {
+interface FileOp {
   op: "remove" | "write" | "replace" | "mkdir" | "splice";
   file: string;
   start?: number;

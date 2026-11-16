@@ -50,7 +50,7 @@ function keyLabel(k: unknown): string {
 }
 
 // dump renders a decoded value as the generator's dump does.
-export function dump(v: unknown): unknown {
+function dump(v: unknown): unknown {
   if (v === null) return { null: true };
   if (typeof v === "string") return { str: v };
   if (typeof v === "boolean") return { bool: v };
@@ -76,7 +76,7 @@ export function dump(v: unknown): unknown {
   return { other: typeof v };
 }
 
-export function dumpNode(n: Node): unknown {
+function dumpNode(n: Node): unknown {
   const out: Record<string, unknown> = {
     kind: n.kind,
     tag: n.tag,

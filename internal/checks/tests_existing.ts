@@ -83,7 +83,7 @@ import { appendAll } from "../gocompat/append.ts";
 /**
  * mochaReporterScript is js/mocha-reporter.js, as it is in the repository.
  */
-export const mochaReporterScript = readFileSync(
+const mochaReporterScript = readFileSync(
   new URL("js/mocha-reporter.js", import.meta.url),
 );
 
@@ -173,7 +173,7 @@ export const testsExisting: Check = {
 register(testsExistingID, testsExisting);
 
 /** mochaVersionUnknown is why the Applicability of a Mocha package is unknown. */
-export const mochaVersionUnknown =
+const mochaVersionUnknown =
   "the Mocha version is known only after the dependencies are installed";
 
 /**

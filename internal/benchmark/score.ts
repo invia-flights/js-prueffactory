@@ -131,7 +131,7 @@ interface AreaResult {
 }
 
 /** measureWith is measure with another profile, for tests at its boundaries. */
-export function measureWith(s: Set, p: Profile): Measured {
+function measureWith(s: Set, p: Profile): Measured {
   const idx = indexSet(inReportOrder(s));
   return {
     areas: areaOrder.map((id) => scoreArea(idx, id, p.weights[id] ?? 0)),

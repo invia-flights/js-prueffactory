@@ -88,7 +88,7 @@ import { defaultLimits } from "../limits/limits.ts";
  * DaemonSilentError is the failure of a docker call of the setup check that
  * the daemon did not answer within its limit.
  */
-export class DaemonSilentError extends Error {
+class DaemonSilentError extends Error {
   constructor(callMs: number) {
     super(
       `the Docker daemon did not answer within ${durationString(BigInt(callMs) * millisecond)}`,
@@ -111,9 +111,9 @@ export {
 export { LabelCache, LabelToolsetVersion } from "./cache.ts";
 export type { EndMarker } from "./marker.ts";
 export type { ServiceSpec } from "./service.ts";
-export type { ProcessLook, ProcessView } from "./procid.ts";
+export type { ProcessView } from "./procid.ts";
 export type { SweepResult } from "./sweep.ts";
-export { type File, tarFiles } from "./tar.ts";
+export { type File } from "./tar.ts";
 
 // Scope identifies the Run that owns what a Driver creates.
 export interface Scope {
@@ -252,7 +252,7 @@ export interface Info {
 // MinAPIVersion is the oldest Docker Engine API version js-prueffactory
 // supports: the one of Docker Engine 20.10, which has everything the driver
 // uses (label filters, internal networks, tar streams through `docker cp -`).
-export const MinAPIVersion = "1.41";
+const MinAPIVersion = "1.41";
 
 // Mount attaches a run-owned volume to a container.
 export interface Mount {
@@ -347,7 +347,7 @@ export class ContainerOutputLost extends Error {
 
 // CliFailed is what a CLI call throws when it exits with a non-zero code. line
 // is the last line of the call's stderr, trimmed: the daemon's own words.
-export class CliFailed extends Error {
+class CliFailed extends Error {
   readonly line: string;
   constructor(message: string, line: string) {
     super(message);

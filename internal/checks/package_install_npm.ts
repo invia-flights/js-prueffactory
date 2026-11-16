@@ -702,11 +702,6 @@ function outputTail(redactor: Redactor, output: string): string {
   return redactedLastBytes(redactor, lines.slice(-10).join("\n"), 2000);
 }
 
-/** orUnknown names an npm error code, or says that there was none. */
-export function orUnknown(code: string): string {
-  return code === "" ? "an unknown error" : code;
-}
-
 /**
  * shownCode is an npm error code as a trusted field may show it: npm's codes
  * are words such as ELIFECYCLE and E404, and a code of any other shape

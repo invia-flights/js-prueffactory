@@ -142,7 +142,7 @@ export interface CallAnswer extends Answer {
 }
 
 /** Daemon is what the daemon reports about itself. */
-export interface Daemon {
+interface Daemon {
   readonly serverVersion?: string;
   readonly apiVersion?: string;
   readonly minApiVersion?: string;

@@ -122,7 +122,7 @@ function c8Config(proj: Project, pkg: Package): Buffer {
  * below returns the path of a package relative to another package's folder,
  * when it lies below it.
  */
-export function below(parent: string, child: string): string | undefined {
+function below(parent: string, child: string): string | undefined {
   if (child === parent) {
     return undefined;
   }
@@ -136,7 +136,7 @@ export function below(parent: string, child: string): string | undefined {
 }
 
 /** globLiteral escapes a path for a glob, so that it matches that path only. */
-export function globLiteral(p: string): string {
+function globLiteral(p: string): string {
   let b = "";
   for (const ch of clean(p)) {
     if ("\\*?[]{}()!+@#|".includes(ch)) {

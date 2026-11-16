@@ -98,7 +98,7 @@ import {
 } from "./tool_output.ts";
 import { defaultNodeImageRef } from "../toolset/node.ts";
 
-export const lintTypedID = "lint.typed";
+const lintTypedID = "lint.typed";
 
 const typedLintRulesJS = readFileSync(
   new URL("js/typed-lint-rules.js", import.meta.url),
@@ -207,7 +207,7 @@ const typedLintFilesPath = "/jspf/typedlint-files.json";
 /** typedLintToolsName is the Context tool whose digest is the rule list hash. */
 const typedLintToolsName = "typed-lint-rules";
 
-export const lintTyped: Check = {
+const lintTyped: Check = {
   applicability(_p, c) {
     if (c.package === null) {
       return [

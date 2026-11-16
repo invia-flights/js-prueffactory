@@ -43,7 +43,7 @@ export const maxReferencedTotalBytes = 32 << 20;
 export const maxUnloadedNamed = 1000;
 
 /** TargetReferences is what one target reaches. */
-export interface TargetReferences {
+interface TargetReferences {
   /** loaded are the files the helper gets, in the order they were reached. */
   loaded: string[];
   /** tooLarge are the files that were reached and are not loaded for their size. */

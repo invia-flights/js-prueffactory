@@ -38,7 +38,7 @@ const packageKeys = [
  * object, already checked by readManifest) has none of the keys that make a
  * package. Whether a lockfile sits beside it is for the caller to ask.
  */
-export function isMarkerText(data: Uint8Array): boolean {
+function isMarkerText(data: Uint8Array): boolean {
   const doc = JSON.parse(Buffer.from(data).toString("utf8")) as object;
   return !packageKeys.some((key) => Object.hasOwn(doc, key));
 }

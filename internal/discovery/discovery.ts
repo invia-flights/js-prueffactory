@@ -61,16 +61,11 @@ export * from "./jsonc.ts";
 export * from "./loadedfiles.ts";
 export * from "./nodetestargs.ts";
 export * from "./nodetestfiles.ts";
-export { logicalLines, type NodeChoice } from "./nodeversion.ts";
+export { type NodeChoice } from "./nodeversion.ts";
 export * from "./service_refs.ts";
 export * from "./testchain.ts";
 export * from "./testcommand.ts";
-export {
-  type MochaArg,
-  mochaConfigName,
-  parseMochaArgs,
-  usesMocha,
-} from "./testfiles.ts";
+export { parseMochaArgs } from "./testfiles.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 
 // File is one file of the project.

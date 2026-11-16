@@ -37,7 +37,7 @@ export const testsSmellsID = "tests.smells";
  * only, and it does not read the option { only: true }.
  */
 const localPlugin = "jspf";
-export const noFocusedNodeTest = "jspf/no-focused-node-test";
+const noFocusedNodeTest = "jspf/no-focused-node-test";
 
 // testsSmells reports test smells in Test code with eslint-plugin-mocha rules
 // and one rule of the helper (a focused node:test test in a file of any module
@@ -110,7 +110,7 @@ registerESLintGroup({
  * other rules; a focused test is found in them by the rule of the helper
  * (noFocusedNodeTest).
  */
-export function nodeTestNames(): unknown[] {
+function nodeTestNames(): unknown[] {
   const name = (n: string, kind: string, iface: string): unknown =>
     new Map<string, unknown>([
       ["name", n],
@@ -150,7 +150,7 @@ function mochaSmellRules(): { name: string }[] {
  * in a file that only a node:test Suite loads, where the Suite's command has
  * no --test-only: the marker hides no other test.
  */
-export const ruleFocusedTestWithoutEffect = "focused-test-without-effect";
+const ruleFocusedTestWithoutEffect = "focused-test-without-effect";
 
 export function interpretTestsSmells(input: Input, run: ESLintRun): Result {
   const found = new Set<string>();
@@ -248,7 +248,7 @@ function hasTestOnly(s: Suite): boolean {
  * discovery cannot see, so it stays applicable and the run decides with the
  * classes the probe produced.
  */
-export function smellsApplicability(c: Context): [Applicability, string] {
+function smellsApplicability(c: Context): [Applicability, string] {
   const [app, reason] = eslintTestApplicability(c);
   if (app === Applicable || !hasTestFileProbe(c)) {
     return [app, reason];

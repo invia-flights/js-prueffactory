@@ -30,7 +30,7 @@ import {
 } from "node:fs";
 
 /** Op names the system call that failed. */
-export type Op = "lstat" | "realpath" | "open" | "read";
+type Op = "lstat" | "realpath" | "open" | "read";
 
 /** ReadOutcome is what readRegular found; "ok" is the only one with content. */
 export type ReadOutcome =

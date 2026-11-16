@@ -15,7 +15,7 @@ export interface Mark {
   column: number;
 }
 
-export function zeroMark(): Mark {
+function zeroMark(): Mark {
   return { index: 0, line: 0, column: 0 };
 }
 
@@ -36,7 +36,6 @@ export const yaml_SCANNER_ERROR = 3;
 export const yaml_PARSER_ERROR = 4;
 
 // Scalar styles.
-export const yaml_ANY_SCALAR_STYLE = 0;
 export const yaml_PLAIN_SCALAR_STYLE = 2;
 export const yaml_SINGLE_QUOTED_SCALAR_STYLE = 4;
 export const yaml_DOUBLE_QUOTED_SCALAR_STYLE = 8;
@@ -50,7 +49,6 @@ export const yaml_BLOCK_MAPPING_STYLE = 1;
 export const yaml_FLOW_MAPPING_STYLE = 2;
 
 // Token types.
-export const yaml_NO_TOKEN = 0;
 export const yaml_STREAM_START_TOKEN = 1;
 export const yaml_STREAM_END_TOKEN = 2;
 export const yaml_VERSION_DIRECTIVE_TOKEN = 3;
@@ -247,14 +245,14 @@ export const yaml_PARSE_FLOW_MAPPING_EMPTY_VALUE_STATE = 22;
 export const yaml_PARSE_END_STATE = 23;
 
 // Buffer sizes of the reader.
-export const input_raw_buffer_size = 512;
-export const input_buffer_size = input_raw_buffer_size * 3;
+const input_raw_buffer_size = 512;
+const input_buffer_size = input_raw_buffer_size * 3;
 
 // TokenQueue is the []yaml_token_t queue of the scanner with Go's slice
 // capacity, because yaml_insert_token drops consumed tokens only when the
 // slice is full, and the comment scanner looks at the last two tokens that
 // are still in it.
-export class TokenQueue {
+class TokenQueue {
   items: Token[] = [];
   cap = 0;
 }
@@ -406,10 +404,6 @@ export function is_crlf(b: Uint8Array, i: number): boolean {
 
 export function is_breakz(b: Uint8Array, i: number): boolean {
   return is_break(b, i) || b[i] === 0x00;
-}
-
-export function is_spacez(b: Uint8Array, i: number): boolean {
-  return b[i] === 0x20 || is_breakz(b, i);
 }
 
 export function is_blankz(b: Uint8Array, i: number): boolean {

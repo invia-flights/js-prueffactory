@@ -94,7 +94,7 @@ export function configRole(rel: string): string {
 const unhashedClasses: readonly FileClass[] = ["test_data", "build_output"];
 
 /** reasonNotHashed is the Limitation code for files the Inventory could not read. */
-export const reasonNotHashed = "read_failed";
+const reasonNotHashed = "read_failed";
 
 /**
  * inventoryFileHashes hashes the files of the Project that have a role. The

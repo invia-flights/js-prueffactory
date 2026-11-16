@@ -29,7 +29,7 @@ export interface Answer {
   stderrTruncated?: boolean;
 }
 
-export function container(a: Answer): ContainerResult {
+function container(a: Answer): ContainerResult {
   return {
     exitCode: a.exitCode ?? 0,
     oomKilled: a.oomKilled ?? false,

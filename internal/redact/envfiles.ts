@@ -20,7 +20,7 @@ export function isEnvFileName(name: string): boolean {
 }
 
 /** EnvFile is an env file that was read, with its path relative to the Snapshot and its variables. */
-export interface EnvFile {
+interface EnvFile {
   path: string;
   env: Map<string, string>;
 }

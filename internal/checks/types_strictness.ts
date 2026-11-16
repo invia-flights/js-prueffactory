@@ -57,7 +57,7 @@ import {
 } from "./names.ts";
 import { defaultNodeImageRef } from "../toolset/node.ts";
 
-export const typesStrictnessID = "types.strictness";
+const typesStrictnessID = "types.strictness";
 
 const typesStrictConfigPath = "/jspf/tsconfig.strict.json";
 const typesTestsConfigPath = "/jspf/tsconfig.tests.json";

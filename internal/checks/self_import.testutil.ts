@@ -36,7 +36,7 @@ export function selfImportPackage(): Record<string, string> {
  * version is in the file's name: `modules_cycles.toolset.test.ts` runs the
  * helper again and fails when the pinned version prints something else.
  */
-export const selfImportCruiseFile = join(
+const selfImportCruiseFile = join(
   import.meta.dirname,
   "testdata",
   "depcruise-18.7.0-self-import.json",

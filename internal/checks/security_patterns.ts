@@ -81,7 +81,7 @@ const patternsRulesTool = "prueffactory-security-rules";
  * quality.suppressions, and a Limitation lists the lines of the ones that
  * can hide an njsscan Finding.
  */
-export const securityPatterns: Check = {
+const securityPatterns: Check = {
   applicability(_p, c) {
     if (c.package === null) {
       return [

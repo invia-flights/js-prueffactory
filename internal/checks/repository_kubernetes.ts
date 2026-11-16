@@ -66,8 +66,6 @@ import { shownPath } from "./shown_text.ts";
 import { ToolOutputs, markTooLarge } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
 
-export { kubernetesID } from "./kubernetes_results.ts";
-
 const reasonChartNotRendered = "chart_not_rendered";
 const reasonKubernetesSchemasGone = "kubernetes_schemas_unavailable";
 
@@ -77,7 +75,7 @@ const reasonKubernetesSchemasGone = "kubernetes_schemas_unavailable";
  */
 const toolKubernetesSchemas = "kubernetes-schemas";
 
-export const kubernetesCheck: Check = {
+const kubernetesCheck: Check = {
   applicability(p, c) {
     if (c.package !== null) {
       return [
@@ -124,7 +122,7 @@ register(kubernetesID, kubernetesCheck);
  * kubeconformBase is the command up to the files. The schema location is a
  * local template, so the Check never reaches a network.
  */
-export function kubeconformBase(): string[] {
+function kubeconformBase(): string[] {
   return [
     "/kubeconform",
     "-strict",

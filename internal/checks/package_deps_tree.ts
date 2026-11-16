@@ -35,7 +35,7 @@ import {
 } from "./tool_output.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 
-export const depsTreeID = "deps.tree";
+const depsTreeID = "deps.tree";
 
 /**
  * depsTree runs `npm ls --all --json` on the dependencies package.install
@@ -45,7 +45,7 @@ export const depsTreeID = "deps.tree";
  * installed dependencies, and it shows how: it lists package.install as a
  * prerequisite.
  */
-export const depsTree: Check = {
+const depsTree: Check = {
   applicability(_p, c) {
     if (c.package === null) {
       return [

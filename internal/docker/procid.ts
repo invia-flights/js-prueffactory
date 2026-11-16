@@ -14,7 +14,7 @@ import { readFileSync, readlinkSync } from "node:fs";
 
 // ProcessLook is what one look at a process number finds. start is undefined
 // when the process exists but its start time cannot be read.
-export type ProcessLook =
+type ProcessLook =
   | { readonly running: false }
   | { readonly running: true; readonly start: string | undefined };
 

@@ -31,7 +31,7 @@ import { shownPath } from "./shown_text.ts";
 import { sourceCodeLinesMetric } from "./names.ts";
 import { Turns } from "./turns.ts";
 
-export const qualitySizeID = "quality.size";
+const qualitySizeID = "quality.size";
 
 /** largestFileCount is how many of the biggest files are listed. */
 const largestFileCount = 20;
@@ -44,7 +44,7 @@ const largestFileCount = 20;
  * reading and a file that cannot be read are named in a Limitation and in the
  * reason of the Check, not in this count.
  */
-export const filesLeftOutMetric = "files_left_out";
+const filesLeftOutMetric = "files_left_out";
 
 // qualitySize counts lines per File class (Documentation is a class of its
 // own) and per file extension, counts the
@@ -218,7 +218,7 @@ function lineMetric(name: string, n: number): Metric {
  * extensionName is the lower-case extension of a file, with its dot, or
  * "(none)" for a file without one such as a Dockerfile.
  */
-export function extensionName(rel: string): string {
+function extensionName(rel: string): string {
   const e = toLower(pathExt(rel));
   return e !== "" ? e : "(none)";
 }

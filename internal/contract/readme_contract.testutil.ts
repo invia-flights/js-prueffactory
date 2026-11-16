@@ -126,7 +126,7 @@ import {
 } from "./readme_tables.testutil.ts";
 
 /** root is the repository folder. */
-export const root = resolvePath(import.meta.dirname, "..", "..");
+const root = resolvePath(import.meta.dirname, "..", "..");
 
 /** readmeText is the README as it is on disk. */
 export function readmeText(): string {
@@ -170,7 +170,7 @@ export function checkRow(readme: string, id: string): string[] | undefined {
  * for the Checks that cannot set a Gate (`canFireGates`, shown by list-checks
  * as `can_fire_gates`). Every other Gate cell says when the Check can.
  */
-export function checkTable(readme: string): string[] {
+function checkTable(readme: string): string[] {
   const table = tableUnder(readme, "What gets checked", [
     "Check",
     "What it finds",
@@ -209,7 +209,7 @@ export function checkTable(readme: string): string[] {
  * ones of the table in the code. A cell is `none`, `all` (the Check picks no
  * file by class) or the code spans of the classes.
  */
-export function fileClassTable(readme: string): string[] {
+function fileClassTable(readme: string): string[] {
   const table = tableUnder(readme, "What gets checked", [
     "Check",
     "Leaves out",
@@ -313,7 +313,7 @@ const vocabularies: Record<string, Vocabulary> = {
  * same words, in any order. A row that is missing, a row that no entry names
  * and a value that is missing or extra are differences.
  */
-export function vocabularyTables(readme: string): string[] {
+function vocabularyTables(readme: string): string[] {
   const table = tableUnder(readme, "Status, Outcome and severity", [
     "Field",
     "Values",
@@ -361,7 +361,7 @@ export function vocabularyTables(readme: string): string[] {
  * that every code the README's prose singles out as `**`code`**` is on the
  * list.
  */
-export function reasonCodeTable(readme: string): string[] {
+function reasonCodeTable(readme: string): string[] {
   const table = tableUnder(readme, "Reason codes", ["Code", "Meaning"]);
   const codes = table.rows.map((r) => plain(r[0] ?? ""));
   const problems = differences("Reason codes", codes, reasonCodes, "the list");
@@ -402,7 +402,7 @@ export function reasonCodeTable(readme: string): string[] {
  * `run.exit_code`, which holds the codes a Report can carry, and the help
  * text) and checks the sentence about which code wins when several apply.
  */
-export function exitCodeTable(readme: string, help: string): string[] {
+function exitCodeTable(readme: string, help: string): string[] {
   const table = tableUnder(readme, "Exit codes", ["Code", "Meaning"]);
   const codes = table.rows.map((r) => plain(r[0] ?? ""));
   const all = [
@@ -555,7 +555,7 @@ const constantName = /^(?:[a-z]+(?:[A-Z][a-z0-9]*)+|Max[A-Za-z0-9]+)$/;
  * named values (the smallest Budget is the reserve plus the work time). The
  * words around a number and the order of the rows do not matter.
  */
-export function limitTable(readme: string): string[] {
+function limitTable(readme: string): string[] {
   const table = tableUnder(readme, "Time limits and resources", [
     "Limit",
     "Value",
@@ -622,7 +622,7 @@ const squeeze = (s: string): string => s.replaceAll(/\s+/g, " ");
  * sentence about `--fast`), and the table of commands with the commands the
  * help text shows.
  */
-export function flagTable(readme: string, help: string): string[] {
+function flagTable(readme: string, help: string): string[] {
   const rows = flagRows(readme);
   const problems = differences(
     "Flags",
@@ -708,7 +708,7 @@ export function flagTable(readme: string, help: string): string[] {
  * fieldTable compares the names in the README's table of `report.json`
  * fields with the top-level properties of the schema, each once.
  */
-export function fieldTable(readme: string): string[] {
+function fieldTable(readme: string): string[] {
   const table = tableUnder(readme, "report.json", ["Field", "Content"]);
   const names = table.rows.flatMap((r) => codeSpans(r[0] ?? ""));
   return differences(
@@ -811,7 +811,7 @@ export function layoutBlock(
  * (`x-untrusted` in the schema) with the schema's marks, and checks the rule
  * sentence about Evidence trust.
  */
-export function trustMarkTable(readme: string): string[] {
+function trustMarkTable(readme: string): string[] {
   const table = tableUnder(readme, "Text from the project or a tool", [
     "Part",
     "Marked fields",
@@ -850,7 +850,7 @@ function headingsOf(md: string): string[] {
  * reportMdSections compares the README's numbered list of what report.md holds
  * with the headings of every golden report.md, in order.
  */
-export function reportMdSections(readme: string): string[] {
+function reportMdSections(readme: string): string[] {
   const start = readme.indexOf(
     "`report.md` puts the most important parts first:",
   );
@@ -894,7 +894,7 @@ export function reportMdSections(readme: string): string[] {
  * running package.install first with the Checks the plan runs it for, on
  * projects that make every such Check apply.
  */
-export function prerequisiteList(readme: string): string[] {
+function prerequisiteList(readme: string): string[] {
   const start = readme.indexOf("Checks that run `package.install` first:");
   if (start < 0) {
     return [

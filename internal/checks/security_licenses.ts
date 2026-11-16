@@ -15,7 +15,7 @@ import {
 } from "./names.ts";
 import { Turns } from "./turns.ts";
 
-export const securityLicensesID = "security.licenses";
+const securityLicensesID = "security.licenses";
 
 /**
  * securityLicenses is a license inventory of the locked dependencies,
@@ -32,7 +32,7 @@ export const securityLicensesID = "security.licenses";
  * records no download) is the project's own code, not a downloaded package: it is not counted under a license but in the one
  * Metric `local_packages`, which is there only when the lockfile has one.
  */
-export const securityLicenses: Check = {
+const securityLicenses: Check = {
   applicability(_p, c) {
     return lockfileApplicability(securityLicensesID, c);
   },

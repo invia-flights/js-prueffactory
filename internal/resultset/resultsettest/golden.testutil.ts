@@ -182,7 +182,7 @@ function withProjectNames(s: Set): void {
 }
 
 /** awkward is project and tool text that is as awkward as it gets. */
-export const awkward =
+const awkward =
   "line1\r\nline2\ttabbed | pipe <script>alert(1)</script> ``` fence ```` \u0007bell \u{1F600}\n" +
   "# not a heading\n- not a list\n[link](http://example.invalid)";
 
@@ -352,7 +352,7 @@ export function hostile(): Set {
  * Check cut its Findings at its cap: the Limitation findings_cut is in the
  * set and all_findings_included is false (spec 20, finding M2).
  */
-export function large(): Set {
+function large(): Set {
   const s = minimal();
   for (let i = 0; i < 53; i++) {
     s.findings.push(

@@ -281,7 +281,7 @@ export function usesMocha(p: Package): boolean {
   return p.mochaDependency || p.mochaKey || mochaConfigName(p) !== "";
 }
 
-export function mochaConfigName(pkg: Package): string {
+function mochaConfigName(pkg: Package): string {
   const have = new Set<string>();
   for (const f of pkg.files) {
     if (!f.packageRel.includes("/")) have.add(f.packageRel);
@@ -552,10 +552,10 @@ const maxBraceWork = 8_000_000;
 
 // tooComplexCode is the reason code of the Limitation of a test script
 // whose test file patterns were not expanded.
-export const tooComplexCode = "test_file_patterns_too_complex";
+const tooComplexCode = "test_file_patterns_too_complex";
 
 // tooComplexMessage is its fixed text.
-export const tooComplexMessage =
+const tooComplexMessage =
   "the test file patterns of a test script expand to more than 1,024 patterns and were not used to find test files";
 
 // BraceExpansion is the result of expandBraces: the patterns, or none and

@@ -375,7 +375,7 @@ function invalidResourceFinding(
  * "values file X", joined. With shown, a name that does not look like a path
  * is replaced by a placeholder, for use in trusted text.
  */
-export function valuesList(values: readonly string[], shown: boolean): string {
+function valuesList(values: readonly string[], shown: boolean): string {
   const seen = new Set<string>();
   const names: string[] = [];
   for (const v of values) {

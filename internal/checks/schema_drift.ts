@@ -47,9 +47,7 @@ import {
   tooLargeResult,
 } from "./tool_output.ts";
 
-export { schemaDriftID } from "./schema_drift_results.ts";
-
-export const schemaDrift: Check = {
+const schemaDrift: Check = {
   applicability(_p, c) {
     if (c.package === null) {
       return [

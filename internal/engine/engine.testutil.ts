@@ -41,7 +41,7 @@ export class Lines extends Writable {
 }
 
 /** config is a Run's configuration without Docker: the secret scan cannot run. */
-export function config(t: TestContext, fields: Partial<Config> = {}): Config {
+function config(t: TestContext, fields: Partial<Config> = {}): Config {
   return {
     command: "test",
     original: "",

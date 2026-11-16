@@ -39,11 +39,7 @@ const printableAscii = /^[\x20-\x7e]*$/u;
  * zero-width space inside it), so the text is redacted once more after it
  * changed, and always before the cut.
  */
-export function trustedText(
-  redactor: Redactor,
-  text: string,
-  cap: number,
-): string {
+function trustedText(redactor: Redactor, text: string, cap: number): string {
   let out = text;
   if (!printableAscii.test(out)) {
     out = out.replace(lineBreaks, " ").replace(controlAndFormat, "");
@@ -59,11 +55,7 @@ export function trustedText(
  * characters except line breaks and tabs are dropped, and the text is cut to
  * cap bytes at a character boundary.
  */
-export function projectText(
-  redactor: Redactor,
-  text: string,
-  cap: number,
-): string {
+function projectText(redactor: Redactor, text: string, cap: number): string {
   let out = text.replace(controlsButBreaksAndTabs, "");
   if (out !== text) {
     // Dropping a character can join a value that was not matched before.

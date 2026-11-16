@@ -31,7 +31,7 @@ export const AdvisoryMountPath = "/osv-db";
  */
 export const AdvisoryCacheDir = AdvisoryMountPath + "/current";
 /** AdvisoryMaxAge is how old the database may get before the Preparation phase downloads it again. */
-export const AdvisoryMaxAge: Duration = 24n * hour;
+const AdvisoryMaxAge: Duration = 24n * hour;
 
 /** advisoryLockName is the name of the lock container of the advisory database volume. */
 export const advisoryLockName = "jspf-lock-advisorydb";
