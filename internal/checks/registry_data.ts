@@ -6,7 +6,7 @@ import { parseText } from "../gocompat/neturl.ts";
 import { downloadedEntries } from "../lockfile/classify.ts";
 import { Entry, type Lock } from "../lockfile/lockfile.ts";
 import type { Manifest } from "../lockfile/manifest.ts";
-import { compareVersions, packageName } from "./security_dependencies_osv.ts";
+import { compareVersions, packageName } from "../lockfile/package_versions.ts";
 
 /**
  * LockedVersion is one package version of a lockfile with what the Checks

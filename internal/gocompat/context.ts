@@ -21,7 +21,7 @@ export interface Context {
 const maxTimerMs = 2 ** 31 - 1;
 
 /** canceledReason is the reason of a cancelled signal. */
-export function canceledReason(): DOMException {
+function canceledReason(): DOMException {
   return new DOMException("context canceled", "AbortError");
 }
 

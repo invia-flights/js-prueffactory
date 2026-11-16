@@ -9,38 +9,15 @@ import {
   type Schema,
   unmarshal,
   UnmarshalTypeError,
+  unmarshalText,
 } from "../../internal/gocompat/unmarshal.ts";
 import { ReportShape, type Set } from "../../internal/resultset/types.ts";
+import { floatPaths } from "../../internal/schema/float_fields.ts";
+import type { JSONObject } from "../../internal/schema/schema_paths.ts";
 
-// The number fields of the Report that Go declares float64 or int64, by
-// their path of JSON names; every other number field is an int.
-const float64Fields = new globalThis.Set([
-  "contexts.limits.cpus",
-  "summary.scope_completeness.ratio",
-  "summary.standard_completeness.ratio",
-  "benchmark.score",
-  "benchmark.range.low",
-  "benchmark.range.high",
-  "benchmark.areas.score",
-  "benchmark.areas.range.low",
-  "benchmark.areas.range.high",
-  "benchmark.areas.contribution",
-  "benchmark.areas.parts.raw_value",
-  "benchmark.areas.parts.n_eff",
-  "benchmark.areas.parts.x50",
-  "benchmark.areas.parts.score",
-  "benchmark.side_indicators.value",
-  "benchmark.profile_constants.severity_weights.critical",
-  "benchmark.profile_constants.severity_weights.high",
-  "benchmark.profile_constants.severity_weights.moderate",
-  "benchmark.profile_constants.severity_weights.low",
-  "benchmark.profile_constants.scope_weights.prod",
-  "benchmark.profile_constants.scope_weights.dev",
-  "benchmark.profile_constants.manifest_scores.broken",
-  "benchmark.profile_constants.manifest_scores.missing_lockfile",
-  "benchmark.profile_constants.manifest_scores.clean",
-  "metrics.value",
-]);
+// The number fields of the Report that Go declares int64, by their path of
+// JSON names; every other number field is an int unless the schema says it
+// may have a fraction (floatPaths): the schema is the one list of floats.
 const int64Fields = new globalThis.Set([
   "run.duration_ms",
   "run.budget_seconds",
@@ -51,12 +28,11 @@ const int64Fields = new globalThis.Set([
   "artifacts.size",
 ]);
 
-/** numberFields lists the paths of the Report's number fields. */
-export function numberFields(): { float64: string[]; int64: string[] } {
-  return { float64: [...float64Fields], int64: [...int64Fields] };
-}
-
-function schemaOf(shape: Shape, path: string): Schema {
+function schemaOf(
+  shape: Shape,
+  path: string,
+  floats: ReadonlySet<string>,
+): Schema {
   switch (shape.kind) {
     case "string":
       return { kind: "string" };
@@ -65,29 +41,41 @@ function schemaOf(shape: Shape, path: string): Schema {
     case "time":
       return { kind: "time" };
     case "number":
-      if (float64Fields.has(path)) return { kind: "float64" };
+      if (floats.has(path)) return { kind: "float64" };
       return int64Fields.has(path)
         ? { kind: "int", type: "int64" }
         : { kind: "int" };
     case "nullable":
-      return { kind: "pointer", elem: schemaOf(shape.of, path) };
+      return { kind: "pointer", elem: schemaOf(shape.of, path, floats) };
     case "array":
-      return { kind: "slice", type: "[]", elem: schemaOf(shape.of, path) };
+      return {
+        kind: "slice",
+        type: "[]",
+        elem: schemaOf(shape.of, path, floats),
+      };
     case "map":
-      return { kind: "map", type: "map", elem: schemaOf(shape.of, path) };
+      return {
+        kind: "map",
+        type: "map",
+        elem: schemaOf(shape.of, path, floats),
+      };
     case "object":
       return {
         kind: "struct",
         type: "struct",
         fields: shape.fields.map((f) => ({
           name: f.key,
-          schema: schemaOf(f.shape, path === "" ? f.key : `${path}.${f.key}`),
+          schema: schemaOf(
+            f.shape,
+            path === "" ? f.key : `${path}.${f.key}`,
+            floats,
+          ),
         })),
       };
   }
 }
 
-let setSchema: Schema | undefined;
+let builtSchema: Schema | undefined;
 
 // value turns a decoded Go value into the result set's TypeScript form: int
 // fields become numbers, nil and empty slices arrays.
@@ -119,18 +107,25 @@ function value(schema: Schema, v: unknown): unknown {
   }
 }
 
-/** decodeSet decodes report.json; it throws an Error with Go's text. */
-export function decodeSet(data: Uint8Array): Set {
-  setSchema ??= schemaOf(ReportShape, "");
+/**
+ * decodeSet decodes report.json; it throws an Error with Go's text. The
+ * number fields with a fraction are the ones the schema document says, the
+ * schema of this build unless a test hands another.
+ */
+export function decodeSet(data: Uint8Array, schemaDoc?: JSONObject): Set {
+  let setSchema: Schema;
+  if (schemaDoc === undefined) {
+    builtSchema ??= schemaOf(ReportShape, "", floatPaths());
+    setSchema = builtSchema;
+  } else {
+    setSchema = schemaOf(ReportShape, "", floatPaths(schemaDoc));
+  }
   let decoded: unknown;
   try {
     decoded = unmarshal(data, setSchema);
   } catch (err) {
     if (err instanceof UnmarshalTypeError && err.field !== "") {
-      throw new Error(
-        `json: cannot unmarshal ${err.value} into Go struct field Set.${err.field} of type ${err.type}`,
-        { cause: err },
-      );
+      throw new Error(unmarshalText(err, "Set"), { cause: err });
     }
     throw err;
   }

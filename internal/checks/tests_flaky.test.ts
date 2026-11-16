@@ -34,7 +34,8 @@ import {
   twoSuiteInput,
 } from "./test_report.testutil.ts";
 import { parseTestEvents } from "./test_events.ts";
-import { testsExisting, testsExistingID } from "./tests_existing.ts";
+import { testsExistingID } from "./names.ts";
+import { testsExisting } from "./tests_existing.ts";
 import { testsFlakyID, withNotRepeated } from "./tests_flaky.ts";
 import {
   checkOf,

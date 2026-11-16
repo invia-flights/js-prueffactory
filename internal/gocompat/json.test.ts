@@ -5,8 +5,6 @@ import { describe, test } from "node:test";
 import {
   array,
   bool,
-  formatRFC3339,
-  formatTime,
   map,
   marshal,
   nullable,
@@ -16,6 +14,7 @@ import {
   string,
   time,
 } from "./json.ts";
+import { formatRFC3339 } from "./time.ts";
 
 // What the Go standard library computes for the same inputs (see recordedFrom).
 const oracle = JSON.parse(
@@ -58,7 +57,10 @@ describe("JSON numbers and times", () => {
   for (const c of oracle.times) {
     test(c.JSON, () => {
       assert.equal(marshal(new Date(c.UnixMS), time), c.JSON);
-      assert.equal(`"${formatTime(new Date(c.UnixMS))}"`, c.JSON);
+      assert.equal(
+        `"${formatRFC3339(new Date(c.UnixMS), { fraction: true })}"`,
+        c.JSON,
+      );
       assert.equal(formatRFC3339(new Date(c.UnixMS)), c.RFC3339);
     });
   }

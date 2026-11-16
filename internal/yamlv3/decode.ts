@@ -99,7 +99,6 @@ export type Schema =
   | { readonly kind: "any" }
   | { readonly kind: "string" }
   | { readonly kind: "bool" }
-  | { readonly kind: "node" }
   | { readonly kind: "pointer"; readonly type: string; readonly elem: Schema }
   | {
       readonly kind: "map";
@@ -117,7 +116,7 @@ export type Schema =
 export type Value = unknown;
 
 export const anySchema: Schema = { kind: "any" };
-export const stringSchema: Schema = { kind: "string" };
+const stringSchema: Schema = { kind: "string" };
 
 const stringMapSchema: Schema = {
   kind: "map",
@@ -140,8 +139,6 @@ function typeName(schema: Schema): string {
       return "string";
     case "bool":
       return "bool";
-    case "node":
-      return "yaml.Node";
     default:
       return schema.type;
   }
@@ -311,7 +308,6 @@ export class Decoder {
     ) {
       failf("document contains excessive aliasing");
     }
-    if (schema.kind === "node") return [n, true];
     if (n.kind === DocumentNode) return yield* this.document(n, schema, cur);
     if (n.kind === AliasNode) return yield* this.alias(n, schema, cur);
     return yield* this.prepared(n, schema, cur);

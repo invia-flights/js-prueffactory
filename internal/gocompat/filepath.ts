@@ -158,7 +158,7 @@ export function readDirNames(path: string): string[] {
 // getwd is os.Getwd: $PWD of the process when it is absolute and names the
 // working folder (so a folder reached through a symlink keeps that name),
 // else the real working folder.
-export function getwd(): string {
+function getwd(): string {
   const pwd = process.env.PWD ?? "";
   if (pwd.startsWith("/")) {
     try {

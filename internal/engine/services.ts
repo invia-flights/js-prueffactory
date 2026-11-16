@@ -28,6 +28,7 @@ import { imageRef } from "../toolset/toolset.ts";
 import type { ExecResult } from "./execution.ts";
 import { type Planned, runnable } from "./plan.ts";
 import { appendAll } from "../gocompat/append.ts";
+import { testsExistingID } from "../checks/names.ts";
 
 /**
  * serviceImages returns the pinned images of the test Services, when any
@@ -112,7 +113,7 @@ export function reportServices(
     if (s.notStarted?.code === serviceEnvironmentInvalid) {
       limits.push({
         reason_code: serviceEnvironmentInvalid,
-        check_id: "tests.existing",
+        check_id: testsExistingID,
         path: s.definedIn,
         message: `The Service ${shownService(s.name)} is not started: ${s.notStarted.reason}.`,
       });
@@ -122,7 +123,7 @@ export function reportServices(
         const f = serviceFamilyNamed(s.family);
         limits.push({
           reason_code: "service_version_differs",
-          check_id: "tests.existing",
+          check_id: testsExistingID,
           path: s.file,
           message: `The compose file declares ${shownImage(s.declared)} for Service ${s.name}, but the Run starts the pinned ${f === undefined ? "" : `${f.image.repo}:${f.image.tag}`}, so tests that depend on the declared version may behave differently.`,
         });
@@ -149,7 +150,7 @@ export function reportServices(
     if (c.possiblyPrepares.length === 0) continue;
     limits.push({
       reason_code: possibleInitService,
-      check_id: "tests.existing",
+      check_id: testsExistingID,
       path: defined.get(c.name)?.definedIn ?? null,
       message: `The compose service ${shownService(c.name)} may prepare the Service ${c.possiblyPrepares.map(shownService).join(", ")}, but its command gives no sign that it ends by itself, so it was not treated as an Init service.`,
     });

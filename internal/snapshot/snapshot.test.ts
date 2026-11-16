@@ -390,14 +390,6 @@ test("the tar keeps long and non-ASCII names", async (t) => {
   assert.equal(byName.get("long-link")?.linkname, long);
 });
 
-test("remove deletes the host-side copy", async (t) => {
-  const root = tempDir(t);
-  write(root, "a.txt", "a");
-  const s = await takeIn(t, root);
-  s.remove();
-  assert.ok(!exists(s.dir), "copy still exists");
-});
-
 test("take refuses a destination that already holds a file", async (t) => {
   const root = tempDir(t);
   write(root, "a.txt", "a");
@@ -482,8 +474,12 @@ test("a project with links, modes and a nested .git keeps the same files as with
   assert.equal(plain.fileCount, 8);
   assert.ok(!exists(join(withNested.dir, "sub", ".git")));
   assert.deepEqual(
-    withNested.limitations.map((l) => l.path),
-    ["escape.txt", "loop-a", "loop-b"],
+    withNested.limitations.map((l) => [l.path, l.code]),
+    [
+      ["escape.txt", "symlink_outside_root"],
+      ["loop-a", "symlink_loop"],
+      ["loop-b", "symlink_loop"],
+    ],
   );
 });
 

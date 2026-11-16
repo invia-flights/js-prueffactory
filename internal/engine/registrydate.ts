@@ -1,5 +1,5 @@
 // The registry data date of a Run (Go: registrydate.go).
-import { formatRFC3339 } from "../gocompat/json.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 import type { ExecResult } from "./execution.ts";
 
 /**

@@ -1,8 +1,7 @@
 // What the fetch script of the registry-data step answered (Go:
 // registry_answers.go).
-import { formatRFC3339 } from "../gocompat/json.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
-import { parseRFC3339Nano, second } from "../gocompat/time.ts";
+import { formatRFC3339, parseRFC3339Nano, second } from "../gocompat/time.ts";
 import * as json from "../gocompat/unmarshal.ts";
 import { trimSpaceBytes } from "../gocompat/utf8.ts";
 import type { RegistryRequestPackage } from "./registry_data.ts";

@@ -4,6 +4,8 @@
 // reaches `timed_out`, a Budget that ends or a lock that stays held in milliseconds.
 // No environment variable and no flag changes a limit.
 
+import { type Duration, millisecond } from "../gocompat/time.ts";
+
 /** Limits are the time limits of a Run, in milliseconds. */
 export interface Limits {
   /** installMs is the limit of one package.install execution. */
@@ -135,6 +137,16 @@ export const defaultLimits: Readonly<Limits> = Object.freeze({
   pullRetrySecondMs: 10_000,
   snapshotMaxBytes: 4 * 1024 ** 3,
 });
+
+/**
+ * suiteRunLimit is the time limit of one Suite run, a repeat run included, as
+ * a Duration. It is the one place that turns suiteRunMs into a Duration: the
+ * engine (the limit of an execution), runSuites (each run of a Suite) and the
+ * repeat runs all read it here.
+ */
+export function suiteRunLimit(limits: Readonly<Limits>): Duration {
+  return BigInt(limits.suiteRunMs) * millisecond;
+}
 
 /**
  * limitsOf is the table a Run uses: the defaults with the given limits laid

@@ -39,7 +39,7 @@ import {
   registryDataImages,
   registryDataPrerequisites,
 } from "./registry_fetch.ts";
-import { compareVersions, splitVersion } from "./security_dependencies_osv.ts";
+import { compareVersions, splitVersion } from "../lockfile/package_versions.ts";
 
 export const depsOutdatedID = "deps.outdated";
 

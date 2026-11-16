@@ -26,7 +26,6 @@ import {
   type Limitation,
   NotApplicable,
   StatusCompleted,
-  StatusPartial,
   StatusToolError,
   type ToolRef,
 } from "../resultset/types.ts";
@@ -36,6 +35,7 @@ import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { cutList } from "./cut_text.ts";
+import { cutFindings, partialForCapped } from "./cut_findings.ts";
 import { redactedTail } from "./cut_redacted.ts";
 import { packageRel } from "./eslint_run.ts";
 import { isJavaScript } from "./javascript_files.ts";
@@ -213,12 +213,6 @@ export function typesUnsupported(
 
 /** typesConfigPath is where the generated tsconfig lies in the container. */
 export const typesConfigPath = "/jspf/tsconfig.json";
-
-/**
- * typesMaxFindings caps the Findings of one package, so that a large untyped
- * codebase cannot turn the Report into noise. The cut is reported.
- */
-export const typesMaxFindings = 2000;
 
 // The rule of the Limitation project_tsconfig_not_used, for types.javascript,
 // types.strictness and lint.typed alike (projectTsconfigNotUsed): the Check
@@ -886,7 +880,7 @@ export function interpretTypes(
 
   const pkg = input.pkg();
   const source = new Set(typesTargets(input));
-  let findings: Finding[] = [];
+  const findings: Finding[] = [];
   const dropped: DroppedJSONError[] = [];
   for (const d of diags) {
     const rel = clean(d.path);
@@ -944,20 +938,17 @@ export function interpretTypes(
       "Treat these Findings with care.",
     ),
   ];
-  if (findings.length > typesMaxFindings) {
-    res.limitations.push(
-      newLimitation({
-        reason_code: "findings_cut",
-        check_id: typesJavascriptID,
-        message: `The Report keeps the first ${String(typesMaxFindings)} type errors; ${String(findings.length - typesMaxFindings)} more were found and are left out.`,
-      }),
+  const cut = cutFindings(findings, {
+    checkID: typesJavascriptID,
+    what: "type errors",
+  });
+  if (cut.limitation !== null) {
+    res.limitations.push(cut.limitation);
+    partialForCapped(
+      res,
+      "some type errors are missing from this Check; see the Limitations",
     );
-    findings = findings.slice(0, typesMaxFindings);
-    res.status = StatusPartial;
-    res.reasonCode = "check_could_not_run_on_some_files";
-    res.reason =
-      "some type errors are missing from this Check; see the Limitations";
   }
-  res.findings = findings;
+  res.findings = cut.kept;
   return res;
 }

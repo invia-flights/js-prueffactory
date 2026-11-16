@@ -6,7 +6,7 @@
 // advisory.
 import { quote } from "../gocompat/fmt.ts";
 import { marshal, string as stringShape } from "../gocompat/json.ts";
-import { atoi, parseFloat } from "../gocompat/strconv.ts";
+import { parseFloat } from "../gocompat/strconv.ts";
 import {
   compareBytes,
   sortStrings,
@@ -16,7 +16,7 @@ import {
 import {
   GoSlice,
   type Schema,
-  UnmarshalTypeError,
+  unmarshalText,
   unmarshal,
 } from "../gocompat/unmarshal.ts";
 import { parseText } from "../gocompat/neturl.ts";
@@ -28,6 +28,7 @@ import {
 } from "../lockfile/classify.ts";
 import type { Lock } from "../lockfile/lockfile.ts";
 import type { Entry } from "../lockfile/lockfile.ts";
+import { compareVersions, packageName } from "../lockfile/package_versions.ts";
 import type { Limitation } from "../resultset/types.ts";
 import { newLimitation } from "../resultset/zero.ts";
 import { shownByteString } from "./lockfile_support.ts";
@@ -39,7 +40,6 @@ import {
   type ScopeRegistries,
 } from "./public_registry.ts";
 import { shownWord } from "./shown_text.ts";
-import { errorMessage } from "../gocompat/errors.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /** advisory is one vulnerability that affects one locked package version. */
@@ -305,20 +305,6 @@ function toPackage(raw: Raw): OsvPackage {
       };
     }),
   };
-}
-
-/**
- * unmarshalText is the text of Go's json.Unmarshal error for a document
- * decoded into a struct type named root: Go 1.27 names the struct field
- * path, without "Go struct field" when the path ends in an index.
- */
-export function unmarshalText(err: unknown, root: string): string {
-  if (err instanceof UnmarshalTypeError && err.field !== "") {
-    const last = err.field.slice(err.field.lastIndexOf(".") + 1);
-    const into = /^[0-9]+$/.test(last) ? "" : "Go struct field ";
-    return `json: cannot unmarshal ${err.value} into ${into}${root}.${err.field} of type ${err.type}`;
-  }
-  return errorMessage(err);
 }
 
 /** parseReport decodes the report; it throws Go's error text. */
@@ -923,84 +909,4 @@ export function notCoveringLimitation(
 /** advisoryString shows the advisory for debugging and test failures (Go: advisory.String). */
 export function advisoryString(a: Advisory): string {
   return `${a.package}@${a.version} [${a.ids.join(" ")}] ${a.severity} ${a.scope} fixed=${quote(a.fixed)}`;
-}
-
-/**
- * packageName is the real package name of a lockfile entry: the `name` field
- * when npm set one (an alias), otherwise the folder name in its key.
- */
-export function packageName(key: string, e: Entry): string {
-  if (e.name !== "") {
-    return e.name;
-  }
-  return entryName(key);
-}
-
-/**
- * entryName is the package name of a lockfile entry path such as
- * node_modules/a/node_modules/@s/b.
- */
-export function entryName(key: string): string {
-  const i = key.lastIndexOf("node_modules/");
-  if (i < 0) {
-    return key;
-  }
-  return key.slice(i + "node_modules/".length);
-}
-
-/**
- * compareVersions compares two semantic versions: the numeric core first,
- * then the prerelease tail, where a version without one is the higher.
- * Build metadata is ignored. Parts that are not numbers compare as text.
- * Only the sign of the result counts.
- */
-export function compareVersions(a: string, b: string): number {
-  const [coreA, preA] = splitVersion(a);
-  const [coreB, preB] = splitVersion(b);
-  for (let i = 0; i < 3 || i < coreA.length || i < coreB.length; i++) {
-    const x = coreA[i] ?? 0n;
-    const y = coreB[i] ?? 0n;
-    if (x !== y) {
-      return x < y ? -1 : 1;
-    }
-  }
-  if (preA === "" && preB === "") return 0;
-  if (preA === "") return 1;
-  if (preB === "") return -1;
-  const pa = preA.split(".");
-  const pb = preB.split(".");
-  for (let i = 0; i < pa.length && i < pb.length; i++) {
-    const sa = pa[i] ?? "";
-    const sb = pb[i] ?? "";
-    const na = atoi(sa);
-    const nb = atoi(sb);
-    if (na !== undefined && nb !== undefined) {
-      if (na !== nb) return na < nb ? -1 : 1;
-    } else if (na !== undefined) {
-      return -1;
-    } else if (nb !== undefined) {
-      return 1;
-    } else if (sa !== sb) {
-      return compareBytes(sa, sb);
-    }
-  }
-  return pa.length - pb.length;
-}
-
-/**
- * splitVersion is the numeric core of a version (a part that is no number
- * counts as 0) and its prerelease tail, without a leading "v" and build
- * metadata.
- */
-export function splitVersion(v: string): [bigint[], string] {
-  if (v.startsWith("v")) v = v.slice(1);
-  const plus = v.indexOf("+");
-  if (plus >= 0) v = v.slice(0, plus);
-  let pre = "";
-  const dash = v.indexOf("-");
-  if (dash >= 0) {
-    pre = v.slice(dash + 1);
-    v = v.slice(0, dash);
-  }
-  return [v.split(".").map((part) => atoi(part) ?? 0n), pre];
 }
