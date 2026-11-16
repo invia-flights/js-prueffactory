@@ -108,6 +108,12 @@ function interpolate(value) {
   return missing ? null : out;
 }
 
+// parseNpmrc is the helper's own reading of an .npmrc: it runs in the container
+// and cannot import the tool's parser (`parseNpmrc` of internal/redact/npmrc.ts).
+// Both are tested against one table of cases, internal/checks/npmrc_cases.testutil.ts
+// (run by internal/checks/registry_script.test.ts and npmrc_table.test.ts). A
+// change to how a line is read here needs its case in that table, so that the
+// tool's parser is held to it too.
 function parseNpmrc(text) {
   const config = new Map();
   for (const raw of String(text || "").split(/\r?\n/)) {
