@@ -65,11 +65,7 @@ import {
 import type { UnresolvedStart } from "./start_command.ts";
 import { redactedQuotedTitle } from "./cut_redacted.ts";
 import { packageInstallID, workPath } from "./install_support.ts";
-import {
-  workingCopyToolContainer,
-  toolImage,
-  toolRun,
-} from "./quality_unused.ts";
+import { workingCopyToolContainer, toolRun } from "./quality_unused.ts";
 import { regularSize } from "./readcap.ts";
 import {
   requireShape,
@@ -82,6 +78,7 @@ import {
 import { ruleCircularImport } from "./names.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
 import { examinesFileClass } from "./file_class_table.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 
 export const cyclesID = "modules.cycles";
 
@@ -141,7 +138,7 @@ function cyclesImages(c: Context): string[] {
   if (targets.length + held.length === 0) {
     return [];
   }
-  return [toolImage()];
+  return [defaultNodeImageRef()];
 }
 
 /** isJavaScript says whether a file name has a JavaScript extension. */

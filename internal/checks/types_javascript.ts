@@ -31,9 +31,8 @@ import {
   type ToolRef,
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation, newMetric } from "../resultset/zero.ts";
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
-import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { cutList } from "./cut_text.ts";
@@ -275,16 +274,7 @@ export function typesPrerequisites(c: Context): string[] {
 
 /** typesImages tells the engine which image the type Checks will use. */
 export function typesImages(c: Context): string[] {
-  return typesRunnable(c) ? [typesImage()] : [];
-}
-
-/** typesImage is the toolset's own Node image, which TypeScript and ESLint run on. */
-export function typesImage(): string {
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  if (img === undefined) {
-    throw new Error("the pinned default Node image is missing");
-  }
-  return imageRef(img);
+  return typesRunnable(c) ? [defaultNodeImageRef()] : [];
 }
 
 /**
@@ -667,7 +657,7 @@ async function runTypesJavascript(
   try {
     container = await docker.runContainer(signal, {
       name: "types-" + toLower(input.context.id),
-      image: typesImage(),
+      image: defaultNodeImageRef(),
       cmd: res.command,
       workDir: workPath(pkg),
       network: input.network,

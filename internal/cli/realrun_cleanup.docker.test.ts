@@ -6,13 +6,14 @@ import assert from "node:assert/strict";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 
-import { docker, nodeRef } from "../docker/realdocker.testutil.ts";
+import { docker } from "../docker/realdocker.testutil.ts";
 import { tempDir } from "./cli.testutil.ts";
 import {
   assertNoRunResources,
   copyProject,
   realRun,
 } from "./realrun.testutil.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 
 test("the cleanup of realRun removes the containers and volumes of a Run with an --output-dir", async (t) => {
   const original = copyProject(t, "clean-mocha");
@@ -40,7 +41,7 @@ test("the cleanup of realRun removes the containers and volumes of a Run with an
         label,
         "--name",
         `jspf-${runID}-leftover`,
-        nodeRef(),
+        defaultNodeImageRef(),
         "true",
       ],
     ]) {

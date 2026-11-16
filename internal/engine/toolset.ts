@@ -5,8 +5,7 @@
 // database is in advisorydb.ts, the Kubernetes schemas in
 // kubernetesschemas.ts.
 import { contextError } from "../docker/common.ts";
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
-import { imageRef } from "../toolset/toolset.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 import { LockBusyError } from "../docker/lock.ts";
 import { ensure as ensureToolset } from "../toolvolume/toolvolume.ts";
 import type { RunState } from "./engine.ts";
@@ -35,15 +34,14 @@ export async function prepareToolset(
     return;
   }
   const drv = r.cfg.docker;
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  if (drv === null || img === undefined) {
+  if (drv === null) {
     throw new Error("no Docker driver is configured");
   }
   try {
     const vol = await ensureToolset(signal, {
       docker: drv,
       limits: r.limits,
-      image: imageRef(img),
+      image: defaultNodeImageRef(),
       logf: (line) => {
         r.log.print(line);
       },

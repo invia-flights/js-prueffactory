@@ -53,8 +53,6 @@ test("preflight reads the daemon facts", async (t) => {
       apiVersion: "1.56",
       cpus: 8,
       memoryBytes: 17179869184,
-      os: "linux",
-      arch: "aarch64",
     },
   });
   const info = await new Driver(docker.exe, undefined).preflight(never);
@@ -63,8 +61,6 @@ test("preflight reads the daemon facts", async (t) => {
     apiVersion: "1.56",
     cpus: 8,
     memoryBytes: 17179869184,
-    os: "linux",
-    arch: "aarch64",
   });
 });
 
@@ -234,6 +230,27 @@ test("a Service is refused when a value of its environment holds a NUL byte, and
       assert.equal(
         err.message,
         'refusing to pass the environment variable "POSTGRES_PASSWORD" to a Service: its value holds a NUL byte',
+      );
+      return true;
+    },
+  );
+  assert.deepEqual(rec.calls(), []);
+});
+
+test("a container is refused like a Service when a value of its environment holds a NUL byte", async (t) => {
+  const secret = "sk_prod_container_nul_8a31f6d2";
+  const { d, rec } = standInDriver(t);
+  await assert.rejects(
+    d.runContainer(never, {
+      image: "node@sha256:x",
+      cmd: ["true"],
+      network: "none",
+      env: { API_TOKEN: `${secret}\0tail` },
+    }),
+    (err: Error) => {
+      assert.equal(
+        err.message,
+        'refusing to pass the environment variable "API_TOKEN" to a container: its value holds a NUL byte',
       );
       return true;
     },

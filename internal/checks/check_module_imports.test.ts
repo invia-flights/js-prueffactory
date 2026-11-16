@@ -40,7 +40,6 @@ const notYetMoved = new Set<string>([
   "tests_flaky.ts -> tests_coverage.ts",
   "tests_flaky.ts -> tests_existing.ts",
   // The tool containers of the quality Checks.
-  "clones.ts -> quality_unused.ts",
   "modules_cycles.ts -> quality_unused.ts",
   "quality_suppressions.ts -> quality_size.ts",
   // Single helpers of one Check used by another.

@@ -35,7 +35,6 @@ import {
   tscDiagnosticJSON,
   typesApplicability,
   typesConfigPath,
-  typesImage,
   typesImages,
   typesMaxFindings,
   typesNodeLoadsJSON,
@@ -56,6 +55,7 @@ import {
   metricTypeCoverageIdentifiers,
   metricStrictGapErrors,
 } from "./names.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 
 export const typesStrictnessID = "types.strictness";
 
@@ -460,7 +460,7 @@ async function runTypesStrictness(
     try {
       container = await docker.runContainer(signal, {
         name: name + "-" + toLower(input.context.id),
-        image: typesImage(),
+        image: defaultNodeImageRef(),
         cmd,
         workDir,
         network: input.network,

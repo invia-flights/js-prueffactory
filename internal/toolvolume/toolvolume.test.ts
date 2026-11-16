@@ -28,7 +28,7 @@ import {
   cleanOtherVersions,
   ensure,
   lockName,
-  volumeName,
+  toolsetVolumeName,
 } from "./toolvolume.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
 
@@ -227,9 +227,9 @@ test("Go parity: the Helm install script, apart from the pinned downloads", () =
 test("Go parity: the toolset volume is named for the toolset version, as the Go build's is", () => {
   const v = version();
   assert.match(v, /^[0-9a-f]{12}$/);
-  assert.equal(volumeName(v), "jspf-toolset-" + v);
+  assert.equal(toolsetVolumeName(v), "jspf-toolset-" + v);
   assert.equal(
-    volumeName(v).replace(v, "<version>"),
+    toolsetVolumeName(v).replace(v, "<version>"),
     oracle.volumeName.replace(/[0-9a-f]{12}$/, "<version>"),
   );
 });
@@ -277,9 +277,9 @@ esac
 test("other toolset versions are removed at start but never the current one", async (t) => {
   const { d, removals } = fakeDocker(
     t,
-    volumeName("v-now"),
-    volumeName("v-old"),
-    volumeName("v-busy"),
+    toolsetVolumeName("v-now"),
+    toolsetVolumeName("v-old"),
+    toolsetVolumeName("v-busy"),
     "someone-elses-volume",
   );
 
@@ -289,8 +289,8 @@ test("other toolset versions are removed at start but never the current one", as
   });
 
   const got = removals().join("\n");
-  assert.ok(got.includes("volume rm " + volumeName("v-old")), got);
-  assert.ok(!got.includes(volumeName("v-now")), got);
+  assert.ok(got.includes("volume rm " + toolsetVolumeName("v-old")), got);
+  assert.ok(!got.includes(toolsetVolumeName("v-now")), got);
   assert.ok(!got.includes("someone-elses-volume"), got);
 });
 
@@ -306,8 +306,8 @@ test("the cleanup at start leaves the volume of a version whose lock another Run
     deadline: new Date(Date.now() + 3_600_000),
   });
   const labels = { "js-prueffactory.cache": "toolset" };
-  docker.plant("volume", volumeName("v-busy"), labels);
-  docker.plant("volume", volumeName("v-old"), labels);
+  docker.plant("volume", toolsetVolumeName("v-busy"), labels);
+  docker.plant("volume", toolsetVolumeName("v-old"), labels);
   // A live Run on this machine holds the lock of v-busy.
   const holder: Record<string, string> = {
     [LabelRunID]: "20250101T000000Z-holder",
@@ -339,15 +339,15 @@ test("the cleanup at start leaves the volume of a version whose lock another Run
   });
 
   assert.ok(Date.now() - started < 10_000, "the cleanup waited for the lock");
-  assert.deepEqual(docker.left().volumes, [volumeName("v-busy")]);
+  assert.deepEqual(docker.left().volumes, [toolsetVolumeName("v-busy")]);
   assert.deepEqual(
     [...logs].sort(),
     [
       "removed the toolset volume " +
-        volumeName("v-old") +
+        toolsetVolumeName("v-old") +
         " of another version",
       "not cleaning up the toolset volume " +
-        volumeName("v-busy") +
+        toolsetVolumeName("v-busy") +
         " of another version now: its toolset lock is busy",
     ].sort(),
   );
