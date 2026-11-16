@@ -16,8 +16,7 @@ import {
   StatusTimedOut,
   StatusToolError,
 } from "../resultset/types.ts";
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
-import { imageRef } from "../toolset/toolset.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 import { ToolBin, MountPath } from "../toolvolume/toolvolume.ts";
 import {
   type ESLintGroup,
@@ -358,14 +357,6 @@ export function decodeESLintOutput(stdout: Uint8Array): ESLintOutput {
 
 const eslintScript = readFileSync(new URL("js/eslint-run.js", import.meta.url));
 
-export function eslintImage(): string {
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  if (img === undefined) {
-    throw new Error("the pinned default Node image is missing");
-  }
-  return imageRef(img);
-}
-
 /**
  * eslintImages is the image list of every Check that reads the run. ESLint 10
  * runs on the toolset's own Node image, not on the package's Node version, so
@@ -373,7 +364,7 @@ export function eslintImage(): string {
  */
 export function eslintImages(c: Context): string[] {
   const [app] = eslintApplicability(c);
-  return app === Applicable ? [eslintImage()] : [];
+  return app === Applicable ? [defaultNodeImageRef()] : [];
 }
 
 /**
@@ -538,7 +529,7 @@ async function defaultRunESLintContainer(
   try {
     container = await docker.runContainer(signal, {
       name: "eslint-" + input.context.id,
-      image: eslintImage(),
+      image: defaultNodeImageRef(),
       cmd: helper,
       workDir: helperInput.root,
       network: input.network,

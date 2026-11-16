@@ -31,9 +31,8 @@ import {
   type ToolRef,
 } from "../resultset/types.ts";
 import { newFinding } from "../resultset/zero.ts";
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
-import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register } from "./check.ts";
 import { tooDeepLimitation } from "./document_depth.ts";
@@ -85,7 +84,7 @@ export const schemaCompile: Check = {
   },
 
   images(c) {
-    return c.package !== null ? [] : [schemaCompileImage()];
+    return c.package !== null ? [] : [defaultNodeImageRef()];
   },
 
   /** usesToolset says that Ajv comes from the toolset volume. */
@@ -188,14 +187,6 @@ export function schemaTargets(
 export interface UnexaminedSchema {
   path: string;
   cause: SchemaNotExamined;
-}
-
-function schemaCompileImage(): string {
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  if (img === undefined) {
-    throw new Error("the toolset has no default Node image");
-  }
-  return imageRef(img);
 }
 
 /** SchemaProblem is one way a compile failed. */
@@ -447,7 +438,7 @@ async function runSchemaCompile(
   try {
     container = await docker.runContainer(signal, {
       name: "schema-compile",
-      image: schemaCompileImage(),
+      image: defaultNodeImageRef(),
       cmd: res.command,
       workDir: "/jspf",
       network: input.network,

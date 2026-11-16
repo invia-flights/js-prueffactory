@@ -33,9 +33,8 @@ import {
   StatusToolError,
 } from "../resultset/types.ts";
 import { newArtifact, newFinding, newLimitation } from "../resultset/zero.ts";
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 import { npmTool } from "../toolset/npmtools.ts";
-import { imageRef } from "../toolset/toolset.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
@@ -84,19 +83,6 @@ export const unusedID = "quality.unused";
 export const unusedMaxFindings = 2000;
 
 /**
- * toolImage is the pinned Node image of the toolset's own tools that read the
- * installed dependencies. Knip and dependency-cruiser need a newer Node than
- * an old package may run on, and they only read the Working copy.
- */
-export function toolImage(): string {
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  if (img === undefined) {
-    throw new Error("the default Node image is not in the toolset");
-  }
-  return imageRef(img);
-}
-
-/**
  * isScannableSource says whether a file is JavaScript or TypeScript that the
  * graph tools read.
  */
@@ -135,7 +121,7 @@ export function toolImages(c: Context): string[] {
   if (c.package?.installUnsupported !== null || !hasCodeToExamine(c)) {
     return [];
   }
-  return [toolImage()];
+  return [defaultNodeImageRef()];
 }
 
 export const unused: Check = {
@@ -197,7 +183,7 @@ export function workingCopyToolContainer(
   }
   return {
     name: name + "-" + toLower(input.context.id),
-    image: toolImage(),
+    image: defaultNodeImageRef(),
     cmd,
     // Config loaders cache compiled files next to the project by default.
     env: {

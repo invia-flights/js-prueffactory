@@ -21,8 +21,6 @@ import {
   npmManifestBytes,
 } from "../toolset/npmtools.ts";
 import { version as toolsetVersion } from "../toolset/all.ts";
-import { DefaultNodeMajor, nodeImage, VariantDebian } from "../toolset/node.ts";
-import { imageRef } from "../toolset/toolset.ts";
 import { helmChecksumMarker, helmInstallScript, MountPath } from "./helm.ts";
 import { defaultLimits, type Limits } from "../limits/limits.ts";
 import { LockBusyError, takeLock, takeLockFor } from "../docker/lock.ts";
@@ -66,8 +64,8 @@ export interface Volume {
   installed: boolean;
 }
 
-/** volumeName returns the name of the toolset volume of a toolset version. */
-export function volumeName(version: string): string {
+/** toolsetVolumeName returns the name of the toolset volume of a toolset version. */
+export function toolsetVolumeName(version: string): string {
   return volumePrefix + version;
 }
 
@@ -83,16 +81,6 @@ function isDeadlineError(err: unknown): boolean {
     e = e.cause;
   }
   return false;
-}
-
-/**
- * pinnedImage is the pinned Node image (repository@digest) that installs the
- * toolset and that its lock containers are made from, or "" when the toolset
- * has none.
- */
-export function pinnedImage(): string {
-  const img = nodeImage(DefaultNodeMajor, VariantDebian);
-  return img === undefined ? "" : imageRef(img);
 }
 
 /** lockName is the name of the lock container of a toolset version. */
@@ -119,7 +107,7 @@ export async function ensure(
     cfg.version === undefined || cfg.version === ""
       ? toolsetVersion()
       : cfg.version;
-  const name = volumeName(version);
+  const name = toolsetVolumeName(version);
   const d = cfg.docker;
   // A Config without an image is a bug of the tool; an empty image would fail
   // only later, in `docker create`, with the daemon's words.
@@ -321,7 +309,13 @@ export async function cleanOtherVersions(
     cfg.version === undefined || cfg.version === ""
       ? toolsetVersion()
       : cfg.version;
-  await removeOtherVersions(signal, cfg, volumeName(version), logf, true);
+  await removeOtherVersions(
+    signal,
+    cfg,
+    toolsetVolumeName(version),
+    logf,
+    true,
+  );
 }
 
 /**

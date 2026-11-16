@@ -38,7 +38,6 @@ import {
 } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
-import { toolImage } from "./quality_unused.ts";
 import { shownPath } from "./shown_text.ts";
 import {
   requireShape,
@@ -49,6 +48,7 @@ import {
   unreadableResult,
 } from "./tool_output.ts";
 import { metricDuplicationPercentPrefix } from "./names.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 
 export const clonesID = "quality.clones";
 
@@ -68,7 +68,7 @@ export const clones: Check = {
 
   /** images tells the engine which image run will use. */
   images() {
-    return [toolImage()];
+    return [defaultNodeImageRef()];
   },
 
   /** usesToolset says that jscpd comes from the toolset volume. */
@@ -349,7 +349,7 @@ async function runClones(signal: AbortSignal, input: Input): Promise<Result> {
   try {
     container = await docker.runContainer(signal, {
       name: "clones",
-      image: toolImage(),
+      image: defaultNodeImageRef(),
       cmd: res.command,
       workDir: "/snapshot",
       network: input.network,

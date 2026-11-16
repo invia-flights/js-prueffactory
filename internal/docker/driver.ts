@@ -27,12 +27,13 @@ import {
   volumeLabel,
 } from "./cache.ts";
 import {
-  byteOrder,
+  clampLimits,
   contextError,
-  envKey,
+  environmentFlags,
   fastLookupFailure,
   fields,
   hardening,
+  isOwnedName,
   LabelDeadline,
   LabelHost,
   LabelPID,
@@ -45,7 +46,6 @@ import {
   NetworkNone,
   resourceLimits,
   trimSpace,
-  volumeName,
 } from "./common.ts";
 import {
   type EndMarker,
@@ -242,8 +242,6 @@ export interface Info {
   readonly apiVersion: string;
   readonly cpus: number;
   readonly memoryBytes: number;
-  readonly os: string;
-  readonly arch: string;
 }
 
 // MinAPIVersion is the oldest Docker Engine API version js-prueffactory
@@ -727,8 +725,6 @@ export class Driver {
       apiVersion: "",
       cpus: numberField(raw, "NCPU"),
       memoryBytes: numberField(raw, "MemTotal"),
-      os: stringField(raw, "OSType"),
-      arch: stringField(raw, "Architecture"),
     };
 
     let vout: Buffer;
@@ -820,21 +816,14 @@ export class Driver {
     spec: ContainerSpec,
   ): Promise<ContainerResult> {
     for (const m of spec.mounts ?? []) {
-      if (!volumeName.test(m.volume)) {
+      if (!isOwnedName(m.volume)) {
         throw new Error(
           `refusing to mount ${quote(m.volume)}: containers may only mount run-owned volumes, never host paths`,
         );
       }
     }
     const netArgs = networkArgs(spec);
-    const envs = spec.env ?? {};
-    for (const k of Object.keys(envs)) {
-      if (!envKey.test(k)) {
-        throw new Error(
-          `refusing to pass the environment variable ${quote(k)} to a container`,
-        );
-      }
-    }
+    const envFlags = environmentFlags(spec.env, "container");
     const suffix =
       spec.name !== undefined && spec.name !== ""
         ? spec.name
@@ -846,15 +835,11 @@ export class Driver {
     appendAll(args, hardening());
     appendAll(args, netArgs);
     // Every container is limited, whatever the caller asks for.
-    let cpus = spec.cpus ?? 0;
-    let memoryMB = spec.memoryMB ?? 0;
-    if (cpus <= 0 || cpus > ContainerCPUs) {
-      cpus = ContainerCPUs;
-    }
-    if (memoryMB <= 0 || memoryMB > ContainerMemoryMB) {
-      memoryMB = ContainerMemoryMB;
-    }
-    appendAll(args, resourceLimits(cpus, memoryMB));
+    const limits = clampLimits(spec, {
+      cpus: ContainerCPUs,
+      memoryMB: ContainerMemoryMB,
+    });
+    appendAll(args, resourceLimits(limits.cpus, limits.memoryMB));
     if (spec.workDir !== undefined && spec.workDir !== "") {
       args.push("--workdir", spec.workDir);
     }
@@ -864,9 +849,7 @@ export class Driver {
         m.volume + ":" + m.path + (m.readOnly === true ? ":ro" : ""),
       );
     }
-    for (const k of Object.keys(envs).sort(byteOrder)) {
-      args.push("--env", k + "=" + (envs[k] ?? ""));
-    }
+    appendAll(args, envFlags);
     if (spec.entrypoint !== undefined && spec.entrypoint !== "") {
       args.push("--entrypoint", spec.entrypoint);
     }
@@ -1057,7 +1040,7 @@ export class Driver {
     image: string,
     writeTar: (w: Writable) => Promise<void>,
   ): Promise<void> {
-    if (!volumeName.test(volume)) {
+    if (!isOwnedName(volume)) {
       throw new Error(
         `refusing to write into ${quote(volume)}: not a run-owned volume`,
       );
@@ -1101,7 +1084,7 @@ export class Driver {
     },
     onData: (bytes: Buffer) => boolean,
   ): Promise<number | null> {
-    if (!volumeName.test(spec.volume)) {
+    if (!isOwnedName(spec.volume)) {
       throw new Error(
         `refusing to read from ${quote(spec.volume)}: not a run-owned volume`,
       );
@@ -1186,7 +1169,7 @@ export class Driver {
         continue;
       }
       for (const name of names) {
-        if (!volumeName.test(name)) {
+        if (!isOwnedName(name)) {
           // Not a name this Driver built, so not something to pass on.
           continue;
         }
@@ -1368,7 +1351,7 @@ function networkArgs(spec: ContainerSpec): string[] {
   if (network === NetworkNone) {
     return ["--network", network];
   }
-  if (volumeName.test(network)) {
+  if (isOwnedName(network)) {
     return ["--network", network, ...fastLookupFailure()];
   }
   if (network === "") {

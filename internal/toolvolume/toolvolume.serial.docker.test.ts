@@ -22,14 +22,14 @@ import {
   assertGone,
   docker,
   never,
-  nodeRef,
   uniqueRunID,
 } from "../docker/realdocker.testutil.ts";
 import { Alpine, Helm, type HelmDownload } from "../toolset/helm.ts";
 import { imageRef } from "../toolset/toolset.ts";
 import { HelmBin, MountPath } from "./helm.ts";
-import { ensure, volumeName } from "./toolvolume.ts";
+import { ensure, toolsetVolumeName } from "./toolvolume.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 
 const getenv = (k: string): string => process.env[k] ?? "";
 
@@ -51,7 +51,7 @@ exec "${real}" "$@"
   { mode: 0o755 },
 );
 const base = new Driver(join(wrapperDir, "docker"), env(getenv));
-const image = nodeRef();
+const image = defaultNodeImageRef();
 
 async function setup(): Promise<void> {
   await base.preflight(never);
@@ -228,7 +228,7 @@ test("a volume of the right name without labels is replaced, not trusted", async
   // toolset versions, so ensure replaces it.
   await ready;
   const version = uniqueVersion();
-  const name = volumeName(version);
+  const name = toolsetVolumeName(version);
   const r = docker("volume", "create", name);
   assert.equal(r.status, 0, r.stderr);
 
@@ -323,7 +323,7 @@ test("other toolset versions are removed but volumes in use are left alone", asy
     "a volume without the cache label was removed",
   );
   assert.equal(
-    volumeExists(volumeName(version)),
+    volumeExists(toolsetVolumeName(version)),
     true,
     "the current toolset volume is gone",
   );
@@ -392,7 +392,7 @@ test("a Helm checksum mismatch stops the Preparation and leaves no volume", asyn
     (err: Error) => err.message.includes("checksum"),
   );
   assert.equal(
-    volumeExists(volumeName(version)),
+    volumeExists(toolsetVolumeName(version)),
     false,
     "a volume with an unverified binary must not stay",
   );

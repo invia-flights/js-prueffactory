@@ -148,8 +148,6 @@ export interface Daemon {
   readonly minApiVersion?: string;
   readonly cpus?: number;
   readonly memoryBytes?: number;
-  readonly os?: string;
-  readonly arch?: string;
 }
 
 /** Scenario is what a test states; everything it leaves out has a default. */
@@ -352,8 +350,8 @@ export class StandInDocker {
         ServerVersion: daemon.serverVersion ?? "29.4.0",
         NCPU: daemon.cpus ?? 8,
         MemTotal: daemon.memoryBytes ?? 17179869184,
-        OSType: daemon.os ?? "linux",
-        Architecture: daemon.arch ?? "aarch64",
+        OSType: "linux",
+        Architecture: "aarch64",
       }) + "\n",
     );
     writeFileSync(

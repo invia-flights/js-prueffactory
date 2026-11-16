@@ -72,7 +72,6 @@ import {
   projectTsconfigNotUsed,
   typesApplicability,
   typesConfigPath,
-  typesImage,
   typesImages,
   typesIsDeclaration,
   typesNodeLoadsJSON,
@@ -100,6 +99,7 @@ import {
   tooLargeSummary,
   outputCut,
 } from "./tool_output.ts";
+import { defaultNodeImageRef } from "../toolset/node.ts";
 
 export const lintTypedID = "lint.typed";
 
@@ -844,7 +844,7 @@ async function runLintTyped(
     try {
       return await docker.runContainer(signal, {
         name: name + "-" + toLower(input.context.id),
-        image: typesImage(),
+        image: defaultNodeImageRef(),
         cmd,
         workDir: workPath(pkg),
         network: input.network,

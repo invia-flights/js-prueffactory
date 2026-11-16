@@ -1,4 +1,4 @@
-import { type Image, imageString, record } from "./toolset.ts";
+import { type Image, imageRef, imageString, record } from "./toolset.ts";
 
 // Node image variants.
 export const VariantDebian = "debian";
@@ -134,4 +134,15 @@ export function nodeVersion(
 // nodeImage returns the pinned Node image of a major and variant, or undefined.
 export function nodeImage(major: number, variant: string): Image | undefined {
   return nodeImages.get(`${String(major)}/${variant}`);
+}
+
+// defaultNodeImageRef is the pinned Node image (repository@digest) of the
+// toolset's own work: it installs the toolset, and the tools that read the
+// project run on it.
+export function defaultNodeImageRef(): string {
+  const img = nodeImage(DefaultNodeMajor, VariantDebian);
+  if (img === undefined) {
+    throw new Error("the toolset has no default Node image");
+  }
+  return imageRef(img);
 }
