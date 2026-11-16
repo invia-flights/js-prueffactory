@@ -9,6 +9,7 @@ import { join as osJoin } from "node:path";
 
 import type { Context } from "../discovery/discovery.ts";
 import { Source, TestCode } from "../discovery/discovery.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
 import { base, dir, ext, join } from "../gocompat/path.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
@@ -18,8 +19,7 @@ import {
   NotApplicable,
 } from "../resultset/types.ts";
 import type { Input } from "./input.ts";
-import { readPrefix, regularSize } from "./readcap.ts";
-import { withoutBOM } from "./structured_parse.ts";
+import { regularSize } from "./readcap.ts";
 import { snapshotMount } from "./repo_tools.ts";
 
 /**
@@ -107,9 +107,6 @@ export function eslintCandidate(rel: string): boolean {
  * Check's memory and time.
  */
 export const eslintMaxFileBytes = 2 << 20;
-
-/** eslintMaxManifestBytes caps the package.json that is read for the package's type. */
-export const eslintMaxManifestBytes = 1 << 20;
 
 /** ESLintFile is one file given to ESLint, relative to the package folder. */
 export interface ESLintFile {
@@ -274,7 +271,9 @@ export class ModuleTypes {
       if (dir(f.packageRel) === ".") continue;
       this.markers.set(
         dir(f.packageRel),
-        manifestType(input, f.packageRel).moduleType ? "module" : "commonjs",
+        manifestType(input, dir(f.packageRel)).moduleType
+          ? "module"
+          : "commonjs",
       );
     }
   }
@@ -317,24 +316,20 @@ const typeOnly: Schema = {
  * the manifest, and the run needs only this hint.
  */
 export function readPackageFacts(input: Input): PackageFacts {
-  return manifestType(input, "package.json");
+  return manifestType(input, ".");
 }
 
 /**
- * manifestType reads the type of the package.json at a path relative to the
- * package's folder, with the rules of readPackageFacts.
+ * manifestType reads the type of the package.json in a folder given relative
+ * to the package's folder, with the rules of readPackageFacts.
  */
-function manifestType(input: Input, manifest: string): PackageFacts {
-  const rel = packageRel(input, manifest);
-  const size = regularSize(input.snapshotDir, rel);
-  if (size === undefined || size > eslintMaxManifestBytes) {
+function manifestType(input: Input, folder: string): PackageFacts {
+  const read = readManifest(input.snapshotDir, packageRel(input, folder));
+  if (read.kind !== "ok") {
     return { moduleType: false };
   }
   try {
-    const m = unmarshal(
-      withoutBOM(readPrefix(input.snapshotDir, rel, size + 1)),
-      typeOnly,
-    ) as { type: string };
+    const m = unmarshal(read.data, typeOnly) as { type: string };
     return { moduleType: m.type === "module" };
   } catch {
     return { moduleType: false };

@@ -11,6 +11,7 @@ import { join as osJoin } from "node:path";
 
 import type { Context } from "../discovery/discovery.ts";
 import { Source, TestCode } from "../discovery/discovery.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { appendAll } from "../gocompat/append.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
@@ -69,7 +70,7 @@ import {
   toolImage,
   toolRun,
 } from "./quality_unused.ts";
-import { maxProjectFileBytes, readCapped, regularSize } from "./readcap.ts";
+import { regularSize } from "./readcap.ts";
 import {
   requireShape,
   shape,
@@ -531,16 +532,11 @@ export async function cyclesEntryPoints(
   if (pkg === null) {
     throw new Error("modules.cycles runs in a package Context");
   }
-  let manifest: Uint8Array;
-  try {
-    manifest = readCapped(
-      input.snapshotDir,
-      osJoin(pkg.path, "package.json"),
-      maxProjectFileBytes,
-    );
-  } catch {
+  const read = readManifest(input.snapshotDir, pkg.path);
+  if (read.kind !== "ok") {
     return { files: [], started: new Map(), unresolved: [] };
   }
+  const manifest = read.data;
   const cruised = new Set(targets);
   const exists = (p: string): boolean =>
     regularSize(input.snapshotDir, osJoin(pkg.path, p)) !== undefined;

@@ -8,6 +8,7 @@
 import { join as osJoin } from "node:path";
 
 import { BuildOutput, TestData } from "../discovery/discovery.ts";
+import { readManifest } from "../discovery/manifest.ts";
 import { parseMochaArgs } from "../discovery/testfiles.ts";
 import { base, clean, dir, ext, join } from "../gocompat/path.ts";
 import {
@@ -199,19 +200,13 @@ export function readScripts(
   packagePath: string,
 ): Map<string, string> {
   const out = new Map<string, string>();
-  let data: Uint8Array;
-  try {
-    data = readCapped(
-      root,
-      osJoin(packagePath, "package.json"),
-      maxProjectFileBytes,
-    );
-  } catch {
+  const read = readManifest(root, packagePath);
+  if (read.kind !== "ok") {
     return out;
   }
   let m: { scripts: Map<string, Uint8Array | null> | null };
   try {
-    m = unmarshal(data, scriptsSchema) as typeof m;
+    m = unmarshal(read.data, scriptsSchema) as typeof m;
   } catch {
     return out;
   }
