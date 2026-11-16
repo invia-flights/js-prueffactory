@@ -6,7 +6,7 @@ import { toLower } from "../gocompat/strings.ts";
 import {
   type Schema,
   unmarshal,
-  UnmarshalTypeError,
+  unmarshalText,
 } from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
 import {
@@ -16,10 +16,11 @@ import {
   StatusToolError,
   type ToolRef,
 } from "../resultset/types.ts";
-import { newArtifact, newLimitation, newMetric } from "../resultset/zero.ts";
+import { newArtifact, newMetric } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
 import { MountPath, ToolBin } from "../toolvolume/toolvolume.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
+import { cutFindings, partialForCapped } from "./cut_findings.ts";
 import { cutList } from "./cut_text.ts";
 import { redactedTail } from "./cut_redacted.ts";
 import { fileListFiles } from "./file_list_tool.ts";
@@ -36,7 +37,6 @@ import {
   typesApplicability,
   typesConfigPath,
   typesImages,
-  typesMaxFindings,
   typesNodeLoadsJSON,
   typesPrerequisites,
   typesResolutionCodes,
@@ -179,15 +179,11 @@ export function parseTypeCoverage(out: Uint8Array): TypeCoverage {
   } catch (err) {
     // Go names the struct type, which is empty for this anonymous one, and
     // the field: "Go struct field .totalCount of type int".
-    const text =
-      err instanceof UnmarshalTypeError && err.field !== ""
-        ? `json: cannot unmarshal ${err.value} into Go struct field .${err.field} of type ${err.type}`
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    throw new Error("type-coverage did not print its JSON document: " + text, {
-      cause: err,
-    });
+    throw new Error(
+      "type-coverage did not print its JSON document: " +
+        unmarshalText(err, ""),
+      { cause: err },
+    );
   }
   const { correctCount: correct, totalCount: total } = doc;
   if (correct === null || total === null || correct < 0n || correct > total) {
@@ -320,7 +316,7 @@ export function interpretStrictness(
   for (const d of basic.diagnostics) {
     inBasic.add(tscKey(d));
   }
-  let gap: Finding[] = [];
+  const gap: Finding[] = [];
   let strictErrors = 0;
   let resolution = 0;
   for (const d of strict.diagnostics) {
@@ -379,19 +375,19 @@ export function interpretStrictness(
       "The type coverage is lower where an import cannot be resolved. Treat these results with care.",
     ),
   ];
-  if (gap.length > typesMaxFindings) {
-    res.limitations.push(
-      newLimitation({
-        reason_code: "findings_cut",
-        check_id: typesStrictnessID,
-        message: `The Report keeps the first ${String(typesMaxFindings)} strict-mode errors; ${String(gap.length - typesMaxFindings)} more were found and are left out. The metric strict_gap_errors counts all of them.`,
-      }),
+  const cut = cutFindings(gap, {
+    checkID: typesStrictnessID,
+    what: "strict-mode errors",
+    note: "The metric strict_gap_errors counts all of them.",
+  });
+  if (cut.limitation !== null) {
+    res.limitations.push(cut.limitation);
+    partialForCapped(
+      res,
+      "some strict-mode errors are missing from this Check; see the Limitations",
     );
-    // The Check stays completed: the cut only shortens the list of notes, and
-    // the type coverage and the metric strict_gap_errors are complete.
-    gap = gap.slice(0, typesMaxFindings);
   }
-  res.findings = gap;
+  res.findings = cut.kept;
   return res;
 }
 

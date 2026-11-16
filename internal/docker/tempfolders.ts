@@ -22,11 +22,12 @@ import {
   LabelPIDStart,
   LabelRunID,
 } from "./common.ts";
-import { rfc3339, type Scope } from "./driver.ts";
+import { type Scope } from "./driver.ts";
 import { type ProcessView, realProcesses } from "./procid.ts";
 import { abandoned, type ResourceOwner } from "./sweep.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { Pace } from "../pace/pace.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 // ownerFileName is the owner file inside the temporary folder of a Run.
 export const ownerFileName = "jspf-owner.json";
@@ -43,7 +44,7 @@ export function writeOwnerFile(dir: string, scope: Scope): void {
     [LabelRunID]: scope.runID,
     [LabelHost]: scope.host,
     [LabelPID]: String(scope.pid),
-    [LabelDeadline]: rfc3339(scope.deadline),
+    [LabelDeadline]: formatRFC3339(scope.deadline),
   };
   if (scope.pidStart !== undefined) {
     fields[LabelPIDStart] = scope.pidStart;

@@ -43,7 +43,11 @@ function shortens(name: string): boolean {
 // container's output was cut by the driver, readStructuredBytes reads a file
 // and returns all its bytes or says why it did not, dockerfileHead reads the
 // first bytes of a file and returns a word for what its first instruction is.
+// cutFindings and cutLocations keep the first items of a list of Findings or
+// locations and cut no text.
 const exempt = new Set([
+  "cutFindings",
+  "cutLocations",
   "cutList",
   "outputCut",
   "readStructuredBytes",

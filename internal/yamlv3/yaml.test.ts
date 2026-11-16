@@ -7,8 +7,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import { Decoder } from "./yaml.ts";
 import {
   judgeDocuments,
+  recordedDocuments,
   judgeUnmarshal,
   type Result,
 } from "./oracle_dump.testutil.ts";
@@ -41,6 +43,27 @@ export function inputOf(c: Case, fromFile: boolean): Uint8Array {
   return Buffer.from(c.text ?? "", "utf8");
 }
 
+test("a node carries neither comments nor the name of its anchor, and an alias still reaches its anchored node", () => {
+  const text =
+    "# head\nbase: &b # line\n  x: 1\n  # foot of the first value\nuse: *b\n# tail\n";
+  const [doc] = new Decoder(Buffer.from(text)).decode()?.content ?? [];
+  assert.ok(doc);
+  const [baseKey, base, , alias] = doc.content;
+  assert.ok(baseKey && base && alias);
+  assert.deepEqual(Object.keys(base).sort(), [
+    "alias",
+    "column",
+    "content",
+    "kind",
+    "line",
+    "style",
+    "tag",
+    "value",
+  ]);
+  assert.equal(alias.alias, base);
+  assert.equal(alias.value, "b");
+});
+
 for (const [fromFile, list] of [
   [true, oracle.files],
   [false, oracle.cases],
@@ -51,7 +74,10 @@ for (const [fromFile, list] of [
     });
     test(`yaml.Decoder agrees with Go: ${c.name}`, () => {
       // The generator stops at the first error and records what came before.
-      assert.deepEqual(judgeDocuments(inputOf(c, fromFile)), c.documents);
+      assert.deepEqual(
+        judgeDocuments(inputOf(c, fromFile)),
+        recordedDocuments(c.documents),
+      );
     });
   }
 }

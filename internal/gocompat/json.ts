@@ -7,7 +7,8 @@
 // nil slice as null, keeps the sign of negative zero and formats times as RFC
 // 3339 with trimmed fractional seconds.
 
-import { compareBytes, trimRight, zeroPad } from "./strings.ts";
+import { compareBytes } from "./strings.ts";
+import { formatRFC3339 } from "./time.ts";
 
 /** RedactTag is the `redact` struct tag of a report field (see redaction). */
 export type RedactTag = "vocabulary" | "identifier";
@@ -174,28 +175,6 @@ export function formatNumber(x: number): string {
   return Object.is(x, -0) ? "-0" : String(x);
 }
 
-/** formatRFC3339 is Go's t.UTC().Format(time.RFC3339): seconds, no fraction. */
-export function formatRFC3339(d: Date): string {
-  return (
-    `${zeroPad(d.getUTCFullYear(), 4)}-${zeroPad(d.getUTCMonth() + 1, 2)}-${zeroPad(d.getUTCDate(), 2)}` +
-    `T${zeroPad(d.getUTCHours(), 2)}:${zeroPad(d.getUTCMinutes(), 2)}:${zeroPad(d.getUTCSeconds(), 2)}Z`
-  );
-}
-
-/**
- * formatTime is how Go marshals a UTC time.Time: RFC 3339 with the fractional
- * seconds trimmed of trailing zeros. A Date holds milliseconds; Go held
- * nanoseconds, so a Go Report can show more digits.
- */
-export function formatTime(d: Date): string {
-  const base = formatRFC3339(d);
-  const ms = d.getUTCMilliseconds();
-  if (ms === 0) {
-    return base;
-  }
-  return `${base.slice(0, -1)}.${trimRight(zeroPad(ms, 3), "0")}Z`;
-}
-
 export interface MarshalOptions {
   /** indent is the indent string per level, as MarshalIndent's; none is compact. */
   readonly indent?: string;
@@ -236,7 +215,9 @@ export function marshal(
         }
         return v ? "true" : "false";
       case "time":
-        return v instanceof Date ? `"${formatTime(v)}"` : fail(s, v);
+        return v instanceof Date
+          ? `"${formatRFC3339(v, { fraction: true })}"`
+          : fail(s, v);
       case "nullable":
         return v === null || v === undefined ? "null" : write(v, s.of, depth);
       case "array": {

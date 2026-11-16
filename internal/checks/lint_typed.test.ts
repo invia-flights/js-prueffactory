@@ -41,8 +41,8 @@ import {
   typedLintRulesHash,
   typedLintTsconfig,
 } from "./lint_typed.ts";
-import { eslintMaxFindings } from "./eslint_hits.ts";
-import { parseTSC, typesMaxFindings } from "./types_javascript.ts";
+import { maxFindings } from "./cut_findings.ts";
+import { parseTSC } from "./types_javascript.ts";
 
 test("lint.typed is implemented per package as a code correctness check without Gates", () => {
   const entry = lookup("lint.typed");
@@ -459,7 +459,7 @@ test("more hits than the cap are cut with Source code kept first and the cut is 
   for (let i = 1; i <= 30; i++) {
     testHits.push(hit(floating, i, "t"));
   }
-  for (let i = 1; i <= typesMaxFindings; i++) {
+  for (let i = 1; i <= maxFindings; i++) {
     sourceHits.push(hit(floating, i, "s"));
   }
   const run = typedRun(
@@ -468,7 +468,7 @@ test("more hits than the cap are cut with Source code kept first and the cut is 
 
   const res = interpretTypedLint(input, run);
 
-  assert.equal(res.findings?.length, eslintMaxFindings, "the cap of 2000");
+  assert.equal(res.findings?.length, maxFindings, "the cap of 2000");
   assert.ok(
     res.findings.every((f) => !f.in_test_code),
     "a Test code hit stayed while Source code hits were cut: the cut must drop Test code first",

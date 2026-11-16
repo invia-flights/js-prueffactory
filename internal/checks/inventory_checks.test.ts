@@ -18,6 +18,7 @@ import "./all.ts";
 import { Implemented, lookup, PerProject } from "./catalog.ts";
 import { impl, projectContext, runCheck, tempDir } from "./checks.testutil.ts";
 import { Input, type Result } from "./input.ts";
+import { inventoryFileHashes } from "./inventory_hashes.ts";
 import { writeFiles } from "../testkit/fs.testutil.ts";
 
 const suppressionsProject = join(
@@ -362,7 +363,15 @@ test("suppressions say that config file suppressions are not counted", async () 
 });
 
 test("the Inventory holds hashes of Test code, config files, manifests and lockfiles", async () => {
+  // Spec 25 ticket 16 (finding L16): the Run writes the hashes, not a Check.
   const res = await runNativeCheck("quality.suppressions", suppressionsProject);
+  assert.deepEqual(inventoryOf(res).file_hashes, []);
+  const got = await inventoryFileHashes(
+    new AbortController().signal,
+    discover(suppressionsProject),
+    suppressionsProject,
+  );
+  assert.deepEqual(got.limitations, []);
   const want = new Map<string, [string, string]>([
     [
       "package.json",
@@ -435,7 +444,7 @@ test("the Inventory holds hashes of Test code, config files, manifests and lockf
       ],
     ],
   ]);
-  const hashes = inventoryOf(res).file_hashes;
+  const hashes = got.hashes;
   // Test data and Build output files get none.
   assert.deepEqual(
     new Map(hashes.map((h) => [h.path, [h.role, h.sha256]])),

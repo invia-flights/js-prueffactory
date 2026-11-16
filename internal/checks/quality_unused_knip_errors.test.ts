@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { configRole } from "./quality_suppressions.ts";
+import { configRole } from "./inventory_hashes.ts";
 import { knipConfigNames } from "./knip_config_names.ts";
 import { knipErrorText } from "./quality_unused_knip_errors.ts";
 import { mochaKnipInput } from "./quality_unused.testutil.ts";

@@ -17,6 +17,7 @@ import { describe, test } from "node:test";
 import type { Schema } from "./decode.ts";
 import {
   judgeDocuments,
+  recordedDocuments,
   judgeUnmarshal,
   type Result,
 } from "./oracle_dump.testutil.ts";
@@ -107,7 +108,7 @@ describe("the port gives the values, nodes and error texts of Go's yaml.v3", () 
         assert.deepEqual(judgeUnmarshal(data), c.unmarshal);
       });
       test(`Decoder: ${c.name}`, () => {
-        assert.deepEqual(judgeDocuments(data), c.documents);
+        assert.deepEqual(judgeDocuments(data), recordedDocuments(c.documents));
       });
     } else {
       test(`Unmarshal into a struct: ${c.name}`, () => {
