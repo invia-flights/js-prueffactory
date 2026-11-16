@@ -409,10 +409,7 @@ export async function sharedCoverage(
  */
 export interface CoverageHooks {
   createVolume: (signal: AbortSignal, input: Input) => Promise<string>;
-  buildReport: (
-    signal: AbortSignal,
-    input: Input,
-  ) => Promise<BuiltReport>;
+  buildReport: (signal: AbortSignal, input: Input) => Promise<BuiltReport>;
 }
 
 /**

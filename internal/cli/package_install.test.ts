@@ -326,6 +326,41 @@ test("an unknown npm failure and a registry error give reasons of fixed words an
   }
 });
 
+// Spec 25, ticket 17 (finding X16): npm's "path /work" line only repeats the
+// folder the install ran in. It is in the Evidence and the npm log, not in the
+// words of a reason or of the Gate's message, and npm's error code stays named.
+test("an install that fails with npm's path line names npm's error code and not the working folder", async (t) => {
+  const original = copyProject(t, "clean-mocha");
+  for (const [stderr, named] of [
+    ["npm error code 1\nnpm error path /work\nnpm error command failed\n", "1"],
+    [
+      "npm error code ENOTEMPTY\nnpm error path /work\nnpm error syscall rename\n",
+      "ENOTEMPTY",
+    ],
+    [
+      "npm error code E404\nnpm error path /work\nnpm error 404 Not Found - GET https://registry.npmjs.org/zzz\n",
+      "E404",
+    ],
+  ] as const) {
+    const r = await standInRun(t, ["test", original, "--only", install], {
+      containers: [
+        { match: { cmd: "npm ci" }, exit: 1, stderr },
+        { match: { cmd: "mocha-probe.js" }, stdout: mochaProbeAnswer },
+      ],
+    });
+
+    const s = report(r);
+    const e = oneExecution(s, install);
+    const words = [
+      e.reason ?? "",
+      ...findingsOf(s, install).map((f) => f.message),
+    ].join("\n");
+    assert.ok(words.includes(named), `${named} in: ${words}`);
+    assert.ok(!words.includes("path /work"), words);
+    assert.ok(!words.includes("/work"), words);
+  }
+});
+
 test("an install that fails with a log over 4 MiB keeps the end of the log, says that it was cut, and the Report does not hold the rest", async (t) => {
   const original = copyProject(t, "clean-mocha");
   // 4 MiB and a little more, with the error where npm prints it: at the end.
