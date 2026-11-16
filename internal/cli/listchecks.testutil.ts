@@ -8,6 +8,8 @@ import { catalog, type Entry, Planned } from "../checks/catalog.ts";
 import type {
   ListedApplicability,
   ListedCheck,
+  ListedSuite,
+  ListedTests,
   Listing,
 } from "../checks/listing.ts";
 import { call, tempDir, useCatalogFor } from "./cli.testutil.ts";
@@ -114,6 +116,33 @@ export function projectWith(
     writeFileSync(p, content);
   }
   return dir;
+}
+
+/**
+ * testsOf lists a project whose package.json has the scripts and returns the
+ * tests entry of its package Context: how the package runs its tests, as
+ * `list-checks --format json` shows it.
+ */
+export async function testsOf(
+  t: TestContext,
+  scripts: Record<string, string>,
+): Promise<ListedTests> {
+  const dir = projectWith(t, {
+    "package.json": JSON.stringify({ name: "demo", scripts }),
+  });
+  const l = await listChecksJSON(t, dir, "--format", "json");
+  const tests = l.contexts.find((c) => c.tests !== null)?.tests;
+  assert.ok(tests, "the package has no tests entry");
+  return tests;
+}
+
+/**
+ * envOf is the environment of a listed Suite as a plain object: the JSON of
+ * list-checks holds an object where the type says Map, and `null` for a Suite
+ * without variables.
+ */
+export function envOf(s: ListedSuite): Record<string, string> {
+  return (s.env as unknown as Record<string, string> | null) ?? {};
 }
 
 /** testdataProject is the absolute path of a project under testdata/projects. */

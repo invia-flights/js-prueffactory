@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { tempDir } from "./checks.testutil.ts";
+import { fillNpmrc, npmrcCases } from "./npmrc_cases.testutil.ts";
 import { answered, readRegistryAnswers } from "./registry_answers.ts";
 import type { RegistryAnswers } from "./registry_answers.ts";
 import type { RegistryRequestPackage } from "./registry_data.ts";
@@ -787,3 +788,34 @@ test("a default registry that is no URL gives every unscoped package the cause",
   assert.ok(p && !answered(p));
   assert.equal(p.error, "registry_url_invalid");
 });
+
+// The helper reads .npmrc text with its own code, because it runs in the
+// container and cannot import the tool's parser. The shared table of cases
+// (npmrc_cases.testutil.ts) holds what both must read: the tool's side runs in
+// npmrc_table.test.ts. A failed comparison names the case and never prints a
+// value of it, because the credentials in the table are secrets.
+for (const c of npmrcCases) {
+  test(`the helper reads the .npmrc case: ${c.name}`, async (t) => {
+    const reg = await newFakeRegistry(t, {});
+    const secrets = c.secrets.map((s) => fillNpmrc(s, reg.url));
+
+    const got = await runRegistryScript(t, {
+      npmrc: fillNpmrc(c.npmrc, reg.url),
+      packages: [pkg(c.helper.ask)],
+    });
+
+    const seen = reg.requests.map((r) => [r.path, r.authorization] as const);
+    const wantAuthorization = fillNpmrc(c.helper.authorization, reg.url);
+    assert.ok(
+      seen.length === 1 &&
+        seen[0]?.[0] === c.helper.path &&
+        seen[0][1] === wantAuthorization,
+      `case "${c.name}": the helper asked ${String(seen.length)} times; the path or the Authorization header is not the one of the table`,
+    );
+    const printed = show(got.packages);
+    assert.ok(
+      !secrets.some((s) => printed.includes(s)),
+      `case "${c.name}": the output of the helper holds a secret of the case`,
+    );
+  });
+}

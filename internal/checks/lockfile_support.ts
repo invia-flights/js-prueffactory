@@ -10,12 +10,13 @@ import { join as joinPath, resolve } from "node:path";
 import type { Context, Project } from "../discovery/discovery.ts";
 import type { Unsupported } from "../discovery/testcommand.ts";
 import { join } from "../gocompat/path.ts";
-import { compareBytes, toLower, trimQuotes } from "../gocompat/strings.ts";
+import { compareBytes, toLower } from "../gocompat/strings.ts";
 import { toByteString } from "../gocompat/neturl.ts";
-import { goString, trimSpaceBytes } from "../gocompat/utf8.ts";
+import { goString } from "../gocompat/utf8.ts";
 import { NPM } from "../lockfile/detect.ts";
 import { type Loaded, load } from "../lockfile/load.ts";
 import type { Lock } from "../lockfile/lockfile.ts";
+import { parseNpmrc } from "../redact/npmrc.ts";
 import { newFingerprint } from "../resultset/fingerprint.ts";
 import {
   type Applicability,
@@ -330,8 +331,8 @@ export interface NpmrcEntry {
 /**
  * readNpmrc returns the settings of the project's own .npmrc, read from the
  * package folder and, for a nested package, from the project root too.
- * Comments and lines without `=` are skipped. Nothing is interpolated: a
- * value with `${VAR}` stays as it is.
+ * It reads the lines with `parseNpmrc`, the one .npmrc parser of the tool, and
+ * hands them on as byte strings.
  */
 export function readNpmrc(input: Input, pkgDir: string): NpmrcEntry[] {
   const dirs = [pkgDir];
@@ -350,29 +351,14 @@ export function readNpmrc(input: Input, pkgDir: string): NpmrcEntry[] {
     } catch {
       continue;
     }
-    for (let line of Buffer.from(data).toString("latin1").split("\n")) {
-      line = trimSpaceByteString(line);
-      if (line === "" || line.startsWith(";") || line.startsWith("#")) {
-        continue;
-      }
-      const eq = line.indexOf("=");
-      if (eq < 0) {
-        continue;
-      }
+    for (const line of parseNpmrc(data)) {
       out.push({
-        key: trimSpaceByteString(line.slice(0, eq)),
-        value: trimQuotes(trimSpaceByteString(line.slice(eq + 1))),
+        key: line.key.toString("latin1"),
+        value: line.value.toString("latin1"),
       });
     }
   }
   return out;
-}
-
-/** trimSpaceByteString is strings.TrimSpace over a byte string. */
-export function trimSpaceByteString(s: string): string {
-  return Buffer.from(trimSpaceBytes(Buffer.from(s, "latin1"))).toString(
-    "latin1",
-  );
 }
 
 /**

@@ -1,7 +1,11 @@
 import { readManifest } from "../discovery/manifest.ts";
 import { fields, toLower } from "../gocompat/strings.ts";
 import { parse, toByteString, URL as GoURL } from "../gocompat/neturl.ts";
-import { classifyEntries, linkTarget } from "../lockfile/classify.ts";
+import {
+  classifyEntries,
+  isDownloaded,
+  linkTarget,
+} from "../lockfile/classify.ts";
 import type { Entry } from "../lockfile/lockfile.ts";
 import type { Manifest } from "../lockfile/manifest.ts";
 import {
@@ -99,7 +103,7 @@ export const securityIntegrity: Check = {
         findings.push(dep);
       }
       const cls = classes.get(key);
-      if (cls === "link" || cls === "local") {
+      if (!isDownloaded(cls)) {
         continue;
       }
       appendAll(findings, integrityFindings(lock, trusted, key, e));

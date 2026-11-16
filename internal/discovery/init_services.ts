@@ -6,7 +6,9 @@ import type { Package, Project } from "./discovery.ts";
 import type { Steps } from "./steps.ts";
 import { readMain, readScripts } from "./testfiles.ts";
 import { splitSteps } from "./testchain.ts";
-import { assignment, skipNPMOptions } from "./testcommand.ts";
+import { nodeOptionTakesValue } from "./node_options.ts";
+import { parseNpmRun } from "./npm_run.ts";
+import { assignment } from "./testcommand.ts";
 
 // An Init service is a compose service the Run does not start that prepares a
 // Service the Run does start (it creates the schema, loads seed data) with an
@@ -182,19 +184,6 @@ export type InitCommand =
   | { readonly kind: "npm-script"; readonly script: string }
   | { readonly kind: "node-file"; readonly file: string };
 
-// nodeOptionsWithValue are the options of `node` that take the next word as
-// their value.
-const nodeOptionsWithValue = new Set([
-  "-r",
-  "--require",
-  "--import",
-  "--loader",
-  "--experimental-loader",
-  "--env-file",
-  "-C",
-  "--conditions",
-]);
-
 // nodeOptionsWithoutFile are the options after which `node` runs no file
 // that the project owns: inline code, a syntax check, a REPL, the test runner.
 const nodeOptionsWithoutFile = new Set([
@@ -229,16 +218,9 @@ export function initCommandOf(
 }
 
 function npmCommand(words: readonly string[]): InitCommand | null {
-  let i = skipNPMOptions(words, 1).next;
-  const sub = words[i];
-  if (sub === "start" || sub === "test") {
-    return { kind: "npm-script", script: sub };
-  }
-  if (sub !== "run" && sub !== "run-script") return null;
-  i = skipNPMOptions(words, i + 1).next;
-  const script = words[i];
-  if (script === undefined || script === "") return null;
-  return { kind: "npm-script", script };
+  const run = parseNpmRun(words, 1);
+  if (run.kind !== "script" || run.script === "") return null;
+  return { kind: "npm-script", script: run.script };
 }
 
 // NodeLine is what a `node` command line runs: the first word that is no
@@ -256,7 +238,7 @@ function nodeLine(words: readonly string[]): NodeLine {
     if (!w.startsWith("-")) return { target: w, watch };
     if (w.startsWith("--watch")) watch = true;
     if (nodeOptionsWithoutFile.has(w)) return { target: null, watch };
-    if (nodeOptionsWithValue.has(w)) i++;
+    if (nodeOptionTakesValue(w)) i++;
   }
   return { target: null, watch };
 }
