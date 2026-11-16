@@ -95,6 +95,11 @@ export interface TestRecord {
   /** neverRunReason is filled for a test without a result. */
   neverRunReason: string;
   /**
+   * neverRunHook is the title of the failed hook that kept the test from
+   * running. It is set only when the events show such a hook.
+   */
+  neverRunHook?: string;
+  /**
    * hookFinding is the index of the hook failure that kept the test from
    * running, or -1.
    */

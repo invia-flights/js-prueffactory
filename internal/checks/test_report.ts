@@ -309,6 +309,7 @@ export function explainNeverRun(
   for (const [i, h] of ev.hooks.entries()) {
     if (isPrefix(h.scopePath, t.suitePath)) {
       t.hookFinding = hookOf[i] ?? -1;
+      t.neverRunHook = h.title;
       t.neverRunReason = `the hook ${h.title} failed in ${quoteScope(h.scope)}: ${redactedOneLine(input.redactor, errText(h.err), 200)}`;
       return true;
     }
@@ -332,6 +333,25 @@ export function explainNeverRun(
     t.neverRunReason = "the test process stopped before this test started";
   }
   return true;
+}
+
+/**
+ * neverRanWords says in words why a test has no result, for a message of a
+ * Finding, by what the events show (spec 25, ticket 17, finding T16): a
+ * failed hook is named, and any other test that was listed and has no result
+ * is said to have been listed and not run. `during` is put after the verb,
+ * for a message that names the run ("with --flag").
+ */
+export function neverRanWords(
+  redactor: Redactor,
+  t: TestRecord | null,
+  during = "",
+): string {
+  const at = during === "" ? "" : ` ${during}`;
+  if (t?.neverRunHook === undefined) {
+    return `was listed and did not run${at}`;
+  }
+  return `never ran${at} because the hook ${redactedQuotedTitle(redactor, t.neverRunHook)} failed`;
 }
 
 /** shownScope is a scope for a trusted field: a quoted title, or the root scope. */

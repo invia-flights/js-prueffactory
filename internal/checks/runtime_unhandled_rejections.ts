@@ -30,6 +30,7 @@ import {
   firstErrorLine,
   locate,
   nativeTestRerun,
+  neverRanWords,
   projectFrames,
   relativeStack,
   runnerName,
@@ -363,8 +364,8 @@ function rejectionFinding(
 
   const what =
     after.outcome === TestNeverRun
-      ? "never ran because of a failed hook"
-      : "failed";
+      ? neverRanWords(input.redactor, rec, `with ${strictRejectionsFlag}`)
+      : `failed with ${strictRejectionsFlag}`;
   let at = { path: file, line: 0, col: 0 };
   if (rec.err !== null) {
     const f = locate(projectFrames(input, rec.err.stack), file);
@@ -388,7 +389,7 @@ function rejectionFinding(
     title:
       "Test fails with strict unhandled rejections: " +
       redactedQuotedTitle(input.redactor, title),
-    message: `The test ${redactedQuotedTitle(input.redactor, title)} passed in the normal run and ${what} with ${strictRejectionsFlag}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. The strict run is a run of this Check with that flag of its own: it has no c8 wrapper and none of the warning flags of runtime.warnings. Await the promise, return it or give it a catch handler, then run the test again.`,
+    message: `The test ${redactedQuotedTitle(input.redactor, title)} passed in the normal run and ${what}. The normal run hides a promise that rejects without a handler, such as one that is neither awaited nor returned, and the strict run turns it into an error. The strict run is a run of this Check with that flag of its own: it has no c8 wrapper and none of the warning flags of runtime.warnings. Await the promise, return it or give it a catch handler, then run the test again.`,
     locations: [input.location("primary", at.path, at.line, at.col)],
     reproduction: input.reproduction(runtimeUnhandledRejectionsID),
     limitations: [],

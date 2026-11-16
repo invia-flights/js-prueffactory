@@ -679,3 +679,38 @@ test("the command log of a repeat run of a package with several suites names the
     `artifacts/tests.flaky/${input.context.id}/test-output-2-test-api-run2.log`,
   );
 });
+
+// Spec 25, ticket 17 (finding T16): the Finding says why a test never ran by
+// what the events show.
+
+test("a test that never ran through a failed hook is named as such, with the hook", async (t) => {
+  const input = flakyInput(t);
+  const hook = `{"ev":"hook_fail","title":"\\"before all\\" hook","hookType":"before all","scope":"add","scopePath":["add"],"file":"/work/test/add.test.js","err":{"name":"Error","message":"no connection"}}`;
+  threeRuns(t, okRun, (i) => suiteRunWith(i, hook), okRun);
+
+  const res = await runCheck(testsFlakyID, input);
+
+  const message = flakyFindings(res)[0]?.message ?? "";
+  assert.ok(
+    message.startsWith(
+      'The test `add adds` passed in run 1, 3 and never ran because the hook `"before all" hook` failed in run 2, of 3 runs',
+    ),
+    message,
+  );
+});
+
+test("a test that was listed and has no result in a run says so, and does not blame a hook", async (t) => {
+  const input = flakyInput(t);
+  threeRuns(t, okRun, (i) => suiteRunWith(i, passedSub), okRun);
+
+  const res = await runCheck(testsFlakyID, input);
+
+  const message = flakyFindings(res)[0]?.message ?? "";
+  assert.ok(
+    message.startsWith(
+      "The test `add adds` passed in run 1, 3 and was listed and did not run in run 2, of 3 runs",
+    ),
+    message,
+  );
+  assert.ok(!message.includes("hook"), message);
+});

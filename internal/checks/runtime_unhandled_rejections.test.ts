@@ -765,3 +765,36 @@ test("a test title in the message of a Finding is quoted and on one line", async
   );
   assert.ok(!hasBreakOrEscape(f.title), f.title);
 });
+
+// Spec 25, ticket 17 (finding T16): the Finding says why a test never ran by
+// what the events show.
+
+test("a test that never ran in the strict run names the failed hook in the message", async (t) => {
+  const input = rejectionsInput(t);
+  strictRuns(t, okRun, (i) => suiteRunWith(i, hookFailed));
+
+  const res = await run(input);
+
+  const fs = rejectionFindingsOf(res);
+  assert.equal(fs.length, 2, "both tests the hook kept from running");
+  assert.match(
+    fs[0]?.message ?? "",
+    /^The test `add adds` passed in the normal run and never ran with --unhandled-rejections=strict because the hook `"after each" hook` failed\. /,
+  );
+});
+
+test("a test that was listed in the strict run and has no result says so, and does not blame a hook", async (t) => {
+  const input = rejectionsInput(t);
+  strictRuns(t, okRun, (i) => suiteRunWith(i, passedSub));
+
+  const res = await run(input);
+
+  const fs = rejectionFindingsOf(res);
+  assert.equal(fs.length, 1, JSON.stringify(res.findings));
+  const message = fs[0]?.message ?? "";
+  assert.match(
+    message,
+    /^The test `add adds` passed in the normal run and was listed and did not run with --unhandled-rejections=strict\. /,
+  );
+  assert.ok(!message.includes("hook"), message);
+});
