@@ -578,7 +578,7 @@ The marker file `.js-prueffactory-run` is ignored. The tool has one mode for eve
 | `test_cases` | Failed and other non-passed test cases. Passed ones are in an artifact. |
 | `findings` | All Findings, in a stable order |
 | `metrics` | Measurements such as Coverage or duplication |
-| `inventory` | Test counts per package, Suite and file, Suppression counts, hashes of test code and config files |
+| `inventory` | Test counts per package, Suite and file, Suppression counts, hashes of test code and config files. The Run writes the hashes itself, so every Selection holds them |
 | `limitations` | Everything that was not checked, with reason codes |
 | `artifacts` | Every artifact file with path, SHA-256 and size. `redacted` is true when the file holds a value that redaction replaced, wherever the replacement happened (also in the full text of a cut Evidence item and in the list of passed tests); a file that holds the word `[REDACTED]` only because the project wrote it says false |
 | `report_completeness` | Whether the Report holds everything it should: `all_findings_included` (false when any Check cut its Findings at its cap and so added the Limitation `findings_cut`; `report.md` then says that Findings were cut and names the Checks, and the score does not change), cut Evidence items, how much was redacted (`redaction`: the count, `unread_values`, how many flagged values the tool could not read and so did not redact, 0 in a healthy Run, above 0 do not publish the Report before you have looked for them, and `env_names_left_readable`), and `trusted_text_repaired`, the number of trusted fields the tool had to repair (0 in a healthy Run) |
@@ -950,7 +950,7 @@ Side indicators appear next to the score with weight 0, for example Coverage, co
 The tool never compares a Run against an earlier version of the project or a reference solution. Compare attempts yourself, with two parts of each Report:
 
 - **Fingerprint and build.** Scores are comparable only between Reports with the same Benchmark fingerprint and the same `producer.vcs_revision`. A newer vulnerability database alone can change a score. The fingerprint holds the Benchmark profile ID, the Execution profile ID, the Catalog version, the toolset version, the Checks that the Selection left out (`deselected_checks`: the sorted IDs left out by `--only`, `--exclude` or `--fast`, empty for a default Run), the image digests, the hashes of the lint and security rules, the date of the advisory database, the TypeScript version, the GitLab CI schema hash, the Kubernetes schema version, the hash of the typed lint rules and the Node and npm versions of the Contexts. Typing the same Selection in another order, or leaving out the same Checks with `--fast` and with `--exclude`, gives the same fingerprint. The Budget and the host architecture are not part of it: a Budget that ends early leaves parts unknown and so removes the score, and the Report records the architecture (`run.host.arch`) next to the fingerprint, so a Run on a laptop and one on a CI runner stay comparable when they measured the same parts.
-- **Inventory.** Test counts, Suppression counts and hashes of every test and config file. An attempt that deleted tests, loosened the lint config or added a Knip config with `"ignore": ["**"]` to look better shows up here.
+- **Inventory.** Test counts, Suppression counts and hashes of every test and config file. The hashes belong to no Check: the Run writes them after the Checks, so `--only` and `--exclude` change neither them nor the hash table of `report.md`. A file that is over 16 MiB or cannot be read gets no hash and is named in a Limitation (`files_too_large_to_read`, `read_failed`). An attempt that deleted tests, loosened the lint config or added a Knip config with `"ignore": ["**"]` to look better shows up here.
 
 ## Safety: what the tool touches
 
@@ -1035,6 +1035,7 @@ A job of the scheduler that fails inside the tool ends its own Check as `tool_er
 | Size of the project that a Run copies (Snapshot), `node_modules` and `.git` not counted (`snapshotMaxBytes`) | 4 GiB |
 | Lockfile and `package.json` read on the host (`maxProjectFileBytes`) | 16 MiB each |
 | YAML or JSON file read to find targets (`maxProjectFileBytes`) | 16 MiB |
+| File hashed for the Inventory (`maxProjectFileBytes`; a larger file gets no hash and the Limitation `files_too_large_to_read` names it, at most 20 paths and then "and N more") | 16 MiB |
 | Templated YAML files that the Limitation `templated_files_not_examined` names | 20 paths, then "and N more" (the Findings are not cut) |
 | Patches that the Limitation `kustomize_patches_not_validated` names (`maxPatchesNamed`) | 20 paths, then "and N more" (a kustomization file with any number of entries is read in full and keeps only the files of the project that it names) |
 | `pnpm-workspace.yaml` read to find the members of a pnpm workspace (`maxWorkspaceFileBytes`; a package below a larger one gets the Limitation `files_too_large_to_read`) | 1 MiB |

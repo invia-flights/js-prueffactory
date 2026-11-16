@@ -21,7 +21,8 @@ import { run as eslintRun, fileResult } from "./eslint.testutil.ts";
 import { Input, type Result } from "./input.ts";
 import { percentile, interpretQualityMetrics } from "./quality_metrics.ts";
 import { countLines } from "./quality_size.ts";
-import { configRole, countSuppressions } from "./quality_suppressions.ts";
+import { inventoryFileHashes, configRole } from "./inventory_hashes.ts";
+import { countSuppressions } from "./quality_suppressions.ts";
 import { typesInput } from "./types.testutil.ts";
 import { interpretTypes, parseTSC } from "./types_javascript.ts";
 import {
@@ -466,6 +467,20 @@ describe("quality.size and quality.suppressions on a tree of files", () => {
           const left = metrics.find((m) => m.name === "files_left_out");
           assert.equal(left?.value, filesLeftOut[c.name] ?? 0, c.name);
           got = { ...got, metrics: metrics.filter((m) => m !== left) };
+        }
+        if (id === "quality.suppressions") {
+          // Spec 25 ticket 16, finding L16: the Run writes the file hashes
+          // and the Check's Inventory holds none. The comparison goes on with
+          // the hashes the Inventory step makes for the same project.
+          assert.deepEqual(res.inventory?.file_hashes, [], c.name);
+          const step = await inventoryFileHashes(
+            new AbortController().signal,
+            proj,
+            dir,
+          );
+          assert.deepEqual(step.limitations, [], c.name);
+          const inv = got.inventory as Record<string, unknown>;
+          got = { ...got, inventory: { ...inv, file_hashes: step.hashes } };
         }
         same(got, want[id], `${c.name}: ${id}`);
       }
