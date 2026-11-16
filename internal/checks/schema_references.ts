@@ -14,8 +14,6 @@
 // At most maxReferencedFiles files are followed per target, and the files of
 // all targets together are held up to maxReferencedTotalBytes; a target that
 // has more references is named with `too_many_references`.
-import { lstatSync } from "node:fs";
-import { join } from "node:path";
 import { posix } from "node:path";
 
 import type { Project } from "../discovery/discovery.ts";
@@ -24,6 +22,7 @@ import { jsonTooDeep, nodesTooDeep } from "./document_depth.ts";
 import { jsonValue, marshalValue } from "./document_json.ts";
 import { maxSchemaBytes } from "./schema_drafts.ts";
 import type { SchemaTarget } from "./schema_compile.ts";
+import { plainFileSize } from "./readcap.ts";
 import { readStructuredBytes, structuredText } from "./structured_file.ts";
 import { Turns } from "./turns.ts";
 
@@ -209,19 +208,11 @@ export async function schemaReferences(
   const files = new Map<string, Uint8Array>();
   const result: ReferenceSet = { files, targets: new Map() };
 
-  // regularSize says how big a regular file of the project is: not a link,
-  // not a folder, not a file the walk did not list.
-  const regularSize = (path: string): number | undefined => {
-    if (!known.has(path)) {
-      return undefined;
-    }
-    try {
-      const st = lstatSync(join(p.root, path));
-      return st.isFile() ? st.size : undefined;
-    } catch {
-      return undefined;
-    }
-  };
+  // sizeOf says how big a regular file of the project is, by the rules of the
+  // guarded reader: not a link, not a folder, not a file the walk did not
+  // list.
+  const sizeOf = (path: string): number | undefined =>
+    known.has(path) ? plainFileSize(p.root, path) : undefined;
 
   const load = (path: string): Doc => {
     const cached = docs.get(path);
@@ -293,7 +284,7 @@ export async function schemaReferences(
           continue;
         }
         seen.add(path);
-        const size = regularSize(path);
+        const size = sizeOf(path);
         if (size === undefined) {
           continue;
         }

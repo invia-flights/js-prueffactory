@@ -3,7 +3,7 @@ import { join } from "../gocompat/path.ts";
 import { compareBytes, toLower } from "../gocompat/strings.ts";
 import * as json from "../gocompat/unmarshal.ts";
 import { goString } from "../gocompat/utf8.ts";
-import { classifyEntries } from "../lockfile/classify.ts";
+import { downloadedEntries } from "../lockfile/classify.ts";
 import type { Lock } from "../lockfile/lockfile.ts";
 import { quote } from "../resultset/quote.ts";
 import {
@@ -267,13 +267,8 @@ export function sbomComponents(doc: Uint8Array): number {
  */
 export function incompleteLockEntries(lock: Lock): [number, string[]] {
   const seen = new Set<string>();
-  const classes = classifyEntries(lock);
   let count = 0;
-  for (const [key, e] of lock.packages) {
-    const cls = classes.get(key);
-    if (cls === undefined || cls === "link" || cls === "local") {
-      continue;
-    }
+  for (const { key, entry: e } of downloadedEntries(lock)) {
     if (e.resolved !== "" && e.integrity !== "") {
       continue;
     }
