@@ -77,9 +77,8 @@ import {
   runNodeTest,
 } from "./tests_existing_nodetest.ts";
 import { markTooLarge, outputCut } from "./tool_output.ts";
+import { testsExistingID } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
-
-export const testsExistingID = "tests.existing";
 
 /**
  * mochaReporterScript is js/mocha-reporter.js, as it is in the repository.

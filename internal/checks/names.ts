@@ -8,6 +8,11 @@
 // This module imports nothing and has no side effect: keep it so.
 // internal/benchmark/scorer_names.test.ts pins both.
 
+// ---- Check IDs ----
+
+/** testsExistingID is the ID of the Check that runs the project's own test suites (tests.existing). Every Check that reads or writes its results, and the Benchmark, name it through this constant. */
+export const testsExistingID = "tests.existing";
+
 // ---- rules ----
 
 /** ruleRunnerNotInstalled is the rule of the Finding for a suite whose runner is not installed (tests.existing). The Benchmark reads it as the project's fault. */

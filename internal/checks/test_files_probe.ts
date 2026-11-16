@@ -53,6 +53,7 @@ import { shownUnsupportedTests, unsupportedTests } from "./tests_existing.ts";
 import { errorMessage } from "../gocompat/errors.ts";
 import { outputCut, tooLargeSummary } from "./tool_output.ts";
 import { appendAll } from "../gocompat/append.ts";
+import { testsExistingID } from "./names.ts";
 
 /**
  * hasTestFileProbe says whether package.install probes the package's suites:
@@ -506,7 +507,7 @@ export function sourceSpecLimitations(
       message:
         `The runner of the suite ${suiteLabel(input.suite())} loaded ${String(source.length)} test file(s) that are classified as Source code: ${source.map(shownPath).join(", ")}. ` +
         "The Checks that read File classes lint them without the runner's globals and count them as production code, because neither the folder names nor the test file probe found them.",
-      check_id: "tests.existing",
+      check_id: testsExistingID,
       path: input.manifestPath(),
     },
   ];

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Entry } from "../lockfile/lockfile.ts";
-import { compareVersions, packageName } from "./security_dependencies_osv.ts";
+import { Entry } from "./lockfile.ts";
+import { compareVersions, packageName } from "./package_versions.ts";
 
 test("compareVersions orders semantic versions", () => {
   // Go: TestCompareVersionsOrdersSemanticVersions (security_dependencies_merge_test.go)

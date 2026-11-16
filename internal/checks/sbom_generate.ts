@@ -31,7 +31,7 @@ import {
   unknownList,
 } from "./registry_fetch.ts";
 import { dependencyLockfile } from "./security_dependencies.ts";
-import { packageName } from "./security_dependencies_osv.ts";
+import { packageName } from "../lockfile/package_versions.ts";
 import {
   UnreadableOutput,
   unreadableResult,

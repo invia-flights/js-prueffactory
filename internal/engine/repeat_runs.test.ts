@@ -19,10 +19,13 @@ import {
   tempDir,
   writeTree,
 } from "./engine.testutil.ts";
-import { isTestSuite, testSuiteTimeout, timeLimit } from "./budget.ts";
+import { defaultLimits, suiteRunLimit } from "../limits/limits.ts";
+import { isTestSuite, timeLimit } from "./budget.ts";
 import { plan, type Planned, runnable } from "./plan.ts";
 import type { Job } from "./pool.ts";
 import { linkAfter, orderJobs } from "./schedule.ts";
+
+const testSuiteTimeout = suiteRunLimit(defaultLimits);
 
 function planProjectWithTests(t: TestContext, ...only: string[]): Planned[] {
   const root = tempDir(t);

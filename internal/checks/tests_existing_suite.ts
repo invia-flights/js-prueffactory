@@ -42,10 +42,10 @@ import {
   eventsMount,
   outputText,
   readEvents,
-  testsExistingID,
 } from "./tests_existing.ts";
 import { testArtifactCheck, testLogPath, testLogStem } from "./tests_repeat.ts";
 import { ToolOutputs } from "./tool_output.ts";
+import { testsExistingID } from "./names.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 /**

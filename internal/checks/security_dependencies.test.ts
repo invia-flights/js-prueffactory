@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { discover } from "../discovery/discovery.ts";
 import { parseCount, parseLock } from "../lockfile/lockfile.ts";
+import { compareVersions } from "../lockfile/package_versions.ts";
 import {
   Applicable,
   NotApplicable,
@@ -28,7 +29,6 @@ import {
   withoutEntries,
 } from "./security_dependencies.ts";
 import {
-  compareVersions,
   interpretOSV,
   notCoveredPackages,
   notCoveringLimitation,
@@ -382,21 +382,6 @@ test("an advisory without a fix names none", () => {
     lockOf(minimistEntry),
   );
   assert.equal(got[0]?.fixed, "");
-});
-
-test("compareVersions orders semantic versions", () => {
-  for (const [a, b, want] of [
-    ["1.2.5", "1.2.6", -1],
-    ["1.10.0", "1.2.6", 1],
-    ["1.2.6", "1.2.6", 0],
-    ["2.0.0-rc.1", "2.0.0", -1],
-    ["2.0.0-rc.2", "2.0.0-rc.10", -1],
-    ["1.0", "1.0.0", 0],
-    ["1.0.0+build", "1.0.0", 0],
-    ["v1.0.1", "1.0.0", 1],
-  ] as const) {
-    assert.equal(compareVersions(a, b), want, `${a} vs ${b}`);
-  }
 });
 
 test("a scanner that saw no packages in a lockfile with packages does not complete clean", () => {
