@@ -45,6 +45,7 @@ import type { Turns } from "./turns.ts";
 import { readStructuredBytes, structuredText } from "./structured_file.ts";
 import { structuredKindOf } from "./structured_parse.ts";
 import {
+  findingsCut,
   type ReasonCode,
   yamlComparedAsText,
 } from "../resultset/reason_codes.ts";
@@ -73,7 +74,6 @@ const driftMaxFindings = 200;
 const reasonFailed = "generator_failed";
 const reasonNotFinished = "generator_not_finished";
 const reasonDriftTooLarge = "files_too_large_to_compare";
-const reasonDriftCut = "findings_cut";
 
 /** byteWords is a size in bytes as the Report words it: whole MiB, else bytes. */
 function byteWords(n: bigint): string {
@@ -294,7 +294,7 @@ export async function driftResult(
   }
   if (cut > 0) {
     limitations.push({
-      reason_code: reasonDriftCut,
+      reason_code: findingsCut,
       check_id: schemaDriftID,
       path: null,
       message: `${String(cut)} Finding(s) were left out: a package reports at most ${String(driftMaxFindings)} changed and ${String(driftMaxFindings)} created files`,

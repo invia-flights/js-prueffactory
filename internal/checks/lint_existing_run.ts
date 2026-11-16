@@ -71,7 +71,7 @@ import {
   UnreadableOutput,
   type RawFile,
 } from "./tool_output.ts";
-import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { findingsCut, type ReasonCode } from "../resultset/reason_codes.ts";
 import { appendAll } from "../gocompat/append.ts";
 
 interface LintTool {
@@ -450,13 +450,13 @@ export async function runLintExisting(
     // hold an error. Biome's count is what the Report says.
     limitations.push(
       newLimitation({
-        reason_code: "findings_cut",
+        reason_code: findingsCut,
         check_id: lintExistingID,
         message: `Biome did not print ${String(notPrinted)} of the diagnostics it found, so the Report does not hold them.`,
       }),
     );
     res.status = StatusPartial;
-    res.reasonCode = "findings_cut";
+    res.reasonCode = findingsCut;
     res.reason = `Biome left ${String(notPrinted)} diagnostics out of its report; see the Limitations`;
   }
 

@@ -56,8 +56,12 @@ export interface CutFindings<T> {
  * cutFindings keeps the first cap of a list that the Check has put in the order
  * it wants to keep, and gives the Limitation `findings_cut` that says how many
  * were kept and how many more were found. alreadyCut counts those that the
- * Check or its tool dropped before the list was made. It is the only place that
- * cuts the Findings of a Check and the only place that words that Limitation.
+ * Check or its tool dropped before the list was made. It words the Limitation
+ * of every Check that cuts one list of Findings to a cap. Two Checks word their
+ * own `findings_cut` Limitation, with the code `findingsCut`, because what they
+ * say is not "the first N were kept": lint.existing (Biome's own count of the
+ * diagnostics it did not print) and schema.drift (a cap per kind of Finding
+ * in one package, 200 changed and 200 created files).
  */
 export function cutFindings<T>(
   items: readonly T[],
