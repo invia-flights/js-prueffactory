@@ -20,7 +20,6 @@
 // maxDocumentDepth levels is not read: document_depth.ts names it, and a file
 // over maxProjectFileBytes is named by readcap.ts.
 import type { Project } from "../discovery/discovery.ts";
-import { BuildOutput } from "../discovery/discovery.ts";
 import { dir, isAbs, join, base } from "../gocompat/path.ts";
 import { sortStrings } from "../gocompat/strings.ts";
 import type { Limitation } from "../resultset/types.ts";
@@ -170,17 +169,13 @@ class Collector {
 const found = new WeakMap<Project, KustomizeFiles>();
 
 function kustomizationFiles(p: Project): string[] {
-  return candidates(p)
-    .filter((f) => f.class !== BuildOutput && isKustomizationFile(f.path))
+  return candidates(p, "repository.kubernetes")
+    .filter((f) => isKustomizationFile(f.path))
     .map((f) => f.path);
 }
 
 function knownFiles(p: Project): Set<string> {
-  return new Set(
-    candidates(p)
-      .filter((f) => f.class !== BuildOutput)
-      .map((f) => f.path),
-  );
+  return new Set(candidates(p, "repository.kubernetes").map((f) => f.path));
 }
 
 /**

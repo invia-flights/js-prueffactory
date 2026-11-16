@@ -7,8 +7,8 @@
 // container step is in eslint_exec.ts.
 import { join as osJoin } from "node:path";
 
-import type { Context } from "../discovery/discovery.ts";
-import { Source, TestCode } from "../discovery/discovery.ts";
+import type { Context, FileClass } from "../discovery/discovery.ts";
+import { TestCode } from "../discovery/discovery.ts";
 import { compareBytes, sortStrings } from "../gocompat/strings.ts";
 import { base, dir, ext, join } from "../gocompat/path.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
@@ -17,10 +17,29 @@ import {
   Applicable,
   NotApplicable,
 } from "../resultset/types.ts";
+import type { CheckId } from "./catalog.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 import type { Input } from "./input.ts";
 import { readPrefix, regularSize } from "./readcap.ts";
 import { withoutBOM } from "./json_kind.ts";
 import { snapshotMount } from "./repo_tools.ts";
+
+/**
+ * combinedRunChecks are the Checks that read the combined run. The run lints
+ * the files of every File class that one of them examines (file_class_table.ts),
+ * and each Check reads the part that its group names.
+ */
+const combinedRunChecks = [
+  "lint.correctness",
+  "deps.engines",
+  "quality.metrics",
+  "tests.smells",
+] as const satisfies readonly CheckId[];
+
+/** examinedByRun says whether the combined run lints files of the File class. */
+function examinedByRun(class_: FileClass): boolean {
+  return combinedRunChecks.some((id) => examinesFileClass(id, class_));
+}
 
 /**
  * eslintApplicability is the Applicability of every Check that reads the
@@ -34,10 +53,7 @@ export function eslintApplicability(c: Context): [Applicability, string] {
     ];
   }
   for (const f of c.package.files) {
-    if (
-      (f.class === Source || f.class === TestCode) &&
-      eslintCandidate(f.packageRel)
-    ) {
+    if (examinedByRun(f.class) && eslintCandidate(f.packageRel)) {
       return [Applicable, ""];
     }
   }
@@ -59,7 +75,10 @@ export function eslintSourceApplicability(c: Context): [Applicability, string] {
     ];
   }
   for (const f of c.package.files) {
-    if (f.class === Source && eslintCandidate(f.packageRel)) {
+    if (
+      examinesFileClass("quality.metrics", f.class) &&
+      eslintCandidate(f.packageRel)
+    ) {
       return [Applicable, ""];
     }
   }
@@ -81,7 +100,10 @@ export function eslintTestApplicability(c: Context): [Applicability, string] {
     ];
   }
   for (const f of c.package.files) {
-    if (f.class === TestCode && eslintCandidate(f.packageRel)) {
+    if (
+      examinesFileClass("tests.smells", f.class) &&
+      eslintCandidate(f.packageRel)
+    ) {
       return [Applicable, ""];
     }
   }
@@ -229,10 +251,7 @@ export function eslintTargets(input: Input): ESLintFile[] {
   const types = new ModuleTypes(input);
   const out: ESLintFile[] = [];
   for (const f of pkg.files) {
-    if (
-      (f.class !== Source && f.class !== TestCode) ||
-      !eslintCandidate(f.packageRel)
-    ) {
+    if (!examinedByRun(f.class) || !eslintCandidate(f.packageRel)) {
       continue;
     }
     if (regularSize(input.snapshotDir, f.path) === undefined) {

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 
 import type { ContainerResult, File } from "../docker/driver.ts";
-import { TestCode } from "../discovery/discovery.ts";
 import { clean, join } from "../gocompat/path.ts";
 import { toLower } from "../gocompat/strings.ts";
 import {
@@ -148,7 +147,7 @@ register(typesStrictnessID, typesStrictness);
  * for Source code.
  */
 export function typesTestTargets(input: Input): string[] {
-  return targetsOfClass(input, TestCode);
+  return targetsOfClass(input, typesStrictnessID, "test_code");
 }
 
 /** TypeCoverage is what type-coverage prints with --json-output. */

@@ -7,7 +7,7 @@
 // the package's own files say; nothing of the project is run.
 import { join as osJoin } from "node:path";
 
-import { BuildOutput, TestData } from "../discovery/discovery.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 import { parseMochaArgs } from "../discovery/testfiles.ts";
 import { base, clean, dir, ext, join } from "../gocompat/path.ts";
 import {
@@ -297,7 +297,7 @@ export function newMochaFacts(input: Input): MochaFacts {
   }
 
   for (const f of pkg.files) {
-    if (f.class === TestData || f.class === BuildOutput) {
+    if (!examinesFileClass("quality.unused", f.class)) {
       continue;
     }
     let lines: string[] = [];

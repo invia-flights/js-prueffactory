@@ -405,7 +405,7 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
       }
     }
   }
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "modules.cycles")) {
     for (const c of charts) {
       const templates = templatesPrefix(c);
       const e = ext(f.path);
@@ -447,7 +447,7 @@ export function deploymentCommands(p: Project): DeploymentCommand[] {
   for (const [f, cmds] of composeCommands(p, read)) {
     byFile.set(f, cmds);
   }
-  for (const f of candidates(p)) {
+  for (const f of candidates(p, "modules.cycles")) {
     if (base(f.path) !== "Procfile") {
       continue;
     }
@@ -840,7 +840,9 @@ class PackagePlaces {
   }
 
   private projectFiles(): Set<string> {
-    this.files ??= new Set(candidates(this.project).map((f) => f.path));
+    this.files ??= new Set(
+      candidates(this.project, "modules.cycles").map((f) => f.path),
+    );
     return this.files;
   }
 

@@ -17,7 +17,6 @@ import {
 } from "../resultset/types.ts";
 import { newArtifact, newLimitation } from "../resultset/zero.ts";
 import { npmTool } from "../toolset/npmtools.ts";
-import { Source, TestCode } from "../discovery/discovery.ts";
 import { type Check, register } from "./check.ts";
 import { cutList } from "./cut_text.ts";
 import {
@@ -37,6 +36,7 @@ import {
 import type { Result } from "./input.ts";
 import { repoFinding } from "./repo_findings.ts";
 import { shownPath } from "./shown_text.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 
 export const lintCorrectnessID = "lint.correctness";
 
@@ -335,10 +335,12 @@ export function unparsedInScope(
   if (g.testOnly !== true && g.sourceOnly !== true) {
     return unparsed(run, pkg.path);
   }
-  const want = g.testOnly === true ? TestCode : Source;
+  // The group of tests.smells reads Test code, the group of quality.metrics
+  // Source code (file_class_table.ts).
+  const reader = g.testOnly === true ? "tests.smells" : "quality.metrics";
   const inScope = new Set<string>();
   for (const f of pkg.files) {
-    if (f.class === want) {
+    if (examinesFileClass(reader, f.class)) {
       inScope.add(f.path);
     }
   }
