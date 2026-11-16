@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { decodeRune, fullRune, goString, trimSpaceBytes } from "./utf8.ts";
+import {
+  decodeRune,
+  fullRune,
+  goString,
+  trimSpaceBytes,
+  withoutBOM,
+} from "./utf8.ts";
 
 // Expected values follow Go's unicode/utf8 and bytes documentation.
 
@@ -41,4 +47,42 @@ test("trimSpaceBytes trims Unicode white space and stops at invalid bytes", () =
     [...trimSpaceBytes(Buffer.from([0x20, 0xff, 0x20]))],
     [0xff],
   );
+});
+
+// The cases of the former copies (json_kind, the manifest reader of Discovery,
+// the advisory step and the lockfile reader): a mark at the start goes once,
+// a mark inside or a cut one stays, and a file without a mark comes back as it
+// is, the same array.
+const markedCases: [name: string, input: number[], want: number[]][] = [
+  ["empty", [], []],
+  ["only the mark", [0xef, 0xbb, 0xbf], []],
+  ["the mark before text", [0xef, 0xbb, 0xbf, 0x7b, 0x7d], [0x7b, 0x7d]],
+  [
+    "two marks, only the first goes",
+    [0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, 0x61],
+    [0xef, 0xbb, 0xbf, 0x61],
+  ],
+  ["a cut mark of two bytes", [0xef, 0xbb], [0xef, 0xbb]],
+  ["a cut mark of one byte", [0xef], [0xef]],
+  [
+    "a mark that is not at the start",
+    [0x20, 0xef, 0xbb, 0xbf],
+    [0x20, 0xef, 0xbb, 0xbf],
+  ],
+  [
+    "bytes that start like a mark",
+    [0xef, 0xbb, 0xbe, 0x61],
+    [0xef, 0xbb, 0xbe, 0x61],
+  ],
+  ["no mark", [0x7b, 0x7d], [0x7b, 0x7d]],
+];
+for (const [name, input, want] of markedCases) {
+  test(`withoutBOM: ${name}`, () => {
+    assert.deepEqual([...withoutBOM(Uint8Array.from(input))], want);
+  });
+}
+
+test("withoutBOM gives back the same array when there is no mark", () => {
+  const plain = Uint8Array.from([0x31]);
+  assert.equal(withoutBOM(plain), plain);
 });

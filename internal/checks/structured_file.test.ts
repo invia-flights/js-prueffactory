@@ -15,7 +15,8 @@ import { openAPITargets } from "./repo_targets.ts";
 import { driftDiff } from "./schema_drift_results.ts";
 import { Turns } from "./turns.ts";
 import { schemaTargets } from "./schema_compile.ts";
-import { jsonKind, withoutBOM } from "./json_kind.ts";
+import { withoutBOM } from "../gocompat/utf8.ts";
+import { jsonKind } from "./json_kind.ts";
 import { readStructuredBytes, structuredText } from "./structured_file.ts";
 
 const doc =

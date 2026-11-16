@@ -1,6 +1,7 @@
 import type * as json from "../gocompat/unmarshal.ts";
 import { text, trimSpaceBytes } from "../gocompat/utf8.ts";
-import { decode, mapOf, trimBOM } from "./lockfile.ts";
+import { withoutBOM } from "../gocompat/utf8.ts";
+import { decode, mapOf } from "./lockfile.ts";
 import { isWorkspaceMember, workspacePatterns } from "./workspaces.ts";
 
 // Manifest is the part of a package.json that the lockfile Checks need.
@@ -52,7 +53,7 @@ const manifestSchema: json.Schema = {
 // parseManifest reads a package.json. It throws a SyntaxError when the file
 // is not a JSON object or a dependency section has the wrong shape.
 export function parseManifest(data: Uint8Array): Manifest {
-  const raw = decode(trimBOM(data), manifestSchema) as {
+  const raw = decode(withoutBOM(data), manifestSchema) as {
     dependencies: unknown;
     devDependencies: unknown;
     optionalDependencies: unknown;
