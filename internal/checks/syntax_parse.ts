@@ -12,12 +12,12 @@ import type {
   Project,
 } from "../discovery/discovery.ts";
 import {
-  BuildOutput,
   classifierOf,
   type Context,
   TestData,
 } from "../discovery/discovery.ts";
 import type { Unsupported } from "../discovery/testcommand.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 import {
   ContainerInterrupted,
   type ContainerResult,
@@ -147,7 +147,7 @@ export function parseTargets(pkg: Package): [checked: File[], skipped: File[]] {
     if (!isJavaScript(f.packageRel)) {
       continue;
     }
-    (f.class === BuildOutput ? skipped : checked).push(f);
+    (examinesFileClass(syntaxParseID, f.class) ? checked : skipped).push(f);
   }
   return [checked, skipped];
 }

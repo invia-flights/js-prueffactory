@@ -5,7 +5,8 @@ import type {
   Project,
 } from "../discovery/discovery.ts";
 import type { Unsupported } from "../discovery/testcommand.ts";
-import { isTypeScript, Source } from "../discovery/discovery.ts";
+import type { CheckId } from "./catalog.ts";
+import { isTypeScript } from "../discovery/discovery.ts";
 import type { ContainerResult } from "../docker/driver.ts";
 import { marshalAny } from "../gocompat/marshal_any.ts";
 import { clean, dir as pathDir, join } from "../gocompat/path.ts";
@@ -46,6 +47,7 @@ import { rawJSON, repoFinding } from "./repo_findings.ts";
 import { unreadableResult, tooLargeResult } from "./tool_output.ts";
 import { atoiClamped } from "../gocompat/strconv.ts";
 import type { ReasonCode } from "../resultset/reason_codes.ts";
+import { examinesFileClass } from "./file_class_table.ts";
 
 export const typesJavascriptID = "types.javascript";
 
@@ -134,7 +136,10 @@ export function typesApplicability(c: Context): [Applicability, string] {
     ];
   }
   for (const f of c.package.files) {
-    if (f.class === Source && typesCandidate(f.packageRel)) {
+    if (
+      examinesFileClass(typesJavascriptID, f.class) &&
+      typesCandidate(f.packageRel)
+    ) {
       return [Applicable, ""];
     }
   }
@@ -184,7 +189,11 @@ export function typesUnsupported(
   }
   const ts = sortStrings(
     pkg.files
-      .filter((f) => f.class === Source && isTypeScript(f.packageRel))
+      .filter(
+        (f) =>
+          examinesFileClass(typesJavascriptID, f.class) &&
+          isTypeScript(f.packageRel),
+      )
       .map((f) => f.path),
   );
   if (ts.length === 0) {
@@ -283,21 +292,30 @@ export function typesImage(): string {
  * so a link in the project never leads out of the Snapshot.
  */
 export function typesTargets(input: Input): string[] {
-  return targetsOfClass(input, Source);
+  return targetsOfClass(input, typesJavascriptID, "source");
 }
 
 /**
  * targetsOfClass lists the regular files of a File class that TypeScript can
- * read, relative to the package folder and sorted.
+ * read, relative to the package folder and sorted, for the Check that the
+ * table of File classes (file_class_table.ts) lets examine that class.
  */
-export function targetsOfClass(input: Input, class_: FileClass): string[] {
+export function targetsOfClass(
+  input: Input,
+  id: CheckId,
+  class_: FileClass,
+): string[] {
   const pkg = input.context.package;
   if (pkg === null) {
     throw new Error("the type Checks examine packages");
   }
   const out: string[] = [];
   for (const f of pkg.files) {
-    if (f.class !== class_ || !typesCandidate(f.packageRel)) {
+    if (
+      f.class !== class_ ||
+      !examinesFileClass(id, class_) ||
+      !typesCandidate(f.packageRel)
+    ) {
       continue;
     }
     if (

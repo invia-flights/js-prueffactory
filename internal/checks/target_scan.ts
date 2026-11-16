@@ -7,7 +7,8 @@
 import type { Project } from "../discovery/discovery.ts";
 import { base } from "../gocompat/path.ts";
 import { scanKustomize } from "./kustomize.ts";
-import { candidates, dockerfileName, inNodeModules } from "./repo_targets.ts";
+import { examinesFileClass } from "./file_class_table.ts";
+import { dockerfileName, inNodeModules } from "./repo_targets.ts";
 import { structuredKindOf } from "./structured_parse.ts";
 import { targetIndex } from "./target_index.ts";
 import { Turns } from "./turns.ts";
@@ -32,8 +33,18 @@ export async function scanTargets(
       index.file(f.path);
     }
   }
-  for (const f of candidates(p)) {
+  for (const f of p.files) {
     await turns.next();
+    // The files the shell and Dockerfile Checks may look at.
+    if (
+      inNodeModules(f.path) ||
+      !(
+        examinesFileClass("repository.shell", f.class) ||
+        examinesFileClass("repository.dockerfile", f.class)
+      )
+    ) {
+      continue;
+    }
     index.interpreter(f.path);
     if (dockerfileName(base(f.path))) {
       index.isDockerfile(f.path);
