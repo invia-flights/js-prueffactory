@@ -1132,6 +1132,7 @@ Build and test commands and the project rules are in [AGENTS.md](AGENTS.md). Wha
   ci.yml            the one workflow: pre-commit hooks, npm run test:coverage on Node 24 and npm test on Node 26, npm run test:toolset, Docker tests, an osv-scanner scan of package-lock.json, the pack job (packs the tarball, installs it globally, runs the installed program, keeps the tarball and SHA256SUMS as an artifact) and the readiness job for every PR and push to main; on a push to main the publish job runs last, needs every other job and replaces the main-latest prerelease; on a pushed tag v<version> the release job runs last instead and creates the release of that version
 .pre-commit-config.yaml   the hooks that ci.yml runs too
 eslint.config.js, tsconfig.json, .prettierignore   lint, type check and format settings
+knip.jsonc        the entry points of Knip, which fails on a file, an export or a dependency of the tool's own sources that nothing uses (npm run knip)
 package.json, package-lock.json   the tool's own dependencies, exactly pinned, and the scripts
 assets/images/icon.png  the icon at the top of this README
 bin/js-prueffactory.js  the installed command: checks the Node version with internal/cli/node_guard.js, then starts cmd/

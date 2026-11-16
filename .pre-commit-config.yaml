@@ -49,6 +49,16 @@ repos:
         language: system
         files: \.(ts|js)$|^(package|package-lock|tsconfig)\.json$
         pass_filenames: false
+      # An unused file, export or dependency of the tool's own sources: the
+      # entry points are in knip.jsonc. A deleted file, a removed import or a
+      # new export changes the answer for other files, so every change of a
+      # source or of the configuration runs it.
+      - id: knip
+        name: knip (unused files, exports and dependencies)
+        entry: npm run --silent knip
+        language: system
+        files: \.(ts|js)$|^(package|package-lock|tsconfig)\.json$|^knip\.jsonc$
+        pass_filenames: false
 
   - repo: https://github.com/rhysd/actionlint
     rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # frozen: v1.7.12

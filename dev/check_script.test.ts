@@ -56,10 +56,16 @@ function runCheck(t: TestContext, failOn?: string, failCode = 0): Outcome {
   return { code: r.status, calls };
 }
 
-const steps = ["run lint", "run format:check", "run typecheck", "test"];
+const steps = [
+  "run lint",
+  "run format:check",
+  "run typecheck",
+  "run knip",
+  "test",
+];
 
 describe("npm run check", () => {
-  test("runs lint, format check, type check and the fast tests, in this order", (t) => {
+  test("runs lint, format check, type check, Knip and the fast tests, in this order", (t) => {
     const r = runCheck(t);
     assert.deepEqual(r.calls, steps);
     assert.equal(r.code, 0);

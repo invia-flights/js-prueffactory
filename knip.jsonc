@@ -1,0 +1,37 @@
+// Knip over the tool's own sources (`npm run knip`, the `knip` pre-commit hook,
+// which CI runs with every other hook). It fails on a file, an export or a
+// dependency that nothing uses, so dead code is caught in the pull request.
+// The version is the one the toolset pins for projects (internal/toolset/knip.ts);
+// dev/knip_pin.test.ts fails when they differ.
+{
+  "$schema": "./node_modules/knip/schema.json",
+  // The program (bin/js-prueffactory.js, from "bin" in package.json), the
+  // development commands and the tests are the entry points:
+  // a module that none of them reaches is unused. Test utilities
+  // (*.testutil.ts) are not entries: a utility that no test imports is dead,
+  // and so is an export of a utility that no test uses.
+  "entry": [
+    "cmd/js-prueffactory/main.ts",
+    "dev/*/main.ts",
+    "**/*.test.ts",
+    // A test starts these files as a child process or as a preload by path;
+    // nothing imports them.
+    "**/*.child.testutil.ts",
+    "**/*.preload.testutil.ts",
+  ],
+  "project": [
+    "bin/**/*.{js,ts}",
+    "cmd/**/*.ts",
+    "dev/**/*.ts",
+    "internal/**/*.ts",
+  ],
+  "ignore": [
+    // The in-container helpers run inside the project's containers; the tool
+    // reads them as text and mounts them, it never imports them.
+    "internal/checks/js/**",
+    // Test projects are the input of the tests, not code of the tool.
+    "**/testdata/**",
+  ],
+  // mkfifo is the system command that tests run to make a named pipe.
+  "ignoreBinaries": ["mkfifo"],
+}

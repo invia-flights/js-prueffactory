@@ -1,5 +1,5 @@
 # Checks every pull request and every push to main: the pre-commit hooks (file
-# hygiene, actionlint, zizmor, ESLint, Prettier, the type check and the
+# hygiene, actionlint, zizmor, ESLint, Prettier, the type check, Knip and the
 # lockfile check); the fast tests on Linux amd64 with Node 24 (with the
 # coverage thresholds), Node 26 and the oldest Node that `engines` accepts
 # (24.0.0, which also runs the three development commands once each), and on
@@ -51,7 +51,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      # The ESLint, Prettier and type check hooks run the package's own tools.
+      # The ESLint, Prettier, type check and Knip hooks run the package's own
+      # tools.
       - run: npm ci --ignore-scripts
       - name: Run every hook on every file
         run: pipx run pre-commit==4.7.0 run --all-files --show-diff-on-failure
