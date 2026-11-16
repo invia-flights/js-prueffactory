@@ -19,6 +19,7 @@ import { type Check, register } from "./check.ts";
 import { nodeUnsupported } from "./unsupported.ts";
 import type { Redactor } from "../redact/redact.ts";
 import { redactedOneLine, redactedTail } from "./cut_redacted.ts";
+import { withoutFolderLines } from "./npm_stderr.ts";
 import { failedToRun } from "./helper_result.ts";
 import type { Result } from "./input.ts";
 import { npmEnv } from "./install_support.ts";
@@ -154,7 +155,7 @@ const sbomGenerate: Check = {
     if (c.exitCode !== 0 || c.oomKilled) {
       res.status = StatusToolError;
       res.reasonCode = "npm_sbom_failed";
-      res.reason = `\`npm sbom\` exited with ${String(c.exitCode)}: ${quote(redactedOneLine(input.redactor, redactedTail(input.redactor, goString(c.stderr), 400), 400))}`;
+      res.reason = `\`npm sbom\` exited with ${String(c.exitCode)}: ${quote(redactedOneLine(input.redactor, redactedTail(input.redactor, withoutFolderLines(goString(c.stderr)), 400), 400))}`;
       if (c.oomKilled) {
         res.reason = "`npm sbom` ran out of memory: " + res.reason;
       }

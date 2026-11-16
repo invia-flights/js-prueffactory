@@ -18,6 +18,7 @@ import { newFinding } from "../resultset/zero.ts";
 import { type Check, register, unsupportedResult } from "./check.ts";
 import { installUnsupported } from "./unsupported.ts";
 import { redactedOneLineTail } from "./cut_redacted.ts";
+import { withoutFolderLines } from "./npm_stderr.ts";
 import { failedToRun } from "./helper_result.ts";
 import { type Input, type Result, untrusted } from "./input.ts";
 import {
@@ -144,11 +145,11 @@ const depsTree: Check = {
           err.summary,
         );
       }
-      // npm's stderr tail is redacted and cut to one line before it goes
-      // into the reason.
+      // npm's stderr tail, without its path lines, is redacted and cut to one
+      // line before it goes into the reason.
       res.status = StatusToolError;
       res.reasonCode = "npm_ls_failed";
-      res.reason = `${errorMessage(err)}: ${redactedOneLineTail(input.redactor, goString(c.stderr), 400)}`;
+      res.reason = `${errorMessage(err)}: ${redactedOneLineTail(input.redactor, withoutFolderLines(goString(c.stderr)), 400)}`;
       return res;
     }
     res.findings = problems.map((p) => depsTreeFinding(input, p));
