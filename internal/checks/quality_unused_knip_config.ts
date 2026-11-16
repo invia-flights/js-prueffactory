@@ -1,14 +1,12 @@
 // The Knip configuration of a package, and the config that quality.unused
 // generates for the second run (Go: quality_unused_knip_config.go).
-import { join as osJoin } from "node:path";
-
+import { readManifest } from "../discovery/manifest.ts";
 import { quoteJSONString } from "../gocompat/json.ts";
 import { type Schema, unmarshal } from "../gocompat/unmarshal.ts";
 import type { Input } from "./input.ts";
 import { knipConfigNames } from "./knip_config_names.ts";
 import { globCharacters } from "./modules_cycles.ts";
 import { correctKnip } from "./quality_unused_mocha.ts";
-import { maxProjectFileBytes, readCapped } from "./readcap.ts";
 
 const knipKeySchema: Schema = {
   kind: "struct",
@@ -32,18 +30,14 @@ export function ownKnipConfig(input: Input): string | undefined {
   if (file !== undefined) {
     return file;
   }
-  let data: Uint8Array;
-  try {
-    data = readCapped(
-      input.snapshotDir,
-      osJoin(pkg.path, "package.json"),
-      maxProjectFileBytes,
-    );
-  } catch {
+  const read = readManifest(input.snapshotDir, pkg.path);
+  if (read.kind !== "ok") {
     return undefined;
   }
   try {
-    const m = unmarshal(data, knipKeySchema) as { knip: Uint8Array | null };
+    const m = unmarshal(read.data, knipKeySchema) as {
+      knip: Uint8Array | null;
+    };
     return m.knip !== null &&
       m.knip.length > 0 &&
       Buffer.from(m.knip).toString("latin1") !== "null"
