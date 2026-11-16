@@ -93,7 +93,7 @@ export type Value = unknown;
 export type AnyValue =
   null | boolean | number | string | AnyValue[] | Map<string, AnyValue>;
 
-export function zeroValue(schema: Schema): Value {
+function zeroValue(schema: Schema): Value {
   switch (schema.kind) {
     case "string":
       return "";
@@ -886,7 +886,7 @@ function escapePointerToken(s: string): string {
 // equalFold is strings.EqualFold for a JSON name against an ASCII field
 // name: ASCII letters match in either case, and U+212A (Kelvin sign) and
 // U+017F (long s) match k and s.
-export function equalFold(name: string, field: string): boolean {
+function equalFold(name: string, field: string): boolean {
   // Code points, not UTF-16 units: one rune of the name per field byte.
   const a = Array.from(name);
   if (a.length !== field.length) return false;

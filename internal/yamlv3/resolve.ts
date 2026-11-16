@@ -237,7 +237,7 @@ function resolveInner(tag: string, input: string): [string, Resolved] {
 // parseTimestamp accepts the four layouts yaml.v3 tries with time.Parse:
 // "2006-1-2T15:4:5.999999999Z07:00", the same with a lower-case t,
 // "2006-1-2 15:4:5.999999999" and "2006-1-2".
-export function parseTimestamp(s: string): GoTime | null {
+function parseTimestamp(s: string): GoTime | null {
   let i = 0;
   for (; i < s.length; i++) {
     const c = s[i] ?? "";

@@ -27,18 +27,15 @@ export const LiteralStyle = 8;
 export const FoldedStyle = 16;
 export const FlowStyle = 32;
 
-// Node is yaml.Node. Line and Column are 1-based; columns count characters.
+// Node is yaml.Node without the anchor name and the comments, which no reader
+// of the port uses. Line and Column are 1-based; columns count characters.
 export interface Node {
   kind: number;
   style: number;
   tag: string;
   value: string;
-  anchor: string;
   alias: Node | null;
   content: Node[];
-  headComment: string;
-  lineComment: string;
-  footComment: string;
   line: number;
   column: number;
 }
@@ -119,12 +116,8 @@ function isZero(n: Node): boolean {
     n.style === 0 &&
     n.tag === "" &&
     n.value === "" &&
-    n.anchor === "" &&
     n.alias === null &&
     n.content.length === 0 &&
-    n.headComment === "" &&
-    n.lineComment === "" &&
-    n.footComment === "" &&
     n.line === 0 &&
     n.column === 0
   );

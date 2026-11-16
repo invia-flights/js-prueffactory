@@ -138,11 +138,10 @@ class NodeParser {
     );
   }
 
+  // anchor remembers the node under the name of its anchor, for the aliases
+  // that follow.
   anchor(n: Node, anchor: number[] | null): void {
-    if (anchor !== null) {
-      n.anchor = bytesText(anchor);
-      this.anchors.set(n.anchor, n);
-    }
+    if (anchor !== null) this.anchors.set(bytesText(anchor), n);
   }
 
   // parse builds the next node. Go recurses once per nesting level, and
@@ -208,14 +207,10 @@ class NodeParser {
       tag,
       value,
       style,
-      anchor: "",
       alias: null,
       content: [],
       line: this.event.start_mark.line + 1,
       column: this.event.start_mark.column + 1,
-      headComment: bytesText(this.event.head_comment),
-      lineComment: bytesText(this.event.line_comment),
-      footComment: bytesText(this.event.foot_comment),
     };
   }
 
@@ -233,9 +228,8 @@ class NodeParser {
     const n = this.node(DocumentNode, "", "", "");
     this.expect(yaml_DOCUMENT_START_EVENT);
     yield* this.parseChild(n);
-    if (this.peek() === yaml_DOCUMENT_END_EVENT) {
-      n.footComment = bytesText(this.event.foot_comment);
-    }
+    // peek reports a parser error before expect looks at the event.
+    this.peek();
     this.expect(yaml_DOCUMENT_END_EVENT);
     return n;
   }
@@ -285,53 +279,24 @@ class NodeParser {
     while (this.peek() !== yaml_SEQUENCE_END_EVENT) {
       yield* this.parseChild(n);
     }
-    n.lineComment = bytesText(this.event.line_comment);
-    n.footComment = bytesText(this.event.foot_comment);
     this.expect(yaml_SEQUENCE_END_EVENT);
     return n;
   }
 
   *mapping(): Builder {
     const n = this.node(MappingNode, mapTag, bytesText(this.event.tag), "");
-    let block = true;
     if ((this.event.style & yaml_FLOW_MAPPING_STYLE) !== 0) {
-      block = false;
       n.style |= FlowStyle;
     }
     this.anchor(n, this.event.anchor);
     this.expect(yaml_MAPPING_START_EVENT);
     while (this.peek() !== yaml_MAPPING_END_EVENT) {
-      const k = yield* this.parseChild(n);
-      if (block && k.footComment !== "") {
-        // Must be a foot comment for the prior value when being dedented.
-        if (n.content.length > 2) {
-          const prior = n.content[n.content.length - 3];
-          if (prior) prior.footComment = k.footComment;
-          k.footComment = "";
-        }
-      }
-      const v = yield* this.parseChild(n);
-      if (k.footComment === "" && v.footComment !== "") {
-        k.footComment = v.footComment;
-        v.footComment = "";
-      }
+      yield* this.parseChild(n);
+      yield* this.parseChild(n);
+      // A comment that follows a block mapping ends in a tail comment event.
       if (this.peek() === yaml_TAIL_COMMENT_EVENT) {
-        if (k.footComment === "") {
-          k.footComment = bytesText(this.event.foot_comment);
-        }
         this.expect(yaml_TAIL_COMMENT_EVENT);
       }
-    }
-    n.lineComment = bytesText(this.event.line_comment);
-    n.footComment = bytesText(this.event.foot_comment);
-    if (
-      (n.style & FlowStyle) === 0 &&
-      n.footComment !== "" &&
-      n.content.length > 1
-    ) {
-      const last = n.content[n.content.length - 2];
-      if (last) last.footComment = n.footComment;
-      n.footComment = "";
     }
     this.expect(yaml_MAPPING_END_EVENT);
     return n;
