@@ -9,7 +9,10 @@
 # test runs there); a vulnerability scan of both package lockfiles: the
 # tool's own and the toolset's; and the pack job: it packs the tarball, installs
 # it globally from the file, runs the installed program (version, help,
-# list-checks) and keeps the tarball and SHA256SUMS as a workflow artifact.
+# list-checks) and keeps the tarball and SHA256SUMS as a workflow artifact; and
+# the readiness job: it installs that tarball in a Node container next to a
+# docker:dind service, runs the tool on a test project and fails on an invalid
+# Report or a leftover container, network or volume (dev/ci-readiness.sh).
 name: ci
 
 on:
@@ -250,3 +253,49 @@ jobs:
             ${{ runner.temp }}/dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
+
+  # The documented way to run the tool in a CI job with a docker:dind service,
+  # tested with the tarball that `pack` built (no second pack): the script
+  # installs it in a Node container next to the dind service, runs the tool on
+  # a test project without a TTY, validates the Report and fails on a leftover
+  # container, network or volume, on a tarball packed from a dirty tree and on
+  # a package that lacks a file the Run needs (the schema, for one, is read only
+  # when a Run writes a Report, so `pack` cannot see it missing).
+  readiness:
+    name: readiness (tarball next to docker:dind)
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the repository
+    env:
+      # The same commit as in `pack`: the tarball's stamp must name it.
+      EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # The script validates the Report with dev/reportcheck of the checkout.
+      - run: npm ci --ignore-scripts
+      - name: Download the tarball of the pack job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-tarball
+          path: ${{ runner.temp }}/package
+      - name: Check the tarball against SHA256SUMS
+        run: |
+          cd "$RUNNER_TEMP/package"
+          sha256sum --check SHA256SUMS
+      - name: Check that the tarball names the commit under test
+        run: |
+          stamped="$(tar -xzOf "$RUNNER_TEMP/package/js-prueffactory.tgz" package/package.json | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).vcsRevision))')"
+          if [ "$stamped" != "$EXPECTED_COMMIT" ]; then
+            echo "the tarball is stamped $stamped, not $EXPECTED_COMMIT" >&2
+            exit 1
+          fi
+      - name: Run the readiness script with the tarball
+        run: dev/ci-readiness.sh --tarball "$RUNNER_TEMP/package/js-prueffactory.tgz"

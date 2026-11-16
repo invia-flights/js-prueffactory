@@ -116,7 +116,7 @@ interface Setup {
   readonly run: (args: string[], env?: Record<string, string>) => Run;
 }
 
-function setup(t: TestContext): Setup {
+function setup(t: TestContext, manifest: Record<string, unknown> = {}): Setup {
   const dir = tempDir(t);
   const bin = join(dir, "bin");
   const callsDir = join(dir, "calls");
@@ -133,7 +133,11 @@ function setup(t: TestContext): Setup {
   mkdirSync(pkg, { recursive: true });
   writeFileSync(
     join(pkg, "package.json"),
-    JSON.stringify({ name: "js-prueffactory", vcsRevision: "a".repeat(40) }),
+    JSON.stringify({
+      name: "js-prueffactory",
+      vcsRevision: "a".repeat(40),
+      ...manifest,
+    }),
   );
   const tarball = join(dir, "given.tgz");
   const made = spawnSync("tar", [
@@ -251,5 +255,32 @@ describe("the readiness script takes a tarball that exists", () => {
       copy !== undefined,
       "no tarball was copied into the tool container",
     );
+  });
+});
+
+describe("the readiness script refuses a dirty tarball", () => {
+  test("a tarball packed with --allow-dirty fails before anything starts", (t) => {
+    const s = setup(t, { vcsDirty: true });
+    const r = s.run(["--tarball", s.tarball]);
+    assert.equal(r.code, 1, r.stderr);
+    assert.match(r.stderr, /dirty/);
+    // The exit trap may remove what does not exist; nothing may be started.
+    const started = s
+      .calls()
+      .filter(
+        (c) =>
+          ["create", "run", "network", "volume", "exec"].includes(c[0] ?? "") &&
+          c[0] !== "rm",
+      )
+      .filter((c) => !(c[0] === "network" && c[1] === "rm"))
+      .filter((c) => !(c[0] === "volume" && (c[1] === "rm" || c[1] === "ls")))
+      .filter((c) => !(c[0] === "network" && c[1] === "ls"));
+    assert.deepEqual(started, [], "the script started something");
+  });
+
+  test("a tarball without the dirty mark goes on to the Run", (t) => {
+    const s = setup(t);
+    const r = s.run(["--tarball", s.tarball]);
+    assert.match(r.stderr, /js-prueffactory exited with 7/);
   });
 });
