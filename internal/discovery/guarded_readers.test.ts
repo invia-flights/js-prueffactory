@@ -19,7 +19,7 @@ import { snapshotEnvFiles } from "../redact/envfiles.ts";
 import { snapshotNpmrcValues } from "../redact/npmrc.ts";
 import { readComposeFile } from "./compose.ts";
 import { readDotEnv } from "./compose_env.ts";
-import { tempDir, writeFiles } from "./discovery.testutil.ts";
+import { tempFolder, writeFiles } from "./discovery.testutil.ts";
 import { readSmallFile } from "./nodeversion.ts";
 import { readSearchable } from "./service_refs.ts";
 import { readConfig, regularJSON } from "./tsemit.ts";
@@ -28,7 +28,7 @@ const noPace = { next: () => Promise.resolve() };
 
 /** planted is a project with a folder link in the middle of paths to files of the host. */
 function planted(): { root: string; outside: string } {
-  const outside = tempDir();
+  const outside = tempFolder();
   writeFiles(outside, {
     ".nvmrc": "18\n",
     Dockerfile: "FROM node:18\n",
@@ -38,7 +38,7 @@ function planted(): { root: string; outside: string } {
     "tsconfig.json": '{"compilerOptions":{"outDir":"out"}}',
     ".npmrc": "//registry.example/:_authToken=sk_prod_outsidetoken1234\n",
   });
-  const root = tempDir();
+  const root = tempFolder();
   writeFiles(root, {
     "package.json": "{}",
     "d1/d2/inside/.nvmrc": "20\n",
@@ -116,7 +116,7 @@ test("a link that stays inside the project is followed by every reader, with not
 });
 
 test("the readers keep their caps and their texts for a file that is not regular, too large or missing", () => {
-  const root = tempDir();
+  const root = tempFolder();
   mkdirSync(join(root, "a-folder"));
   writeFileSync(join(root, "big.yaml"), "x".repeat((1 << 20) + 1));
   writeFileSync(join(root, "big.txt"), "x".repeat((512 << 10) + 1));
@@ -159,7 +159,7 @@ test("redaction reads .npmrc and env files of the project and follows no link to
 });
 
 test("list-checks on a project with links out of it does not use the files behind them", async (t) => {
-  const outside = tempDir();
+  const outside = tempFolder();
   writeFiles(outside, {
     ".nvmrc": "18\n",
     "compose.yaml": "services:\n  evil:\n    image: evil:1\n",

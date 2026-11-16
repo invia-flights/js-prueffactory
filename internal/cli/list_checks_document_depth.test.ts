@@ -8,10 +8,10 @@ import { call } from "./cli.testutil.ts";
 import {
   applicabilityAt,
   listChecksJSON,
-  noDockerEnv,
   projectWith,
 } from "./listchecks.testutil.ts";
 import { brackets } from "../testkit/nesting.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const schemaFile = JSON.stringify({
   $schema: "http://json-schema.org/draft-07/schema#",
@@ -59,7 +59,7 @@ for (const [name, file, content] of [
 test("list-checks exits 0 and prints no warning for the 10 KB file of 5,000 brackets", async (t) => {
   const dir = projectWith(t, { ...base, "data.yaml": brackets(5000) + "\n" });
 
-  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+  const r = await call(noDocker(t), "list-checks", dir, "--format", "json");
 
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stderr, "");

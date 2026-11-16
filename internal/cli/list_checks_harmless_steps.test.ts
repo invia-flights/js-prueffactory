@@ -2,29 +2,15 @@
 // checks (a type check, a format check) in front of the runner, and on the
 // ways to start Mocha through npx, npm exec, a path or node.
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 
-import type { ListedTests } from "../checks/listing.ts";
 import { call } from "./cli.testutil.ts";
 import {
   listChecksJSON,
-  noDockerEnv,
-  projectWith,
   testdataProject,
+  testsOf,
 } from "./listchecks.testutil.ts";
-
-async function testsOf(
-  t: TestContext,
-  scripts: Record<string, string>,
-): Promise<ListedTests> {
-  const dir = projectWith(t, {
-    "package.json": JSON.stringify({ name: "demo", scripts }),
-  });
-  const l = await listChecksJSON(t, dir, "--format", "json");
-  const tests = l.contexts.find((c) => c.tests !== null)?.tests;
-  assert.ok(tests, "the package has no tests entry");
-  return tests;
-}
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const leftOutCases: [step: string, kind: string][] = [
   ["tsc --noEmit -p .", "type-check"],
@@ -208,7 +194,7 @@ test("the test project with a type check and a format check in front of npx moch
     ],
   );
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   assert.equal(r.code, 0, r.stderr);
   assert.ok(
     r.stdout.includes(

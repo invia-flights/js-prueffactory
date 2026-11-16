@@ -5,11 +5,8 @@ import { describe, test, type TestContext } from "node:test";
 
 import type { ListedTests } from "../checks/listing.ts";
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  testdataProject,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, testdataProject } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 async function listedTestsByPath(
   t: TestContext,
@@ -37,7 +34,7 @@ test("list-checks shows the suites of a chain of npm scripts", async (t) => {
 
 test("list-checks shows the suites in the Markdown table", async (t) => {
   const r = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     testdataProject("npm-run-chain"),
   );
@@ -87,7 +84,7 @@ describe("list-checks names the step and the script of a refused chain", () => {
 // backticks are not escaped.
 test("list-checks Markdown shows quoted text of a reason as a code span", async (t) => {
   const r = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     testdataProject("npm-run-chain-unsupported"),
   );

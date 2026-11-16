@@ -4,7 +4,6 @@
 // files stay untouched, and every resource a Run creates carries its own run
 // ID, so tests on a shared daemon never touch each other's resources.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -26,6 +25,7 @@ import {
 } from "../testkit/trusted_text.testutil.ts";
 import { main } from "./cli.ts";
 import { tempDir } from "./cli.testutil.ts";
+import { dockerLines } from "../testkit/docker_cli.testutil.ts";
 
 const projects = join(import.meta.dirname, "..", "..", "testdata", "projects");
 
@@ -60,13 +60,6 @@ export function treeFingerprint(dir: string): string {
   return createHash("sha256")
     .update(lines.sort(compareBytes).join("\n"))
     .digest("hex");
-}
-
-function dockerLines(...args: string[]): string[] {
-  return execFileSync("docker", args, { encoding: "utf8" })
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l !== "");
 }
 
 /**

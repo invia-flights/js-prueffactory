@@ -3,7 +3,7 @@
 // cli_docker_test.go). Every test copies its project, so the checked-in files
 // stay untouched.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -25,6 +25,7 @@ import {
   type DockerRun,
 } from "./realrun.testutil.ts";
 import { whole, wholeFindingsOf } from "./whole.testutil.ts";
+import { dockerLines } from "../testkit/docker_cli.testutil.ts";
 
 const progressLine = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z \S/;
 
@@ -38,13 +39,6 @@ function assertPlainProgress(r: DockerRun): void {
       "stderr line is not a plain timestamped line",
     );
   }
-}
-
-function dockerLines(...args: string[]): string[] {
-  return execFileSync("docker", args, { encoding: "utf8" })
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l !== "");
 }
 
 test("clean-mocha exits 0, leaves the Original alone and cleans up", async (t) => {

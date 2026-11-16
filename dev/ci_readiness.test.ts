@@ -79,7 +79,7 @@ describe("the readiness script tests what the tool ships with", () => {
 // A stand-in docker: it records the arguments of each call in a file of its
 // own (NUL after each argument) and answers 0, except that a `docker exec`
 // that starts the tool ends with 7, so that the script stops after the Run.
-const standInDocker = [
+const standInDockerScript = [
   "#!/bin/sh",
   'n=$(ls "$CALLS" | wc -l)',
   'f="$CALLS/$(printf %04d "$n")"',
@@ -123,7 +123,7 @@ function setup(t: TestContext, manifest: Record<string, unknown> = {}): Setup {
   mkdirSync(bin);
   mkdirSync(callsDir);
   for (const [name, text] of [
-    ["docker", standInDocker],
+    ["docker", standInDockerScript],
     ["node", standInNode(process.execPath)],
   ] as const) {
     writeFileSync(join(bin, name), text);

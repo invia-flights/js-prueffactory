@@ -2,8 +2,8 @@
 // secrets_in_test_code_docker_test.go). The Go tests selected package.install,
 // lint.correctness and security.secrets as well.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { lintReport, partOf, type LintReport } from "./lint.testutil.ts";
@@ -13,6 +13,7 @@ import {
   type DockerRun,
   realRun,
 } from "./realrun.testutil.ts";
+import { assertValuesInNoReportFile } from "../testkit/report_files.testutil.ts";
 
 // The made-up tokens of the secret-in-test-code testdata project, and one more
 // that the Source code variant adds. They open nothing.
@@ -24,30 +25,6 @@ const sourceCodeSecret = "ghp_Wm4tZq8LxN2vRc7BkY3sJd9HfP5aEuT6oXiC";
 
 const testCodeSentence =
   "The file is Test code, so the value may be made up on purpose.";
-
-/** assertValuesInNoReportFile walks every file of the report folder and fails when one holds one of the values. */
-function assertValuesInNoReportFile(dir: string, values: string[]): void {
-  let files = 0;
-  const walk = (p: string): void => {
-    for (const e of readdirSync(p, { withFileTypes: true })) {
-      const q = join(p, e.name);
-      if (e.isDirectory()) {
-        walk(q);
-        continue;
-      }
-      files++;
-      const data = readFileSync(q, "latin1");
-      for (const v of values) {
-        assert.ok(
-          !data.includes(v),
-          `${relative(dir, q)} holds ${v.slice(0, 8)}...`,
-        );
-      }
-    }
-  };
-  walk(dir);
-  assert.ok(files >= 2, `only ${String(files)} file(s) in the report folder`);
-}
 
 /** benchmarkSecretsInTestCode runs benchmark on the secret-in-test-code project, after change has altered the copy. */
 async function benchmarkSecretsInTestCode(

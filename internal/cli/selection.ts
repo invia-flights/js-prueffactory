@@ -40,11 +40,6 @@ export function useCatalog(entries: Entry[]): () => void {
   };
 }
 
-/** currentCatalog is the Catalog the command line resolves against. */
-export function currentCatalog(): Entry[] {
-  return catalogEntries();
-}
-
 /**
  * validateSelection resolves --only, --exclude and --fast against the
  * Catalog. It runs before Docker is contacted, so a typo never starts a Run.

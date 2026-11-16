@@ -4,8 +4,8 @@
 // code, Test data wins over Documentation, and a prose file in a test folder is
 // Documentation because no runner loads it.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import {
@@ -19,6 +19,7 @@ import {
   type ParseReport,
 } from "./parse.testutil.ts";
 import { assertNothingLeft, copyProject, realRun } from "./realrun.testutil.ts";
+import { assertValuesInNoReportFile } from "../testkit/report_files.testutil.ts";
 
 // The made-up tokens of the documentation-files testdata project. They open
 // nothing.
@@ -36,30 +37,6 @@ const checks = [
   "lint.correctness",
   "quality.size",
 ];
-
-/** assertValuesInNoReportFile walks every file of the report folder and fails when one holds one of the values. */
-function assertValuesInNoReportFile(dir: string, values: string[]): void {
-  let files = 0;
-  const walk = (p: string): void => {
-    for (const e of readdirSync(p, { withFileTypes: true })) {
-      const q = join(p, e.name);
-      if (e.isDirectory()) {
-        walk(q);
-        continue;
-      }
-      files++;
-      const data = readFileSync(q, "latin1");
-      for (const v of values) {
-        assert.ok(
-          !data.includes(v),
-          `${relative(dir, q)} holds ${v.slice(0, 8)}...`,
-        );
-      }
-    }
-  };
-  walk(dir);
-  assert.ok(files >= 2, `only ${String(files)} file(s) in the report folder`);
-}
 
 /** only is the one Finding of a Check at a path; it fails the test when there is not exactly one. */
 function only(s: ParseReport, check: string, path: string): ParseFinding {

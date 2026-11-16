@@ -6,8 +6,8 @@ import { after } from "node:test";
 import { discover, type File, type Project } from "./discovery.ts";
 import { tempDir as kitTempDir, writeFiles } from "../testkit/fs.testutil.ts";
 
-// tempDir returns a new empty folder that is removed after the tests.
-export function tempDir(): string {
+// tempFolder returns a new empty folder that is removed after the tests.
+export function tempFolder(): string {
   return kitTempDir({ after }, "discovery-");
 }
 
@@ -15,7 +15,7 @@ export { writeFiles };
 
 // project writes files below a new temp folder and discovers it.
 export function project(files: Readonly<Record<string, string>>): Project {
-  const root = tempDir();
+  const root = tempFolder();
   writeFiles(root, files);
   return discover(root);
 }

@@ -8,12 +8,9 @@ import { test, type TestContext } from "node:test";
 
 import type { ListJSON } from "./listchecks.testutil.ts";
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  projectWith,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith } from "./listchecks.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const tooComplexText =
   "the test file patterns of a test script expand to more than 1,024 patterns and were not used to find test files";
@@ -39,7 +36,7 @@ function contextOf(l: ListJSON) {
 test("list-checks ends with exit 0 on 18 brace groups, lists the Suite and names the Limitation", async (t) => {
   const dir = scriptProject(t, "mocha " + groups(18));
 
-  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+  const r = await call(noDocker(t), "list-checks", dir, "--format", "json");
 
   assert.equal(r.code, 0, r.stderr);
   const c = contextOf(JSON.parse(r.stdout) as ListJSON);
@@ -56,7 +53,7 @@ test("list-checks ends with exit 0 on 18 brace groups, lists the Suite and names
 test("list-checks shows the Limitation in the Markdown table of Contexts", async (t) => {
   const dir = scriptProject(t, "mocha " + groups(18));
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
 
   assert.equal(r.code, 0, r.stderr);
   assert.ok(r.stdout.includes("`test_file_patterns_too_complex`"), r.stdout);
@@ -129,7 +126,7 @@ test("a test script of 8,000 steps ends list-checks within seconds with tests.ex
   const dir = scriptProject(t, steps(8000));
   const started = Date.now();
 
-  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+  const r = await call(noDocker(t), "list-checks", dir, "--format", "json");
 
   assert.equal(r.code, 0, r.stderr);
   assert.ok(

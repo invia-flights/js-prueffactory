@@ -3,28 +3,9 @@
 // `cross-env` assignments, an `npm run` step, and the refusal of a word it
 // cannot place.
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 
-import type { ListedTests } from "../checks/listing.ts";
-import { listChecksJSON, projectWith } from "./listchecks.testutil.ts";
-
-async function testsOf(
-  t: TestContext,
-  scripts: Record<string, string>,
-): Promise<ListedTests> {
-  const dir = projectWith(t, {
-    "package.json": JSON.stringify({ name: "demo", scripts }),
-  });
-  const l = await listChecksJSON(t, dir, "--format", "json");
-  const tests = l.contexts.find((c) => c.tests !== null)?.tests;
-  assert.ok(tests, "the package has no tests entry");
-  return tests;
-}
-
-function envOf(s: { env: unknown }): Record<string, string> {
-  // The JSON of list-checks holds a plain object where the type says Map.
-  return (s.env ?? {}) as Record<string, string>;
-}
+import { envOf, testsOf } from "./listchecks.testutil.ts";
 
 test("an assignment of cross-env behind c8 reaches the Suite", async (t) => {
   const tests = await testsOf(t, { test: "c8 cross-env NODE_ENV=test mocha" });

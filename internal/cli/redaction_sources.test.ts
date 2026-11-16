@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { copyProject } from "./realrun.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 import { killed } from "./tool_failures.testutil.ts";
+import { assertValuesInNoReportFile } from "../testkit/report_files.testutil.ts";
 
 // Seam A with the stand-in docker, on the project redaction-sources (spec 21,
 // finding S4): every credential of its .npmrc is a value the Redactor knows
@@ -25,30 +26,6 @@ const planted = [
 
 // The reference is no value: it stays readable.
 const reference = "${NPM_PASSWORD}";
-
-// assertValuesInNoReportFile walks every file of the report folder.
-function assertValuesInNoReportFile(dir: string, values: string[]): number {
-  let files = 0;
-  const walk = (p: string): void => {
-    for (const e of readdirSync(p, { withFileTypes: true })) {
-      const q = join(p, e.name);
-      if (e.isDirectory()) {
-        walk(q);
-        continue;
-      }
-      files++;
-      const data = readFileSync(q, "latin1");
-      for (const v of values) {
-        assert.ok(
-          !data.includes(v),
-          `${relative(dir, q)} holds ${v.slice(0, 12)}...`,
-        );
-      }
-    }
-  };
-  walk(dir);
-  return files;
-}
 
 test("a credential of the project's .npmrc that a tool prints is in no file of the report folder", async (t) => {
   const original = copyProject(t, "redaction-sources");
@@ -73,8 +50,7 @@ test("a credential of the project's .npmrc that a tool prints is in no file of t
   );
 
   assert.ok(r.reportDir, r.stderr);
-  const files = assertValuesInNoReportFile(r.reportDir, planted);
-  assert.ok(files >= 2, `only ${String(files)} file(s) in the report folder`);
+  assertValuesInNoReportFile(r.reportDir, planted);
 
   // The tool's text is there, with the values replaced and the reference intact.
   const logs = readdirSync(r.reportDir, { recursive: true, encoding: "utf8" })

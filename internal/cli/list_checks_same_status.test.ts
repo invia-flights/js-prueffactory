@@ -7,12 +7,9 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  testdataProject,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, testdataProject } from "./listchecks.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 /** ReportedCheck is the part of a Check's execution in report.json that this file compares. */
 interface ReportedCheck {
@@ -52,7 +49,7 @@ test("a package that needs a build step is unsupported in list-checks, as the Ru
   assert.equal(ran.reason, a.reason);
 
   // The Markdown table says the same.
-  const md = await call(noDockerEnv(t), "list-checks", dir);
+  const md = await call(noDocker(t), "list-checks", dir);
   assert.equal(md.code, 0, md.stderr);
   const line = md.stdout
     .split("\n")
@@ -90,13 +87,7 @@ test(
     let compared = 0;
     const walk = async (name: string): Promise<void> => {
       const dir = testdataProject(name);
-      const l = await call(
-        noDockerEnv(t),
-        "list-checks",
-        "--format",
-        "json",
-        dir,
-      );
+      const l = await call(noDocker(t), "list-checks", "--format", "json", dir);
       assert.equal(l.code, 0, `${name}: list-checks ${l.stderr}`);
       const listed = JSON.parse(l.stdout) as Awaited<
         ReturnType<typeof listChecksJSON>

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { NPM } from "../lockfile/detect.ts";
-import { fileOf, project, tempDir } from "./discovery.testutil.ts";
+import { fileOf, project, tempFolder } from "./discovery.testutil.ts";
 import {
   BuildOutput,
   discover,
@@ -224,7 +224,7 @@ test("a build step is detected from configs, emit settings and build scripts", (
 });
 
 test("build step rules never read through a symlink out of the project or a huge file", () => {
-  const outside = tempDir();
+  const outside = tempFolder();
   writeFileSync(
     join(outside, "tsconfig.json"),
     '{"compilerOptions":{"outDir":"dist"}}',
@@ -263,7 +263,7 @@ test("build step rules never read through a symlink out of the project or a huge
     },
   };
   for (const [name, setup] of Object.entries(cases)) {
-    const root = tempDir();
+    const root = tempFolder();
     mkdirSync(join(root, "src"));
     writeFileSync(join(root, "src", "a.ts"), "");
     writeFileSync(join(root, "package.json"), "{}");
@@ -300,9 +300,9 @@ test("the build step reason names the emit signal or the script", () => {
 });
 
 test("discover never follows a symlink out of the root", () => {
-  const outside = tempDir();
+  const outside = tempFolder();
   writeFileSync(join(outside, "package.json"), "{}");
-  const root = tempDir();
+  const root = tempFolder();
   writeFileSync(join(root, "package.json"), "{}");
   symlinkSync(outside, join(root, "linked"));
   assert.equal(discover(root).packages.length, 1);
@@ -322,7 +322,7 @@ test("a package.json linked out of the project or over 16 MiB is never read for 
     },
     devDependencies: { mocha: "10.0.0" },
   };
-  const outside = tempDir();
+  const outside = tempFolder();
   writeFileSync(join(outside, "package.json"), JSON.stringify(manifest));
   const cases: Record<string, (root: string) => void> = {
     "a package.json symlinked to a file outside the project": (root) => {
@@ -336,7 +336,7 @@ test("a package.json linked out of the project or over 16 MiB is never read for 
     },
   };
   for (const [name, setup] of Object.entries(cases)) {
-    const root = tempDir();
+    const root = tempFolder();
     mkdirSync(join(root, "sub"));
     writeFileSync(join(root, "sub", "package.json"), '{"name":"sub"}');
     mkdirSync(join(root, "scripts"));
@@ -425,7 +425,7 @@ test("a package.json that is a link inside the project, or up to 16 MiB, is read
     },
   };
   for (const [name, setup] of Object.entries(cases)) {
-    const root = tempDir();
+    const root = tempFolder();
     setup(root);
     const [top] = discover(root).packages;
     assert.equal(top?.manager, "pnpm", `${name}: packageManager is read`);
@@ -439,7 +439,7 @@ test("an unreadable folder fails the discovery with Go's error text", (t) => {
     t.skip("root reads every folder");
     return;
   }
-  const root = tempDir();
+  const root = tempFolder();
   mkdirSync(join(root, "locked"), { mode: 0o000 });
   try {
     assert.throws(() => discover(root), {

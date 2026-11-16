@@ -9,7 +9,8 @@ import { join } from "node:path";
 
 import { defaultLimits } from "../limits/limits.ts";
 import { defaultBudget, fastBudget } from "./budget.ts";
-import { call, noDocker, project, runMain, tempDir } from "./cli.testutil.ts";
+import { call, project, runMain, tempDir } from "./cli.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // budgetLine returns the progress line that announces the Budget.
 function budgetLine(stderr: string): string {

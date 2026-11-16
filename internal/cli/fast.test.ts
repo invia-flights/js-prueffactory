@@ -3,14 +3,9 @@ import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 
 import { catalog, Implemented, Planned } from "../checks/catalog.ts";
-import {
-  call,
-  noDocker,
-  project,
-  tempDir,
-  useCatalogFor,
-} from "./cli.testutil.ts";
-import { listChecksJSON, noDockerEnv, rowOf } from "./listchecks.testutil.ts";
+import { call, project, tempDir, useCatalogFor } from "./cli.testutil.ts";
+import { listChecksJSON, rowOf } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // fastCatalog is the real Catalog with tests.mutation and api.fuzz
 // implemented. api.dast stays planned.
@@ -34,7 +29,7 @@ test("list-checks shows which Checks --fast skips", async (t) => {
   );
   assert.equal(l.fast, false);
 
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   const lines = r.stdout.split("\n");
   const header = lines.find((line) => line.startsWith("| Check")) ?? "";
   assert.ok(header.includes("Skipped by `--fast`"), header);
@@ -115,7 +110,7 @@ test("--fast removes skipped Checks after --only and --exclude", async (t) => {
 test("without --fast the Checks --fast skips can be selected", async (t) => {
   fastCatalog(t);
   const r = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     project(t),
     "--only",

@@ -22,6 +22,7 @@ import {
 } from "../resultset/zero.ts";
 import type { Snapshot } from "../snapshot/snapshot.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
+import { repairLines } from "../testkit/trusted_text.testutil.ts";
 import { write } from "../writer/writer.ts";
 import { finding } from "../resultset/resultsettest/findings.testutil.ts";
 import { minimal } from "../resultset/resultsettest/sample.testutil.ts";
@@ -85,10 +86,6 @@ async function assembled(
   }
   const set = await assemble(r, background(), snap, r.proj, selection({}));
   return { set, stderr: lines.text };
-}
-
-function repairLines(stderr: string): string[] {
-  return stderr.split("\n").filter((l) => l.includes("repaired"));
 }
 
 test("a Finding message with a line break, a bidi control and 120 KB is one short line and counts once", async (t) => {

@@ -9,11 +9,11 @@ import { catalog, CatalogVersion, implementedIDs } from "../checks/catalog.ts";
 import { call, project, tempDir } from "./cli.testutil.ts";
 import {
   listChecksJSON,
-  noDockerEnv,
   plannedCheck,
   rowOf,
   withAPlannedCheck,
 } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // treeListing lists every file and folder below dir with its size and
 // modification time, so that any write shows.
@@ -34,7 +34,7 @@ function treeListing(dir: string): string {
 
 test("list-checks prints a Markdown table by default, without Docker or files", async (t) => {
   const dir = project(t);
-  const env = noDockerEnv(t);
+  const env = noDocker(t);
   const before = treeListing(dir);
 
   const r = await call(env, "list-checks", dir);
@@ -160,7 +160,7 @@ test("list-checks shows the Selection of --only and --exclude", async (t) => {
 
   // Markdown shows the same Selection.
   const r = await call(
-    noDockerEnv(t),
+    noDocker(t),
     "list-checks",
     dir,
     "--only",
@@ -243,7 +243,7 @@ describe("list-checks usage errors", () => {
     test(name, async (t) => {
       const dir = project(t);
       const r = await call(
-        noDockerEnv(t),
+        noDocker(t),
         "list-checks",
         ...args(dir, tempDir(t)),
       );
@@ -257,7 +257,7 @@ describe("list-checks usage errors", () => {
 test("list-checks accepts --format markdown and json only", async (t) => {
   const dir = project(t);
   for (const f of ["markdown", "json"]) {
-    const r = await call(noDockerEnv(t), "list-checks", dir, "--format", f);
+    const r = await call(noDocker(t), "list-checks", dir, "--format", f);
     assert.equal(r.code, 0, `--format ${f}: ${r.stderr}`);
   }
 });
@@ -272,7 +272,7 @@ test("a folder discovery cannot read is an internal error with Go's text", async
   mkdirSync(locked, { mode: 0o000 });
   let r;
   try {
-    r = await call(noDockerEnv(t), "list-checks", dir);
+    r = await call(noDocker(t), "list-checks", dir);
   } finally {
     chmodSync(locked, 0o755);
   }

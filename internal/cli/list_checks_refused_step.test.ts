@@ -8,12 +8,9 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  projectWith,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith } from "./listchecks.testutil.ts";
 import { reasonOf, standInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // onlyRunners is the end of every reason of a refused test command.
 const onlyRunners =
@@ -35,7 +32,7 @@ async function jsonReason(t: TestContext, dir: string): Promise<string> {
 
 /** markdownRows are the lines of `list-checks` (Markdown) that show unsupported tests. */
 async function markdownRows(t: TestContext, dir: string): Promise<string[]> {
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   assert.equal(r.code, 0, r.stderr);
   return r.stdout.split("\n").filter((l) => l.includes("unsupported: "));
 }

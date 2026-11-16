@@ -3,7 +3,7 @@ import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { project, tempDir } from "./discovery.testutil.ts";
+import { project, tempFolder } from "./discovery.testutil.ts";
 import { type Context, discover, type Package } from "./discovery.ts";
 
 // nodeOf discovers a project and returns the package Context at path.
@@ -626,9 +626,9 @@ test("hostile declared versions stay out of the not-checked list", () => {
 
 test("a Dockerfile that is a symlink is never read", () => {
   // The Snapshot has no symlinks, but discovery also runs on the Original.
-  const outside = tempDir();
+  const outside = tempFolder();
   writeFileSync(join(outside, "target"), "FROM node:22\n");
-  const root = tempDir();
+  const root = tempFolder();
   writeFileSync(join(root, "package.json"), "{}");
   symlinkSync(join(outside, "target"), join(root, "Dockerfile"));
   for (const c of discover(root).contexts) {

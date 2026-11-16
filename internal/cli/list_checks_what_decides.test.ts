@@ -7,12 +7,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  projectWith,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith } from "./listchecks.testutil.ts";
 import { reasonOf, standInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 const mochaPackage = JSON.stringify({
   name: "demo",
@@ -22,10 +19,10 @@ const mochaPackage = JSON.stringify({
 
 /** markdownOf is the Markdown output of list-checks, split into lines. */
 async function markdownOf(
-  t: Parameters<typeof noDockerEnv>[0],
+  t: Parameters<typeof noDocker>[0],
   dir: string,
 ): Promise<string[]> {
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   assert.equal(r.code, 0, r.stderr);
   return r.stdout.split("\n");
 }

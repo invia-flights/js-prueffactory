@@ -10,10 +10,10 @@ import { call, tempDir } from "./cli.testutil.ts";
 import {
   applicabilityAt,
   listChecksJSON,
-  noDockerEnv,
   rowOf,
   testdataProject,
 } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 async function projectApplicability(
   t: TestContext,
@@ -189,7 +189,7 @@ describe("the Checks that never fire Gates", () => {
       // lint.existing still can: errors in Source code are Gates.
       assert.equal(rowOf(l, "lint.existing").can_fire_gates, true);
 
-      const md = await call(noDockerEnv(t), "list-checks", dir);
+      const md = await call(noDocker(t), "list-checks", dir);
       assert.equal(md.code, 0, md.stderr);
       const lines = md.stdout.split("\n");
       const header = lines.find((x) => x.startsWith("| Check")) ?? "";

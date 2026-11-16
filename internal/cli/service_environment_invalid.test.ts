@@ -3,14 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import {
-  listChecksJSON,
-  noDockerEnv,
-  projectWith,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith } from "./listchecks.testutil.ts";
 import { call } from "./cli.testutil.ts";
 import { standInRun, type StandInRun } from "./standin_run.testutil.ts";
 import type { Full } from "./suites.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // Seam A with the stand-in docker (spec 21, ticket 24; finding D9): a NUL byte
 // in a compose `environment` value cannot be handed to a container. It used to
@@ -207,7 +204,7 @@ test("list-checks shows the Service as not started with the reason code and the 
     assert.ok(!text.includes(secret), secret);
   }
 
-  const md = await call(noDockerEnv(t), "list-checks", twoPackages(t));
+  const md = await call(noDocker(t), "list-checks", twoPackages(t));
   assert.equal(md.code, 0, md.stderr);
   const row = md.stdout.split("\n").find((x) => x.startsWith("| `db` |")) ?? "";
   assert.ok(row.includes("not started"), row);

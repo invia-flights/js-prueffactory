@@ -7,11 +7,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
 import { call } from "./cli.testutil.ts";
-import {
-  listChecksJSON,
-  noDockerEnv,
-  projectWith,
-} from "./listchecks.testutil.ts";
+import { listChecksJSON, projectWith } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 /** compose is a compose file with the Service `db` the Run starts and one service of the Run's choice that it does not start. */
 function compose(...names: string[]): string {
@@ -126,7 +123,7 @@ test("the services table names every package that uses the service as a host", a
       ["api", "api/.env.test", 1],
     ],
   );
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   const row =
     r.stdout.split("\n").find((x) => x.startsWith("| `cache` |")) ?? "";
   assert.ok(row.includes("Used as a host by"), row);
@@ -151,6 +148,6 @@ test("a service the Run starts, and a service with no evidence, name no package"
       ["db", []],
     ],
   );
-  const r = await call(noDockerEnv(t), "list-checks", dir);
+  const r = await call(noDocker(t), "list-checks", dir);
   assert.ok(!r.stdout.includes("Used as a host"), r.stdout);
 });

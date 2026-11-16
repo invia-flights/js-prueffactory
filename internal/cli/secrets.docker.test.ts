@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
 import { test } from "node:test";
 
 import {
@@ -9,6 +7,7 @@ import {
   realRun,
   treeFingerprint,
 } from "./realrun.testutil.ts";
+import { assertValuesInNoReportFile } from "../testkit/report_files.testutil.ts";
 
 // package.manifest and security.secrets end to end (Go:
 // package_manifest_docker_test.go, secrets_docker_test.go). The Go tests run
@@ -22,31 +21,6 @@ const fakeSecrets = [
   "sk_prod_51Hq9ZtLmNvXw3RbKd8YcFgPa7JeUo2VnSi4TxCzMh6QlWrEy", // Test data
   "Qk4-made-up-npmrc-token-7f3a91", // .npmrc
 ];
-
-// assertValuesInNoReportFile walks every file of the report folder and fails
-// when one holds one of the values.
-function assertValuesInNoReportFile(dir: string, values: string[]): void {
-  let files = 0;
-  const walk = (p: string): void => {
-    for (const e of readdirSync(p, { withFileTypes: true })) {
-      const q = join(p, e.name);
-      if (e.isDirectory()) {
-        walk(q);
-        continue;
-      }
-      files++;
-      const data = readFileSync(q, "latin1");
-      for (const v of values) {
-        assert.ok(
-          !data.includes(v),
-          `${relative(dir, q)} holds ${v.slice(0, 8)}...`,
-        );
-      }
-    }
-  };
-  walk(dir);
-  assert.ok(files >= 2, `only ${String(files)} file(s) in the report folder`);
-}
 
 test("secrets are suspected and their values appear in no report file", async (t) => {
   // Go: TestSecretsAreSuspectedAndTheirValuesAppearInNoReportFile

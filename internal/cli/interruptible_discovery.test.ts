@@ -13,13 +13,13 @@ import { Writable } from "node:stream";
 import { heldFiles, observeTargetIndex } from "../checks/target_index.ts";
 import { tempDir } from "../testkit/fs.testutil.ts";
 import { main } from "./cli.ts";
-import { noDockerEnv } from "./listchecks.testutil.ts";
 import {
   writeManyFiles,
   writeManyPackages,
   writeManyYAMLFiles,
 } from "./many_files.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // The ticket asks for a second; the tests ask for half of it on trees small
 // enough to build in seconds. What is left to do after it is the
@@ -117,7 +117,7 @@ function listChecks(
   stdout = new Quiet(),
   stderr = new Quiet(),
 ): Promise<number> {
-  const env = noDockerEnv(t);
+  const env = noDocker(t);
   return main(
     ["list-checks", dir],
     (name) => env[name] ?? "",

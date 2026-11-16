@@ -5,8 +5,9 @@ import { test } from "node:test";
 
 import { writeFiles } from "../testkit/fs.testutil.ts";
 import { call, tempDir } from "./cli.testutil.ts";
-import { noDockerEnv, projectWith } from "./listchecks.testutil.ts";
+import { projectWith } from "./listchecks.testutil.ts";
 import { standInRun } from "./standin_run.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // Seam A: a compose file that repeats one key thousands of times is a file
 // that is not valid, not the end of the process (spec 15, N1).
@@ -20,7 +21,7 @@ test("list-checks on a project whose compose file repeats a key 8,000 times exit
   });
 
   const start = performance.now();
-  const r = await call(noDockerEnv(t), "list-checks", dir, "--format", "json");
+  const r = await call(noDocker(t), "list-checks", dir, "--format", "json");
   const ms = performance.now() - start;
 
   assert.equal(r.code, 0, r.stderr);

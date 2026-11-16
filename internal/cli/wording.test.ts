@@ -9,14 +9,16 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-import { catalog, CatalogVersion, Planned } from "../checks/catalog.ts";
-import { call, noDocker, project, useCatalogFor } from "./cli.testutil.ts";
+import { CatalogVersion } from "../checks/catalog.ts";
+import { call, project } from "./cli.testutil.ts";
 import {
   listChecksJSON,
-  noDockerEnv,
+  plannedCheck,
   projectWith,
   rowOf,
+  withAPlannedCheck,
 } from "./listchecks.testutil.ts";
+import { noDocker } from "../testkit/no_docker.testutil.ts";
 
 // assertNamesNoMilestone fails when text names a milestone. The Catalog
 // version is an identifier that list-checks and the Report show, not a
@@ -29,8 +31,6 @@ function assertNamesNoMilestone(where: string, text: string): void {
     `${where} names a milestone: …${t.slice(Math.max(0, i - 80), i + 80)}…`,
   );
 }
-
-const plannedCheck = "api.dast";
 
 describe("reasons say what the tool supports and name no milestone", () => {
   const lock = '{"lockfileVersion":3,"packages":{}}';
@@ -85,7 +85,7 @@ describe("reasons say what the tool supports and name no milestone", () => {
       assert.ok(reason.includes(want), reason);
       for (const format of ["json", "markdown"]) {
         const r = await call(
-          noDockerEnv(t),
+          noDocker(t),
           "list-checks",
           dir,
           "--format",
@@ -117,12 +117,7 @@ test("a workspace member is unsupported for what the tool supports", async (t) =
 });
 
 test("selecting a planned Check is refused without naming a milestone", async (t) => {
-  useCatalogFor(
-    t,
-    catalog().map((e) =>
-      e.id === plannedCheck ? { ...e, status: Planned } : e,
-    ),
-  );
+  withAPlannedCheck(t);
   const r = await call(
     noDocker(t),
     "list-checks",
