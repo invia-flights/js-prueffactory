@@ -10,7 +10,7 @@ import { quoteBytes } from "./fmt.ts";
 
 // A URL is held as a byte string (one character per byte, as Go's strings
 // are bytes): percent-decoding can produce bytes that are no UTF-8. Use
-// fromByteString on a field before showing it.
+// fromByteString of os.ts on a field before showing it.
 
 /** The encoding modes of net/url (encoding_table.go). */
 const encodePath = 1 << 0;
@@ -381,11 +381,6 @@ function validOptionalPort(port: string): boolean {
 /** toByteString turns text into a byte string (one character per UTF-8 byte). */
 export function toByteString(s: string): string {
   return Buffer.from(s, "utf8").toString("latin1");
-}
-
-/** fromByteString turns a byte string back into text (invalid UTF-8 becomes U+FFFD). */
-export function fromByteString(s: string): string {
-  return Buffer.from(s, "latin1").toString("utf8");
 }
 
 /**

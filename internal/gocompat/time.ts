@@ -1,4 +1,4 @@
-import { zeroPad } from "./strings.ts";
+import { trimRight, zeroPad } from "./strings.ts";
 // Go's time.Duration: an int64 count of nanoseconds, here a bigint so that
 // every Go value and Go's overflow rules survive. time.ParseDuration reads what
 // users pass to --budget; Duration.String is every %s of a Duration.
@@ -326,6 +326,27 @@ function parseRFC3339Fast(s: string): bigint | undefined {
 /** milliseconds converts a Duration to whole milliseconds, truncated. */
 export function milliseconds(d: Duration): number {
   return Number(d / millisecond);
+}
+
+/**
+ * formatRFC3339 is Go's t.UTC().Format(time.RFC3339): the time in UTC, to the
+ * second. With the fraction option it is how Go marshals a time.Time to JSON
+ * (RFC3339Nano): the fractional seconds follow, trimmed of trailing zeros and
+ * left out when zero. A Date holds milliseconds; Go held nanoseconds, so a Go
+ * Report can show more digits.
+ */
+export function formatRFC3339(
+  d: Date,
+  options: { readonly fraction?: boolean } = {},
+): string {
+  const base =
+    `${zeroPad(d.getUTCFullYear(), 4)}-${zeroPad(d.getUTCMonth() + 1, 2)}-${zeroPad(d.getUTCDate(), 2)}` +
+    `T${zeroPad(d.getUTCHours(), 2)}:${zeroPad(d.getUTCMinutes(), 2)}:${zeroPad(d.getUTCSeconds(), 2)}`;
+  const ms = d.getUTCMilliseconds();
+  if (options.fraction !== true || ms === 0) {
+    return `${base}Z`;
+  }
+  return `${base}.${trimRight(zeroPad(ms, 3), "0")}Z`;
 }
 
 /** formatCompactUTC is Go's t.UTC().Format("20060102T150405Z"). */

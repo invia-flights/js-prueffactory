@@ -7,15 +7,16 @@ import { randomBytes } from "node:crypto";
 import type { TestContext } from "node:test";
 
 import { defaultNodeImageRef } from "../toolset/node.ts";
-import { Driver, env, locate, rfc3339 } from "./driver.ts";
+import { Driver, env, locate } from "./driver.ts";
 import { ownProcessStart, processNamespace } from "./procid.ts";
+import { formatRFC3339 } from "../gocompat/time.ts";
 
 const getenv = (k: string): string => process.env[k] ?? "";
 
 // uniqueRunID returns a run ID nothing else shares. The tag only makes
 // leftovers recognisable.
 export function uniqueRunID(tag: string): string {
-  const stamp = rfc3339(new Date()).replace(/[-:]/g, "");
+  const stamp = formatRFC3339(new Date()).replace(/[-:]/g, "");
   return `${stamp}-${tag}-${randomBytes(6).toString("hex")}`;
 }
 
