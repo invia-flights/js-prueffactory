@@ -32,6 +32,10 @@
     // Test projects are the input of the tests, not code of the tool.
     "**/testdata/**",
   ],
+  // ci.yml proves the guard of dev/toolsetupdate with a folder that does not
+  // exist; Knip reads that argument of `node dev/toolsetupdate/main.ts` as an
+  // import it cannot resolve.
+  "ignoreUnresolved": ["\\$RUNNER_TEMP/no-toolset"],
   // mkfifo is the system command that tests run to make a named pipe.
   "ignoreBinaries": ["mkfifo"],
 }
