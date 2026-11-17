@@ -10,9 +10,10 @@
 # matches it, the package.json inside is stamped with the commit, and the
 # stamp carries no dirty flag. It calls fail() for anything else and changes
 # nothing. It sets package_version to the version that package.json inside the
-# tarball carries.
+# tarball carries, which must be MAJOR.MINOR.PATCH with an optional
+# -suffix of letters, digits and dots.
 check_package() {
-	local folder="$1" commit="$2" tarball sums sum_lines stamp stamped dirty
+	local folder="$1" commit="$2" tarball sums sum_lines stamp stamped dirty shown
 	tarball="$folder/$TARBALL_NAME"
 	sums="$folder/SHA256SUMS"
 	[ -f "$tarball" ] || fail "$tarball is missing"
@@ -38,4 +39,11 @@ process.stdout.write(String(m.vcsRevision) + "\n" + String(m.vcsDirty === true) 
 	package_version="${stamp#*$'\n'}"
 	[ "$dirty" != true ] || fail "$tarball was packed from a tree with uncommitted changes (dirty): it is not a build of $commit"
 	[ "$stamped" = "$commit" ] || fail "$tarball is stamped $stamped, not $commit"
+	# The version goes into a path, release notes and a workflow command, so it
+	# is a plain semantic version or the build is refused. The message shows
+	# only printable characters of the start of the value.
+	if ! [[ "$package_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+		shown="$(printf '%s' "$package_version" | head -c 40 | LC_ALL=C tr -c 'A-Za-z0-9.+-' '?')"
+		fail "the version in package.json of $tarball is not a semantic version (MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-suffix); it starts with \"$shown\""
+	fi
 }

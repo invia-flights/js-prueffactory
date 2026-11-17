@@ -34,6 +34,9 @@ interface Setup {
   compareFails?: boolean;
   /** release is the state of the release of the tag: missing (default), exists, broken. */
   release?: "exists" | "missing" | "broken";
+  /** tag is where the tag points: the commit (default), another commit, or a tag object that points to the commit (annotated), or to another commit. */
+  tagPoints?: "commit" | "other" | "annotated" | "annotated-other" | "nested";
+  tagMissing?: boolean;
   failCreate?: boolean;
   corrupt?: boolean;
   sums?: (hash: string) => string;
@@ -108,6 +111,23 @@ function release(t: test.TestContext, setup: Setup = {}): Outcome {
       `case "$1" in`,
       `  api)`,
       `    if [ "$2" = "--method" ]; then exit 0; fi`,
+      `    case "$2" in`,
+      `      */git/ref/tags/*)`,
+      `        if [ -n "$STUB_TAG_MISSING" ]; then echo "HTTP 404: Not Found" >&2; exit 1; fi`,
+      `        case "$STUB_TAG_POINTS" in`,
+      `          commit) echo "commit $STUB_COMMIT" ;;`,
+      `          other) echo "commit $STUB_OTHER" ;;`,
+      `          *) echo "tag 1111111111111111111111111111111111111111" ;;`,
+      `        esac; exit 0 ;;`,
+      `      */git/tags/1111111111111111111111111111111111111111)`,
+      `        case "$STUB_TAG_POINTS" in`,
+      `          annotated) echo "commit $STUB_COMMIT" ;;`,
+      `          annotated-other) echo "commit $STUB_OTHER" ;;`,
+      `          nested) echo "tag 2222222222222222222222222222222222222222" ;;`,
+      `        esac; exit 0 ;;`,
+      `      */git/tags/2222222222222222222222222222222222222222)`,
+      `        echo "commit $STUB_COMMIT"; exit 0 ;;`,
+      `    esac`,
       `    if [ -n "$STUB_COMPARE_FAILS" ]; then echo "HTTP 502" >&2; exit 1; fi`,
       `    echo "$STUB_COMPARE"; exit 0 ;;`,
       `  release)`,
@@ -135,10 +155,15 @@ function release(t: test.TestContext, setup: Setup = {}): Outcome {
     env: {
       PATH: `${bin}:${process.env.PATH ?? ""}`,
       HOME: dir,
+      GITHUB_ACTIONS: "true",
       GH_REPO: "acme/prueffactory-demo",
       EXPECTED_COMMIT: commit,
       TAG: setup.tag ?? "v0.2.0",
       STUB_COMPARE: setup.compare ?? "behind",
+      STUB_COMMIT: commit,
+      STUB_OTHER: other,
+      STUB_TAG_POINTS: setup.tagPoints ?? "commit",
+      ...(setup.tagMissing ? { STUB_TAG_MISSING: "1" } : {}),
       STUB_RELEASE: setup.release ?? "missing",
       ...(setup.compareFails ? { STUB_COMPARE_FAILS: "1" } : {}),
       ...(setup.failCreate ? { STUB_FAIL_CREATE: "1" } : {}),
@@ -173,7 +198,11 @@ test("a tag on a commit of main with the matching version creates the prerelease
   assert.match(create ?? "", / --verify-tag/);
   assert.match(create ?? "", / --prerelease/);
   assert.match(create ?? "", / --latest=false/);
-  assert.doesNotMatch(create ?? "", /--target/, "the tag is not moved");
+  assert.match(
+    create ?? "",
+    new RegExp(` --target ${commit}`),
+    "the release names the commit that was checked",
+  );
   assert.deepEqual(Object.keys(r.held).sort(), [
     "SHA256SUMS",
     "js-prueffactory-0.2.0.tgz",
@@ -289,6 +318,34 @@ test("a packed package without the profile module fails before anything is creat
   assert.deepEqual(r.writes, []);
 });
 
+test("a tag that moved to another commit after the checks fails before anything is created", (t) => {
+  for (const tagPoints of ["other", "annotated-other"] as const) {
+    const r = release(t, { tagPoints });
+    assert.equal(r.code, 1, `${tagPoints}: ${r.out}`);
+    assert.match(
+      r.out,
+      new RegExp(`v0\\.2\\.0 points to ${other}, not ${commit}`),
+    );
+    assert.deepEqual(r.writes, [], tagPoints);
+  }
+});
+
+test("an annotated tag is peeled to its commit, also through another tag", (t) => {
+  for (const tagPoints of ["annotated", "nested"] as const) {
+    const r = release(t, { tagPoints });
+    assert.equal(r.code, 0, `${tagPoints}: ${r.out}`);
+    assert.equal(r.writes.length, 1, tagPoints);
+    assert.match(r.writes[0] ?? "", new RegExp(` --target ${commit}`));
+  }
+});
+
+test("a tag that cannot be read fails before anything is created", (t) => {
+  const r = release(t, { tagMissing: true });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /cannot read the tag v0\.2\.0/);
+  assert.deepEqual(r.writes, []);
+});
+
 test("a failed create leaves no second attempt: no upload, no edit, no delete", (t) => {
   const r = release(t, { failCreate: true });
   assert.notEqual(r.code, 0, r.out);
@@ -325,4 +382,33 @@ test("the script needs the repository, the commit, the tag and a folder", (t) =>
   const none = spawnSync("bash", [script], { encoding: "utf8" });
   assert.equal(none.status, 2);
   assert.ok(existsSync(script));
+});
+
+test("a version that is not a plain semantic version is refused before anything is written, even under a tag that matches it", (t) => {
+  for (const version of [
+    "0.2.0\n::error::injected",
+    "::error::x",
+    "../x",
+    "0.2.0 ",
+    "2.0",
+  ]) {
+    const r = release(t, { tag: `v${version}`, stamp: { version } });
+    assert.equal(r.code, 1, `${JSON.stringify(version)}: ${r.out}`);
+    assert.match(r.out, /is not a semantic version/);
+    assert.doesNotMatch(r.out, /^::/m, "no workflow command can be injected");
+    assert.deepEqual(r.writes, [], JSON.stringify(version));
+  }
+});
+
+test("a real run outside GitHub Actions is refused before any call, and a dry run is not", (t) => {
+  for (const actions of ["", "false", "1"]) {
+    const r = release(t, { env: { GITHUB_ACTIONS: actions } });
+    assert.equal(r.code, 2, `GITHUB_ACTIONS=${actions}: ${r.out}`);
+    assert.match(r.out, /GITHUB_ACTIONS/);
+    assert.match(r.out, /DRY_RUN=1/);
+    assert.deepEqual(r.calls, [], "not even a read");
+  }
+  const dry = release(t, { dryRun: true, env: { GITHUB_ACTIONS: "" } });
+  assert.equal(dry.code, 0, dry.out);
+  assert.deepEqual(dry.writes, []);
 });

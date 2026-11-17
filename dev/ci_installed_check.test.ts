@@ -34,6 +34,8 @@ interface Stand {
   listExit?: number;
   /** list is what `list-checks --format json` prints. */
   list?: string;
+  /** count is what a stand-in `node` prints in place of the real one. */
+  count?: string;
 }
 
 /** run starts the script with a stand-in program and returns what a user sees. */
@@ -67,6 +69,11 @@ function run(
     ].join("\n"),
   );
   chmodSync(program, 0o755);
+  if (stand.count !== undefined) {
+    const node = join(bin, "node");
+    writeFileSync(node, `#!/bin/sh\nprintf '%s' '${stand.count}'\n`);
+    chmodSync(node, 0o755);
+  }
   const result = spawnSync("bash", [script, ...args], {
     encoding: "utf8",
     env: { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: dir },
@@ -150,4 +157,20 @@ test("the wrong number of arguments is a usage error with exit code 2", (t) => {
   const r = run(t, {}, ["0.1.0-dev"]);
   assert.equal(r.code, 2);
   assert.match(r.out, /usage/);
+});
+
+test("a count of applicable Checks that is no integer fails and does not pass silently", (t) => {
+  for (const count of ["NaN", "", "2x", "1\n2"]) {
+    const r = run(t, { count });
+    assert.equal(r.code, 1, `${JSON.stringify(count)}: ${r.out}`);
+    assert.match(r.out, /did not print a count/);
+  }
+});
+
+test("a count of 0 and a count of 3 from the real counter are read as numbers", (t) => {
+  const zero = run(t, { count: "0" });
+  assert.equal(zero.code, 1, zero.out);
+  assert.match(zero.out, /no Check/);
+  const three = run(t, { count: "3" });
+  assert.equal(three.code, 0, three.out);
 });

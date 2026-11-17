@@ -18,6 +18,8 @@
 #   TAG             the pushed tag (required), v plus the version in package.json
 #   GH_TOKEN        the token of `gh` (the job sets it; contents: write)
 #   BRANCH          the branch the commit must be on (default: main)
+#   GITHUB_ACTIONS  true in a job of GitHub Actions (GitHub sets it). Required
+#                   unless DRY_RUN is set, so that a local run cannot write
 #   DRY_RUN=1       read what is needed, check everything, print the `gh` call
 #                   that would write instead of making it
 #
@@ -29,10 +31,13 @@
 #   3. The tag is not v plus the version of the packed package.json, or that
 #      version ends in -dev (the version of a build of the branch).
 #   4. The release of the tag exists already, or cannot be read.
-#   5. The packed package does not name its Benchmark profile.
+#   5. The tag does not point to the commit any more (read through the API, an
+#      annotated tag peeled to its commit): the job waits for the slowest job
+#      of the workflow, and a tag can be moved in that time.
+#   6. The packed package does not name its Benchmark profile.
 # Then the release is created in one call with both files. The tag exists
-# already (the maintainer pushed it), so `gh` verifies it and does not create
-# one. The release is a prerelease while the Benchmark profile is uncalibrated.
+# already (the maintainer pushed it), so `gh` verifies it, and --target names
+# the checked commit; no call creates or moves a tag. The release is a prerelease while the Benchmark profile is uncalibrated.
 # Exit 2 is a usage error.
 
 set -euo pipefail
@@ -60,6 +65,12 @@ folder="$1"
 branch="${BRANCH:-main}"
 tag="$TAG"
 dry_run="${DRY_RUN:-}"
+# A run that writes belongs to GitHub Actions: a maintainer with a logged-in
+# `gh` must not publish from a laptop by accident. GitHub sets GITHUB_ACTIONS.
+if [ -z "$dry_run" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
+	echo "ci-release: this script writes to the repository and runs only in GitHub Actions (GITHUB_ACTIONS=true); to check a package folder on your machine, set DRY_RUN=1" >&2
+	exit 2
+fi
 for tool in gh node tar; do
 	command -v "$tool" >/dev/null 2>&1 || { echo "ci-release: $tool not found" >&2; exit 2; }
 done
@@ -104,7 +115,28 @@ elif ! printf '%s' "$release_state" | grep -q 'release not found'; then
 	fail "cannot read the release $tag: $release_state"
 fi
 
-# 5. The Benchmark profile that the package carries.
+# 5. The tag still points to the commit that was checked. The job waited for
+# every other job, so a tag can have been moved since the push: read where it
+# points now, peel an annotated tag (a tag object) down to its commit, and
+# require the commit that the checks ran for.
+tag_object="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object | .type + " " + .sha' 2>/dev/null)" || tag_object=""
+peeled=0
+while :; do
+	object_type="${tag_object%% *}"
+	object_sha="${tag_object#* }"
+	case "$object_type" in
+	commit) break ;;
+	tag)
+		peeled=$((peeled + 1))
+		[ "$peeled" -le 5 ] || fail "the tag $tag points through more than 5 tag objects: cannot tell the commit it names"
+		tag_object="$(gh api "repos/$GH_REPO/git/tags/$object_sha" --jq '.object | .type + " " + .sha' 2>/dev/null)" || fail "cannot read the tag object of $tag"
+		;;
+	*) fail "cannot read the tag $tag, or it does not point to a commit" ;;
+	esac
+done
+[ "$object_sha" = "$EXPECTED_COMMIT" ] || fail "the tag $tag points to $object_sha, not $EXPECTED_COMMIT: it was moved after the checks, so no release is created"
+
+# 6. The Benchmark profile that the package carries.
 profile="$(tar -xzOf "$tarball" package/internal/benchmark/profile_constants.js 2>/dev/null | sed -n 's/.*ProfileID = "\([^"]*\)".*/\1/p' | head -n 1)" || true
 [ -n "$profile" ] || fail "cannot read the Benchmark profile from $tarball"
 
@@ -137,7 +169,9 @@ esac
 notes="js-prueffactory $package_version, built from $EXPECTED_COMMIT on $branch after every job of the ci workflow passed. $profile_words. This build never changes. It fixes the tool and not the advisory database, which refreshes daily and is part of the Benchmark fingerprint: Reports of the same build are comparable when they ran on the same day. Install with: npm install --global https://github.com/$GH_REPO/releases/download/$tag/$asset"
 
 # Create the release with both files in one call. --verify-tag stops when the
-# tag does not exist; no call changes a tag or an existing release.
-write release create "$tag" "$stage/$asset" "$stage/SHA256SUMS" --verify-tag "${flags[@]}" \
+# tag does not exist and --target names the commit that was checked (the tag
+# was read above and points to it); no call changes a tag or an existing
+# release.
+write release create "$tag" "$stage/$asset" "$stage/SHA256SUMS" --verify-tag --target "$EXPECTED_COMMIT" "${flags[@]}" \
 	--title "js-prueffactory $package_version" --notes "$notes"
 log "done: $tag holds $asset and SHA256SUMS"
